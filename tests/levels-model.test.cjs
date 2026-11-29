@@ -1,5 +1,5 @@
 // 단계 (app/levels-model.js): 큰 단계 from consistency only (points derived from records, caps, thresholds, the reached
-// level never dropping), 기본기 단계 from the measures of 오늘의 연습 (3 different days, never removed, 유지 중, 기준 맞추는
+// level never dropping), 기본기 단계 from the measures of 오늘의 연습 (2 different days since 2026-11-30, never removed, 유지 중, 기준 맞추는
 // 중, guardrails, measures of areas that have no exercise yet), 선생님 지적 배지 and the 기준표 text.
 // Also what app/daily-set-model.js keeps for it: the wobble (sd) and the octave of a held note, `measures` in the run row.
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -94,36 +94,44 @@ test('the level shown never drops below the one reached; a deleted record lowers
   const empty = db(); assert.equal(L.keep(empty, env()), false); assert.deepEqual(empty.practicePlans, []);
 });
 
-test('a step is earned only when its criterion is met on 3 DIFFERENT days, then kept as a row with those days', () => {
-  // 음정 1단계 = 3 of 5 held. Day 1 twice, day 2 once: two different days.
-  const data = db([set(day(1), [pitch(3)], {id:'a'}), set(day(1), [pitch(4)], {id:'b'}), set(day(2), [pitch(3)]), set(day(3), [pitch(2)])]);
+test('a step is earned only when its criterion is met on 2 DIFFERENT days (RULES.days), then kept as a row with those days', () => {
+  assert.equal(L.RULES.days, 2);                // 3 until 2026-11-30 ("기준 못 넘는 게 어려워")
+  // 음정 1단계 = 3 of 5 held. Day 1 twice: one day only; day 3 is under the criterion.
+  const data = db([set(day(1), [pitch(3)], {id:'a'}), set(day(1), [pitch(4)], {id:'b'}), set(day(3), [pitch(2)])]);
   let a = L.skill(data, 'pitch', env());
-  assert.deepEqual([a.state, a.step, a.next.step, a.next.count, a.next.need, a.next.due], ['step', 0, 1, 2, 3, false]);
-  assert.deepEqual(a.next.days.map(d => d.date), [day(1), day(2)]);
+  assert.deepEqual([a.state, a.step, a.next.step, a.next.count, a.next.need, a.next.due], ['step', 0, 1, 1, 2, false]);
+  assert.deepEqual(a.next.days.map(d => d.date), [day(1)]);
   assert.deepEqual(L.awardable(data, env()), []);
   assert.deepEqual(L.award(data, env()), []);
-  // A third day: earned, with the three days and their values; the day it was earned is the third day.
+  // A second day: earned, with the two days and their values; the day it was earned is the second day.
   data.practices.push(set(day(18), [pitch(5)]));
   a = L.skill(data, 'pitch', env());
-  assert.deepEqual([a.next.count, a.next.due], [3, true]);
+  assert.deepEqual([a.next.count, a.next.due], [2, true]);
   const fresh = L.award(data, env(), {now:7});
   assert.deepEqual(fresh.map(x => [x.area, x.step, x.earned]), [['pitch', 1, day(18)]]);
   assert.deepEqual(data.practicePlans.filter(p => p.kind === 'skill-step'), [{id:'skill-step:pitch:1', kind:'skill-step', v:1, area:'pitch', step:1, earned:day(18),
-    days:[{date:day(1), value:3, unit:'개'}, {date:day(2), value:3, unit:'개'}, {date:day(18), value:5, unit:'개'}], created:7}]);
+    days:[{date:day(1), value:3, unit:'개'}, {date:day(18), value:5, unit:'개'}], created:7}]);
   a = L.skill(data, 'pitch', env());
   assert.deepEqual([a.step, a.next.step, a.next.count, a.keeping], [1, 2, 1, true]);
   assert.deepEqual(a.steps.map(s => s.state), ['earned', 'next', 'later', 'later', 'later']);
   // Awarding again adds nothing.
   assert.deepEqual(L.award(data, env()), []);
   assert.equal(data.practicePlans.filter(p => p.kind === 'skill-step').length, 1);
-  // Two steps at once when the higher criterion was met on three days too (in order: 1 before 2).
-  const both = db([day(1), day(2), day(3)].map(d => set(d, [pitch(5)])));
+  // A row kept when a step needed three days (before 2026-11-30) is read as it is: the step stays, nothing is rewritten.
+  const old = db([], {practicePlans:[{id:'skill-step:pitch:1', kind:'skill-step', v:1, area:'pitch', step:1, earned:day(3),
+    days:[{date:day(1), value:3, unit:'개'}, {date:day(2), value:3, unit:'개'}, {date:day(3), value:4, unit:'개'}], created:1}]});
+  const before = JSON.stringify(old);
+  assert.deepEqual([L.skill(old, 'pitch', env()).step, L.skill(old, 'pitch', env()).earned[0].days.length], [1, 3]);
+  assert.deepEqual(L.award(old, env()), []);
+  assert.equal(JSON.stringify(old), before);
+  // Two steps at once when the higher criterion was met on two days too (in order: 1 before 2).
+  const both = db([day(1), day(2)].map(d => set(d, [pitch(5)])));
   assert.deepEqual(L.award(both, env()).map(x => x.step), [1, 2]);
   // A step measured by another exercise (5음 스케일) is not passed over by the held notes…
   assert.equal(L.skill(both, 'pitch', env()).step, 2);
   assert.equal(L.skill(both, 'pitch', env()).next.soon, '');
   // …and is met by the scale's own measure (kind scale5); 90% meets 3 and 4, not the arpeggio's 5.
-  both.practices.push(...[day(4), day(5), day(6)].map(d => set(d, [{area:'pitch', kind:'scale5', value:92, unit:'%', right:46, of:50}])));
+  both.practices.push(...[day(4), day(5)].map(d => set(d, [{area:'pitch', kind:'scale5', value:92, unit:'%', right:46, of:50}])));
   assert.deepEqual(L.award(both, env()).map(x => x.step), [3, 4]);
   assert.equal(L.skill(both, 'pitch', env()).recent[0].text, '5음 스케일 92% 맞춤 · 50음');
   // Only finished items count: a measure on a skipped or unfinished item is not a measure.
@@ -159,10 +167,11 @@ test('기준 맞추는 중: no step for 14 days from the first measurement, the 
   assert.deepEqual(L.awardable(data, env(day(20))), []);
   assert.deepEqual(L.award(data, env(day(20))), []);
   assert.deepEqual(data.practicePlans, []);
-  // The draft level follows the table: 4초·20 cent is step 1, 6초·20 cent step 2, an 8-second hold would be step 3.
+  // The draft level follows the table: 4초·30 cent is step 1, 6초·30 cent step 2 (easier since 2026-11-30), an
+  // 8-second hold within 20 cent would be step 3, within 12 step 4.
   const est = m => L.skill(db([day(7), day(8), day(9)].map(d => set(d, [m]))), 'sustain', env(day(12))).estimate;
-  assert.deepEqual([est(sustain(25, 6)), est(sustain(20, 4)), est(sustain(20, 6)), est(sustain(18, 8)), est(sustain(12, 8))], [0, 1, 2, 3, 4]);
-  // With fewer than three measured days the estimate uses the days there are.
+  assert.deepEqual([est(sustain(31, 6)), est(sustain(30, 4)), est(sustain(28, 6)), est(sustain(24, 8)), est(sustain(18, 8)), est(sustain(12, 8))], [0, 1, 2, 2, 3, 4]);
+  // With fewer than two measured days the estimate uses the days there are.
   assert.equal(L.skill(db([set(day(7), [sustain(15, 6)])]), 'sustain', env(day(7))).estimate, 2);
   // The 21st is the 15th day: the same records now earn their steps — nothing else had to happen.
   a = L.skill(data, 'sustain', env(day(21)));
@@ -238,7 +247,7 @@ test('every area has a measuring exercise now (none is 준비 중), and a measur
   assert.deepEqual(none.find(a => a.id === 'high').by, ['voice-high']);
   // The day an exercise writes {area, value, unit, …}: the same rules apply — measured, calibrated, awarded.
   const future = [
-    ['breath', {area:'breath', kind:'hiss', value:16, unit:'초', even:2}, 1],
+    ['breath', {area:'breath', kind:'hiss', value:16, unit:'초', even:2}, 2],   // 8 s · 15 s (easier since 2026-11-30)
     ['path', {area:'path', kind:'siren', value:12, unit:'반음', breaks:0, flips:1, both:1}, 3],
     ['high', {area:'high', kind:'top', value:11, unit:'cent', fromTop:0, seconds:2, vowels:1}, 3],
     ['vibrato', {area:'vibrato', kind:'vibrato', value:3.4, unit:'초', rate:5.5, extent:22, regular:1, tail:1}, 2],
@@ -311,7 +320,7 @@ test('선생님 지적 배지 and the 기준표 text', () => {
   L.award(data, env());
   const text = L.sheetText(data, env());
   for (const part of ['큰 단계', 'Lv 2 · ' + L.LEVELS[1].name + ' · 120점', '하루 최대 60점', 'Lv10 4500', '[음정] 1단계 · 요즘도 유지 중', '[지속음] 2단계 · 요즘도 유지 중', '[호흡] 아직 재지 않았어요',
-    '[음역] 아직 재지 않았어요', '2단계: 들은 음 5개를 모두 ±25 cent 안에서 4초씩 유지해요', '다음 2단계: 3번 중 0번 했어요', '내 기록: 11.19 5개 중 4개 유지', '11.19 흔들림 13 cent · 6초', '서로 다른 3일', '선생님 지적 배지: 2개'])
+    '[음역] 아직 재지 않았어요', '2단계: 들은 음 5개를 모두 ±35 cent 안에서 3초씩 유지해요', '다음 2단계: 2번 중 0번 했어요', '내 기록: 11.19 5개 중 4개 유지', '11.19 흔들림 13 cent · 6초', '서로 다른 2일', '선생님 지적 배지: 2개'])
     assert.ok(text.includes(part), part + '\n' + text);
   // Numbers only: no ids, song titles or badge words.
   for (const hidden of ['practice-set:', 'point:', 's1', '곡 하나', '턱 내리기', 'level-state', 'skill-step']) assert.ok(!text.includes(hidden), hidden);
@@ -337,4 +346,92 @@ test('fromHold: 고음 is the highest steady note IN the octave played, vowels a
   assert.deepEqual(ms, [{area:'sustain', kind:'longtone', value:7, unit:'cent', hold:8, count:3, of:3, highValue:7.5}]);
   assert.deepEqual(L.award(days(ms[0]), env(day(16))).map(x => x.step), [1, 2, 3, 4, 5]);
   assert.equal(L.fromHold(long, [{midi:60, ok:true, held:8, sd:6}])[0].highValue, undefined);
+});
+
+test('1·2단계 are easier (2026-11-30, "기준 못 넘는 게 어려워"); 3–5단계 as before', () => {
+  const conds = id => L.SKILLS.find(a => a.id === id).steps.map(s => Object.fromEntries(s.conds.map(c => [c.field, c.min ?? c.max])));
+  assert.deepEqual(conds('breath').slice(0, 3), [{value:8}, {value:15}, {value:30}]);                       // were 10 · 20
+  assert.deepEqual(conds('pitch').slice(0, 3), [{value:3, hold:3, tolerance:35}, {value:5, hold:3, tolerance:35}, {value:80}]); // were 4 s · ±25
+  assert.deepEqual(conds('sustain').slice(0, 3), [{hold:4, value:30}, {hold:6, value:30}, {hold:8, value:20}]);  // were 20 cent
+  assert.deepEqual(conds('path').slice(0, 3), [{value:5, breaks:0}, {value:5, breaks:0, both:1}, {value:12, breaks:0, both:1}]); // were 7
+  assert.deepEqual(conds('range').slice(0, 2), [{count:3}, {gain:1}]);                                     // as before
+  assert.deepEqual(conds('high').slice(0, 3), [{fromTop:-3, value:30}, {fromTop:0, value:30}, {fromTop:0, value:12}]); // were 20
+  assert.deepEqual(conds('vibrato')[0], {tail:1, rate:4, extent:15});                                       // as before: the measure only finds 4–8 Hz
+  assert.deepEqual(conds('rhythm').slice(0, 3), [{level:1, hit:70, value:120}, {level:2, hit:70, value:90}, {level:3, hit:80, value:40}]); // were 80 % · 80 / 60 ms
+  assert.deepEqual(L.SKILLS.find(a => a.id === 'vibrato').steps[0].conds.find(c => c.field === 'rate'), {field:'rate', min:4, max:8});
+  // The words say the same numbers.
+  assert.match(L.SKILLS.find(a => a.id === 'pitch').steps[0].say, /±35 cent 안에서 3초씩/);
+  assert.match(L.SKILLS.find(a => a.id === 'rhythm').steps[1].say, /0\.09초/);
+  assert.ok(L.tableIsSafe());
+});
+
+test('easier criteria: a history that missed the old ones earns the steps on the next award; earned rows never drop or change', () => {
+  // 지속음 at 26 cent on two days (4 s) and a row of 1단계 kept from before; 호흡 14 s on two days.
+  const sustain26 = sustain(26, 4), hiss = v => ({area:'breath', kind:'hiss', value:v, unit:'초', tries:2});
+  const data = db([set(day(1), [sustain26, hiss(14)]), set(day(2), [sustain26, hiss(14)])]);
+  const kept = {id:'skill-step:rhythm:3', kind:'skill-step', v:1, area:'rhythm', step:3, earned:day(1), days:[{date:day(1), value:30, unit:'ms'}], created:1};
+  data.practicePlans.push(kept);
+  const fresh = L.award(data, env());
+  assert.deepEqual(fresh.map(x => [x.area, x.step]), [['breath', 1], ['sustain', 1]]); // retroactively, from the measures already kept
+  assert.deepEqual(L.award(data, env()), []);
+  // A step earned before stays with its row as it was, though nothing meets any 리듬 criterion now.
+  assert.equal(L.skill(data, 'rhythm', env()).step, 3);
+  assert.deepEqual(data.practicePlans.find(p => p.id === kept.id), kept);
+});
+
+test('거의 다 왔어요: the word (stepWord) and how close today\'s best and the best so far are to the next step (closeness)', () => {
+  // The word: one pure helper, the same on the result screens and the area page.
+  assert.deepEqual(L.stepWord({met:true, near:false}), {word:'기준 통과!', key:'pass'});
+  assert.deepEqual(L.stepWord({met:false, near:true}), {word:'거의 다 왔어요', key:'near'});
+  assert.deepEqual(L.stepWord({met:false, near:false}), {word:'조금 더', key:'more'});
+  assert.equal(L.stepWord(null), null);
+  // 지속음 1단계 (≤ 30 cent, 4 s): met on the 2nd (27), today 33 — 3 left of 30 is within 20%: 거의 다 왔어요.
+  const long = v => sustain(v, 4);
+  const data = db([set(day(1), [long(36)]), set(day(2), [long(27)]), set(TODAY, [long(33)])]);
+  let x = L.closeness(data, 'sustain', env());
+  assert.deepEqual([x.step, x.word, x.key, x.met, x.near, x.count, x.need, x.fresh], [1, '거의 다 왔어요', 'near', false, true, 1, 2, false]);
+  assert.equal(x.line, '오늘 최고 33 cent · 기준 30 cent까지 3 남음');
+  assert.equal(x.bestLine, '지금까지 최고 27 cent');
+  // A result just made (not saved): 29 cent meets it — the second day: 2/2일.
+  x = L.closeness(data, 'sustain', env(), [long(29)]);
+  assert.deepEqual([x.word, x.key, x.fresh, x.count], ['기준 통과!', 'pass', true, 2]);
+  assert.equal(x.line, '오늘 최고 29 cent · 기준을 넘었어요 · 2/2일');
+  // A worse try does not lower today's best (still 33); far from it alone: 조금 더. Twice today counts the day once.
+  assert.equal(L.closeness(data, 'sustain', env(), [long(50)]).word, '거의 다 왔어요');
+  assert.equal(L.closeness(db([set(TODAY, [long(50)])]), 'sustain', env()).word, '조금 더');
+  const twice = db([set(day(2), [long(27)]), set(TODAY, [long(20)], {id:'a'})]);
+  assert.equal(L.closeness(twice, 'sustain', env(), [long(22)]).line, '오늘 최고 20 cent · 기준을 넘었어요 · 2/2일');
+  // Not measured today: the best so far, said as such.
+  x = L.closeness(db([set(day(2), [long(34)])]), 'sustain', env());
+  assert.deepEqual([x.line, x.bestLine, x.key, x.today], ['지금까지 최고 34 cent · 기준 30 cent까지 4 남음', '', 'near', null]);
+  // A criterion with more than one part: 소리 길 6반음 with a break is not "near" (the break must go first).
+  const siren = (value, breaks) => ({area:'path', kind:'siren', value, unit:'반음', breaks, flips:0, both:0});
+  x = L.closeness(db(), 'path', env(), [siren(6, 1)]);
+  assert.deepEqual([x.word, x.line], ['조금 더', '오늘 최고 6반음 · 나머지 기준은 아직이에요']);
+  assert.deepEqual([L.closeness(db(), 'path', env(), [siren(4.2, 0)]).word, L.closeness(db(), 'path', env(), [siren(4.2, 0)]).line], ['거의 다 왔어요', '오늘 최고 4.2반음 · 기준 5반음까지 0.8 남음']);
+  // 음정: one note short of 3 is near; 호흡 counts seconds.
+  assert.equal(L.closeness(db(), 'pitch', env(), [{...pitch(2), hold:3, tolerance:35}]).word, '거의 다 왔어요');
+  assert.equal(L.closeness(db(), 'breath', env(), [{area:'breath', kind:'hiss', value:7.3, unit:'초'}]).line, '오늘 최고 7.3초 · 기준 8초까지 0.7 남음');
+  // 리듬 (lower is better, two more parts): 130 ms is 10 over 120 — near; 80% found is enough for 1단계.
+  const ta = (value, hit = 90) => ({area:'rhythm', kind:'rhythm', value, unit:'ms', level:1, bpm:80, hit});
+  assert.equal(L.closeness(db(), 'rhythm', env(), [ta(130), ta(170)]).line, '오늘 최고 130 ms · 기준 120 ms까지 10 남음');
+  assert.equal(L.closeness(db(), 'rhythm', env(), [ta(100, 75)]).word, '기준 통과!');
+  // 비브라토 1단계 is a mark (shown or not): no distance.
+  assert.equal(L.closeness(db(), 'vibrato', env(), [{area:'vibrato', kind:'vibrato', value:0, unit:'초', tail:0, regular:0, cued:0}]).line, '아직 기준 전이에요');
+  // A result of another kind than the next step's (the 스케일 before 음정 2단계): not this step's — nothing fresh.
+  assert.equal(L.closeness(db(), 'pitch', env(), [{area:'pitch', kind:'scale5', value:90, unit:'%'}]), null);
+  // 호흡 4·5단계 ask for the evenness too (breath2: heard by the mic, ≤ 3 dB): 32 s without `even` is not 통과.
+  const three = db([], {practicePlans:[1, 2, 3].map(step => ({id:'skill-step:breath:' + step, kind:'skill-step', v:1, area:'breath', step, earned:day(1), days:[], created:1}))});
+  const h = (value, even) => ({area:'breath', kind:'hiss', value, unit:'초', ...(even == null ? {} : {even}), tries:2});
+  assert.deepEqual([L.closeness(three, 'breath', env(), [h(32)]).word, L.closeness(three, 'breath', env(), [h(32)]).line], ['조금 더', '오늘 최고 32초 · 나머지 기준은 아직이에요']);
+  assert.equal(L.closeness(three, 'breath', env(), [h(32, 3.4)]).word, '조금 더');
+  assert.equal(L.closeness(three, 'breath', env(), [h(32, 2.5)]).word, '기준 통과!');
+  assert.equal(L.closeness(three, 'breath', env(), [h(27, 2.5)]).word, '거의 다 왔어요');
+  // Nothing measured: null; all five earned: against 5단계, no day count.
+  assert.equal(L.closeness(db(), 'breath', env()), null);
+  const all = db([set(TODAY, [{area:'breath', kind:'hiss', value:41, unit:'초', even:2}])], {practicePlans:[1, 2, 3, 4, 5].map(step => ({id:'skill-step:breath:' + step, kind:'skill-step', v:1, area:'breath', step, earned:day(1), days:[], created:1}))});
+  x = L.closeness(all, 'breath', env());
+  assert.deepEqual([x.final, x.step, x.word, x.line, x.count], [true, 5, '기준 통과!', '오늘 최고 41초 · 기준을 넘었어요', null]);
+  // Reading it writes nothing.
+  const before = JSON.stringify(data); L.closeness(data, 'sustain', env(), [long(29)]); assert.equal(JSON.stringify(data), before);
 });

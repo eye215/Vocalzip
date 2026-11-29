@@ -161,10 +161,10 @@ test('기본기: today\'s focus area with the exercise 오늘의 연습 puts fir
   const L = require('../app/levels-model.js'), day = n => L.shift('2026-11-01', n - 1);
   const run = (date, measures, exercise) => ({id:'practice-set:' + date + exercise, date, created:Date.parse(date + 'T10:00:00Z'), dailySet:{v:1, items:[{exercise, state:'done', measures}]}});
   const pitch = {area:'pitch', kind:'hold', value:4, of:5, unit:'개', hold:4, tolerance:25};
-  const db = {practices:[run(day(1), [pitch], 'ear-follow'), run(day(2), [pitch], 'ear-follow')], practicePlans:[], deleted:{}};
+  const db = {practices:[run(day(1), [pitch], 'ear-follow')], practicePlans:[], deleted:{}};   // one day of the 2 (RULES.days)
   const [x] = N.fromSkills(db, {today:day(20)});
   assert.deepEqual([x.id, x.source, x.title, x.action], ['skill:pitch', 'skill', '기본기 · 음 따라 부르기', {kind:'skill', area:'pitch', step:1, exercise:'ear-follow', href:'#/practice-set'}]);
-  assert.match(x.why, /^음정 1단계까지 1일 남았어요 \(3번 중 2번\) · 1단계: /);
+  assert.match(x.why, /^음정 1단계까지 1일 남았어요 \(2번 중 1번\) · 1단계: /);
   // Measured today already: the next area (호흡, not measured yet).
   assert.equal(N.fromSkills({...db, practices:[...db.practices, run(day(20), [pitch], 'ear-follow')]}, {today:day(20)})[0].id, 'skill:breath');
   // Turned off in 고르기: passed over.

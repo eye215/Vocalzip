@@ -130,6 +130,11 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-result-lines{display:grid;gap:6px;width:100%;margin:0;padding:0;list-style:none;}
 .dset-result-lines li{padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.07);color:#e9e2f5;font-size:14px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
 .dset-result .dset-rule{word-break:keep-all;}
+/* With a verdict (기준 통과! · 거의 다 왔어요 · 조금 더, the word above): the number small, then how close it is. */
+.dset-result[data-verdict] .dset-result-big{font-size:36px;line-height:44px;}
+.dset-result[data-verdict] .dset-result-big small{font-size:18px;line-height:24px;}
+.dset-result-close{display:grid;justify-items:center;gap:2px;margin:-4px 0 0;color:#e9e2f5;font-size:15px;line-height:22px;font-weight:700;text-align:center;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.dset-result-close small{color:#aaa3b7;font-size:13px;line-height:19px;font-weight:600;}
 /* the answer: a word first, the number small */
 .dset-word{margin:0;min-height:40px;color:#e9e2f5;font-size:30px;line-height:40px;font-weight:700;letter-spacing:-.02em;text-align:center;}
 /* In tune is the app's purple (lavender on dark, 4.5:1 and more); off pitch is said by the word and the needle, with a soft amber. */

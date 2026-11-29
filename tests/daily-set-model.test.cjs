@@ -353,8 +353,8 @@ test('the comfortable range: measured first, then the 보이스 체크 notes, th
 
 test('an exercise grows with its area: “멈” 롱톤 6 s → 8 s (지속음 2단계) → a high note (4단계); 비브라토 “오~” from 4단계',()=>{
   const mum=D.exercise('voice-mum'),vib=D.exercise('voice-vibrato'),c={low:55,high:67},at=n=>()=>n;
-  assert.equal(D.adapt(mum,at(0)),mum,'unchanged before 2단계');assert.equal(D.adapt(mum,at(1)).hold,6);
-  const eight=D.adapt(mum,at(2));assert.deepEqual([eight.id,eight.hold,eight.highNote],['voice-mum',8,undefined]);assert.match(eight.text,/8초/);
+  assert.equal(D.adapt(mum,at(0)).hold,6,'6 s before 2단계');assert.equal(D.adapt(mum,at(1)).hold,6);
+  const eight=D.adapt(mum,at(2));assert.deepEqual([eight.id,eight.hold,eight.highNote,eight.tolerance],['voice-mum',8,undefined,25]);assert.match(eight.text,/8초/);
   const high=D.adapt(mum,at(4));assert.equal(high.hold,8);
   const notes=D.notesFor(high,c,TODAY);assert.equal(notes.length,4);assert.equal(notes.at(-1),65);
   assert.deepEqual(D.noteTags(high,3),{top:true});assert.deepEqual(D.noteTags(high,0),{});
@@ -363,22 +363,45 @@ test('an exercise grows with its area: “멈” 롱톤 6 s → 8 s (지속음 2
   assert.equal(mum.hold,6,'the catalogue itself never changes');
 });
 
+test('기본기 1·2단계 are easier (2026-11-30): under 2단계 of the area a hold measures first, it is done at ±35 cent (음정: 3 s), then as before',()=>{
+  const L=require('../app/levels-model.js'),at=n=>()=>n,ex=id=>D.exercise(id);
+  assert.deepEqual(L.EASE,{below:2,pitch:{tolerance:35,hold:3},sustain:{tolerance:35},high:{tolerance:35}});
+  // 음 따라 부르기 (음정): ±35 cent for 3 s — what 음정 1·2단계 ask, so the measure can show them.
+  for(const n of [0,1]){const e=D.adapt(ex('ear-follow'),at(n));assert.deepEqual([e.id,e.tolerance,e.hold],['ear-follow',35,3]);assert.match(e.text,/3초 동안/);}
+  assert.equal(D.adapt(ex('ear-follow'),at(2)),ex('ear-follow'));
+  const m=L.fromHold(D.adapt(ex('ear-follow'),at(0)),[60,62,64,65,67].map((midi,i)=>({midi,ok:i<3,held:i<3?3:1,sd:20})))[0];
+  assert.deepEqual([m.tolerance,m.hold,m.value],[35,3,3]);
+  assert.equal(L.SKILLS.find(a=>a.id==='pitch').steps[0].conds.every(c=>c.field!=='tolerance'||c.max>=m.tolerance),true);
+  // 지속음 (허밍 · “멈”) and 고음: ±35 cent, the same length.
+  for(const id of ['voice-hum','voice-mum','voice-high']){
+    const easy=D.adapt(ex(id),at(1)),later=D.adapt(ex(id),at(2));
+    assert.deepEqual([easy.tolerance,easy.hold],[35,ex(id).hold],id);assert.equal(later.tolerance,25,id);
+  }
+  // The area is the one each measures first: 지속음 for the long tones, 고음 for 맨 위 음 (not 음역).
+  const seen=[];D.adapt(ex('voice-high'),a=>{seen.push(a);return 0;});assert.deepEqual(seen,['high']);
+  // Exercises that are not a hold are never eased.
+  for(const id of ['ear-scale','voice-vibrato','loosen-siren','breath-hiss','rhythm-ta'])assert.equal(D.adapt(ex(id),at(0)).tolerance,ex(id).tolerance,id);
+  // The meter keeps a note at ±35 that it lets go at ±25.
+  const tick=tol=>{const h=D.holdStart();for(let i=0;i<32;i++)D.holdTick(h,i%2?30:-30,.1,{tolerance:tol,need:3});return D.holdResult(h).ok;};
+  assert.deepEqual([tick(35),tick(25)],[true,false]);
+});
+
 test('기본기 추천: today\'s focus exercise takes its group\'s place (said why); not when it is off, a group rests, or a 그룹 대신 step is tagged', () => {
   const L = require('../app/levels-model.js');
   const run = (date, measures, exercise) => ({id:'practice-set:' + date, date, created:Date.parse(date + 'T10:00:00Z'), dailySet:{v:1, items:[{exercise, state:'done', measures}]}});
   const scale = {area:'pitch', kind:'scale5', value:85, unit:'%', right:40, of:47};
   const held = {area:'pitch', kind:'hold', value:5, of:5, unit:'개', hold:4, tolerance:25};
-  // 음정 1·2단계 earned; 3단계 (5음 스케일 80%) met on two days: one more day makes it.
-  const db = {...empty(), practices:[day(-30), day(-29), day(-28)].map(d => run(d, [held], 'ear-follow')).concat([run(day(-3), [scale], 'ear-scale'), run(day(-2), [scale], 'ear-scale')]),
+  // 음정 1·2단계 earned; 3단계 (5음 스케일 80%) met on one day: one more day (of 2) makes it.
+  const db = {...empty(), practices:[day(-30), day(-29), day(-28)].map(d => run(d, [held], 'ear-follow')).concat([run(day(-2), [scale], 'ear-scale')]),
     practicePlans:[1, 2].map(step => ({id:'skill-step:pitch:' + step, kind:'skill-step', v:1, area:'pitch', step, earned:day(-20), days:[], created:1}))};
   {
     const f = D.focusOf(db, TODAY);
-    assert.deepEqual([f.area, f.step, f.exercise, f.count], ['pitch', 3, 'ear-scale', 2]);
+    assert.deepEqual([f.area, f.step, f.exercise, f.count], ['pitch', 3, 'ear-scale', 1]);
     // On a day the ear rotation would give 음 따라 부르기, the set has the 스케일, with why.
     const date = [0, 1, 2, 3].map(day).find(d => D.pick(D.prefs(db), 'ear', d).id === 'ear-follow');
     const st = D.build(db, {today:date}).steps.find(s => s.group === 'ear');
     assert.equal(st.exercise, 'ear-scale');
-    assert.deepEqual(st.focus, {area:'pitch', title:'음정', step:3, why:'음정 3단계까지 1일 남았어요 (3번 중 2번)'});
+    assert.deepEqual(st.focus, {area:'pitch', title:'음정', step:3, why:'음정 3단계까지 1일 남았어요 (2번 중 1번)'});
     assert.equal(D.build(db, {today:date}).steps.filter(s => s.focus).length, 1, 'one focus a day');
   }
   // Turned off, or 음감 resting: the rotation as before.

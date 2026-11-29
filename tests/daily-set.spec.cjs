@@ -254,7 +254,9 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   for (let i = 1; i < 5; i++) await holdNote(page);
   // With the mic a hold ends on its result: the notes held, each note's line again (결과 다시 보기), 다음으로.
   await expect(run(page)).toHaveAttribute('data-state', 'result');
-  await expect(word(page)).toHaveText('모두 이었어요');
+  // The word first (기본기 지속음 1단계 against this result: 기준 통과!), then the number small and how close it is.
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText(/^오늘 최고 \d+(\.\d)? cent · 기준을 넘었어요 · 1\/2일$/);
   await expect(run(page).locator('[data-result-big]')).toHaveText('5 / 5음');
   await expect(run(page).locator('[data-replay]')).toHaveCount(5);
   await expect(run(page).locator('[data-run-fix] li').first()).toBeVisible();
@@ -263,7 +265,8 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   // 4 / 4 음감: no second question about the mic.
   await expect(count(page)).toHaveText('4 / 4');
   await expect(run(page).locator('[data-run-last]')).toHaveText('허밍 롱톤 · 음 5개 중 5개 맞췄어요');
-  await expect(say(page)).toHaveText('들린 음을 “아~”로 4초 동안 이어요');
+  // Under 음정 2단계 the hold is done at 1·2단계's easier numbers (±35 cent, 3 s: L.EASE).
+  await expect(say(page)).toHaveText('들린 음을 “아~”로 3초 동안 이어요');
   await primary(page).click();
   await expect(run(page)).toHaveAttribute('data-state', 'doing');
   await expect(run(page).locator('[data-run-ask]')).toHaveCount(0);
@@ -273,9 +276,10 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   await sing(page, -1200 + 6); await elapse(page, 1);
   await expect(word(page)).toHaveText('딱 맞아요'); await expect(sub(page)).toHaveText(/^\+6 cent · /);
   await elapse(page, 3.2); await sing(page, null); await elapse(page, 1);
-  for (let i = 1; i < 4; i++) await holdNote(page);
+  for (let i = 1; i < 4; i++) await holdNote(page, 3);
   await elapse(page, 1.3); await elapse(page, 21); // the last note is never matched: the step moves on by itself …
-  await expect(word(page)).toHaveText('4 / 5음 이었어요'); // … to its result
+  await expect(word(page)).toHaveText('기준 통과!'); // … to its result: 4 of 5 held meets 음정 1단계 (3 of 5)
+  await expect(run(page).locator('[data-result-big]')).toHaveText('4 / 5음');
   await expect(run(page).locator('[data-run-fix] li')).toContainText([/에서는 소리가 들리지 않았어요/]);
   await primary(page).click();
   // Summary (light again): what was done, measured time only.
@@ -305,7 +309,7 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   expect(items[1]).toEqual(expect.objectContaining({mode:'breath', rounds:9, longestOut:16}));
   expect(items[2]).toEqual(expect.objectContaining({mode:'hold', parts:5, holdSeconds:20}));
   expect(items[2].accuracy).toBeGreaterThan(70); expect(items[2].notes.map(n => n.ok)).toEqual([true, true, true, true, true]);
-  expect(items[3].notes.map(n => n.ok)).toEqual([true, true, true, true, false]); expect(items[3].holdSeconds).toBe(16);
+  expect(items[3].notes.map(n => n.ok)).toEqual([true, true, true, true, false]); expect(items[3].holdSeconds).toBe(12); // 4 notes × 3 s (the easier hold)
   expect(row.minutes).toBeCloseTo(items.reduce((n, x) => n + x.seconds, 0) / 60, 1);
   expect(row.manualMinutes).toBe(row.minutes); expect(row.mediaIds).toEqual([]);
   const minutes = Math.round(row.minutes);

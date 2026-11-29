@@ -130,6 +130,12 @@
 .lv-dots{display:flex;gap:6px}
 .lv-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #C9B2F7;box-sizing:border-box}
 .lv-dots i.is-on{border-color:#7A32F5;background:#7A32F5}
+/* 거의 다 왔어요: how close the best of today (or so far) is to the next step */
+.lv-close{display:grid;gap:2px;margin:8px 0 6px;padding:10px 12px;border-radius:14px;background:#F6F3FC}
+.lv-close[data-lv-close=near],.lv-close[data-lv-close=pass]{background:#EFE8FC}
+.lv-close strong{color:#5B1FC2;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-.01em}
+.lv-close span{color:#344054;font-size:14px;line-height:20px;font-weight:700;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.lv-close small{color:#667085;font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}
 .lv-recent{display:grid;margin:0;padding:0;list-style:none}
 /* 최근 기록's tiny line of the last measured days: values only, no axis. */
 .lv-spark-row{display:flex;align-items:center;gap:10px;margin:0}
