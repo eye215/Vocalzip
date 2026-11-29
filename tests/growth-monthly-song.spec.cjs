@@ -51,11 +51,11 @@ async function boot(page) {
     window.dispatchEvent(new Event('vzip:media-updated'));
   }, TAKES);
   await page.waitForTimeout(300);
-  await page.goto('/#/vocal-growth?period=month');   // 성장 › 나 › 월: 월별 리포트 (큰 정리 3번)
+  await page.goto('/#/growth-report/month');   // 성장 › 리포트 › this month: 월별 리포트
   await expect(page.locator('[data-gm-report="month"] [data-mbs-scope="song"]')).toBeVisible();
 }
-/** 나 at that month (what ‹ › leads to). */
-const month = async (page, key) => { await page.evaluate(h => { location.hash = h; }, '#/vocal-growth?period=month&month=' + key);
+/** The report of that month (what ‹ › leads to). */
+const month = async (page, key) => { await page.evaluate(h => { location.hash = h; }, '#/growth-report/month/' + key);
   await expect(page.locator('[data-gm-label]')).toContainText(key.slice(0, 4) + '년 ' + Number(key.slice(5)) + '월');
   await expect(page.locator('[data-gm-report="month"] [data-mbs-scope="song"]')).toBeVisible(); };
 const intonation = page => page.locator('[data-growth-metric="intonation"] .growth-stat-number');

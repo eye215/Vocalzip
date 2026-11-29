@@ -109,7 +109,7 @@ test('home shows 지난주 요약 on Monday and opens the seeded week; reading i
   await expect(row).toContainText('연습 1시간 · 3일');
   const before = await page.evaluate(() => ({db:JSON.stringify(VZ.db),writes:window.__serverWrites.length}));
   await row.click();
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week&week=2026-11-09$/);   // 성장 › 나, 주 · 지난주 (큰 정리 3번)
+  await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-09$/);   // 성장 › 리포트 › 주간 요약 · 지난주
   const s = summary(page);
   await expect(page.locator('[data-gm-period="week"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-gm-label]')).toHaveText('2026년 11월 9일 – 15일');
@@ -143,17 +143,17 @@ test('home shows 지난주 요약 on Monday and opens the seeded week; reading i
   await expect(page.locator('[data-home-upcoming]')).toBeHidden();
 });
 
-test('previous / next week with the ‹ › of 나, empty week and the old addresses',async({page})=>{
+test('previous / next week with the ‹ › of the report page, empty week and the old addresses',async({page})=>{
   await boot(page,{hash:'#/growth-flow?period=all'});
   await period(page, 'week');
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week$/);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-16$/);
   await expect(page.locator('[data-gm-week-ai]')).toContainText('주간 AI 종합은 아직 없어요');
   const s = summary(page), label = page.locator('[data-gm-label]'), move = d => page.locator('[data-gm-move="' + d + '"]');
   await expect(label).toHaveText('2026년 11월 16일 – 22일 이번 주');
   await expect(move(1)).toBeDisabled();
   await move(-1).click();
   await expect(label).toHaveText('2026년 11월 9일 – 15일');
-  await expect(page).toHaveURL(/week=2026-11-09/);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-09$/);
   await expect(s).toHaveAttribute('data-week', '2026-11-09');
   await move(-1).click();
   await expect(label).toHaveText('2026년 11월 2일 – 8일');
@@ -167,11 +167,11 @@ test('previous / next week with the ‹ › of 나, empty week and the old addre
   await expect(label).toHaveText('2026년 11월 16일 – 22일 이번 주');
   // The old addresses keep their week.
   await page.evaluate(() => {location.hash='#/weekly-summary?week=2026-10-26';});
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week&week=2026-10-26$/);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/2026-10-26$/);
   await expect(label).toHaveText('2026년 10월 26일 – 11월 1일');
   await expect(s.locator('[data-ws-section=recordings] .ws-chips li').first()).toHaveText('곡1');
   await page.evaluate(() => {location.hash='#/growth-flow?period=week&week=2026-11-02';});
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week&week=2026-11-02$/);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-02$/);
   await expect(s).toHaveAttribute('data-week', '2026-11-02');
   await period(page, 'month');
   await expect(page.locator('[data-gm-report="month"] [data-month-section="results"]')).toBeVisible();
@@ -190,9 +190,9 @@ test('320px: no horizontal overflow and 44px controls',async({page})=>{
   await boot(page,{hash:'#/weekly-summary?week=2026-11-09'});
   await expect(summary(page).locator('[data-ws-minutes]')).toHaveText('1시간');
   await noOverflow(page);
-  await openPeriods(page);                       // 주 · 월 · 전체 and ‹ › open from the period pill (새 디자인)
+  await openPeriods(page);                       // 주 · 월 · 전체 and ‹ › are on the report page itself
   await noOverflow(page);
-  for (const selector of ['[data-gm-period-open]','[data-gm-move="-1"]','[data-gm-move="1"]','[data-ws-image]','[data-ws-copy]','[data-gm-period]']) {
+  for (const selector of ['[data-gm-move="-1"]','[data-gm-move="1"]','[data-ws-image]','[data-ws-copy]','[data-gm-period]']) {
     const box = await page.locator(selector).first().boundingBox();
     expect(box.height, selector).toBeGreaterThanOrEqual(44);
     expect(box.width, selector).toBeGreaterThanOrEqual(44);

@@ -4,7 +4,7 @@
  *
  * Built on app/growth-next-model.js build() with the inputs 성장 › 나 always gave it (전체 분석 recommendations through
  * the shared VZ.growthModel, the latest 월별 추천 연습, VZ.practiceTips, 발성 정밀 측정 results), so 홈 · 오늘의 목표 시트 ·
- * 성장 › 나 · this list read the same order and the same merging. Nothing is stored: it is derived on every call.
+ * 성장 › 요약 · this list read the same order and the same merging. Nothing is stored: it is derived on every call.
  *   media    the recordings the screen already holds (VZ.media.cached() when left out) — home passes its own list
  *   results  발성 정밀 측정 results when the screen read them; otherwise the last ones read (loadPrecision)
  *   tips     VZ.practiceTips(…) the screen worked out itself (곡 분석: one song's takes, minus what it shows as better);
@@ -79,8 +79,8 @@ function goOf(it) {
     case 'goal': case 'routine': return {href:'#/home', label:'오늘 목표에서 하기'};
     case 'ai-draft': {
       const ref = a.ref?.kind;
-      if (ref === 'overall-ai') return {href:'#/vocal-growth?period=all', label:'AI 코치 보기'};
-      if (ref === 'monthly-ai') return {href:'#/vocal-growth?period=month', label:'AI 코치 보기'};
+      if (ref === 'overall-ai') return {href:'#/growth-report/all', label:'AI 코치 보기'};
+      if (ref === 'monthly-ai') return {href:'#/growth-report/month', label:'AI 코치 보기'};
       return {href:a.href || '#/practice-review', label:ref === 'ai-review' ? 'AI 초안 보기' : '곡 분석에서 보기'};
     }
     default: return null;

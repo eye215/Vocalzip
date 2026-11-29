@@ -46,7 +46,7 @@ V.weeklySummaryHomeRow=()=>{
   const s=build(M.cached?.()||[],last,{today,growth:false});
   if(s.empty||s.start!==last)return null;
   return {key:'weekly',icon:'',label:'지난주 요약',value:'연습 '+W.minutesLabel(s.practice.minutes)+' · '+s.practice.days+'일',
-   aria:'지난주 요약 보기, 연습 '+W.minutesLabel(s.practice.minutes)+', '+s.practice.days+'일',action:()=>V.nav('#/vocal-growth?period=week&week='+last)};   // 성장 › 나, 주 · 지난주 (큰 정리 3번)
+   aria:'지난주 요약 보기, 연습 '+W.minutesLabel(s.practice.minutes)+', '+s.practice.days+'일',action:()=>V.nav('#/growth-report/week/'+last)};   // 성장 › 리포트 › 주간 요약 · 지난주
  }catch{return null;}
 };
 
@@ -92,7 +92,7 @@ function growthCard(s){
  const items=g.items.map(x=>'<li class="ws-growth"><strong>'+e(x.title)+'</strong>'+
   (x.lines.length?x.lines.map(l=>'<p><span class="ws-state '+(STATE_CLASS[l.state]||'neutral')+'">'+e(l.title+' · '+l.label)+'</span><small>'+e(l.text)+'</small>'+(l.basis?'<small class="ws-basis">'+e(l.basis)+'</small>':'')+'</p>').join('')
    :'<p><span class="ws-state hold">판정 보류</span><small>'+e(x.holdText)+'</small></p>')+'</li>').join('');
- return card('growth','성장','<ul class="ws-growth-list">'+items+'</ul>'+(g.more?'<p class="ws-note">분석한 곡 '+g.more+'곡 더 · <a href="#/vocal-growth?period=all" data-growth-replace>성장 분석 보기</a></p>':'')+
+ return card('growth','성장','<ul class="ws-growth-list">'+items+'</ul>'+(g.more?'<p class="ws-note">분석한 곡 '+g.more+'곡 더 · <a href="#/vocal-analysis">성장 분석 보기</a></p>':'')+
   '<p class="ws-note">이번 주 녹음과 그 전에 부른 같은 곡을 비교해요. 최고음이나 파사지오로는 판단하지 않아요.</p>');
 }
 function lessonsCard(s){
@@ -209,12 +209,12 @@ async function mount(host,{week=''}={}){
  try{const fresh=await M.list();if(my!==request||!host.isConnected)return;items=fresh;paint();}
  catch(err){if(my===request&&host.isConnected&&!items.length)host.insertAdjacentHTML('afterbegin','<p class="ws-note" role="status">녹음 목록을 불러오지 못해 녹음·성장 항목은 빠졌을 수 있어요.</p>');}
 }
-/* 큰 정리 3번: 주간 요약 is the report of 성장 › 나 with 주 chosen (app/growth-month.js mounts it under the period switch;
- * ‹ › there steps through the weeks). Its old addresses lead there, keeping the week. Shared with 나: build (with the
- * 연습 녹음 포함 switch) and the 성장 card. */
+/* 주간 요약 is the report of a week in 성장 › 리포트 (#/growth-report/week/<monday>, app/growth-month.js mounts it under
+ * the period switch; ‹ › there steps through the weeks). Its old addresses lead there, keeping the week. Shared with
+ * 곡마다 자세히: build (with the 연습 녹음 포함 switch) and the 성장 card. */
 V.weeklySummary={mount,leave:()=>{request++;},build,growthHtml:s=>growthCard(s)};
 V.route('weekly-summary',{title:'성장',tab:'growth',noAutoRefresh:true,
  render:()=>'',
- mount(main,r){const week=r?.query?.get('week')||'';location.replace('#/vocal-growth?period=week'+(week?'&week='+encodeURIComponent(week):''));}
+ mount(main,r){const week=r?.query?.get('week')||'';location.replace('#/growth-report/week'+(/^\d{4}-\d{2}-\d{2}$/.test(week)?'/'+week:''));}
 });
 })();

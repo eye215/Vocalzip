@@ -69,29 +69,38 @@ const current = page => page.locator('.growth-top-tabs a[aria-current="page"]');
 const overflow = page => page.evaluate(() => ({wide:document.documentElement.scrollWidth > innerWidth + 1,
   over:[...document.querySelectorAll('#view *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length}));
 
-test('성장 opens on 이번 달 with three tabs; the period control stays a separate control inside it', async ({page}) => {
+test('성장 opens on 요약 with three tabs (요약 · 지표 · 곡); the period pill sits in the header and opens its own control', async ({page}) => {
   await page.setViewportSize({width:375, height:812});
   await boot(page);
   await page.locator('.v-nav a[data-nav="growth"]').click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
   await expect(page.locator('#top h1')).toHaveText('성장');
-  await expect(tabs(page)).toHaveText(['나', '곡', '기록']);
-  await expect(current(page)).toHaveText('나');
-  await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');   // 월별 by default
+  await expect(tabs(page)).toHaveText(['요약', '지표', '곡']);
+  await expect(current(page)).toHaveText('요약');
+  await expect(page.locator('#top [data-growth-report-link]')).toHaveAttribute('href', '#/growth-report');
+  await expect(page.locator('#top [data-growth-archive], #top a[aria-label="설정"]')).toHaveCount(0);   // 보관함 is inside 리포트 now
+  await expect(page.locator('#top [data-gm-period-open]')).toBeVisible();
   await period(page, 'week');
-  await expect(page.locator('[data-gm-section="done"] h2')).toHaveText('이번 주에 한 것');
-  await expect(current(page)).toHaveText('나');           // changing the period redraws the content, not the tabs
+  await expect(page.locator('[data-gm-period="week"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-gm-word-basis]')).toContainText('지난주와 비교');
+  await expect(current(page)).toHaveText('요약');           // changing the period redraws the content, not the tabs
   expect(await page.evaluate(() => { const t = document.querySelector('.growth-top-tabs').getBoundingClientRect(), p = document.querySelector('.growth-view-tabs').getBoundingClientRect(); return t.bottom <= p.top; })).toBe(true);
   for (const a of await tabs(page).all()) expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  // The former 결과 리포트 (전체 · 월별 · 주간) is the report of the period, its own row right here (큰 정리 3번).
+  // The former 결과 리포트 (전체 · 월별 · 주간) is the report of the period: its own page, from the 한마디's link.
   await openReport(page);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/\d{4}-\d{2}-\d{2}$/);
   await expect(page.locator('[data-gm-report="week"]')).toBeVisible();
   await expect(page.locator('[data-gm-flow]')).toHaveCount(0);
+  await page.locator('[data-back]').click();
+  await expect(page).toHaveURL(/#\/vocal-growth/);
   await period(page, 'all');
-  await expect(page.locator('[data-gm-report="all"] [data-overall-body]')).toBeVisible();
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
-  // The period is kept on the device: 곡 and back to 나 open 전체 again.
+  // The period is kept on the device: 지표, 곡 and back to 요약 open 전체 again.
   await tabs(page).nth(1).click();
+  await expect(page).toHaveURL(/#\/growth-metrics$/);
+  await expect(page.locator('#top [data-gm-pill-text]')).toHaveText('전체');
+  await tabs(page).nth(2).click();
+  await expect(page.locator('#top [data-gm-period-open]')).toHaveCount(0);      // 곡 does not read the period
   await tabs(page).nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
   await expect(page.locator('[data-gm-period="week"]')).toHaveAttribute('aria-pressed', 'false');
@@ -103,7 +112,7 @@ test('곡: songs with an analysed take and their real counts (the rest folded as
   await page.setViewportSize({width:375, height:812});
   await boot(page, {comparisonReports:[{id:'r1', kind:'vocal-lab', songId:'s1', song:'Defying Gravity', created:Date.now(), mediaIds:['a5', 'a6'], snapshots:[]}]});
   await page.goto('/#/vocal-growth');
-  await tabs(page).nth(1).click();
+  await tabs(page).nth(2).click();
   await expect(page).toHaveURL(/#\/vocal-analysis$/);
   await expect(current(page)).toHaveText('곡');
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
@@ -139,7 +148,7 @@ test('곡: songs with an analysed take and their real counts (the rest folded as
 test('older links keep their screens; a bare #/vocal-lab lands on 곡 without trapping 뒤로', async ({page}) => {
   await boot(page, {comparisonReports:[{id:'r1', kind:'vocal-lab', songId:'s1', song:'Defying Gravity', created:Date.now(), mediaIds:['a5', 'a6'], snapshots:[]}]});
   await page.goto('/#/vocal-growth');
-  await expect(current(page)).toHaveText('나');
+  await expect(current(page)).toHaveText('요약');
   await page.evaluate(() => { location.hash = '#/vocal-lab'; });
   await expect(page).toHaveURL(/#\/vocal-analysis$/);
   await expect(page.locator('[data-hub-song]').first()).toBeVisible();
@@ -160,27 +169,37 @@ test('older links keep their screens; a bare #/vocal-lab lands on 곡 without tr
   expect(page.__errors).toEqual([]);
 });
 
-test('기록: only its three groups — 지난 리포트 · 소리 깊이 보기 · 기준 — each row with what it answers and its state; fits 320px', async ({page}) => {
+test('리포트: 월간 리포트 · AI 종합 · 주간 요약 · 깊이 보기 · 기준, each row with its state; fits 320px; #/growth-lab leads here', async ({page}) => {
   await page.setViewportSize({width:320, height:640});
   await boot(page, {practices:ROOM, comparisonReports:[{id:'r1', kind:'vocal-lab', songId:'s1', song:'Defying Gravity', created:Date.now(), mediaIds:['a5', 'a6'], snapshots:[]}]});
-  await page.evaluate(() => { location.hash = '#/growth-lab'; });
-  await expect(page).toHaveURL(/#\/growth-lab$/);
-  await expect(current(page)).toHaveText('기록');
+  await page.evaluate(() => { location.hash = '#/vocal-growth'; });
+  await page.locator('#top [data-growth-report-link]').click();
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  await expect(page.locator('#top h1')).toHaveText('리포트');
+  await expect(page.locator('.growth-top-tabs')).toHaveCount(0);
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
-  // 지난 리포트 · 소리 깊이 보기 · 기준, in this order (큰 정리 3번). 주간 요약 · 월별 · 전체 리포트 · 달라진 것 자세히 are
-  // 성장 › 나's period switch now: no row here.
-  await expect(page.locator('[data-lab-group] h2')).toHaveText(['지난 리포트', '소리 깊이 보기', '기준']);
-  expect(await page.locator('[data-lab-group="archive"] [data-lab-tool]').evaluateAll(els => els.map(e => e.dataset.labTool))).toEqual(['reports']);   // no month kept yet
-  expect(await page.locator('[data-lab-group="deep"] [data-lab-tool]').evaluateAll(els => els.map(e => e.dataset.labTool))).toEqual(['take', 'precision', 'precision-report', 'voice-path', 'mr']);
-  expect(await page.locator('[data-lab-group="records"] [data-lab-tool]').evaluateAll(els => els.map(e => e.dataset.labTool))).toEqual(['basis', 'ear']);
-  await expect(page.locator('[data-lab-tool] .item-title')).toHaveText(['리포트 보관함', '녹음 하나 분석', '발성 정밀 측정', '발성 정밀 리포트', '소리 길 흔적 · 시험판', 'MR로 다시 분석', '분석 기준·뺀 것 목록', '귀와 숫자 표 전체']);
-  for (const gone of ['changes', 'month-report', 'all-report', 'week-report']) await expect(page.locator('[data-lab-tool="' + gone + '"]')).toHaveCount(0);
-  await expect(page.locator('#view [href^="#/growth-flow"], #view [href="#/growth-changes"]')).toHaveCount(0);
-  for (const row of await page.locator('[data-lab-tool]').all()) {
-    expect((await row.locator('.item-sub').innerText()).trim().length).toBeGreaterThan(8);   // one line of what it answers
-    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  }
-  for (const [key, href] of [['voice-path', '#/voice-path'], ['precision', '#/precision-measurement'], ['precision-report', '#/precision-report'], ['reports', '#/lab-reports'], ['ear', '#/growth-ear'], ['basis', '#/growth-basis']])
+  await page.locator('[data-back]').click();                                   // 뒤로 returns to 성장
+  await expect(page).toHaveURL(/#\/vocal-growth$/);
+  await page.evaluate(() => { location.hash = '#/growth-lab'; });              // the former 기록 tab
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  await expect(page.locator('[data-gr-card] h2')).toHaveText(['월간 리포트', 'AI 종합', '주간 요약']);
+  await expect(page.locator('.gr-label')).toHaveText('깊이 보기');
+  // 월간 리포트: this month (진행 중), then the months that ended — kept by 월별 리포트 itself when 성장 opened — and 전체.
+  // 주간 요약: 이번 주 · 지난주.
+  const thisMonth = await page.evaluate(() => VZ.today().slice(0, 7));
+  const kept = await page.evaluate(() => (VZ.db.monthlyGrowthReports || []).map(r => r.month).sort().reverse());
+  expect(kept.length).toBeGreaterThan(0);
+  expect(await page.locator('[data-gr-month]').evaluateAll(els => els.map(e => e.dataset.grMonth))).toEqual([thisMonth, ...kept]);
+  await expect(page.locator('[data-gr-month] .gr-chip')).toHaveText('진행 중');
+  await expect(page.locator('[data-gr-all]')).toHaveAttribute('href', '#/growth-report/all');
+  await expect(page.locator('[data-gr-week]')).toHaveCount(2);
+  await expect(page.locator('[data-gr-ai]')).toHaveAttribute('href', '#/growth-report/all?ai=1');
+  await expect(page.locator('[data-gr-ai-last]')).toHaveText('아직 받은 적 없어요');
+  expect(await page.locator('[data-lab-group="deep"] [data-lab-tool]').evaluateAll(els => els.map(e => e.dataset.labTool))).toEqual(['take', 'precision', 'precision-report', 'voice-path', 'mr', 'reports']);
+  expect(await page.locator('[data-lab-group="records"] [data-lab-tool]').evaluateAll(els => els.map(e => e.dataset.labTool))).toEqual(['basis', 'ear', 'practice-stats']);
+  await expect(page.locator('[data-lab-tool] strong')).toHaveText(['녹음 하나 분석', '발성 정밀 측정', '발성 정밀 리포트', '소리 길 흔적', 'MR로 다시 분석', '저장한 비교 리포트', '분석 기준', '귀와 숫자 표', '연습 시간 자세히']);
+  for (const row of await page.locator('#view .gr-row').all()) expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  for (const [key, href] of [['voice-path', '#/voice-path'], ['precision', '#/precision-measurement'], ['precision-report', '#/precision-report'], ['reports', '#/lab-reports'], ['ear', '#/growth-ear'], ['basis', '#/growth-basis'], ['practice-stats', '#/practice-stats']])
     await expect(page.locator('[data-lab-tool="' + key + '"]')).toHaveAttribute('href', href);
   // States are what is really there: counted, or said to be nothing yet — never a made-up number.
   const state = key => page.locator('[data-lab-state="' + key + '"]');
@@ -189,41 +208,48 @@ test('기록: only its three groups — 지난 리포트 · 소리 깊이 보기
   await expect(state('precision')).toHaveText('아직 없음');
   await expect(state('precision-report')).toHaveText('아직 없음');
   await expect(state('voice-path')).toHaveText('아직 없음');
+  await expect(page.locator('[data-lab-tool="voice-path"]')).toContainText('시험판');
   await expect(state('mr')).toHaveText('MR 올린 곡 없음');
   await expect(state('ear')).toHaveText('아직 없음');
   await expect(state('reports')).toHaveAttribute('data-state', 'ok');
   await expect(state('ear')).toHaveAttribute('data-state', 'none');
-  // No practice screens here any more: they are on 오늘 › 연습하기, and the lead says so.
-  for (const sel of ['[data-hub-room]', '[data-hub-check]', '[data-hub-set]', '[data-hub-review]', '[data-hub-result]', '[data-hub-training]', '[data-precision-entry]', '[data-lab-note]', '[data-lab-tool="flow"]'])
+  // No practice screens here: they are on 오늘 › 연습하기.
+  for (const sel of ['[data-hub-room]', '[data-hub-check]', '[data-hub-set]', '[data-hub-review]', '[data-hub-training]', '[data-precision-entry]', '[data-lab-note]'])
     await expect(page.locator(sel)).toHaveCount(0);
   await expect(page.locator('#view')).not.toContainText(/노래 연습실|보이스 체크|연습 세트|보컬 트레이닝|추천 연습/);
-  await expect(page.locator('[data-lab-lead]')).toContainText('연습은 오늘 탭에서 해요');
   expect(await overflow(page)).toEqual({wide:false, over:0});
-  for (const a of await tabs(page).all()) { const b = await a.boundingBox(); expect(b.height).toBeGreaterThanOrEqual(44); expect(b.x + b.width).toBeLessThanOrEqual(320); }
-  expect(await tabs(page).evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth))).toBe(true);   // no clipped label
-  // A report saved while the tab is open: the state word follows, the rows stay where they are.
+  // A report saved while the screen is open: the state word follows.
   await page.evaluate(() => VZ.change(d => { d.comparisonReports.push({id:'r2', kind:'vocal-lab', songId:'s2', song:'On My Own', created:Date.now(), mediaIds:['b1', 'b2'], snapshots:[]}); }, {silent:true}));
   await expect(state('reports')).toHaveText('저장 2개');
   await page.locator('[data-lab-tool="reports"]').click();
   await expect(page).toHaveURL(/#\/lab-reports$/);
   await expect(page.locator('.vl-reports .vl-report')).toHaveCount(2);
-  // 지난 리포트: a month 월별 리포트 kept by itself is a row of its own, opening 나 at that month.
-  await page.evaluate(() => VZ.change(d => { (d.monthlyGrowthReports ||= []).push({id:'monthly-growth:2026-10', month:'2026-10', created:1, recordingCount:4, analysisCount:3, metrics:[], growthModel:2, recommendations:[]}); }, {silent:true}));
+  // 월간 리포트: a month 월별 리포트 kept by itself is a row of its own, opening that month's report.
+  await page.evaluate(() => VZ.change(d => { (d.monthlyGrowthReports ||= []).push({id:'monthly-growth:2025-01', month:'2025-01', created:1, recordingCount:4, analysisCount:3,
+    metrics:[{key:'intonation', comparison:{state:'better'}}, {key:'stability', comparison:{state:'worse'}}], growthModel:2, recommendations:[]}); }, {silent:true}));
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-lab$/);
-  const kept = page.locator('[data-lab-group="archive"] [data-lab-tool="month:2026-10"]');
-  await expect(kept.locator('.item-title')).toHaveText('2026년 10월 월간 리포트');
-  await expect(kept).toHaveAttribute('href', '#/vocal-growth?period=month&month=2026-10');
-  await kept.click();
-  await expect(page.locator('[data-gm-label]')).toHaveText('2026년 10월');
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  const old = page.locator('[data-gr-month="2025-01"]');
+  await expect(old).toContainText('2025년 1월');
+  await expect(old).toContainText('녹음 4 · 좋아짐 1 · 아쉬움 1');
+  await expect(old).toHaveAttribute('href', '#/growth-report/month/2025-01');
+  await old.click();
+  await expect(page.locator('[data-gm-label]')).toHaveText('2025년 1월');
+  await expect(page.locator('#top h1')).toHaveText('2025년 1월 리포트');
   await expect(page.locator('[data-gm-report="month"] [data-month-section="results"]')).toBeVisible();
+  await page.locator('[data-back]').click();
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  // 주간 요약: this week's report.
+  await page.locator('[data-gr-week]').first().click();
+  await expect(page.locator('#top h1')).toHaveText('주간 요약');
+  await expect(page.locator('[data-gm-report="week"]')).toBeVisible();
   expect(page.__errors).toEqual([]);
 });
 
-test('연구소 › 녹음 하나 분석 picks a recording; MR로 다시 분석 says what is missing or asks which song', async ({page}) => {
+test('리포트 › 녹음 하나 분석 picks a recording; MR로 다시 분석 says what is missing or asks which song', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   await boot(page);
-  await page.evaluate(() => { location.hash = '#/growth-lab'; });
+  await page.evaluate(() => { location.hash = '#/growth-report'; });
   await page.locator('[data-lab-tool="take"]').click();
   const pick = page.getByRole('dialog', {name:'녹음 하나 분석'});
   await expect(pick.locator('[data-lab-take]')).toHaveCount(15);
@@ -241,7 +267,7 @@ test('연구소 › 녹음 하나 분석 picks a recording; MR로 다시 분석 
   await expect(page.locator('#top h1')).toHaveText('녹음 분석');      // not 보컬 분석: that was a tab's name too
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-lab$/);
+  await expect(page).toHaveURL(/#\/growth-report$/);
   // No song has an MR file: the row says so and the sheet says where to add one.
   await page.locator('[data-lab-tool="mr"]').click();
   await expect(page.locator('[data-lab-mr-empty]')).toContainText('MR 파일을 올린 곡이 아직 없어요');
@@ -257,10 +283,10 @@ test('연구소 › 녹음 하나 분석 picks a recording; MR로 다시 분석 
   expect(page.__errors).toEqual([]);
 });
 
-test('연구소 › 귀와 숫자 표 전체 and 분석 기준·뺀 것 목록 open the folded parts of 달라진 것 on their own pages', async ({page}) => {
+test('리포트 › 귀와 숫자 표 and 분석 기준 open the folded parts of 달라진 것 on their own pages', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   await boot(page);
-  await page.evaluate(() => { location.hash = '#/growth-lab'; });
+  await page.evaluate(() => { location.hash = '#/growth-report'; });
   await expect(page.locator('[data-lab-state="basis"]')).toHaveText(/^뺀 것 \d+개$/);
   const excluded = Number((await page.locator('[data-lab-state="basis"]').innerText()).match(/\d+/)[0]);
   await page.locator('[data-lab-tool="basis"]').click();
@@ -276,7 +302,7 @@ test('연구소 › 귀와 숫자 표 전체 and 분석 기준·뺀 것 목록 o
   await expect(page.locator('[data-gc-excluded-page] [data-gc-excluded-item]').first().locator('span')).not.toBeEmpty();   // each with its reason
   expect(await overflow(page)).toEqual({wide:false, over:0});
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-lab$/);
+  await expect(page).toHaveURL(/#\/growth-report$/);
   // 귀와 숫자: nothing made up without a verdict; the page says how to leave one.
   await page.locator('[data-lab-tool="ear"]').click();
   await expect(page).toHaveURL(/#\/growth-ear$/);
@@ -299,19 +325,24 @@ test('empty account: each tab says what is missing instead of showing numbers', 
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect(page.locator('[data-growth-analysis]')).toContainText('먼저 곡을 추가해 주세요.');
   await expect(page.locator('[data-hub-reports]')).toContainText('저장한 리포트가 아직 없어요');
-  await tabs(page).nth(2).click();
-  await expect(page).toHaveURL(/#\/growth-lab$/);
+  await page.locator('#top [data-growth-report-link]').click();
+  await expect(page).toHaveURL(/#\/growth-report$/);
   for (const key of ['voice-path', 'precision', 'precision-report', 'take', 'reports', 'ear']) await expect(page.locator('[data-lab-state="' + key + '"]')).toHaveText('아직 없음');
   await expect(page.locator('[data-lab-state="mr"]')).toHaveText('MR 올린 곡 없음');
   await expect(page.locator('[data-lab-state="basis"]')).toHaveText('뺀 것 없음');
   await expect(page.locator('[data-lab-state][data-state="ok"]')).toHaveCount(0);
+  await page.locator('[data-back]').click();
   await tabs(page).nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
-  await expect(current(page)).toHaveText('나');
-  await expect(page.locator('[data-gm-tile="minutes"] strong')).toHaveText('0분');
+  await expect(current(page)).toHaveText('요약');
   await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
-  // 나 says there is nothing to compare yet (under 곡마다 자세히, with the part that is missing).
-  await page.locator('[data-gme-changes]').click();
+  await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
+  // 지표 says it too, per song.
+  await tabs(page).nth(1).click();
+  await expect(page.locator('[data-gm-where-empty]')).toBeVisible();
+  await expect(page.locator('[data-gm-range-empty]')).toBeVisible();
+  // 곡마다 자세히 says there is nothing to compare yet (with the part that is missing).
+  await page.locator('[data-gm-to-changes]').click();
   await expect(page.locator('[data-gme-line-empty]')).toBeVisible();
   await expect(page.locator('[data-growth-changes] [data-gc-empty="songs"]')).toBeVisible();
   expect(page.__errors).toEqual([]);

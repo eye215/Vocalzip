@@ -1,13 +1,17 @@
-/* 성장 › 기록 (#/growth-lab; it was 연구소) — the third tab of 성장 (성장 v2): the past reports and the deep tools. Each
- * row says what it answers and what is there now ("결과 3개", "아직 없음"). Three groups (큰 정리 3번):
- *   지난 리포트    the months 월별 리포트 kept by itself (monthlyGrowthReports → 성장 › 나 at that month) · 리포트 보관함
- *   소리 깊이 보기  녹음 하나 분석 · 발성 정밀 측정 · 발성 정밀 리포트 · 소리 길 흔적 · MR로 다시 분석
- *   기준          분석 기준·뺀 것 목록 (#/growth-basis) · 귀와 숫자 표 전체 (#/growth-ear)
- * 주간 요약 · 월별 · 전체 리포트 · 달라진 것 자세히 are 성장 › 나 itself now (its period switch); their old addresses lead there.
- * The things you DO (오늘 연습 세트, 매일 보이스 체크, 노래 연습실, 보컬 트레이닝) are on 오늘 › 연습하기
- * (design-system/student-home-app.js); the former 보컬 트레이닝 addresses lead there (app/growth-hub.js).
- * Read-only: every count is worked out on each draw from what is already kept (the library, the 정밀 측정 and 소리 길
- * stores of this device). Nothing is stored, moved or deleted here. */
+/* 성장 › 리포트 (#/growth-report; it was the 기록 tab, before that 연구소) — the screen behind the 리포트 pill of 성장's
+ * header (성장 구조 정리, 2026-11-29, design GrowReport). One card per kind of report, each row saying what is there now:
+ *   월간 리포트   this month (진행 중, kept by itself when it ends) and the months 월별 리포트 kept (monthlyGrowthReports),
+ *                newest first, then 전체 — each opens that period's report (#/growth-report/month/<YYYY-MM> · /all,
+ *                app/growth-month.js)
+ *   AI 종합       전체 리포트's AI 종합 (app/overall-growth-ui.js): the button opens 전체 리포트 and presses its own button,
+ *                which says what is sent before anything goes (보내기 · 취소)
+ *   주간 요약     이번 주 · 지난주 (#/growth-report/week/<monday>; ‹ › there for the weeks before)
+ *   깊이 보기     녹음 하나 분석 · 발성 정밀 측정 · 발성 정밀 리포트 · 소리 길 흔적 (시험판) · MR로 다시 분석 · 저장한 비교
+ *                리포트 (#/lab-reports)
+ *   기준          분석 기준·뺀 것 (#/growth-basis) · 귀와 숫자 표 (#/growth-ear) · 연습 시간 자세히 (#/practice-stats)
+ * An address with a period (#/growth-report/<week|month|all>/…) is that period's report (VZ.growthPeriodPage).
+ * Read-only apart from 월별 리포트's own monthly archive (as opening its report always did): every count is worked out
+ * on each draw from what is already kept (the library, the 정밀 측정 and 소리 길 stores of this device). */
 (() => {
 'use strict';
 const V = window.VZ, M = V?.media;
@@ -18,33 +22,25 @@ const owner = () => window.vzipCloudUserId?.() || window.VzipAccountScope?.owner
 const practice = () => !!V.growthSong?.practice?.();
 const dayOf = m => window.VzipGrowthDataset?.dateOf(m) ?? M.dateOf(m);
 const shortDate = d => d ? V.dateLabel(d).replace(/ \(.*$/, '') : '';
+const todayOf = () => window.VzipGrowthDataset?.koreaDay?.(Date.now()) || V.today();
 const NONE = '아직 없음';
 let request = 0, view = null;   // view: {host, items, results (정밀 측정: undefined reading · null none · list), paths}
 
 /* ---------- the rows ---------- */
-// [key, icon, name, what it answers, href ('' = a button), shown()]
-const GROUPS = [
-  // The months 월별 리포트 kept by itself (app/monthly-growth.js archiveMonths) are added in front of these rows.
-  ['archive', '지난 리포트', [
-    ['reports', 'folder-open', '리포트 보관함', '저장한 곡 분석 리포트 · 비교 메모를 다시 봐요', '#/lab-reports', () => true]
-  ]],
-  ['deep', '소리 깊이 보기', [
-    ['take', 'chart-line', '녹음 하나 분석', '녹음을 직접 골라 그 녹음의 음높이와 측정값을 봐요', '', () => true],
-    ['precision', 'microphone', '발성 정밀 측정', '편안한 음역에서 8가지 과제로 목소리를 재요', '#/precision-measurement', () => !!V.precisionMeasurement],
-    ['precision-report', 'waveform', '발성 정밀 리포트', '정밀 측정 결과를 지난 측정과 과제별로 견줘요', '#/precision-report', () => !!window.VzipPrecisionReport],
-    ['voice-path', 'path', '소리 길 흔적 · 시험판', '두 녹음에서 소리가 어디서 달라졌는지 나란히 봐요', '#/voice-path', () => !!window.VzipVoicePath],
-    ['mr', 'music-notes-minus', 'MR로 다시 분석', '반주를 빼고 목소리만 다시 재요', '', () => !!V.mrReanalyze]
-  ]],
-  ['records', '기준', [
-    ['basis', 'list-magnifying-glass', '분석 기준·뺀 것 목록', '무엇을 세고, 무엇을 왜 비교에서 뺐는지 봐요', '#/growth-basis', () => !!window.VzipGrowthChangesUI?.lab],
-    ['ear', 'ear', '귀와 숫자 표 전체', '귀로 들은 평가와 숫자가 같은 쪽으로 움직였는지 봐요', '#/growth-ear', () => !!window.VzipGrowthChangesUI?.lab && !!window.VzipEarAgreement]
-  ]]
+// [key, name, static word before the state ('' none), href ('' = a button), shown()]
+const DEEP = [
+  ['take', '녹음 하나 분석', '', '', () => true],
+  ['precision', '발성 정밀 측정', '', '#/precision-measurement', () => !!V.precisionMeasurement],
+  ['precision-report', '발성 정밀 리포트', '', '#/precision-report', () => !!window.VzipPrecisionReport],
+  ['voice-path', '소리 길 흔적', '시험판', '#/voice-path', () => !!window.VzipVoicePath],
+  ['mr', 'MR로 다시 분석', '', '', () => !!V.mrReanalyze],
+  ['reports', '저장한 비교 리포트', '', '#/lab-reports', () => true]
 ];
-/** 지난 리포트: one row per month 월별 리포트 kept by itself, newest first — it opens 성장 › 나 at that month. */
-const archiveRows = () => (V.db.monthlyGrowthReports || []).filter(r => /^\d{4}-\d{2}$/.test(r?.month || '') && !gone('monthlyGrowthReports', r.id))
-  .slice().sort((a, b) => b.month.localeCompare(a.month))
-  .map(r => ['month:' + r.month, 'calendar-check', r.month.slice(0, 4) + '년 ' + Number(r.month.slice(5, 7)) + '월 월간 리포트', '자동 보관 · 분석 ' + (r.analysisCount || 0) + '개 · 그달의 리포트를 나에서 봐요',
-    '#/vocal-growth?period=month&month=' + r.month, () => true]);
+const BASIS = [
+  ['basis', '분석 기준', '', '#/growth-basis', () => !!window.VzipGrowthChangesUI?.lab, '왜 뺐는지'],
+  ['ear', '귀와 숫자 표', '', '#/growth-ear', () => !!window.VzipGrowthChangesUI?.lab && !!window.VzipEarAgreement],
+  ['practice-stats', '연습 시간 자세히', '곡 · 기본기 · 녹음한 길이', '#/practice-stats', () => true]
+];
 const mrSongs = () => V.songsNewest().filter(s => V.mrReanalyze?.has(s));
 /** What each row has now: {key: [text, has something]}; '' while a store is still being read. */
 function states(v) {
@@ -65,23 +61,56 @@ function states(v) {
   out.basis = c ? n(c.excluded + c.earExcluded, '뺀 것 #개', '뺀 것 없음') : ['', false];
   return out;
 }
-const chev = '<i class="ph ph-caret-right chev" aria-hidden="true"></i>';
-// A row with no state of its own (the reports of 흐름·리포트) shows none.
-const stateChip = (key, st) => !st ? '' : chipOf(key, st);
-const chipOf = (key, [text, on]) => '<span class="growth-hub-chip growth-lab-state" data-lab-state="' + key + '" data-state="' + (on ? 'ok' : 'none') + '"' + (text ? '' : ' hidden') + '>' + e(text) + '</span>';
-function rowHtml([key, icon, title, sub, href], st) {
-  const inner = '<i class="ph ph-' + icon + '" aria-hidden="true"></i><span class="item-main"><span class="growth-hub-title"><span class="item-title">' + e(title) + '</span>' + stateChip(key, st) + '</span>' +
-    '<span class="item-sub">' + e(sub) + '</span></span>' + chev;
-  return href ? '<a class="item" href="' + href + '" data-lab-tool="' + key + '">' + inner + '</a>' : '<button type="button" class="item" data-lab-tool="' + key + '">' + inner + '</button>';
+const chev = '<svg class="gr-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>';
+const stateSpan = (key, [text, on]) => '<span class="gr-state" data-lab-state="' + key + '" data-state="' + (on ? 'ok' : 'none') + '"' + (text ? '' : ' hidden') + '>' + e(text) + '</span>';
+function toolRow([key, title, word, href, , after = ''], st) {
+  const sub = (word ? '<span>' + e(word) + '</span>' : '') + (st ? (word ? '<span class="gr-dot" aria-hidden="true"> · </span>' : '') + stateSpan(key, st) : '') + (after ? '<span> · ' + e(after) + '</span>' : '');
+  const inner = '<span class="gr-main gr-inline"><strong>' + e(title) + '</strong><span class="gr-sub">' + sub + '</span></span>' + chev;
+  return href ? '<a class="gr-row" href="' + href + '" data-lab-tool="' + key + '">' + inner + '</a>' : '<button type="button" class="gr-row" data-lab-tool="' + key + '">' + inner + '</button>';
+}
+const card = (key, title, body, side = '', label = '') => '<section class="gr-card" data-gr-card="' + key + '"' + (title ? ' aria-labelledby="gr-' + key + '"' : ' aria-label="' + e(label) + '"') + '>' +
+  (title ? '<header class="gr-head"><h2 id="gr-' + key + '">' + e(title) + '</h2>' + (side ? '<span>' + e(side) + '</span>' : '') + '</header>' : '') + body + '</section>';
+const monthName = key => (key.slice(0, 4) !== todayOf().slice(0, 4) ? key.slice(0, 4) + '년 ' : '') + Number(key.slice(5, 7)) + '월';
+const lastDay = key => { const [y, m] = key.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+/** 월간 리포트: this month (진행 중), the months 월별 리포트 kept, newest first, then 전체. */
+function monthsHtml() {
+  const now = todayOf().slice(0, 7);
+  const saved = (V.db.monthlyGrowthReports || []).filter(r => /^\d{4}-\d{2}$/.test(r?.month || '') && r.month !== now && !gone('monthlyGrowthReports', r.id))
+    .slice().sort((a, b) => b.month.localeCompare(a.month));
+  const row = (key, sub, chip = '') => '<a class="gr-row" href="#/growth-report/month/' + key + '" data-gr-month="' + key + '"><span class="gr-main gr-inline"><strong>' + e(monthName(key)) + '</strong>' + chip +
+    '<span class="gr-sub">' + e(sub) + '</span></span>' + chev + '</a>';
+  const savedRow = r => {
+    const better = (r.metrics || []).filter(x => x.comparison?.state === 'better').length, worse = (r.metrics || []).filter(x => x.comparison?.state === 'worse').length;
+    return row(r.month, ['녹음 ' + (r.recordingCount ?? r.analysisCount ?? 0), better ? '좋아짐 ' + better : '', worse ? '아쉬움 ' + worse : '', !better && !worse ? '비교 전' : ''].filter(Boolean).join(' · '));
+  };
+  const SHOW = 5, more = saved.slice(SHOW);
+  return row(now, Number(now.slice(5, 7)) + '월 ' + lastDay(now) + '일까지 · 끝나면 자동 보관', '<span class="gr-chip">진행 중</span>') + saved.slice(0, SHOW).map(savedRow).join('') +
+    (more.length ? '<details class="gr-more" data-gr-more><summary class="gr-row"><span class="gr-main"><strong>지난 리포트 ' + more.length + '개 더</strong></span>' + chev + '</summary>' + more.map(savedRow).join('') + '</details>' : '') +
+    '<a class="gr-row" href="#/growth-report/all" data-gr-all><span class="gr-main gr-inline"><strong>전체</strong><span class="gr-sub">처음부터 지금까지 · 음역 흐름</span></span>' + chev + '</a>';
+}
+function aiHtml() {
+  const found = (V.db.overallAiReports || []).find(x => x.id === 'overall-ai:all');
+  const last = found?.createdDate ? '마지막: ' + Number(found.createdDate.slice(5, 7)) + '월 ' + Number(found.createdDate.slice(8, 10)) + '일' : '아직 받은 적 없어요';
+  return '<p class="gr-text">지표 요약과 청취 기록만 보내요. 녹음 파일은 보내지 않아요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p>' +
+    '<div class="gr-ai"><a class="gr-ai-btn" href="#/growth-report/all?ai=1" data-gr-ai>AI 종합 받기</a><span class="gr-sub" data-gr-ai-last>' + e(last) + '</span></div>';
+}
+/** 주간 요약: 이번 주 and 지난주, with their recordings once the list is read. */
+function weeksHtml(v) {
+  const GM = window.VzipGrowthMonth;
+  if (!GM) return '';
+  const now = GM.period('week', todayOf()), last = GM.period('week', new Date(Date.parse(now.from + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10));
+  const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
+  const count = p => { if (!v.items) return ''; try { return ' · 녹음 ' + GM.done(V.db, v.items, {from:p.from, to:p.to, prev:null, today:todayOf()}).recordings; } catch { return ''; } };
+  return [[now, '이번 주'], [last, '지난주']].map(([p, name]) => '<a class="gr-row" href="#/growth-report/week/' + p.from + '" data-gr-week="' + p.from + '"><span class="gr-main gr-inline"><strong>' + name + '</strong><span class="gr-sub">' +
+    md(p.from) + '–' + md(p.to) + '<span data-gr-week-n>' + e(count(p)) + '</span></span></span>' + chev + '</a>').join('');
 }
 function html(v) {
-  const st = states(v);
-  return '<p class="growth-lab-lead" data-lab-lead>궁금할 때 더 깊이 들여다보는 도구예요. 연습은 <a href="#/home" data-home-practice>오늘 탭</a>에서 해요.</p>' +
-    GROUPS.map(([group, title, rows]) => {
-      const shown = (group === 'archive' ? archiveRows().concat(rows) : rows).filter(r => r[5]());
-      return shown.length ? '<section class="growth-lab-group" data-lab-group="' + group + '" aria-labelledby="growth-lab-' + group + '"><h2 class="sec" id="growth-lab-' + group + '">' + title + '</h2>' +
-        '<div class="list icons growth-hub-list" data-lab-tools>' + shown.map(r => rowHtml(r, st[r[0]] || (r[0] in st ? ['', false] : null))).join('') + '</div></section>' : '';
-    }).join('') +
+  const st = states(v), rows = (list, st) => list.filter(r => r[4]()).map(r => toolRow(r, r[0] in st ? st[r[0]] : null)).join('');
+  return card('months', '월간 리포트', monthsHtml(), '자동 보관') +
+    (window.VzipOverallGrowthUI ? card('ai', 'AI 종합', aiHtml()) : '') +
+    card('weeks', '주간 요약', weeksHtml(v)) +
+    '<h2 class="gr-label" id="gr-deep-title">깊이 보기</h2><section class="gr-card" data-gr-card="deep" data-lab-group="deep" aria-labelledby="gr-deep-title" data-lab-tools>' + rows(DEEP, st) + '</section>' +
+    '<section class="gr-card" data-gr-card="basis" data-lab-group="records" aria-label="분석 기준과 연습 시간" data-lab-tools>' + rows(BASIS, st) + '</section>' +
     '<p class="small muted growth-disclaimer">수치는 음성 측정에 기반한 참고 정보예요. 발성 건강을 진단하지 않아요.</p>';
 }
 /** Only the state words change after the first draw, so a row never moves under a finger. */
@@ -91,7 +120,15 @@ function paintStates(v) {
     const [text, on] = st[chip.dataset.labState] || ['', false];
     if (chip.textContent !== text) chip.textContent = text;
     chip.dataset.state = on ? 'ok' : 'none'; chip.hidden = !text;
+    const dot = chip.previousElementSibling;
+    if (dot?.classList.contains('gr-dot')) dot.hidden = !text;
   });
+  const weeks = v.host.querySelector('[data-gr-card="weeks"]');
+  if (weeks) weeks.innerHTML = '<header class="gr-head"><h2 id="gr-weeks">주간 요약</h2></header>' + weeksHtml(v);
+  const months = v.host.querySelector('[data-gr-card="months"]');
+  if (months) months.innerHTML = '<header class="gr-head"><h2 id="gr-months">월간 리포트</h2><span>자동 보관</span></header>' + monthsHtml();
+  const ai = v.host.querySelector('[data-gr-ai-last]'), fresh = document.createElement('div');
+  if (ai) { fresh.innerHTML = aiHtml(); ai.replaceWith(fresh.querySelector('[data-gr-ai-last]')); }
 }
 
 /* ---------- MR로 다시 분석: choose a song that has an MR file ---------- */
@@ -150,7 +187,7 @@ async function openTake() {
     }});
 }
 
-/* ---------- the tab ---------- */
+/* ---------- the screen ---------- */
 /** The 발성 정밀 측정 results of this account (its own device store, read-only): a list, or null when there is none. */
 async function readPrecision() {
   if (!window.VzipPrecisionStore) return null;
@@ -172,15 +209,26 @@ async function mount(host) {
   ]);
   if (!alive()) return;
   Object.assign(v, {items, results, paths});
+  // 월별 리포트 keeps the months that ended by itself when 성장 opens (app/monthly-growth.js), so the list is complete.
+  try { V.growthReport?.archive?.(items); } catch (error) { console.error(error); }
   paintStates(v);
 }
-const here = () => document.body.dataset.vzRoute === 'growth-lab' && view?.host?.isConnected ? view : null;
-V.route('growth-lab', {title:'성장', tab:'growth', noAutoRefresh:true, actions:() => V.growthHub?.archive?.() || '',
-  render:() => V.growthTabs('lab') + '<div class="growth-hub growth-lab" data-growth-lab></div>',
-  mount(main) { mount(main.querySelector('[data-growth-lab]')); },
-  leave() { request++; }
+const here = () => document.body.dataset.vzRoute === 'growth-report' && view?.host?.isConnected ? view : null;
+const P = () => V.growthPeriodPage;
+const periodOf = r => P()?.ask?.(r) || null;
+V.route('growth-report', {title:r => periodOf(r) ? P().title(r) : '리포트', back:true, tab:'growth', noAutoRefresh:true,
+  render:r => periodOf(r) ? P().render(r) : '<div class="gr" data-growth-report></div>',
+  mount(main, r) {
+    // An address with a period is that period's report (app/growth-month.js); anything else after the name is the list.
+    if (periodOf(r)) { view = null; P().mount(main, r); return; }
+    if (r?.params?.length) { location.replace('#/growth-report'); return; }
+    mount(main.querySelector('[data-growth-report]'));
+  },
+  leave() { request++; P()?.leave?.(); }
 });
-// A report saved, a recording analysed or re-sorted while the tab is open: the state words follow.
+// The 기록 tab became this screen (성장 구조 정리): its address leads here (replaced).
+V.route('growth-lab', {title:'리포트', tab:'growth', render:() => '', mount() { location.replace('#/growth-report'); }});
+// A report saved, a recording analysed or re-sorted while the screen is open: the state words follow.
 window.addEventListener('vzip:data-changed', () => { const v = here(); if (v) paintStates(v); });
 for (const name of ['vzip:v6-media', 'vzip:analysis-saved', 'vzip:listen-verdicts']) window.addEventListener(name, async () => {
   const v = here();
@@ -192,8 +240,8 @@ for (const name of ['vzip:v6-media', 'vzip:analysis-saved', 'vzip:listen-verdict
 
 /* ---------- 귀와 숫자 표 전체 · 분석 기준·뺀 것 목록: the folded parts of 달라진 것, opened on their own page ---------- */
 const ruleLine = () => '<p class="growth-lab-rule" data-lab-rule>' + (practice()
-  ? '지금까지의 모든 기간 · 노래 연습실·트레이닝 연습 녹음도 넣어 셌어요. 성장 › 이번 달의 연습 녹음 포함을 끄면 곡 녹음만 세요.'
-  : '지금까지의 모든 기간 · 곡 녹음만 셌어요. 성장 › 이번 달에서 연습 녹음 포함을 켜면 연습 녹음도 넣어 세요.') + '</p>';
+  ? '지금까지의 모든 기간 · 노래 연습실·트레이닝 연습 녹음도 넣어 셌어요. 성장 › 지표 › 곡마다 자세히의 연습 녹음 포함을 끄면 곡 녹음만 세요.'
+  : '지금까지의 모든 기간 · 곡 녹음만 셌어요. 성장 › 지표 › 곡마다 자세히에서 연습 녹음 포함을 켜면 연습 녹음도 넣어 세요.') + '</p>';
 async function page(host, draw) {
   const my = ++request;
   host.innerHTML = (window.VZ.loadingRows?.() ?? '<p class="muted" role="status">불러오는 중…</p>');

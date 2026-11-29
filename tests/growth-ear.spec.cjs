@@ -57,7 +57,8 @@ async function boot(page, db = seed(ALL), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-flow?period=all'; }); await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
+ await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
 const data = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 // Names what runs off the screen (the deepest elements past the right edge), so a failure on an engine that cannot be
 // run locally still says where to look.
@@ -127,13 +128,13 @@ test.describe('phone 375', () => {
     expect(page.__errors).toEqual([]);
   });
 
-  test('연구소 › 귀와 숫자 표 전체: the same table, open on its own page, with what was left out', async ({page}) => {
+  test('리포트 › 귀와 숫자 표: the same table, open on its own page, with what was left out', async ({page}) => {
     await boot(page);
     await report(page);
     await page.locator('[data-growth-ear] [data-gc-ear] > summary').click();
     const folded = {summary:await page.locator('[data-growth-ear] [data-gc-ear-summary]').innerText(), rows:await page.locator('[data-growth-ear] [data-gc-ear-measure]').allInnerTexts(),
       excluded:await page.locator('[data-growth-ear] [data-gc-ear-excluded-item]').count()};
-    await page.evaluate(() => { location.hash = '#/growth-lab'; });
+    await page.evaluate(() => { location.hash = '#/growth-report'; });
     await expect(page.locator('[data-lab-state="ear"]')).toHaveText('평가 ' + (await data(page)).comparisonReports.filter(r => r.kind === 'listen-verdict').length + '개');
     await page.locator('[data-lab-tool="ear"]').click();
     await expect(page).toHaveURL(/#\/growth-ear$/);
@@ -145,7 +146,7 @@ test.describe('phone 375', () => {
     await expect(full).not.toContainText(BANNED);
     await noOverflow(page);
     await page.locator('[data-back]').click();
-    await expect(page).toHaveURL(/#\/growth-lab$/);
+    await expect(page).toHaveURL(/#\/growth-report$/);
   });
 
   test('이 평가와 숫자: each measure next to the verdict, and why a pair is not compared', async ({page}) => {

@@ -120,14 +120,20 @@
 .gm-period-panel[hidden]{display:none}
 .gm-period-panel .gm-step-btn{border-color:#EFE8FC}
 .gm-period-panel .growth-view-tabs.growth-range button.active{background:#EFE8FC;color:#5B1FC2;font-weight:800}
-/* 이 달 한마디 */
-.gm-word{min-width:0;padding:16px;border-radius:22px;background:linear-gradient(180deg,#F1EAFF 0%,#FFFFFF 100%);border:1px solid #EDE5FB;box-shadow:0 4px 14px rgba(59,15,140,.06)}
-.gm-word-title{margin:0;font-size:13px;line-height:18px;font-weight:800;color:#5B1FC2}
-.gm-word-text{margin:6px 0 2px;color:#101828;font-size:15px;line-height:1.55;font-weight:600;word-break:keep-all}
-.gm-word-basis{margin:0;color:#7D8597;font-size:13px;line-height:18px}
-.gm-word-acts{display:flex;gap:8px;margin-top:12px;min-width:0}
-.gm-word-acts .gm-pill-line{flex:0 1 auto}
-.gm-word-acts .gm-pill-text{flex:none}
+/* n월 한마디: the one big purple area of 요약 (the gradient, a few soft stars) */
+.gm-word{position:relative;overflow:hidden;min-width:0;padding:20px 18px 16px;border-radius:22px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;box-shadow:0 10px 28px rgba(91,31,194,.28)}
+.gm-word-title{position:relative;margin:0;font-size:13px;line-height:18px;font-weight:700;color:rgba(255,255,255,.82)}
+.gm-word-text{position:relative;margin:8px 0 8px;color:#fff;font-size:22px;line-height:1.4;font-weight:800;letter-spacing:-.02em;word-break:keep-all}
+.gm-word-basis{position:relative;margin:0;color:rgba(255,255,255,.8);font-size:13px;line-height:18px}
+.gm-word-acts{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-width:0}
+.gm-wpill{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:13px;line-height:18px;font-weight:700;text-decoration:none;white-space:nowrap;cursor:pointer}
+.gm-wpill-goal{background:#fff;color:#5B1FC2;flex:0 1 auto}
+.gm-wpill .gm-chev{flex:none}
+.gm-wpill[disabled]{opacity:.75;cursor:default}
+.gm-wpill:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.gm-word-stars{position:absolute;inset:0;pointer-events:none}
+.gm-word-stars i{position:absolute;width:var(--s);height:var(--s);opacity:0;animation:gmTwinkle var(--d) ease-in-out var(--w) infinite}
+.gm-word-stars svg{display:block;width:100%;height:100%;fill:#fff}
 .gm-pill{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:none;color:#5B1FC2;font:inherit;font-size:13px;line-height:18px;font-weight:800;text-decoration:none;white-space:nowrap;cursor:pointer}
 .gm-pill-line{background:#fff;box-shadow:inset 0 0 0 1px #E3D6FB}
 .gm-pill-text{background:rgba(255,255,255,.85)}
@@ -225,4 +231,90 @@
   .gm>:is(.gm-period-panel,.gm-word,.gm-report-fold,.growth-disclaimer,.growth-hub-note){grid-column:1/-1}
   .gm>.gm-tiles2{grid-column:1}.gm>.gm-mix{grid-column:1}.gm>.gm-mx{grid-column:2;grid-row:span 2}.gm>.gm-rows{grid-column:1/-1}
 }
-@media (prefers-reduced-motion:reduce){.gm-stars{display:none}.gm-period-pill .gm-chev,.gm-row .gm-chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.gm-stars,.gm-word-stars{display:none}.gm-period-pill .gm-chev,.gm-row .gm-chev{transition:none}}
+/* 성장 구조 정리 (2026-11-29): 요약 · 지표 · a period's report · 곡마다 자세히. White cards R22, purple only, 44px targets. */
+.gm-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.gm{gap:14px}
+.gm-card>.gm-link{justify-self:start}
+.gm-link{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-8px 0 -10px;color:#5B1FC2;font-size:13px;line-height:18px;font-weight:800;text-decoration:none}
+.gm-card-head .gm-link{margin:-12px 0;color:#667085;font-weight:600}
+.gm-link:focus-visible{outline:2px solid #7A32F5;outline-offset:2px;border-radius:8px}
+.gm-next-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;margin:-8px 0 -10px}
+.gm-next-foot .gm-link{margin:0}
+.gm-link-quiet{color:#667085;font-weight:600}
+.gm-note{margin:0;color:#667085;font-size:12px;line-height:18px}
+.gm-card .gm-basis{margin:-6px 0 0}
+.gm-card .gm-empty{background:#F7F5FB;color:#667085}
+/* 달라진 것 */
+.gm-changed{display:grid;margin:-4px 0 0;padding:0;list-style:none}
+.gm-changed li{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;border-bottom:1px solid #F3EEFC}
+.gm-changed li:last-child{border-bottom:0}
+.gm-word-chip{flex:none;padding:3px 9px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:12px;line-height:16px;font-weight:800}
+.gm-word-chip[data-state="worse"]{background:#F2F4F7;color:#667085}
+.gm-changed-name{flex:1;min-width:0;overflow:hidden;color:#101828;font-size:15px;line-height:20px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.gm-changed-vals,.gm-where-vals{display:inline-flex;align-items:baseline;gap:6px;flex:none;color:#98A2B3;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gm-changed-vals i,.gm-where-vals i{font-style:normal;color:#98A2B3}
+.gm-changed-vals b,.gm-where-vals b{color:#5B1FC2;font-size:16px;font-weight:800}
+.gm-changed li[data-state="worse"] .gm-changed-vals b{color:#344054}
+/* 다음 연습 */
+.gm-card .gm-next{gap:0}
+.gm-card .gm-next-item{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;padding:12px 0;border-radius:0;background:none;border-bottom:1px solid #F3EEFC}
+.gm-card .gm-next-item:last-child{border-bottom:0}
+.gm-next-num{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:#EFE8FC;color:#5B1FC2;font-size:13px;font-weight:800}
+.gm-card .gm-next-main{flex:1 1 auto}
+.gm-card .gm-next-main strong{font-size:15px;line-height:21px;font-weight:800;color:#101828}
+.gm-card .gm-next-main small{font-size:13px;line-height:18px;color:#667085}
+.gm-card .gm-chip{padding:2px 9px;background:#EFE8FC;color:#5B1FC2;font-size:12px;box-shadow:none}
+.gm-np-add,.gm-np-added{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px;border:0;border-radius:99px;font:inherit;font-size:13px;line-height:18px;font-weight:800;white-space:nowrap;text-decoration:none}
+.gm-np-add{background:#fff;color:#5B1FC2;box-shadow:inset 0 0 0 1px #DCC8FD;cursor:pointer}
+.gm-np-add[disabled]{opacity:.6}
+.gm-np-added{background:#F2F4F7;color:#667085}
+.gm-np-add:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+/* 단계 */
+.gme-lv-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.gme-lv{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.gme-lv span{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font-size:14px;font-weight:800;white-space:nowrap}
+.gme-lv-next{color:#667085;font-size:13px;line-height:18px}
+.gme-chips{display:flex;flex-wrap:wrap;gap:0 6px;min-width:0;margin:-4px 0 -6px}
+.gme-chip{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.gme-chip-face{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px;padding:6px 11px;border-radius:12px;background:#F7F5FB;color:#344054;font-size:13px;line-height:16px;font-weight:700;white-space:nowrap}
+.gme-chip[data-state="earned"] .gme-chip-face{background:#EFE8FC;color:#5B1FC2}
+.gme-chip[data-state="calibrating"] .gme-chip-face{background:#F6F1FE;color:#5B1FC2}
+.gme-seg{display:inline-flex;gap:2px}
+.gme-seg i{display:block;width:6px;height:4px;border-radius:2px;background:#E6DDF6}
+.gme-seg i.is-on{background:#7A32F5}
+.gme-chip:focus-visible .gme-chip-face,.gme-lv:focus-visible span{outline:2px solid #7A32F5;outline-offset:2px}
+/* 지표 */
+.gm-mx-month{margin:0}
+.gm-where{display:grid;margin:-4px 0 0;padding:0;list-style:none}
+.gm-where li{border-bottom:1px solid #F3EEFC}
+.gm-where li:last-child{border-bottom:0}
+.gm-where a{display:flex;align-items:center;gap:8px;min-width:0;min-height:48px;color:#101828;text-decoration:none}
+.gm-where-name{flex:1;min-width:0;overflow:hidden;font-size:15px;line-height:20px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.gm-where-word{flex:none;min-width:40px;color:#667085;font-size:13px;text-align:right}
+.gm-where a[data-state="better"] .gm-where-word{color:#5B1FC2;font-weight:700}
+.gm-where a .gm-chev{flex:none;color:#98A2B3}
+.gm-where a:focus-visible{outline:2px solid #7A32F5;outline-offset:-2px;border-radius:10px}
+.gm-range-bar{position:relative;height:32px;border-radius:12px;background:#F7F5FB}
+.gm-range-bar i{position:absolute;top:8px;bottom:8px;border-radius:99px}
+.gm-range-bar i.was{top:13px;bottom:13px;background:#DCC8FD}
+.gm-range-bar i.now{background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);opacity:.92}
+.gm-range-line{display:flex;justify-content:space-between;gap:8px;margin:-4px 0 0;color:#667085;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.gm-range-line span:nth-child(2){text-align:center;min-width:0}
+.gm-range-text{margin:0;color:#101828;font-size:15px;line-height:22px;font-weight:700;word-break:keep-all}
+.gm-card .gm-next-main small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gm-foot{margin:0 4px;color:#667085;font-size:13px;line-height:20px}
+.gm-foot a{display:inline-flex;align-items:center;gap:2px;min-height:44px;color:#5B1FC2;font-weight:800;text-decoration:none;vertical-align:middle;margin:-12px 0}
+/* a period's report page and 곡마다 자세히: 한 것 as a card, the report's own cards under it */
+.gm-done .gm-tiles li{background:#F7F5FB}
+.gm-sub .gm-period-panel{box-shadow:none;background:#fff}
+.gme-line{gap:6px}
+@media (max-width:350px){.gm-word-text{font-size:19px}.gm-changed-name,.gm-where-name{font-size:14px}.gm-changed-vals,.gm-where-vals{font-size:13px;gap:4px}.gm-changed-vals b,.gm-where-vals b{font-size:14px}.gm-np-add{padding:0 10px}}
+@media (min-width:768px){
+  .gm[data-gm-page="summary"]>:is(.gm-word){grid-column:1/-1}
+  .gm[data-gm-page="summary"]>.gm-changed-card{grid-column:1}.gm[data-gm-page="summary"]>.gm-next-box{grid-column:2;grid-row:span 2}
+  .gm[data-gm-page="summary"]>.gm-tiles2{grid-column:1}.gm[data-gm-page="summary"]>.gme-lv-card{grid-column:1/-1}
+  .gm[data-gm-page="metrics"]>.gm-mx{grid-column:1;grid-row:span 2}.gm[data-gm-page="metrics"]>.gm-where-card,.gm[data-gm-page="metrics"]>.gm-range{grid-column:2}
+  .gm>:is(.gm-foot,.gm-done,.gm-report,.growth-flow-note,.gme-line,.gm-changes){grid-column:1/-1}
+}
+.gm-mx-state{color:#5B1FC2;font-size:13px}
