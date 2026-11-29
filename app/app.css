@@ -433,9 +433,18 @@ body[data-vz-route="import-hub"] .vz-collection-record{display:none!important}
 .ana-scroll .g-c{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:2 3}
 .ana-scroll .curve{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .ana-scroll .n{stroke-width:4;stroke-linecap:round;opacity:.75}
-.ana-scroll .n.ok,.ana-legend .k.ok{stroke:var(--ok);background:var(--ok)}
-.ana-scroll .n.warn,.ana-legend .k.warn{stroke:var(--warn);background:var(--warn)}
-.ana-scroll .n.bad,.ana-legend .k.bad{stroke:var(--danger);background:var(--danger)}
+.ana-scroll .n.ok,.ana-legend .k.ok{stroke:#7A32F5;background:#7A32F5}
+.ana-scroll .n.warn,.ana-legend .k.warn{stroke:#B892FF;background:#B892FF}
+.ana-scroll .n.bad,.ana-legend .k.bad{stroke:#98A2B3;background:#98A2B3}
+/* 전체 보기 (ovw1): the whole recording above the scrolling chart; the box marks what the chart shows */
+.ana-ovw{margin:14px 0 8px;min-width:0}
+.ana-ovw-strip{position:relative;height:60px;border-radius:12px;background:#F7F5FB;overflow:hidden;touch-action:pan-y;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.ana-ovw-strip:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.ana-ovw-strip canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
+.ana-ovw-win{position:absolute;top:2px;bottom:2px;left:0;min-width:6px;box-sizing:border-box;border:1.5px solid #7A32F5;border-radius:8px;background:rgba(122,50,245,.10);pointer-events:none}
+.ana-ovw-head{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#5B1FC2;pointer-events:none}
+.ana-ovw-head[hidden]{display:none}
+.ana-ovw-line{margin:6px 0 0}
 .ana-scroll .head{stroke:var(--ink);stroke-width:1.5}
 .ana-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .ana-legend>span{white-space:nowrap}

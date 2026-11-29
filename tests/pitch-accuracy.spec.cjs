@@ -16,6 +16,7 @@ async function open(page){
   M.player=host=>{const audio=document.createElement('audio');host.append(audio);return{el:audio,play:()=>{window.played=(window.played||0)+1;}};};
  });
  await page.addScriptTag({url:'/app/audio-file-loader.js'});
+ await page.addScriptTag({url:'/app/pitch-overview-model.js'});
  await page.addScriptTag({url:'/app/analysis.js'});
 }
 test('real audio decoder and Worker render distinct range metrics and retain prior analysis on reload',async({page})=>{
@@ -25,6 +26,9 @@ test('real audio decoder and Worker render distinct range metrics and retain pri
  await expect(page.locator('#test-host')).toContainText('유효 최고 C5');
  await expect(page.locator('#test-host')).toContainText('안정 최고 C5');
  await expect(page.locator('#test-host')).toContainText('순간 검출 최고');
+ // 전체 보기 (ovw1): the whole (1 s) take in the strip above the chart.
+ await expect(page.locator('#test-host [data-ovw-strip]')).toHaveAttribute('aria-valuemax','1');
+ await expect(page.locator('#test-host [data-ovw-line]')).toHaveText(/^전체 0:01 · 노래한 곳 [01]곳 · 밀어서 자세히$/);   // a 1 s tone: just under or at the 1 s a sung part needs
  // Evidence: the reported highest notes carry their time in the recording and play from there.
  const listen=page.locator('[data-seek-at]');
  await expect(listen.first()).toHaveAttribute('aria-label',/유효 최고음 .* 부분 듣기/);

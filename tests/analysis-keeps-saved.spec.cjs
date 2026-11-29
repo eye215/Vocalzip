@@ -202,3 +202,117 @@ test('an ordinary visit leaves 자세히 closed and runs nothing; opening it run
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'width ' + width).toBeLessThanOrEqual(width);
   }
 });
+
+// 전체 보기 (ovw1): the chart shows ~10 s at a time, so a strip above it shows the whole take — the same curve (min/max per
+// pixel column), note marks in purple shades, a box for what the chart shows and the playhead. It is a slider.
+test('전체 보기: the whole take in one strip; its box follows the chart; tap/drag/arrows move the chart; a tap never starts playback', async ({page}) => {
+  test.setTimeout(120000);
+  // The 녹음 화면's player element is not in the page: keep a handle on it, and count play() calls.
+  await page.addInitScript(() => {
+    const make = document.createElement.bind(document); window.__audios = []; window.__plays = 0;
+    document.createElement = (tag, ...rest) => { const el = make(tag, ...rest); if (String(tag).toLowerCase() === 'audio') window.__audios.push(el); return el; };
+    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function (...a) { window.__plays++; return play.apply(this, a); };
+    window.__el = () => window.__audios.filter(a => a.playsInline).pop();
+  });
+  await page.setViewportSize({width:390, height:844});   // phone width: the chart shows ~8 s of the 20 s take
+  await boot(page, [['kept', SERVER]]);
+  await page.goto('/#/take/kept?detail=1');
+  const out = page.locator('[data-out]');
+  await expect(out.locator('.ana-grid')).toBeVisible({timeout:60000});
+  const audio = {evaluate:fn => page.evaluate(`(${fn})(window.__el())`)};
+  const strip = out.locator('[data-ovw-strip]'), win = strip.locator('[data-ovw-win]'), scroll = out.locator('[data-scroll]');
+  await expect(strip).toBeVisible();
+  // Above the scrolling chart, the card's width, 56–64 px high.
+  const [s, c, o] = [await strip.boundingBox(), await out.locator('.ana-chart').boundingBox(), await out.boundingBox()];
+  expect(s.y + s.height).toBeLessThan(c.y);
+  expect(s.height).toBeGreaterThanOrEqual(56); expect(s.height).toBeLessThanOrEqual(64);
+  expect(Math.abs(s.width - o.width)).toBeLessThanOrEqual(1);
+  // The whole duration (the 20 s synthetic take), as a slider.
+  await expect(strip).toHaveAttribute('role', 'slider');
+  await expect(strip).toHaveAttribute('tabindex', '0');
+  await expect(strip).toHaveAttribute('aria-label', '전체 녹음에서 볼 곳');
+  await expect(strip).toHaveAttribute('aria-valuemin', '0');
+  await expect(strip).toHaveAttribute('aria-valuemax', '20');
+  await expect(strip).toHaveAttribute('aria-valuetext', /^0:0\d \/ 0:20$/);
+  const line = await out.locator('[data-ovw-line]').textContent();
+  expect(line).toMatch(/^전체 0:20 · 노래한 곳 \d+곳 · 밀어서 자세히$/);
+  expect(+line.match(/(\d+)곳/)[1]).toBeGreaterThanOrEqual(3);   // three phrases of ≥ 1 s (some split by a short breath)
+  // Drawn once, sharp (device pixels), over the whole width: marks reach the last phrase (14–18.6 s), purple/gray only.
+  const drawn = await strip.locator('canvas').evaluate(cv => {
+    const ctx = cv.getContext('2d'), {width, height} = cv, d = ctx.getImageData(0, 0, width, height).data;
+    let late = 0, bad = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4; if (d[i + 3] < 200) continue;
+      if (x > width * .72) late++;
+      if (d[i + 2] < d[i + 1]) bad++;   // green/orange have blue < green
+    }
+    return {width, css:cv.parentElement.clientWidth, dpr:devicePixelRatio, late, bad};
+  });
+  expect(drawn.width).toBe(Math.round(drawn.css * Math.min(3, drawn.dpr)));
+  expect(drawn.late).toBeGreaterThan(0);
+  expect(drawn.bad).toBe(0);
+  // The chart starts at the first sung part (~3 s) and the box shows that part.
+  const state = () => page.evaluate(() => {
+    const sc = document.querySelector('[data-out] [data-scroll]'), st = document.querySelector('[data-ovw-strip]').getBoundingClientRect(), w = document.querySelector('[data-ovw-win]').getBoundingClientRect();
+    return {left:sc.scrollLeft, cw:sc.clientWidth, sw:sc.scrollWidth, boxStart:(w.left - st.left) / st.width * 20, boxEnd:(w.right - st.left) / st.width * 20,
+      now:+document.querySelector('[data-ovw-strip]').getAttribute('aria-valuenow')};
+  });
+  let st = await state();
+  expect(st.left).toBeGreaterThan(40);
+  expect(Math.abs(st.boxStart - st.left / st.sw * 20)).toBeLessThan(.3);
+  expect(Math.abs(st.boxEnd - (st.left + st.cw) / st.sw * 20)).toBeLessThan(.3);
+  // Scrolling the chart moves the box.
+  await scroll.evaluate(el => { el.scrollLeft = 360; });
+  await expect.poll(async () => Math.round((await state()).boxStart)).toBe(10);
+  // A tap centres the chart on that time — and does not start playback.
+  await strip.click({position:{x:s.width * .75, y:30}});
+  st = await state();
+  expect(Math.abs((st.left + st.cw / 2) / st.sw * 20 - 15)).toBeLessThan(.6);
+  expect(Math.abs(st.now - 15)).toBeLessThanOrEqual(1);
+  expect(await audio.evaluate(a => [a.paused, a.currentTime])).toEqual([true, 0]);
+  expect(await page.evaluate(() => window.__plays)).toBe(0);
+  await expect(strip.locator('[data-ovw-head]')).toBeHidden();
+  // Dragging follows the finger.
+  await page.mouse.move(s.x + s.width * .2, s.y + 30); await page.mouse.down();
+  await page.mouse.move(s.x + s.width * .4, s.y + 30, {steps:4}); await page.mouse.move(s.x + s.width * .5, s.y + 30, {steps:4});
+  await page.mouse.up();
+  st = await state();
+  expect(Math.abs((st.left + st.cw / 2) / st.sw * 20 - 10)).toBeLessThan(.6);
+  expect(await audio.evaluate(a => a.paused)).toBe(true);
+  // Keyboard: arrows move 5 s; the value text says where.
+  await strip.focus();
+  const before = (await state()).now;
+  await page.keyboard.press('ArrowRight');
+  await expect(strip).toHaveAttribute('aria-valuenow', String(before + 5));
+  await expect(strip).toHaveAttribute('aria-valuetext', '0:' + String(before + 5).padStart(2, '0') + ' / 0:20');
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  await expect(strip).toHaveAttribute('aria-valuenow', String(before - 5));
+  await page.keyboard.press('Home');
+  expect((await state()).left).toBe(0);
+  expect(await audio.evaluate(a => a.paused)).toBe(true);
+  expect(await page.evaluate(() => window.__plays)).toBe(0);
+  // Chart and legend use the same purple shades as the strip: ±20 #7A32F5, ±35 #B892FF, 그 밖 gray #98A2B3.
+  expect(await out.locator('.ana-legend .k').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor)))
+    .toEqual(['rgb(122, 50, 245)', 'rgb(184, 146, 255)', 'rgb(152, 162, 179)']);
+  for (const cls of ['ok', 'warn', 'bad']) for (const n of await out.locator('.ana-scroll .n.' + cls).all())
+    expect(await n.evaluate(el => getComputedStyle(el).stroke)).toBe({ok:'rgb(122, 50, 245)', warn:'rgb(184, 146, 255)', bad:'rgb(152, 162, 179)'}[cls]);
+  // While playing: the strip shows the playhead, and a tap there seeks.
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(() => audio.evaluate(a => !a.paused)).toBe(true);
+  await audio.evaluate(a => { a.muted = true; });
+  await expect(strip.locator('[data-ovw-head]')).toBeVisible();
+  await strip.click({position:{x:s.width * .5, y:30}});
+  await expect.poll(() => audio.evaluate(a => Math.round(a.currentTime))).toBeGreaterThanOrEqual(10);
+  expect(await audio.evaluate(a => a.currentTime)).toBeLessThan(13);
+  await audio.evaluate(a => a.pause());
+  const head = await strip.locator('[data-ovw-head]').boundingBox();
+  expect(Math.abs((head.x + 1 - s.x) / s.width * 20 - await audio.evaluate(a => a.currentTime))).toBeLessThan(.5);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({width, height:800});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'width ' + width).toBeLessThanOrEqual(width);
+    const b = await strip.boundingBox(); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width);
+    // Redrawn for the new width.
+    await expect.poll(() => strip.locator('canvas').evaluate(cv => +cv.dataset.drawnWidth === cv.parentElement.clientWidth)).toBe(true);
+  }
+  expect(await stored(page, 'kept')).toEqual(SERVER);
+});

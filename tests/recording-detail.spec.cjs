@@ -321,3 +321,45 @@ test('Tablet: the 녹음 screen is a centred column', async ({page}, info) => {
   expect(Math.abs(card.x + card.width / 2 - 417)).toBeLessThanOrEqual(12);
   expect(await pageWidth(page)).toBeLessThanOrEqual(834);
 });
+
+// 전체 보기 (ovw1): a 3:36 take (a fake analysis result: 12 s intro, then 10 sung parts of 8 s with 12 s breaks) — the strip
+// above the ~10 s chart shows all of it, the chart opens at the first sung part and the box says so; nothing is saved.
+const LONG = (() => {
+  const fps = 20, curve = new Array(216 * fps).fill(null), notes = [];
+  for (let k = 0; k < 10; k++) {
+    const t0 = 12 + k * 20, base = 6000 + (k % 4) * 200;
+    for (let i = 0; i < 8 * fps; i++) curve[(t0 * fps) + i] = base + (i < 4 * fps ? 0 : 300) + 6 * Math.sin(i / 3);
+    notes.push({t:t0, dur:3.8, cents:base, dev:[5, 28, -60][k % 3]}, {t:t0 + 4, dur:3.8, cents:base + 300, dev:-8});
+  }
+  return {version:2, fps, curve, notes, metrics:{...A.metrics, voicedSeconds:80}, confidence:{pitchConfidence:.95, voiceOverMrDb:12}};
+})();
+for (const width of [320, 390, 430, 834]) test('자세히 › 전체 보기 at ' + width + 'px: the whole 3:36 take, opened at the first sung part; no sideways scroll', async ({page}) => {
+  test.skip(test.info().project.name === 'chromium-mobile' ? width > 430 : width !== 390 && width !== 834, 'phone sizes on mobile; 390 and tablet on desktop');
+  await open(page);
+  await page.setViewportSize({width, height:844});
+  await page.evaluate(r => { window.__analyzed = 0; VZ.analyzeRecording = async () => { window.__analyzed++; return JSON.parse(r); }; }, JSON.stringify(LONG));
+  await page.goto('/#/take/m0?detail=1');
+  const out = page.locator('[data-out]');
+  await expect(out.locator('.ana-grid')).toBeVisible();
+  const strip = out.locator('[data-ovw-strip]');
+  await expect(strip).toHaveAttribute('aria-valuemax', '216');
+  await expect(out.locator('[data-ovw-line]')).toHaveText('전체 3:36 · 노래한 곳 10곳 · 밀어서 자세히');
+  // The chart (36 px a second) opens just before 0:12; the box covers that part of the strip (12/216 of its width in).
+  const st = await page.evaluate(() => {
+    const sc = document.querySelector('[data-out] [data-scroll]'), s = document.querySelector('[data-ovw-strip]').getBoundingClientRect(), w = document.querySelector('[data-ovw-win]').getBoundingClientRect();
+    return {left:sc.scrollLeft, cw:sc.clientWidth, start:(w.left - s.left) / s.width * 216, end:(w.right - s.left) / s.width * 216};
+  });
+  expect(st.left).toBe(12 * 36 - 20);
+  expect(Math.abs(st.start - (12 * 36 - 20) / 36)).toBeLessThan(.6);
+  expect(Math.abs(st.end - (12 * 36 - 20 + st.cw) / 36)).toBeLessThan(.6);
+  await expect(strip).toHaveAttribute('aria-valuetext', new RegExp('^0:1\\d / 3:36$'));
+  // A tap near the end brings the chart there.
+  const box = await strip.boundingBox();
+  await strip.click({position:{x:box.width * .9, y:box.height / 2}});
+  await expect(strip).toHaveAttribute('aria-valuenow', /^19[3-6]$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  for (const sel of ['[data-ovw-strip]', '[data-ovw-line]', '.ana-chart', '.ana-legend']) {
+    const b = await out.locator(sel).boundingBox(); expect(b.x, sel).toBeGreaterThanOrEqual(0); expect(b.x + b.width, sel).toBeLessThanOrEqual(width);
+  }
+  expect(await page.evaluate(() => window.__analyzed)).toBe(1);
+});
