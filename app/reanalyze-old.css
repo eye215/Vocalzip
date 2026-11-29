@@ -1,0 +1,58 @@
+/* 옛 분석 다시 하기 (#/reanalyze-old, app/reanalyze-old.js) and its entry row (분석 기준). The 성장 light design:
+ * white cards (R22, the standard shadow), 17/800 titles, purple only; the one main action is the gradient pill. */
+.ro{display:grid;gap:14px;min-width:0;padding:0 0 46px;overflow-wrap:anywhere}
+.ro-lead{margin:0 4px;color:#667085;font-size:13px;line-height:20px}
+.ro-card{display:grid;min-width:0;padding:6px 16px 16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.ro-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 0 4px}
+.ro-head h2{margin:0;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.ro-head>span{flex:none;color:#667085;font-size:13px}
+.ro-count{margin:2px 0 0;color:#101828;font-size:15px;font-weight:700}
+.ro-count strong{color:#5B1FC2;font-size:40px;line-height:48px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-right:2px}
+.ro-count small{color:#667085;font-size:13px;font-weight:600}
+.ro-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
+.ro-chip{display:inline-flex;align-items:center;min-height:28px;padding:0 12px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:13px;font-weight:700;white-space:nowrap}
+.ro-eta{margin:12px 0 0;color:#344054;font-size:14px;line-height:20px}
+.ro-note{margin:10px 0 0;color:#667085;font-size:13px;line-height:19px}
+.ro-text{margin:2px 0 8px;color:#667085;font-size:13px;line-height:19px}
+.ro-primary{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:14px 0 0;padding:0 20px;border:0;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font:inherit;font-size:16px;font-weight:800;box-shadow:0 8px 20px rgba(122,50,245,.28);cursor:pointer}
+.ro-primary:disabled{opacity:.55;cursor:default}
+.ro-primary:focus-visible,.ro-secondary:focus-visible,.ro-entry:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.ro-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:15px;font-weight:800;text-decoration:none;cursor:pointer}
+.ro-secondary:disabled{opacity:.55;cursor:default}
+.ro-block{width:100%;margin-top:14px}
+.ro-rows,.ro-recs{display:grid;margin:0;padding:0;list-style:none}
+.ro-row{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 0;border-bottom:1px solid #F3EEFC;color:#101828;list-style:none}
+.ro-rows>.ro-row:last-child{border-bottom:0}
+.ro-more>summary{cursor:pointer;border-top:1px solid #F3EEFC;border-bottom:0}
+.ro-more>summary::-webkit-details-marker{display:none}
+.ro-more[open]>summary .ro-chev{transform:rotate(90deg)}
+.ro-more[open]>summary{border-bottom:1px solid #F3EEFC}
+.ro-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.ro-main strong{font-size:15px;line-height:22px;font-weight:800}
+.ro-main span{color:#667085;font-size:13px;line-height:18px}
+.ro-row>b{flex:none;padding:2px 10px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:13px;line-height:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.ro-chev{flex:none;color:#98A2B3}
+.ro-rec{display:grid;gap:2px;padding:10px 0;border-bottom:1px solid #F3EEFC}
+.ro-rec:last-child{border-bottom:0}
+.ro-rec strong{color:#101828;font-size:14px;line-height:20px;font-weight:700}
+.ro-rec span{color:#667085;font-size:13px;line-height:18px}
+.ro-rule{margin:0;padding:12px 16px;border-radius:16px;background:#F7F5FB;color:#667085;font-size:13px;line-height:20px}
+.ro-progress{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:6px 0 0}
+.ro-progress strong{color:#5B1FC2;font-size:32px;line-height:40px;font-weight:900;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ro-progress span{min-width:0;color:#344054;font-size:14px;line-height:20px;font-weight:600}
+.ro-bar{height:8px;margin:12px 0 0;border-radius:99px;background:#F2EFF7;overflow:hidden}
+.ro-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);transition:width .3s ease}
+.ro-tally{margin:10px 0 0;color:#344054;font-size:14px;line-height:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.ro-tally-big{margin-top:4px;color:#101828;font-size:18px;line-height:26px;font-weight:800}
+.ro-empty{display:grid;justify-items:center;gap:6px;padding:18px 4px 6px;text-align:center}
+.ro-empty-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:16px;background:#EFE8FC;color:#7A32F5;font-size:26px}
+.ro-empty strong{color:#101828;font-size:16px;line-height:24px;font-weight:800}
+.ro-empty p{margin:0 0 8px;color:#667085;font-size:13px;line-height:19px}
+/* The entry row (분석 기준 › 이전 분석): one white row with a chevron. */
+.ro-entry{display:flex;align-items:center;gap:10px;min-height:52px;margin:12px 0 0;padding:10px 16px;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06);color:#101828;text-decoration:none}
+.ro-entry-main{flex:1;min-width:0;font-size:15px;line-height:22px}
+.ro-entry-main strong{font-weight:800}
+.ro-entry-main span{color:#5B1FC2;font-weight:700}
+.ro-entry-main b{font-weight:800}
+@media (prefers-reduced-motion:reduce){.ro-bar i{transition:none}.ro-more>summary .ro-chev{transition:none}}
+@media (min-width:768px){.ro{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px;align-items:start}.ro>.ro-lead,.ro>.ro-rule,.ro>[data-reana-card="done"]{grid-column:1/-1}}

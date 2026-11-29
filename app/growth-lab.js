@@ -252,6 +252,7 @@ async function page(host, draw) {
   host.innerHTML = draw(items, results);
   host.querySelectorAll('details.gc-more').forEach(d => { d.open = true; });   // 표 전체: what was left out is shown, not folded
   window.VzipGrowthChangesUI?.lab?.bind(host);
+  V.reanalyzeEntry?.(host.querySelector('[data-lab-basis]'), items);   // 분석 기준: 옛 분석 다시 하기 · n개 (app/reanalyze-old.js)
 }
 const subPage = (name, title, draw) => {
   const again = () => { const host = document.body.dataset.vzRoute === name && document.querySelector('[data-growth-lab-page]'); if (host) page(host, draw); };
