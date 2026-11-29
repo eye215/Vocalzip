@@ -19,6 +19,11 @@
  *            곡 분석에서 보기 (#/growth-song/<songId>), 다른 곡으로 옮기기 (the ⋯ menu's 곡 지정 flow).
  *   ⋯        the shared recording menu (app/recording-menu.js): 재생 · 정보 수정 · 곡 지정 · 녹음 유형 · 공유 · 보컬 분석 ·
  *            다운로드 · 파일 삭제 (its own confirmation; then back to the list).
+ *   잠금화면  (2026-11-30) the iPhone lock screen / 제어 센터 / Apple Watch 지금 재생 (Media Session): "곡 · 11월 16일",
+ *            "VOCAL.zip · 곡 녹음", ▶/❚❚, 10초 뒤로·앞으로, 위치 이동, and ‹ › = this screen's ‹ › (none there: greyed). The
+ *            player is M.player's plain <audio> element, so it keeps playing with the screen off. The lock screen is
+ *            shared with 듣고 고르기 (app/listen-session.js) through VZ.mediaSessionOwner: a running session there is
+ *            not taken over by just opening this screen (only by playing here), and leaving clears only what is ours.
  * No data shape is new: every change goes through VZ.editMedia, VZ.recordingMenu, VZ.saveRecordingSong, M.remove. */
 (() => {
 'use strict';
@@ -28,6 +33,8 @@ const esc = VZ.esc;
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const BARS = 54;
 let player = null, cleanup = [];
+let carryPlay = null;   // a take reached with ‹ › from the lock screen while playing: it starts playing when its screen opens
+const LOCK_ACTIONS = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack'];
 const stop = () => { player?.destroy(); player = null; cleanup.splice(0).forEach(fn => { try { fn(); } catch {} }); };
 
 /** "11월 10일 화요일" */
@@ -145,6 +152,62 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
     $('[data-recd-prev]').onclick = () => go(neighbours()[0]);
     $('[data-recd-next]').onclick = () => go(neighbours()[1]);
 
+    /* ----- lock screen · 제어 센터 · Apple Watch (Media Session; see the header) ----- */
+    const ms = navigator.mediaSession || null, token = {}, own = player;
+    const ours = () => !!ms && VZ.mediaSessionOwner === token;
+    const on = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
+    const lockMeta = () => {
+      const song = songOf(item), d = VZ.parseYmd(M.dateOf(item));
+      try {
+        ms.metadata = new MediaMetadata({
+          title:[song ? song.title : M.label(item), d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : ''].filter(Boolean).join(' · '),
+          artist:'VOCAL.zip · ' + M.recordingTypeName(M.recordingCategory(item)),
+          album:'VOCAL.zip',
+          artwork:[{src:'apple-touch-icon.png', sizes:'180x180', type:'image/png'}]});
+      } catch {}
+    };
+    let positionAt = 0;
+    const lockPosition = force => {
+      if (!ours() || typeof ms.setPositionState !== 'function') return;
+      const now = Date.now(); if (!force && now - positionAt < 1000) return;
+      const d = duration(); if (!(d > 0)) return;
+      positionAt = now;
+      try { ms.setPositionState({duration:d, position:Math.max(0, Math.min(d, el.currentTime || 0)), playbackRate:el.playbackRate || 1}); } catch {}
+    };
+    const lockState = () => { if (ours()) try { ms.playbackState = el.paused ? 'paused' : 'playing'; } catch {} };
+    const lockGo = other => { if (!el.paused) carryPlay = String(other.id); go(other); };
+    const skip = by => { own.seek((el.currentTime || 0) + by); lockPosition(true); };
+    const lockHandlers = () => {
+      const [prev, next] = neighbours();
+      on('play', () => own.play());
+      on('pause', () => own.pause());
+      on('seekbackward', d => skip(-(Number(d?.seekOffset) || 10)));
+      on('seekforward', d => skip(Number(d?.seekOffset) || 10));
+      on('seekto', d => {
+        if (!Number.isFinite(d?.seekTime)) return;
+        if (d.fastSeek && typeof el.fastSeek === 'function') el.fastSeek(d.seekTime); else own.seek(d.seekTime);
+        lockPosition(true);
+      });
+      // No older / newer take: no handler, so the lock screen greys the button out.
+      on('previoustrack', prev ? () => lockGo(prev) : null);
+      on('nexttrack', next ? () => lockGo(next) : null);
+    };
+    const claim = () => { if (!ms) return; VZ.mediaSessionOwner = token; lockMeta(); lockHandlers(); lockState(); lockPosition(true); };
+    cleanup.push(() => {
+      if (!ours()) return;   // 듣고 고르기 (or the next take's screen) holds it now: left as it is
+      VZ.mediaSessionOwner = null;
+      try { ms.metadata = null; } catch {}
+      LOCK_ACTIONS.forEach(a => on(a, null));
+      try { ms.playbackState = 'none'; } catch {}
+      try { ms.setPositionState?.(); } catch {}
+      // A 듣고 고르기 session still running gets its title and buttons back.
+      const ls = VZ.listenSession?.state?.(); if (ls && !ls.over) VZ.listenSession.claim?.();
+    });
+    el.addEventListener('play', claim);
+    for (const type of ['pause', 'ended']) el.addEventListener(type, () => { lockState(); lockPosition(true); });
+    for (const type of ['loadedmetadata', 'durationchange', 'ratechange', 'seeked']) el.addEventListener(type, () => lockPosition(true));
+    el.addEventListener('timeupdate', () => lockPosition(false));
+
     const paintMain = () => {
       const song = songOf(item), link = linkedRecord(item), kind = M.recordingCategory(item);
       $('[data-recd-chips]').innerHTML = '<span class="vz-recd-chip is-kind">' + esc(M.recordingTypeName(kind)) + '</span>' +
@@ -244,7 +307,7 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
       box.querySelector('[data-recd-practice]')?.addEventListener('click', e => VZ.practiceDetail(e.currentTarget.dataset.recdPractice));
       box.querySelector('[data-recd-move]')?.addEventListener('click', move);
     };
-    const paint = () => { if (!host.isConnected) return; paintMain(); paintGoal(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); };
+    const paint = () => { if (!host.isConnected) return; paintMain(); paintGoal(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); if (ours()) { lockMeta(); lockHandlers(); } };
     /** After an edit made here or elsewhere: read the recording again and redraw (the player keeps playing). */
     const reread = async () => {
       list = await M.list().catch(() => list);
@@ -285,6 +348,11 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
     window.addEventListener('vzip:data-changed', onData);
     cleanup.push(() => { window.removeEventListener('vzip:media-updated', onMedia); window.removeEventListener('vzip:v6-media', onMedia); window.removeEventListener('vzip:analysis-saved', onMedia); window.removeEventListener('vzip:data-changed', onData); });
     paint();
+    // The lock screen shows this take — unless a 듣고 고르기 session is running (it is taken over only by playing here).
+    const listening = VZ.listenSession?.state?.();
+    if (!(listening && !listening.over)) claim();
+    if (carryPlay === String(item.id)) own.play();
+    carryPlay = null;
     if (wantDetail) { fold.hidden = false; fold.open = true; runDetail(); }
   }});
 })();
