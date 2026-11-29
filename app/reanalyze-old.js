@@ -99,8 +99,8 @@ function readyHtml(p) {
       '<p class="ro-note">분석 결과만 새로 바꿔요. 원본 소리 · 날짜 · 메모 · 곡 연결은 그대로예요.</p>'
       : '<p class="ro-note" data-reana-none>이 기기에서 지금 다시 분석할 수 있는 녹음이 없어요.</p>'));
   const why = card('why', head('왜 다시 분석하나요') +
-    '<ul class="ro-rows">' + (p.byReason.v1 ? '<li class="ro-row"><span class="ro-main"><strong>이전 분석 (v1)</strong><span>음역 · 호흡 · 고음 · 파사지오와 새 분석과의 비교에 쓰지 않아요</span></span><b>' + p.byReason.v1 + '개</b></li>' : '') +
-    (p.byReason.detail ? '<li class="ro-row"><span class="ro-main"><strong>세부 측정 없음</strong><span>프레이즈 · 음높이별 측정이 없어 일부 비교를 미뤄요</span></span><b>' + p.byReason.detail + '개</b></li>' : '') + '</ul>');
+    '<ul class="ro-rows">' + (runBy('v1') ? '<li class="ro-row"><span class="ro-main"><strong>이전 분석 (v1)</strong><span>음역 · 호흡 · 고음 · 파사지오와 새 분석과의 비교에 쓰지 않아요</span></span><b>' + runBy('v1') + '개</b></li>' : '') +
+    (runBy('detail') ? '<li class="ro-row"><span class="ro-main"><strong>세부 측정 없음</strong><span>프레이즈 · 음높이별 측정이 없어 일부 비교를 미뤄요</span></span><b>' + runBy('detail') + '개</b></li>' : '') + '</ul>');
   const songRow = s => '<li class="ro-row" data-reana-song="' + esc(s.songId) + '"><span class="ro-main"><strong>' + esc(titleOf(s)) + '</strong><span>' +
     esc([s.v1 ? 'v1 ' + s.v1 : '', s.detail ? '세부 없음 ' + s.detail : '', s.blocked ? '할 수 없음 ' + s.blocked : ''].filter(Boolean).join(' · ')) + '</span></span><b>' + s.total + '개</b></li>';
   const first = p.bySong.slice(0, SONGS_SHOWN), rest = p.bySong.slice(SONGS_SHOWN);
@@ -109,7 +109,7 @@ function readyHtml(p) {
   const blocked = p.blocked.length ? card('blocked', head('이 기기에서 할 수 없는 녹음', p.blocked.length + '개') +
     '<p class="ro-text">건너뛰고 나머지만 분석해요. 파일이 있는 기기나 클라우드에 올린 뒤 다시 하면 돼요.</p>' +
     '<ul class="ro-recs" data-reana-blocked>' + p.blocked.map(x => recRow(x.m, R.WHY[x.why], 'data-reana-blocked-id')).join('') + '</ul>') : '';
-  const rule = '<p class="ro-rule" data-reana-rule>' + (practice() ? '곡 녹음과 연습 녹음(노래 연습실 · 트레이닝)을 셌어요.' : '곡 녹음만 셌어요. 성장 › 곡마다 자세히에서 연습 녹음 포함을 켜면 연습 녹음도 세요.') + '</p>';
+  const rule = '<p class="ro-rule" data-reana-rule>' + (practice() ? '곡 녹음과 연습 녹음(노래 연습실 · 트레이닝)을 셌어요.' : '곡 녹음만 셌어요. 성장에서 ‘연습 녹음 포함’을 켜면 연습 녹음도 세요.') + '</p>';
   return summary + why + songs + blocked + rule;
 }
 const emptyHtml = () => card('empty', '<div class="ro-empty"><span class="ro-empty-icon" aria-hidden="true"><i class="ph ph-check-circle"></i></span>' +

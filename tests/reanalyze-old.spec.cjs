@@ -32,7 +32,7 @@ test('the count: by reason and by song, the time, the recordings this device can
   await expect(page.locator('[data-reana-count]')).toHaveText('3');                    // a1 · a2 · b1 (x1 cannot run here)
   expect(await page.locator('[data-reana-reason]').allTextContents()).toEqual(['이전 분석 (v1) · 2개', '세부 측정 없음 · 1개']);
   await expect(page.locator('[data-reana-eta]')).toContainText(/예상 시간 (1분 안쪽|약 \d+분)/);
-  expect(await page.locator('[data-reana-card="why"] .ro-row b').allTextContents()).toEqual(['3개', '1개']);
+  expect(await page.locator('[data-reana-card="why"] .ro-row b').allTextContents()).toEqual(['2개', '1개'])  // what will run, like the chips; the blocked one has its own card;
   expect(await page.locator('[data-reana-song]').evaluateAll(els => els.map(e => [e.dataset.reanaSong, e.querySelector('strong').textContent, e.querySelector('b').textContent])))
     .toEqual([['s1', 'Defying Gravity', '2개'], ['s2', 'On My Own', '2개']]);                     // d1 (deleted) and n1 (no song) are not counted
   await expect(page.locator('[data-reana-blocked-id]')).toHaveCount(1);
