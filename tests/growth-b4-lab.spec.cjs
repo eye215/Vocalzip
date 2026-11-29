@@ -262,9 +262,11 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   await to(page, '#/practice-review');
   await check('다음 연습 (AI)', '[data-review]');
   await expect(page.locator('#top h1')).toHaveText('다음 연습'); // one name per thing (성장 개편 안 B 4단계, owner-approved)
+  // 녹음 분석 is now the 녹음 화면's 자세히 (merge 6): the old address opens it there.
   await to(page, '#/analysis/a6');
-  await check('녹음 분석', '[data-ana]');
-  await expect(page.locator('#top h1')).toHaveText('녹음 분석');
+  await expect(page).toHaveURL(/#\/take\/a6\?detail=1&from=growth$/);
+  await check('녹음 · 자세히', '[data-recd-ana-more][open]');
+  await expect(page.locator('#top h1')).toHaveText('녹음');
   await to(page, '#/practice-stats');
   await check('연습 시간', '.growth-shell');
   await expect(page.locator('#top h1')).toHaveText('연습 시간');

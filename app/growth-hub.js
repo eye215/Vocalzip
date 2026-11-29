@@ -182,7 +182,7 @@ async function mountAnalysis(host) {
   };
   // 연습: a 연습실 · 트레이닝 연습 recording of a song. 영상: a video.
   const kinds = m => { const r = ds.row(m); return (r?.hasSong && r.practiceTake ? kindChip('practice') : '') + (r?.video ? kindChip('video') : ''); };
-  const takeRow = m => row('#/analysis/' + encodeURIComponent(m.id), 'chart-line', M.label(m),
+  const takeRow = m => row('#/take/' + encodeURIComponent(m.id) + '?detail=1&from=growth', 'chart-line', M.label(m),
     [m.songId && V.song(m.songId) ? V.songTitle(m.songId) : '곡 미지정', shortDate(dayOf(m))].filter(Boolean).join(' · '), ' data-hub-take="' + e(m.id) + '"', kinds(m));
   const practised = analysed.some(s => bySong.get(s.id).practiceAnalysed);
   const tools = (analysed.length >= SEARCH_FROM ? '<div class="search growth-hub-search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input type="search" data-hub-q placeholder="곡 제목 검색" aria-label="곡 제목 검색" value="' + e(hubQuery) + '"></div>' : '') +

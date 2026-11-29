@@ -1,6 +1,7 @@
-// 보컬 분석 화면 (#/analysis/:id): opening it never replaces a current saved result (the server's included). The
-// screen analyses on the device for display only; saving happens when no current result exists or when the person
-// presses 다시 분석해서 저장. Leaving the screen stops the on-device analysis worker.
+// 녹음 분석 (merge 6, 2026-11-29: the former #/analysis/:id screen is now the 녹음 화면's 자세히, #/take/:id?detail=1):
+// opening it never replaces a current saved result (the server's included). It analyses on the device for display only;
+// saving happens when no current result exists or when the person presses 다시 분석해서 저장. Leaving the screen stops
+// the on-device analysis worker. Every old #/analysis address redirects (last tests).
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test);
 const {synth} = require('./synth-vocal.cjs');
@@ -53,7 +54,7 @@ test('opening the analysis screen shows the curve but leaves a current saved (se
   await boot(page, [['kept', SERVER]]);
   let saves = 0;
   await page.evaluate(() => window.addEventListener('vzip:analysis-saved', () => { window.__saves = (window.__saves || 0) + 1; }));
-  await page.goto('/#/analysis/kept');
+  await page.goto('/#/take/kept?detail=1');
   const out = page.locator('[data-out]');
   await expect(out.locator('.ana-grid')).toBeVisible({timeout:60000});
   // The screen keeps its content: curve, notes and the measurement cards computed on this device.
@@ -67,7 +68,7 @@ test('opening the analysis screen shows the curve but leaves a current saved (se
   saves = await page.evaluate(() => window.__saves || 0);
   expect(saves).toBe(0);
   // Opening it again still writes nothing.
-  await page.goto('/#/home'); await page.goto('/#/analysis/kept');
+  await page.goto('/#/home'); await page.goto('/#/take/kept?detail=1');
   await expect(page.locator('[data-out] .ana-grid')).toBeVisible({timeout:60000});
   await page.waitForTimeout(300);
   expect(await stored(page, 'kept')).toEqual(SERVER);
@@ -90,12 +91,12 @@ test('opening the analysis screen shows the curve but leaves a current saved (se
 test('a recording without a current result is still analysed and saved on opening', async ({page}) => {
   test.setTimeout(120000);
   await boot(page, [['none', null], ['stale', STALE]]);
-  await page.goto('/#/analysis/none');
+  await page.goto('/#/take/none?detail=1');
   await expect(page.locator('[data-out] [data-saved]')).toContainText('저장했어요', {timeout:60000});
   await expect(page.locator('[data-out] [data-ana-reanalyze]')).toHaveCount(0);
   const fresh = await stored(page, 'none');
   expect(fresh.v).toBe(2); expect(fresh.metrics.phrases.rows.length).toBeGreaterThan(0); expect(fresh.history).toBeUndefined();
-  await page.goto('/#/home'); await page.goto('/#/analysis/stale');
+  await page.goto('/#/home'); await page.goto('/#/take/stale?detail=1');
   await expect(page.locator('[data-out] [data-saved]')).toContainText('저장했어요', {timeout:60000});
   const redone = await stored(page, 'stale');
   expect(redone.at).toBeGreaterThan(STALE.at);
@@ -107,7 +108,7 @@ test('leaving the analysis screen stops the on-device analysis worker', async ({
   // A worker that reports progress and never finishes: only leaving the screen can stop it.
   await page.route('**/app/vocal-analysis.js*', r => r.fulfill({contentType:'application/javascript', body:'onmessage=()=>{postMessage({progress:.1})};'}));
   await boot(page, [['slow', null]]);
-  await page.goto('/#/analysis/slow');
+  await page.goto('/#/take/slow?detail=1');
   const mine = () => page.evaluate(() => window.__workers.filter(w => w.url.includes('vocal-analysis')));
   await expect.poll(async () => (await mine()).length, {timeout:20000}).toBe(1);
   expect((await mine())[0].stopped).toBe(false);
@@ -125,7 +126,7 @@ const AISEP = {v:2, at:3333, by:'server', seconds:20, metrics:{voicedSeconds:14,
 test('측정 방식별 비교: this device, the saved AI-separated result and the held one before it side by side; nothing is written', async ({page}) => {
   test.setTimeout(120000);
   await boot(page, [['sep', AISEP]]);
-  await page.goto('/#/analysis/sep');
+  await page.goto('/#/take/sep?detail=1');
   const cmp = page.locator('[data-out] [data-ana-compare]');
   await expect(cmp).toBeVisible({timeout:60000});
   await cmp.locator('summary').click();
@@ -144,7 +145,60 @@ test('측정 방식별 비교: this device, the saved AI-separated result and th
 test('no comparison when nothing was saved before', async ({page}) => {
   test.setTimeout(120000);
   await boot(page, [['first', null]]);
-  await page.goto('/#/analysis/first');
+  await page.goto('/#/take/first?detail=1');
   await expect(page.locator('[data-out] [data-saved]')).toContainText('저장했어요', {timeout:60000});
   await expect(page.locator('[data-out] [data-ana-compare]')).toHaveCount(0);
+});
+
+// merge 6: the old addresses and the fold itself.
+test('every #/analysis address opens the 녹음 화면 with 자세히 open (성장 lit); none or unknown → 전체 녹음', async ({page}) => {
+  test.setTimeout(120000);
+  await boot(page, [['kept', SERVER], ['other', SERVER]]);
+  await page.goto('/#/analysis/kept');
+  await expect(page).toHaveURL(/#\/take\/kept\?detail=1&from=growth$/);
+  await expect(page.locator('#top h1')).toHaveText('녹음');
+  await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-recd-ana-more]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-out] .ana-grid')).toBeVisible({timeout:60000});
+  // 뒤로 skips the old address (location.replace).
+  await page.goto('/#/home'); await page.goto('/#/analysis/kept?selected=kept,other');
+  await expect(page).toHaveURL(/#\/take\/kept\?detail=1&selected=kept%2Cother&from=growth$/);
+  const pick = page.locator('.vz-analysis-selected-scroll a');
+  await expect(pick).toHaveCount(2);
+  await expect(pick.filter({hasText:'녹음 kept'})).toHaveAttribute('aria-current', 'true');
+  await expect(pick.filter({hasText:'녹음 other'})).toHaveAttribute('aria-current', 'false');
+  await expect(pick.filter({hasText:'녹음 other'})).toHaveAttribute('href', /^#\/take\/other\?detail=1&selected=.+&from=growth$/);
+  await page.goto('/#/home'); await page.goto('/#/analysis');
+  await expect(page).toHaveURL(/#\/library$/);
+  await page.goto('/#/home'); await page.goto('/#/analysis/no-such-take');
+  await expect(page).toHaveURL(/#\/library$/);
+  // Opened from 내 곡 (no from=growth): the bottom nav stays on 내 곡.
+  await page.goto('/#/home'); await page.goto('/#/take/kept');
+  await expect(page.locator('.v-nav a[data-nav="songs"]')).toHaveAttribute('aria-current', 'page');
+});
+test('an ordinary visit leaves 자세히 closed and runs nothing; opening it runs the same analysis without writing over the saved result', async ({page}) => {
+  test.setTimeout(120000);
+  await boot(page, [['kept', SERVER]]);
+  await page.goto('/#/take/kept');
+  const fold = page.locator('[data-recd-ana-more]');
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute('open', '');
+  await expect(fold.locator('summary')).toContainText('자세히');
+  expect((await fold.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expect(fold.locator('summary i.ph-caret-down')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__workers.filter(w => w.url.includes('vocal-analysis')).length)).toBe(0);
+  await fold.locator('summary').click();
+  await expect(page.locator('[data-out] .ana-grid')).toBeVisible({timeout:60000});
+  await expect(page.locator('[data-out] [data-saved]')).toContainText('그대로 두었어요');
+  // Purple only: the notes and the redo button carry no green/orange.
+  const colors = await page.locator('[data-out] .ana-note, [data-out] [data-ana-reanalyze]').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor + ' ' + getComputedStyle(el).color));
+  expect(colors.length).toBeGreaterThan(0);
+  // Purple family and neutral grays have blue ≥ green; green and orange do not.
+  for (const c of colors) for (const [, r, g, b] of c.matchAll(/rgba?\((\d+), (\d+), (\d+)/g)) expect(+b, c).toBeGreaterThanOrEqual(+g);
+  expect(await stored(page, 'kept')).toEqual(SERVER);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({width, height:800});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'width ' + width).toBeLessThanOrEqual(width);
+  }
 });

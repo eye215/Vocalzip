@@ -194,7 +194,7 @@ test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit o
   await expect(current(page)).toHaveText('곡');
   // → one analysed recording → 뒤로
   await page.locator('[data-hub-take="a6"]').click();
-  await expect(page).toHaveURL(/#\/analysis\/a6$/);
+  await expect(page).toHaveURL(/#\/take\/a6\?detail=1&from=growth$/);   // 녹음 분석 → 녹음 화면 · 자세히 (merge 6)
   await expect(dock(page)).toHaveAttribute('aria-current', 'page');
   await back(/#\/vocal-analysis$/);
   // → 리포트 보관함 → a saved report → 뒤로 twice
@@ -388,7 +388,7 @@ test('곡: songs with their one word from the shared verdict (one list read, one
   // 최근 분석한 녹음: the five newest recordings that have an analysis.
   const takes = page.locator('[data-hub-take]');
   expect(await takes.evaluateAll(els => els.map(e => [e.dataset.hubTake, e.getAttribute('href')]))).toEqual(
-    ['a6', 'b2', 'e1', 'a5', 'a4'].map(id => [id, '#/analysis/' + id]));
+    ['a6', 'b2', 'e1', 'a5', 'a4'].map(id => [id, '#/take/' + id + '?detail=1&from=growth']));   // 녹음 분석 is the 녹음 화면's 자세히 (merge 6)
   await expect(takes.nth(1)).toContainText('On My Own');
   await expect(page.locator('[data-hub-reports]')).toHaveAttribute('href', '#/lab-reports');
   await expect(page.locator('[data-hub-reports]')).toContainText('저장한 리포트 1개');
