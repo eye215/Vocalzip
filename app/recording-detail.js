@@ -3,7 +3,8 @@
  *   카드 1   녹음 유형 · 공연 · 연습/레슨 기록 연결됨 chips, the song title, "11월 10일 화요일 · 1:00 · 클라우드", the saved
  *            waveform (or a plain track) with the playing position, ▶ (M.player underneath: the same loading, iPhone tap rule
  *            and messages as every list), ‹ › the song's older / newer recording, 내 만족도 (the recording's own rating, else
- *            the linked practice's, read-only; tap → 정보 수정), 감상 메모.
+ *            the linked practice's, read-only; tap → 정보 수정), 감상 메모, and the goal it is linked to (빼기 · 시간·녹음)
+ *            or the 오늘의 연습 / practice record that holds it (named only).
  *   분석 결과 up to six values of this recording's saved analysis (음정 · 안정성 · 최고음 · 음역 · 호흡 · 고음, as
  *            VzipGrowthMetrics.single reads them), 처음 녹음과 비교 (곡 분석 › 두 녹음 비교 with the song's first take and this
  *            one) and 구간 자세히 (곡 분석 with this take open: 이 녹음 자세히). Not analysed: one line + 이 녹음 분석하기
@@ -102,6 +103,7 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
         '<div class="vz-recd-engine" data-recd-engine></div>' +
         '<button type="button" class="vz-recd-rating" data-recd-rating></button>' +
         '<p class="vz-recd-review" data-recd-review hidden></p>' +
+        '<div class="vz-recd-goal" data-recd-goal hidden></div>' +
       '</section>' +
       '<section class="vz-recd-card" data-recd-analysis aria-labelledby="vz-recd-analysis-title"><div data-recd-analysis-body></div>' +
         '<details class="vz-recd-more" data-recd-ana-more hidden><summary class="vz-recd-more-row"><span><strong>자세히</strong><small>음높이 곡선 · 측정값 · 방식별 비교</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>' +
@@ -165,6 +167,31 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
       const review = $('[data-recd-review]'), text = String(item.review || '').trim();
       review.hidden = !text; review.textContent = text;
     };
+    /* 목표에 묶임 (녹음 자동으로 묶기, 2026-11-29): the goal this take is linked to, with 빼기 (only that link goes, through
+     * VzipGoalRoutines.unlinkRecording; the take and every minute stay) and, for a done goal, its 시간·녹음 sheet. A take
+     * linked by 오늘의 연습 or a practice record is only named here (its record is edited where it is). */
+    const paintGoal = () => {
+      const box = $('[data-recd-goal]'), R = window.VzipGoalRoutines, link = R?.recordingLink?.(VZ.db, item.id);
+      if (!link) { box.hidden = true; box.innerHTML = ''; return; }
+      const icon = '<i class="ph ph-target" aria-hidden="true"></i>';
+      if (link.kind !== 'goal') {
+        box.innerHTML = icon + '<span class="vz-recd-goal-text" data-recd-goal-text>' + (link.kind === 'practice-set' ? '오늘의 연습 기록에 묶여 있어요' : '연습 기록에 묶여 있어요') + '</span>';
+        box.hidden = false; return;
+      }
+      const g = link.goal, when = g.date === VZ.today() ? '오늘' : VZ.dateLabel(g.date), done = g.completed === true;
+      box.innerHTML = icon + '<span class="vz-recd-goal-text" data-recd-goal-text>' + esc(when + " '" + (g.title || '목표') + "' 목표에 묶여 있어요") + '</span>' +
+        '<span class="vz-recd-goal-actions">' + (done && VZ.goalPerformanceSheet ? '<button type="button" class="vz-recd-goal-btn" data-recd-goal-time>시간·녹음</button>' : '') +
+        '<button type="button" class="vz-recd-goal-btn" data-recd-goal-off aria-label="목표에서 이 녹음 빼기">빼기</button></span>';
+      box.hidden = false;
+      box.querySelector('[data-recd-goal-time]')?.addEventListener('click', () => VZ.goalPerformanceSheet(g.id));
+      box.querySelector('[data-recd-goal-off]').onclick = () => {
+        // An unfinished goal's record only holds links: emptied, it goes, so the goal is as before. A done goal keeps it.
+        const opts = {drop:g.completed !== true};
+        try { if (!R.unlinkRecording(structuredClone(VZ.db), g.id, item.id, opts)) { paint(); return; } } catch (e) { VZ.toast(e.message, 'error'); return; }
+        if (!VZ.change(db => { R.unlinkRecording(db, g.id, item.id, opts); }, {silent:true})) return;
+        paint(); VZ.toast('목표에서 뺐어요');
+      };
+    };
     /* 자세히: the former 녹음 분석 screen, run once when first opened (the address's ?detail=1 opens it right away). */
     const query = new URLSearchParams(location.hash.split('?')[1] || ''), wantDetail = query.get('detail') === '1';
     const fold = $('[data-recd-ana-more]'), ctl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -217,7 +244,7 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
       box.querySelector('[data-recd-practice]')?.addEventListener('click', e => VZ.practiceDetail(e.currentTarget.dataset.recdPractice));
       box.querySelector('[data-recd-move]')?.addEventListener('click', move);
     };
-    const paint = () => { if (!host.isConnected) return; paintMain(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); };
+    const paint = () => { if (!host.isConnected) return; paintMain(); paintGoal(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); };
     /** After an edit made here or elsewhere: read the recording again and redraw (the player keeps playing). */
     const reread = async () => {
       list = await M.list().catch(() => list);

@@ -157,3 +157,12 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
   body[data-vz-route="take"] .v-app{max-width:620px}
 }
 @media(prefers-reduced-motion:reduce){.vz-recd-play:active{transform:none}.vz-recd-more-row>i,.vz-recd-ana .ana-cmp .ana-cmp-caret{transition:none}}
+/* 목표에 묶임 (2026-11-29): one small row under the memo; the text wraps, the pills stay 44px and inside the card. */
+.vz-recd-goal{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-top:10px;padding-top:10px;border-top:1px solid #F2EFF7;font-size:13px;line-height:19px;color:#475467}
+.vz-recd-goal[hidden]{display:none}
+.vz-recd-goal>i{flex:none;font-size:16px;color:#7A32F5}
+.vz-recd-goal-text{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.vz-recd-goal-actions{display:flex;gap:8px;flex:none;margin-left:auto}
+.vz-recd-goal-btn{min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
+.vz-recd-goal-btn:active{background:#E4D8FB}
+.vz-recd-goal-btn:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px}

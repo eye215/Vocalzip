@@ -15,7 +15,9 @@
  * or an existing record of today is linked to the goal (app/today-card.js link).
  * A recording made for a goal (mic on the goal row, or picked after a plain take) is linked to the goal's record with
  * linkRecording() and the same sheet then completes the goal; the recording's length is only preselected, never saved
- * by itself. */
+ * by itself. 녹음 자동으로 묶기 (2026-11-29): a plain take of a song saved today joins today's goal for that song the same
+ * way (autoLinkGoal, with 되돌리기 → unlinkRecording), and the sheet ticks today's takes of the goal's song that no record
+ * holds yet (preselectRecordings). */
 (function(root,factory){
   const api=factory();
   root.VzipGoalRoutines=api;
@@ -234,6 +236,79 @@ function linkRecording(db,goalId,mediaId,now=Date.now()){
   if(row)Object.assign(row,{mediaIds:ids,performedAt:now,updatedAt:now});
   return true;
 }
+/** Undo of one linkRecording() (녹음 자동으로 묶기 › 되돌리기): the recording leaves goal.performance.mediaIds and the
+ * goal's practice row; nothing else changes (no time, no check, the recording itself stays). drop: the goal had no
+ * record before the link — when nothing else is left on it (no time, no other recording, no practice row) the record
+ * goes too, so the goal is exactly as it was. false when the recording is not linked to that goal (any more). */
+function unlinkRecording(db,goalId,mediaId,{now=Date.now(),drop=false}={}){
+  const goal=(db.dailyGoals||[]).find(g=>g?.id===goalId),id=String(mediaId??'');
+  if(!goal||!id)return false;
+  const prev=goal.performance,had=Array.isArray(prev?.mediaIds)?prev.mediaIds.map(String):[];
+  const row=(db.practices||[]).find(p=>p?.id===practiceId(goal)),inRow=Array.isArray(row?.mediaIds)&&row.mediaIds.map(String).includes(id);
+  if(!had.includes(id)&&!inRow)return false;
+  const ids=had.filter(x=>x!==id);
+  if(prev){
+    if(drop&&!ids.length&&prev.minutes==null&&!row)delete goal.performance;
+    else goal.performance={minutes:prev.minutes??null,mediaIds:ids,at:now};
+  }
+  if(row)Object.assign(row,{mediaIds:row.mediaIds.filter(x=>String(x)!==id),performedAt:now,updatedAt:now});
+  return true;
+}
+/* 녹음 자동으로 묶기 (2026-11-29). A take of a song saved today joins today's goal for that song (linkRecording: no
+ * check, no time), unless it is already linked to a record. Pure: the app passes what it knows. */
+const strs=v=>(Array.isArray(v)?v:[]).map(String);
+const autoTimeRow=p=>String(p?.id||'').startsWith('rec-time:')&&p.practiceTimeSource==='recording';
+/** Recording ids already linked to a record: a goal's 수행 기록 (performance.mediaIds) or a practice row (연습 기록,
+ * 오늘의 연습, a goal's row, an import's row). The automatic 곡 녹음 → 연습 시간 rows ('rec-time:…') only count a take's
+ * length and are not a link. except: a goal id whose own record and row are left out. held: ids linked outside the data
+ * (today's 오늘의 연습 still in hand). */
+function linkedRecordings(db,{except='',held=[]}={}){
+  const out=new Set(strs(held)),gone=new Set(strs(db?.deleted?.practices));
+  for(const g of db?.dailyGoals||[])if(g&&!(except&&g.id===except))strs(g.performance?.mediaIds).forEach(id=>out.add(id));
+  for(const p of db?.practices||[]){
+    if(!p||gone.has(String(p.id))||autoTimeRow(p)||except&&p.id==='goal:'+except)continue;
+    strs(p.mediaIds).forEach(id=>out.add(id));
+  }
+  return out;
+}
+/** Today's live goals for a song, with their place in the list. */
+function songGoals(db,songId,today){
+  const gone=new Set(strs(db?.deleted?.dailyGoals));
+  return (db?.dailyGoals||[]).map((g,i)=>({g,i})).filter(({g})=>g&&typeof g.id==='string'&&g.date===today&&String(g.songId||'')===songId&&g.deleted!==true&&!gone.has(g.id));
+}
+/** The goal a just-saved take is linked to, or null. take {mediaId, songId, date (the take's own day)}. Only a take with
+ * a song, made today, linked to no record yet, and a goal of today for that song: the first one not done (in the goal
+ * order), else the one created last. held: see linkedRecordings. */
+function autoLinkGoal(db,{mediaId,songId,date,today,held=[]}={}){
+  const id=String(mediaId??''),song=String(songId??'');
+  if(!id||!song||!isDate(today)||date!==today||linkedRecordings(db,{held}).has(id))return null;
+  const all=songGoals(db,song,today);if(!all.length)return null;
+  const open=all.filter(x=>x.g.completed!==true).sort((a,b)=>(Number(a.g.order)||0)-(Number(b.g.order)||0)||a.i-b.i);
+  if(open.length)return open[0].g;
+  return all.sort((a,b)=>(Number(b.g.created)||0)-(Number(a.g.created)||0)||b.i-a.i)[0].g;
+}
+/** Where a recording is linked, for the recording screen (#/take, app/recording-detail.js): {kind:'goal', goal} when a
+ * live goal holds it (its 수행 기록 or its practice row 'goal:<id>'); else {kind:'practice-set'|'practice', record} for
+ * the 오늘의 연습 row or another practice row that lists it (not the automatic 곡 녹음 → 연습 시간 row); else null. */
+function recordingLink(db,mediaId){
+  const id=String(mediaId??'');if(!id)return null;
+  const goneGoals=new Set(strs(db?.deleted?.dailyGoals)),gonePractices=new Set(strs(db?.deleted?.practices));
+  const goals=(db?.dailyGoals||[]).filter(g=>g&&typeof g.id==='string'&&g.deleted!==true&&!goneGoals.has(g.id));
+  const rows=(db?.practices||[]).filter(p=>p&&!gonePractices.has(String(p.id))&&!autoTimeRow(p)&&strs(p.mediaIds).includes(id));
+  const goal=goals.find(g=>strs(g.performance?.mediaIds).includes(id))||goals.find(g=>rows.some(p=>p.id===practiceId(g)));
+  if(goal)return {kind:'goal',goal};
+  const record=rows.find(p=>p.practiceSetId)||rows.find(p=>!String(p.id).startsWith('goal:'));
+  return record?{kind:record.practiceSetId?'practice-set':'practice',record}:null;
+}
+/** Recordings the 시간·녹음 sheet ticks by itself: today's takes of the goal's song (not lesson or 공연 recordings) that
+ * no record holds and that were made after the goal's record was last saved (a take left unticked then stays so).
+ * recordings [{id, songId, date, created, source, category (녹음 유형), occasion}]. → ids. */
+function preselectRecordings(db,goal,recordings,{today,held=[]}={}){
+  if(!goal||!goal.songId||!isDate(today)||goal.date!==today)return [];
+  const taken=linkedRecordings(db,{except:goal.id,held}),own=new Set(strs(goal.performance?.mediaIds)),seen=Number(goal.performance?.at)||0;
+  return (Array.isArray(recordings)?recordings:[]).filter(r=>r&&r.id!=null&&String(r.songId||'')===String(goal.songId)&&r.date===today&&
+    r.source!=='lesson'&&r.category!=='lesson'&&!['lesson','performance'].includes(r.occasion)&&!taken.has(String(r.id))&&!own.has(String(r.id))&&(Number(r.created)||0)>seen).map(r=>String(r.id));
+}
 /** Whole minutes of a recording for preselecting: rounded up, at least 1 (at most 600). */
 const recordingMinutes=seconds=>Math.min(600,Math.max(1,Math.ceil((Number(seconds)||0)/60)));
 const whole=n=>Number.isFinite(n)&&n>=1&&n<=600?Math.round(n):null;
@@ -268,7 +343,7 @@ function suggestMinutes(db,goal){
   }
   return last?{minutes:last.minutes,from:'last'}:{minutes:null,from:''};
 }
-return {MAX_DAYS,shift,span,routines,routineOf,goalsOf,active,view,create,rename,resize,remainingRange,end,reconcile,progress,perform,otherMinutes,practiceId,savedMinutes,titleMinutes,suggestMinutes,linkRecording,recordingMinutes};
+return {MAX_DAYS,shift,span,routines,routineOf,goalsOf,active,view,create,rename,resize,remainingRange,end,reconcile,progress,perform,otherMinutes,practiceId,savedMinutes,titleMinutes,suggestMinutes,linkRecording,unlinkRecording,linkedRecordings,autoLinkGoal,preselectRecordings,recordingLink,recordingMinutes};
 });
 
 /* UI: routine section inside 오늘의 목표 sheet + optional 수행 기록 sheet after a goal is checked. */
@@ -280,6 +355,8 @@ if(!V||!R||typeof document==='undefined')return;
 const esc=V.esc;
 V.goalRoutines=R;
 const md=d=>String(d||'').slice(5).replace('-','.');
+/** Recordings today's 오늘의 연습 holds or will take (app/practice-set.js), so they are never linked a second time. */
+const setHeld=take=>{try{return V.practiceSetClock?.held?.(take)||[];}catch(e){console.error(e);return [];}};
 /** After a cloud merge (or import) brings another device's routine edits, re-apply the routine rules once.
  * Runs through VZ.change like any edit; reconcile is idempotent, so the follow-up event finds nothing to do. */
 let settling=false;
@@ -444,6 +521,10 @@ V.goalPerformanceSheet=(goalId,options={})=>{
       Promise.resolve().then(()=>V.media.list()).catch(()=>V.media.cached?.()||[]).then(all=>{
         if(!form.isConnected)return;
         const live=(all||[]).filter(m=>m&&!V.db.deleted?.media?.includes(m.id));
+        // 녹음 자동으로 묶기: today's takes of the goal's song that no record holds are ticked and the fold opens; the
+        // person can untick them. Nothing is written until 저장 (the same perform() as before).
+        const pre=R.preselectRecordings(V.db,goal,live.map(m=>({id:m.id,songId:m.songId,date:V.media.dateOf(m),created:m.created,source:m.source,category:V.media.recordingCategory?.(m)||'',occasion:m.occasion})),{today:V.today(),held:setHeld()});
+        pre.forEach(id=>picked.add(id));if(pre.length)media.open=true;
         files=[...live.filter(m=>picked.has(String(m.id))),...live.filter(m=>!picked.has(String(m.id))&&V.media.dateOf(m)===goal.date).slice(0,12)];
         if(!files.length)return;
         media.querySelector('[data-media-list]').innerHTML=files.map(m=>'<label class="vz-plan-option"><input type="checkbox" name="media" value="'+esc(m.id)+'"'+(picked.has(String(m.id))?' checked':'')+'><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(V.media.label?.(m)||m.name||'녹음')+'</span></label>').join('');
@@ -488,14 +569,55 @@ V.unfinishedGoals=songId=>{
   const goals=(Home?Home.build(V.db,{today}).goals:(V.db.dailyGoals||[]).filter(g=>g?.date===today)).filter(g=>g.completed!==true);
   return [...goals.filter(g=>songId&&g.songId===songId),...goals.filter(g=>!(songId&&g.songId===songId))].slice(0,5);
 };
+/** A toast with 되돌리기 (VZ.toast has no button; the pattern of app/score-points.js): it goes after UNDO_MS or once
+ * 되돌리기 is pressed. */
+const UNDO_MS=6000;
+function undoToast(message,undo){
+  document.querySelector('.toast')?.remove();
+  const el=document.createElement('div');
+  el.className='toast vz-goal-undo-toast';el.setAttribute('role','status');el.dataset.goalUndoToast='';
+  el.innerHTML='<span>'+esc(message)+'</span><button type="button" data-goal-undo>되돌리기</button>';
+  (document.fullscreenElement||document.body).append(el);
+  const timer=setTimeout(()=>el.remove(),UNDO_MS);
+  el.querySelector('[data-goal-undo]').onclick=()=>{clearTimeout(timer);el.remove();undo();};
+}
+/** 녹음 자동으로 묶기 (owner, 2026-11-29: tying each take to today's practice by hand was tedious). A take of a song,
+ * just saved by a recorder (not an import) and made today, is linked to today's goal for that song (R.autoLinkGoal picks
+ * it; R.linkRecording links it: no check, no time). Not while 오늘의 연습 runs (it links its own takes), and never a take
+ * already linked to a record. One quiet toast says so, with 되돌리기 (R.unlinkRecording: only that link goes).
+ * take {mediaId, songId, date (the take's day), created}. → the goal, or null when nothing was linked. */
+V.autoLinkRecording=({mediaId,songId,date,created}={})=>{
+  if(!mediaId||!songId||V.practiceSetClock?.state?.())return null;
+  const today=V.today(),held=setHeld({id:mediaId,songId,created}),ask={mediaId,songId,date,today,held};
+  let goal;
+  try{goal=R.autoLinkGoal(V.db,ask);if(goal)R.linkRecording(structuredClone(V.db),goal.id,mediaId);}catch(e){console.error(e);return null;}
+  if(!goal)return null;
+  const id=goal.id,drop=!goal.performance,title=goal.title||'목표';
+  if(!V.change(db=>{if(R.autoLinkGoal(db,ask)?.id===id)R.linkRecording(db,id,mediaId);},{silent:true}))return null;
+  V.softRender?.();
+  undoToast("오늘 '"+title+"' 목표에 녹음을 묶었어요",()=>{
+    try{if(!R.unlinkRecording(structuredClone(V.db),id,mediaId,{drop})){V.toast('이미 목표에서 빠진 녹음이에요.');return;}}catch(e){V.toast(e.message,'error');return;}
+    if(!V.change(db=>{R.unlinkRecording(db,id,mediaId,{drop});},{silent:true}))return;
+    V.softRender?.();V.toast('목표에서 녹음을 뺐어요. 녹음은 그대로예요.');
+  });
+  return goal;
+};
+// 악보 보며 녹음 (app/score-audio.js): a take saved as a recording of the song is linked the same way. After the viewer's
+// own "저장했어요" toast (the event comes just before it), so this one is the toast left.
+window.addEventListener('vzip:score-take-saved',e=>{
+  const {songId,id}=e.detail||{};if(!songId||!id)return;
+  setTimeout(()=>{try{V.autoLinkRecording({mediaId:id,songId,date:V.today(),created:Date.now()});}catch(error){console.error(error);}},0);
+});
 /** Called by the recorder after a practice take was saved (never for lesson takes or imports).
  * - Made for a goal (mic on the goal row): the take is linked to that goal's record, then the 시간·녹음 sheet opens with
  *   it ticked and its length preselected; 저장 ticks the goal, 건너뛰기 leaves it unticked with the take linked.
- * - A plain take: when today has unfinished goals, one optional step asks which goal it was for; "목표 없이 저장"
+ * - A plain take of a song with a goal of today for that song: linked to that goal at once (V.autoLinkRecording, a
+ *   toast with 되돌리기); nothing is asked. autoLinkable false (saved as 레슨 녹음 or 공연) skips this.
+ * - Another plain take: when today has unfinished goals, one optional step asks which goal it was for; "목표 없이 저장"
  *   (also closing) changes nothing. Not asked while 오늘 연습 세트 is running (it links its own takes) or for a take
  *   dated another day.
- * Resolves {goalId, linked, completed} or null when no goal was involved. */
-V.goalRecordingSaved=({mediaId,goalId,songId,durationSeconds,date}={})=>new Promise(resolve=>{
+ * Resolves {goalId, linked, completed, auto} or null when no goal was involved. */
+V.goalRecordingSaved=({mediaId,goalId,songId,durationSeconds,date,autoLinkable=true}={})=>new Promise(resolve=>{
   const offer=id=>{
     try{R.linkRecording(structuredClone(V.db),id,mediaId);}catch(e){V.toast(e.message,'error');return resolve(null);}
     if(!V.change(db=>{R.linkRecording(db,id,mediaId);},{silent:true}))return resolve(null);
@@ -511,6 +633,9 @@ V.goalRecordingSaved=({mediaId,goalId,songId,durationSeconds,date}={})=>new Prom
   const quiet=()=>document.querySelector('.toast:not(.error)')?.remove();
   if(goalId&&V.recordGoal(goalId)){quiet();return offer(goalId);}
   if(date&&date!==V.today()||V.practiceSetClock?.state?.())return resolve(null);
+  // A take of a song with a goal of today for that song is linked to it at once (no question, no check, no time).
+  const auto=autoLinkable!==false&&V.autoLinkRecording({mediaId,songId,date:date||V.today()});
+  if(auto)return resolve({goalId:auto.id,linked:true,completed:false,auto:true});
   const goals=V.unfinishedGoals(songId);
   if(!goals.length)return resolve(null);
   let chosen='';quiet();

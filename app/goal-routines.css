@@ -55,3 +55,7 @@ body.vz-record-mode .vz-record-goal .icon-btn{color:#aaa3b7}
 
 /* v5 (docs/design/VOCALZIP_DESIGN_SYSTEM_V5_2026-11-20.md): every tap target is at least 44px. */
 .vz-perform-offer button{min-height:44px}
+/* 녹음 자동으로 묶기 (2026-11-29): "오늘 '…' 목표에 녹음을 묶었어요" with 되돌리기. A long goal title wraps inside the toast. */
+.toast.vz-goal-undo-toast{display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:6px 6px 6px 16px;pointer-events:auto}
+.vz-goal-undo-toast span{min-width:0;flex:1 1 auto;white-space:normal;overflow-wrap:anywhere}
+.vz-goal-undo-toast button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}

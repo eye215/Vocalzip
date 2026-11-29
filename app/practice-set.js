@@ -186,6 +186,17 @@ V.practiceSetClock={
         text:countdown(target-seconds)};
     }catch(error){console.error(error);return null;}
   },
+  /** Recording ids today's set holds on its steps and has not saved yet, plus take.id when its open 녹음 step will take
+   * that take on the way back (linkRecordings' rule). Read only: 녹음 자동으로 묶기 (app/goal-routines.js) leaves them to
+   * the set, so one take is never linked in two places. take: {id, songId, created} or nothing. */
+  held(take){
+    try{
+      const s=load();if(!s||s.date!==V.today()||!Array.isArray(s.steps))return [];
+      const ids=s.steps.flatMap(st=>Array.isArray(st?.mediaIds)?st.mediaIds:[]).map(String),st=s.steps[s.index];
+      if(take?.id&&s.phase==='run'&&st?.kind==='record'&&(Number(take.created)||0)>=(Number(st.openedAt)||Number(s.startedAt)||0)&&(!st.songId||take.songId===st.songId))ids.push(String(take.id));
+      return ids;
+    }catch(error){console.error(error);return [];}
+  },
   /** The pause button: the only thing that stops the clock. */
   toggle(){
     if(!session||session.phase!=='run'||session.away||!wall(session.steps[session.index]))return;

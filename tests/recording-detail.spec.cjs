@@ -163,6 +163,73 @@ test('The rows: 연습 기록 opens the practice record, 곡 분석에서 보기
   for (const r of await page.locator('.vz-recd-row').all()) expect((await r.boundingBox()).height).toBeGreaterThanOrEqual(44);
 });
 
+// 녹음 자동으로 묶기 (2026-11-29): the goal a take is linked to is named on the take, with 빼기 (only that link goes).
+const goalRow = page => page.locator('[data-recd-goal]');
+const goalOf = (page, id) => page.evaluate(id => JSON.parse(JSON.stringify(VZ.db.dailyGoals.find(g => g.id === id))), id);
+test('목표에 묶인 녹음: the row names the goal; 빼기 removes only that link (the take stays) and the row goes; 320px fits', async ({page}) => {
+  await open(page);
+  await page.evaluate(() => VZ.change(d => { d.dailyGoals = [{id:'gA', date:VZ.today(), title:'후렴 고음 길게 끌기 연습을 세 번 반복하기', source:'personal', songId:'s1', completed:false, order:0}]; }));
+  // Linked the way a recorder take is (the auto link), then opened.
+  expect(await page.evaluate(() => VZ.autoLinkRecording({mediaId:'m1', songId:'s1', date:VZ.today()})?.id)).toBe('gA');
+  const before = await page.evaluate(() => JSON.parse(JSON.stringify({practices:VZ.db.practices})));
+  await openTake(page, 'm1');
+  await expect(goalRow(page)).toBeVisible();
+  await expect(goalRow(page).locator('[data-recd-goal-text]')).toHaveText("오늘 '후렴 고음 길게 끌기 연습을 세 번 반복하기' 목표에 묶여 있어요");
+  const off = goalRow(page).getByRole('button', {name:'목표에서 이 녹음 빼기'});
+  await expect(off).toHaveText('빼기');
+  await expect(goalRow(page).locator('[data-recd-goal-time]')).toHaveCount(0); // an unfinished goal: just 빼기
+  // 320px: the row wraps inside its card, the pill is a 44px target, nothing scrolls sideways.
+  await page.setViewportSize({width:320, height:640});
+  const card = await page.locator('.vz-recd-main').boundingBox(), b = await off.boundingBox(), t = await goalRow(page).boundingBox();
+  expect(b.height).toBeGreaterThanOrEqual(44); expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 1); expect(t.x + t.width).toBeLessThanOrEqual(card.x + card.width + 1);
+  expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({width:390, height:844});
+  await off.click();
+  await expect(goalRow(page)).toBeHidden();
+  await expect(page.locator('.toast')).toHaveText('목표에서 뺐어요');
+  // The goal is as before the link (no check, no record), practice rows and minutes untouched, the take still there.
+  const goal = await goalOf(page, 'gA');
+  expect(goal.performance).toBeUndefined(); expect(goal.completed).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(JSON.stringify(VZ.db.practices)))).toEqual(before.practices);
+  expect(await page.evaluate(async () => (await VZ.media.list(true)).some(m => m.id === 'm1'))).toBe(true);
+  // Opened again: an unlinked take has no row.
+  await page.goto('/#/song/s1'); await openTake(page, 'm1');
+  await expect(goalRow(page)).toBeHidden();
+});
+test('목표에 묶인 녹음: a done goal adds 시간·녹음; 오늘의 연습 and practice records are only named (no 빼기); no row when nothing holds the take', async ({page}) => {
+  await open(page);
+  await page.evaluate(() => VZ.change(d => {
+    d.dailyGoals = [{id:'gB', date:VZ.today(), title:'호흡 길게', source:'personal', songId:'s1', completed:true, order:0}];
+    d.practices.push({id:'practice-set:r1:st1', date:VZ.today(), minutes:0, manualMinutes:0, practiceTimeSource:'practice-set', practiceSetId:'r1', practiceMode:'song', songId:'s1', mediaIds:['m3'], technique:[], completed:[]});
+    window.VzipGoalRoutines.perform(d, 'gB', {minutes:15, mediaIds:['m2']});
+  }));
+  // A practice record (p1 holds m0) and 오늘의 연습 (m3): text only.
+  await openTake(page, 'm0');
+  await expect(goalRow(page).locator('[data-recd-goal-text]')).toHaveText('연습 기록에 묶여 있어요');
+  await expect(goalRow(page).locator('button')).toHaveCount(0);
+  await page.goto('/#/song/s1'); await openTake(page, 'm3');
+  await expect(goalRow(page).locator('[data-recd-goal-text]')).toHaveText('오늘의 연습 기록에 묶여 있어요');
+  await expect(goalRow(page).locator('button')).toHaveCount(0);
+  // A done goal: 시간·녹음 opens its sheet with the take ticked; 빼기 then takes only the take off (15분 stays).
+  await page.goto('/#/song/s1'); await openTake(page, 'm2');
+  await expect(goalRow(page).locator('[data-recd-goal-text]')).toHaveText("오늘 '호흡 길게' 목표에 묶여 있어요");
+  await goalRow(page).getByRole('button', {name:'시간·녹음', exact:true}).click();
+  const sheet = page.getByRole('dialog', {name:'연습 시간·녹음', exact:true});
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('.vz-time-media input[value="m2"]')).toBeChecked();
+  await sheet.getByRole('button', {name:'닫기', exact:true}).click(); await expect(sheet).toHaveCount(0);
+  for (const b of await goalRow(page).locator('button').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await goalRow(page).getByRole('button', {name:'목표에서 이 녹음 빼기'}).click();
+  await expect(goalRow(page)).toBeHidden();
+  const goal = await goalOf(page, 'gB');
+  expect(goal.completed).toBe(true); expect(goal.performance).toMatchObject({minutes:15, mediaIds:[]});
+  expect(await page.evaluate(() => VZ.db.practices.find(p => p.id === 'goal:gB'))).toMatchObject({manualMinutes:15, minutes:15, mediaIds:[]});
+  expect(await page.evaluate(async () => (await VZ.media.list(true)).some(m => m.id === 'm2'))).toBe(true);
+  // m1: nothing holds it — no row.
+  await page.goto('/#/song/s1'); await openTake(page, 'm1');
+  await expect(goalRow(page)).toBeHidden();
+});
+
 test('⋯ is the shared recording menu; 파일 삭제 asks first and then returns to the song without the row', async ({page}) => {
   await open(page);
   await openTake(page, 'm3');
