@@ -1,6 +1,6 @@
 // 단계 (app/levels.js, app/levels-model.js): the chips on 오늘 (Lv · 이름, then the eight 기본기) and the 단계 page they open — the
 // 큰 단계 card with today's points, the 기본기 tiles in every state, an area's page with its progress, the 선생님 지적
-// 배지, the 기준표 as text with 복사 — then a finished set that completes the third day of a step (the step is kept and
+// 배지, the 기준표 as text with 복사 — then a finished set that completes the second day of a step (the step is kept and
 // told once, on the screen after saving), and the kept rows following the account through a sync (data-merge.js, as
 // cloud-sync.js does). Fake data, a fake clock, a fake mic and a fake pitch: no live account, media or network.
 const {test, expect} = require('@playwright/test');
@@ -161,11 +161,11 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   await expect(host(page).locator('[data-lv-badges] .lv-empty')).toHaveText('아직 없어요. 곡 화면의 레슨 지적에서 “이제 됐어요”를 고르면 여기에 모여요.');
 });
 
-test('an area: the next step in plain words, "3번 중 n번 했어요", recent values, what measures it — in each state', async ({page}) => {
+test('an area: the next step in plain words, "2번 중 n번 했어요", how close today is, recent values, what measures it — in each state', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   const value = rich();
-  // 음정 2단계 (5 of 5) met on two days only: the 16th and the 20th.
-  for (const p of value.practices) for (const item of p.dailySet?.items || []) for (const m of item.measures || []) if (m.area === 'pitch' && ![day(16), day(20)].includes(p.date)) m.value = Math.min(4, m.value);
+  // 음정 2단계 (5 of 5) met on one day only: today, the 20th.
+  for (const p of value.practices) for (const item of p.dailySet?.items || []) for (const m of item.measures || []) if (m.area === 'pitch' && p.date !== day(20)) m.value = Math.min(4, m.value);
   await boot(page, value, {hash:'#/levels'});
   await tile(page, 'pitch').click();
   await expect(page).toHaveURL(/#\/levels\/pitch$/);
@@ -178,10 +178,15 @@ test('an area: the next step in plain words, "3번 중 n번 했어요", recent v
   // The next step: its criterion, the progress, the days.
   const next = host(page).locator('[data-lv-next]');
   await expect(next.locator('h3')).toHaveText('다음 · 2단계');
-  await expect(next.locator('[data-lv-say]')).toHaveText('들은 음 5개를 모두 ±25 cent 안에서 4초씩 유지해요');
-  await expect(next.locator('[data-lv-progress]')).toHaveText('3번 중 2번 했어요');
-  expect(await next.locator('.lv-dots i.is-on').count()).toBe(2); expect(await next.locator('.lv-dots i').count()).toBe(3);
-  await expect(next.locator('[data-lv-days]')).toHaveText('11.16 (월) · 11.20 (금)');
+  await expect(next.locator('[data-lv-say]')).toHaveText('들은 음 5개를 모두 ±35 cent 안에서 3초씩 유지해요');
+  await expect(next.locator('[data-lv-progress]')).toHaveText('2번 중 1번 했어요');
+  expect(await next.locator('.lv-dots i.is-on').count()).toBe(1); expect(await next.locator('.lv-dots i').count()).toBe(2);
+  await expect(next.locator('[data-lv-days]')).toHaveText('11.20 (금)');
+  // How close today's best is (거의 다 왔어요, 2026-11-30): met today — the word, then the line with the days.
+  const close = next.locator('[data-lv-close]');
+  await expect(close).toHaveAttribute('data-lv-close', 'pass');
+  await expect(close.locator('[data-lv-close-word]')).toHaveText('기준 통과!');
+  await expect(close.locator('[data-lv-close-line]')).toHaveText('오늘 최고 5개 · 기준을 넘었어요 · 1/2일');
   // Recent values, newest first (observations, no verdict).
   await expect(host(page).locator('[data-lv-recent] li')).toHaveCount(5);
   await expect(host(page).locator('[data-lv-recent] li').first()).toHaveText('11.20 (금)5개 중 5개 유지');
@@ -209,15 +214,17 @@ test('an area: the next step in plain words, "3번 중 n번 했어요", recent v
   await expect(cal.locator('[data-lv-state]')).toHaveText('기준 맞추는 중 · 9일째');
   await expect(cal.locator('[data-lv-estimate]')).toHaveText('지금 기록으로는 2단계쯤이에요');
   await expect(cal).toContainText('처음 14일 동안은 재기만 하고 단계는 정하지 않아요. 6일 뒤부터 단계가 정해져요.');
-  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('3번 중 3번 했어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('2번 중 2번 했어요');
   await expect(host(page).locator('[data-lv-next]')).toContainText('기준 맞추는 중에는 세기만 하고 단계는 올리지 않아요.');
+  await expect(host(page).locator('[data-lv-next] [data-lv-close-line]')).toHaveText('오늘 최고 11 cent · 기준을 넘었어요 · 2/2일');
   await expect(host(page).locator('[data-lv-recent] li').first()).toHaveText('11.20 (금)흔들림 11 cent · 6초');
   await expect(host(page).locator('[data-lv-exercise] li strong')).toHaveText(['허밍 롱톤', '“멈” 롱톤']);
   await expect(host(page).locator('[data-lv-limit]')).toHaveCount(0);
   // Not measured yet (음역), with its guardrail said.
   await to(page, '#/levels/range');
   await expect(host(page).locator('[data-lv-area="range"] [data-lv-state]')).toHaveText('아직 재지 않았어요');
-  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('3번 중 0번 했어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('2번 중 0번 했어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-close]')).toHaveCount(0);           // nothing measured: nothing to say
   await expect(host(page).locator('[data-lv-guard]')).toContainText('가장 높이 낸 한 음이나 큰 소리는 세지 않아요. 편하게 2초 넘게 유지한 음만 세요.');
   // Growth beyond the start is measured by the 스케일 연습 now: no limit line, no step 준비 중.
   await expect(host(page).locator('[data-lv-limit]')).toHaveCount(0);
@@ -230,7 +237,7 @@ test('an area: the next step in plain words, "3번 중 n번 했어요", recent v
   await expect(path.locator('[data-lv-state]')).toHaveText('아직 재지 않았어요');
   await expect(host(page).locator('[data-lv-how-to]')).toContainText('사이렌: “우~”로 낮은 음에서 높은 음까지');
   await expect(host(page).locator('[data-lv-next] [data-lv-soon]')).toHaveCount(0);
-  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('3번 중 0번 했어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('2번 중 0번 했어요');
   await expect(host(page).locator('[data-lv-steps] li')).toHaveCount(5);
   await expect(host(page).locator('[data-lv-exercise] li strong')).toHaveText(['사이렌']);
   await noOverflow(page);
@@ -316,7 +323,7 @@ test('기준표 보기: the whole table and my numbers as plain text, 복사 cop
   await expect(sheet).toBeVisible();
   const text = await sheet.locator('[data-lv-sheet-text]').innerText();
   expect(text).toBe(L.sheetText(value, {today:TODAY}));
-  for (const part of ['큰 단계', '지금: Lv 3 · ' + L.LEVELS[2].name + ' · 549점 · 다음 단계까지 51점', '하루 최대 60점', '[음정] 1단계 · 요즘도 유지 중', '다음 2단계: 3번 중 3번 했어요',
+  for (const part of ['큰 단계', '지금: Lv 3 · ' + L.LEVELS[2].name + ' · 549점 · 다음 단계까지 51점', '하루 최대 60점', '[음정] 1단계 · 요즘도 유지 중', '다음 2단계: 2번 중 2번 했어요',
     '[지속음] 기준 맞추는 중 · 9일째 · 지금 기록으로는 2단계쯤', '[호흡] 아직 재지 않았어요', '[리듬] 아직 재지 않았어요', '[소리 길(연결)] 아직 재지 않았어요', '5단계: 빠른 박자(1분에 104번)에서 셋잇단음과 당김음을 0.04초 안으로 맞춰요', '내 기록: 11.20 흔들림 11 cent · 6초'])
     expect(text).toContain(part);
   // Numbers only: no ids, no song titles, no badge words.
@@ -341,26 +348,27 @@ async function sing(page, cents = 0) {
   const midi = midiOf(await run(page).locator('[data-run-note]').innerText());
   await page.evaluate(([m, c]) => { window.__sing = 440 * 2 ** ((m - 69) / 12) * 2 ** (c / 1200); }, [midi, cents]);
 }
-/** One note from its start: hear it, hold it for 4 seconds a little off (`cents`), the short cheer. */
-async function holdNote(page, cents = 6) { await elapse(page, 1.3); await sing(page, cents); await elapse(page, 4.2); await sing(page, null); await elapse(page, 1); }
+/** One note from its start: hear it, hold it a little off (`cents`) for the hold asked (3 s under 음정 2단계: L.EASE), the short cheer. */
+async function holdNote(page, cents = 6) { await elapse(page, 1.3); await sing(page, cents); await elapse(page, L.EASE.pitch.hold + .2); await sing(page, null); await elapse(page, 1); }
 async function startSet(page) {
   await page.clock.pauseAt(new Date(new Date(await page.evaluate(() => Date.now())).getTime() + 60000));
   await page.locator('.vz-student-home [data-row="practice-set"] [data-set-go]').click();
   await expect(run(page)).toBeVisible();
 }
 
-test('a finished set that completes the third day of a step: the step is kept, the level too, and both are told once after saving', async ({page}) => {
+test('a finished set that completes the second day of a step: the step is kept, the level too, and both are told once after saving', async ({page}) => {
   test.setTimeout(90000);
   await page.setViewportSize({width:390, height:844});
-  // 음정 measured on the 1st and 2nd (4 of 5 held): two of the three days of step 1, and the 14 days of 기준 맞추는 중 are over.
-  // 80 points so far (a finished set and a record on each day): today's set makes 110 — Lv 2.
-  const value = seed({practicePlans:[{...ONLY_EAR}], practices:[1, 2].flatMap(n => [setRow(day(n), {pitch:4, sd:null, range:null}),
+  // 음정 measured on the 1st (4 of 5 held) and the 2nd (2: under the criterion): one of the two days of step 1, and the
+  // 14 days of 기준 맞추는 중 are over. 80 points so far (a finished set and a record on each day): today's set makes 110 — Lv 2.
+  const value = seed({practicePlans:[{...ONLY_EAR}], practices:[1, 2].flatMap(n => [setRow(day(n), {pitch:n === 1 ? 4 : 2, sd:null, range:null}),
     {id:'m' + n, date:day(n), minutes:20, manualMinutes:20, practiceTimeSource:'manual', practiceMode:'song', songId:'s1', created:2}])});
   await boot(page, value);
   await expect(chip(page)).toHaveText('Lv 1 · ' + L.LEVELS[0].name);
-  expect(L.skill(value, 'pitch', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:2, due:false}));
+  expect(L.skill(value, 'pitch', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:1, due:false}));
   await startSet(page);
-  // 1 / 2 목 풀기 is skipped; 2 / 2 음 따라 부르기 with the mic: five notes, each held for four seconds.
+  // 1 / 2 목 풀기 is skipped; 2 / 2 음 따라 부르기 with the mic: five notes, each held for three seconds (under 음정 2단계
+  // it is done at 1·2단계's easier numbers: ±35 cent for 3 s).
   await run(page).locator('[data-run-skip]').click();
   await expect(run(page)).toHaveAttribute('data-mode', 'hold');
   await primary(page).click();                                   // 시작하기 → 마이크를 켜도 될까요?
@@ -371,10 +379,13 @@ test('a finished set that completes the third day of a step: the step is kept, t
   await holdNote(page, 6);
   // The second note is sung an octave under, moving ±8 cent: it counts as the note, with its wobble and octave kept.
   await elapse(page, 1.3);
-  for (let i = 0; i < 21; i++) { await sing(page, -1200 + (i % 2 ? 8 : -8)); await elapse(page, .2); }
+  for (let i = 0; i < 16; i++) { await sing(page, -1200 + (i % 2 ? 8 : -8)); await elapse(page, .2); }
   await sing(page, null); await elapse(page, 1);
   for (let i = 2; i < 5; i++) await holdNote(page, 6);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
+  // The word first: today's 5 of 5 meets 음정 1단계 — the second day of two.
+  await expect(run(page).locator('[data-run-word]')).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText('오늘 최고 5개 · 기준을 넘었어요 · 2/2일');
   await primary(page).click();                                   // 다음으로
   const summary = page.locator('.pset-summary');
   await expect(summary).toBeVisible();
@@ -387,7 +398,7 @@ test('a finished set that completes the third day of a step: the step is kept, t
   const news = page.locator('.pset-done [data-level-news]');
   await expect(news).toBeVisible();
   await expect(news.locator('[data-news="level"]')).toHaveText('Lv 2 · ' + L.LEVELS[1].name + '이 됐어요');
-  await expect(news.locator('[data-news="step"]')).toHaveText(['음정 1단계 · 기준을 서로 다른 3일에 채웠어요']);
+  await expect(news.locator('[data-news="step"]')).toHaveText(['음정 1단계 · 기준을 서로 다른 2일에 채웠어요']);
   await expect(news.getByRole('link', {name:'단계 보기'})).toHaveAttribute('href', '#/levels');
   expect((await news.getByRole('link', {name:'단계 보기'}).boundingBox()).height).toBeGreaterThanOrEqual(43.9); // WebKit reports 43.99997 for a 44px box
   await noOverflow(page);
@@ -398,13 +409,13 @@ test('a finished set that completes the third day of a step: the step is kept, t
   expect(item.notes.every(n => typeof n.sd === 'number')).toBe(true);
   expect(item.notes[0].sd).toBeLessThan(1);
   expect(item.notes[1].sd).toBeGreaterThan(6); expect(item.notes[1].sd).toBeLessThan(10); expect(item.notes[1].octave).toBe(-1);
-  expect(item.measures[0]).toEqual({area:'pitch', kind:'hold', value:5, of:5, unit:'개', hold:4, tolerance:25});
+  expect(item.measures[0]).toEqual({area:'pitch', kind:'hold', value:5, of:5, unit:'개', hold:3, tolerance:35});
   // 음역: the notes as they were sung — the second one an octave under what was played.
   const sung = D.notesFor(D.exercise('ear-follow'), D.comfort({voiceCheck:{refNote:60, highNote:69}}), TODAY).map((n, i) => n - (i === 1 ? 12 : 0));
   expect(item.notes.map(n => n.midi + 12 * (n.octave || 0))).toEqual(sung);
   expect(item.measures[1]).toEqual({area:'range', kind:'comfortable', value:Math.max(...sung) - Math.min(...sung), unit:'반음', low:Math.min(...sung), high:Math.max(...sung), seconds:2, count:new Set(sung).size});
   expect(after.practicePlans.filter(p => p.kind === 'skill-step')).toEqual([expect.objectContaining({id:'skill-step:pitch:1', kind:'skill-step', area:'pitch', step:1, earned:TODAY,
-    days:[{date:day(1), value:4, unit:'개'}, {date:day(2), value:4, unit:'개'}, {date:TODAY, value:5, unit:'개'}]})]);
+    days:[{date:day(1), value:4, unit:'개'}, {date:TODAY, value:5, unit:'개'}]})]);
   expect(after.practicePlans.filter(p => p.kind === 'level-state')).toEqual([expect.objectContaining({id:'level-state', level:2, reached:{2:TODAY}, first:{pitch:day(1), range:TODAY}})]);
   expect(Object.keys(after).filter(k => /level|skill/i.test(k))).toEqual([]); // no new list
   // 오늘 and 단계 follow.
@@ -449,7 +460,7 @@ test('the kept level and the earned steps follow the account: a sync both ways, 
   await sync(phone, await db(page));
   await expect(host(phone).locator('[data-lv-num]')).toHaveText('Lv 3');
   await expect(tile(phone, 'pitch').locator('strong')).toHaveText('1 / 5단계');
-  expect((await plans(phone, 'skill-step')).map(p => [p.id, p.earned, p.days.length])).toEqual([['skill-step:pitch:1', day(15), 3]]);
+  expect((await plans(phone, 'skill-step')).map(p => [p.id, p.earned, p.days.length])).toEqual([['skill-step:pitch:1', day(15), 2]]);
   expect((await plans(phone, 'level-state')).map(p => [p.level, p.first.pitch])).toEqual([[3, day(1)]]);
   // On the phone the practice records are deleted and a 지속음 step is earned (written as a set save writes it).
   await phone.evaluate(row => VZ.change(d => { d.practices = []; d.practicePlans.push(row); }), {id:'skill-step:sustain:1', kind:'skill-step', v:1, area:'sustain', step:1, earned:TODAY, days:[{date:day(4), value:12, unit:'cent'}, {date:day(5), value:14, unit:'cent'}, {date:day(6), value:11, unit:'cent'}], created:5});

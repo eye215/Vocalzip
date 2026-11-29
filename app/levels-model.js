@@ -22,8 +22,8 @@
  *   {id:'level-state', kind:'level-state', v, level, reached:{[n]:date}, first:{[area]:date}, rangeBase?, updated}
  *        the highest 큰 단계 reached, the day each area was first measured (so the calibration window does not move
  *        when a record is deleted) and the first week's comfortable range (the 음역 baseline)
- *   {id:'skill-step:<area>:<n>', kind:'skill-step', v, area, step, earned (date), days:[{date, value, unit}×3], created}
- *        one row per earned step, with the three days that earned it
+ *   {id:'skill-step:<area>:<n>', kind:'skill-step', v, area, step, earned (date), days:[{date, value, unit}×RULES.days], created}
+ *        one row per earned step, with the days that earned it (3 in the rows before 2026-11-30, 2 since)
  * 선생님 지적 배지 are read from the 레슨 지적 rows (scoreAnnotations kind 'score-point' with `retired`): nothing new. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.VzipLevels=api;})(typeof self!=='undefined'?self:globalThis,()=>{
 'use strict';
@@ -169,29 +169,34 @@ const VIB=(()=>{
 /** 리듬: the faster tempo of steps 4–5 (app/daily-measure-model.js RHYTHM.fast plays it). */
 const FAST_BPM=104;
 const RULES={
-  days:3,            // a step needs its criterion on this many DIFFERENT days
+  days:2,            // a step needs its criterion on this many DIFFERENT days (3 until 2026-11-30: "기준 못 넘는 게 어려워")
   keepDays:14,       // 요즘도 유지 중: met at least once in the last this many days
   calibrationDays:14,// 기준 맞추는 중: no step is awarded for this many days from an area's first measurement
   baselineDays:7,    // 음역: the comfortable range of the first this many days is "my start"
   comfortSeconds:2,  // 음역 · 고음: a note counts only when held this long, stable (inside the exercise's tolerance)
   recent:5           // how many recent values a screen lists
 };
+/** 1·2단계 are easier (owner, 2026-11-30: "기준 못 넘는 게 어려워" — about 1.5× more lenient; 3–5단계 unchanged).
+ * The hold exercises themselves keep a note only while it stays inside their tolerance (app/daily-set-model.js
+ * holdTick), so a wobble or tolerance criterion looser than ±25 cent could never show: while an area is under
+ * EASE.below, the hold exercise that measures it first is done at these numbers (app/daily-set-model.js adapt). */
+const EASE={below:2,pitch:{tolerance:35,hold:3},sustain:{tolerance:35},high:{tolerance:35}};
 const SKILLS=[
   {id:'breath',title:'호흡',unit:'초',line:'숨을 고르게, 길게 내쉬는 힘',by:['breath-hiss'],
     how:'“스~” 길게: 크게 들이쉰 뒤 신호가 울리면 소리 없는 “스~”를 한 번에 최대한 길게 내쉬고, 다 내쉬면 버튼을 눌러요. 시간은 타이머로, 세기는 마이크가 “스~”를 들을 수 있을 때 재요.',
     // value: seconds of one continuous hiss (the longest try); even: how much its loudness moved over the middle (dB SD,
     // smaller = steadier). Being louder never helps: no step reads the level itself.
     steps:[
-      {say:'“스~”를 한 번에 10초 넘게 이어요',kind:'hiss',conds:[{field:'value',min:10}]},
-      {say:'“스~”를 한 번에 20초 넘게 이어요',kind:'hiss',conds:[{field:'value',min:20}]},
+      {say:'“스~”를 한 번에 8초 넘게 이어요',kind:'hiss',conds:[{field:'value',min:8}]},
+      {say:'“스~”를 한 번에 15초 넘게 이어요',kind:'hiss',conds:[{field:'value',min:15}]},
       {say:'“스~”를 한 번에 30초 넘게 이어요',kind:'hiss',conds:[{field:'value',min:30}]},
       {say:'“스~”를 30초 넘게, 처음부터 끝까지 고른 세기로 이어요',kind:'hiss',conds:[{field:'value',min:30},{field:'even',max:3}]},
       {say:'“스~”를 40초 넘게, 고른 세기로 이어요',kind:'hiss',conds:[{field:'value',min:40},{field:'even',max:3}]}]},
   {id:'pitch',title:'음정',unit:'개',line:'들은 음을 그대로 내고 지키는 힘',by:['ear-follow','ear-scale'],
     // hold: notes held (음 따라 부르기); scale5 / arpeggio: % of the notes of the 스케일 연습 sung right (app/daily-measure-model.js).
     steps:[
-      {say:'들은 음 5개 가운데 3개를 ±25 cent 안에서 4초씩 유지해요',kind:'hold',conds:[{field:'value',min:3},{field:'hold',min:4},{field:'tolerance',max:25}]},
-      {say:'들은 음 5개를 모두 ±25 cent 안에서 4초씩 유지해요',kind:'hold',conds:[{field:'value',min:5},{field:'hold',min:4},{field:'tolerance',max:25}]},
+      {say:'들은 음 5개 가운데 3개를 ±'+EASE.pitch.tolerance+' cent 안에서 '+EASE.pitch.hold+'초씩 유지해요',kind:'hold',conds:[{field:'value',min:3},{field:'hold',min:EASE.pitch.hold},{field:'tolerance',max:EASE.pitch.tolerance}]},
+      {say:'들은 음 5개를 모두 ±'+EASE.pitch.tolerance+' cent 안에서 '+EASE.pitch.hold+'초씩 유지해요',kind:'hold',conds:[{field:'value',min:5},{field:'hold',min:EASE.pitch.hold},{field:'tolerance',max:EASE.pitch.tolerance}]},
       {say:'5음 스케일을 80% 넘게 맞게 불러요',kind:'scale5',conds:[{field:'value',min:80}]},
       {say:'5음 스케일을 90% 넘게 맞게 불러요',kind:'scale5',conds:[{field:'value',min:90}]},
       {say:'옥타브 아르페지오를 90% 넘게 맞게 불러요',kind:'arpeggio',conds:[{field:'value',min:90}]}]},
@@ -199,8 +204,8 @@ const SKILLS=[
     // value: how much the pitch moved during the hold (standard deviation in cent, the middle one of the held notes).
     // “멈” 롱톤 grows with the step: 6 s, 8 s from 2단계, and a note near the top (highValue) from 4단계 (daily-set-model adapt).
     steps:[
-      {say:'한 음을 4초 동안, 흔들림 20 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:4},{field:'value',max:20}]},
-      {say:'한 음을 6초 동안, 흔들림 20 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:6},{field:'value',max:20}]},
+      {say:'한 음을 4초 동안, 흔들림 30 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:4},{field:'value',max:30}]},
+      {say:'한 음을 6초 동안, 흔들림 30 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:6},{field:'value',max:30}]},
       {say:'한 음을 8초 동안, 흔들림 20 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:8},{field:'value',max:20}]},
       {say:'한 음을 8초 동안, 흔들림 12 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:8},{field:'value',max:12}]},
       {say:'높은 음에서도 8초 동안, 흔들림 8 cent 안으로 이어요',kind:'longtone',conds:[{field:'hold',min:8},{field:'value',max:8},{field:'highValue',max:8}]}]},
@@ -208,8 +213,8 @@ const SKILLS=[
     how:'사이렌: “우~”로 낮은 음에서 높은 음까지 미끄러지듯 올라갔다 내려와요. 마이크로 음 높이를 따라가며 몇 반음을 이었는지, 끊기거나 뒤집힌 곳이 있는지 재요.',
     // value: how far the siren went (semitones); breaks / flips: how many times the sound stopped or flipped.
     steps:[
-      {say:'사이렌으로 5도(7반음)를 끊김 없이 올라가요',kind:'siren',conds:[{field:'value',min:7},{field:'breaks',max:0}]},
-      {say:'5도를 끊김 없이 올라갔다 내려와요',kind:'siren',conds:[{field:'value',min:7},{field:'breaks',max:0},{field:'both',min:1}]},
+      {say:'사이렌으로 5반음을 끊김 없이 올라가요',kind:'siren',conds:[{field:'value',min:5},{field:'breaks',max:0}]},
+      {say:'5반음을 끊김 없이 올라갔다 내려와요',kind:'siren',conds:[{field:'value',min:5},{field:'breaks',max:0},{field:'both',min:1}]},
       {say:'한 옥타브를 끊김 없이 올라갔다 내려와요',kind:'siren',conds:[{field:'value',min:12},{field:'breaks',max:0},{field:'both',min:1}]},
       {say:'한 옥타브를 소리가 뒤집히지 않게 올라갔다 내려와요',kind:'siren',conds:[{field:'value',min:12},{field:'breaks',max:0},{field:'flips',max:0},{field:'both',min:1}]},
       {say:'한 옥타브 반을 끊김도 뒤집힘도 없이 올라갔다 내려와요',kind:'siren',conds:[{field:'value',min:18},{field:'breaks',max:0},{field:'flips',max:0},{field:'both',min:1}]}]},
@@ -229,8 +234,8 @@ const SKILLS=[
     note:'가장 높은 음이나 큰 소리를 세는 것이 아니에요. 목이 불편한 날은 건너뛰어도 돼요.',
     // fromTop: semitones from the top of the comfortable range (0 = the top note); value: wobble in cent; vowels: how many vowels.
     steps:[
-      {say:'편한 음역 맨 위에서 3반음 아래 음을 2초, 흔들림 20 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:-3},{field:'value',max:20}]},
-      {say:'편한 음역의 맨 위 음을 2초, 흔들림 20 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:0},{field:'value',max:20}]},
+      {say:'편한 음역 맨 위에서 3반음 아래 음을 2초, 흔들림 30 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:-3},{field:'value',max:30}]},
+      {say:'편한 음역의 맨 위 음을 2초, 흔들림 30 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:0},{field:'value',max:30}]},
       {say:'편한 음역의 맨 위 음을 2초, 흔들림 12 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:0},{field:'value',max:12}]},
       {say:'맨 위 음을 모음 두 가지(아·에)로, 흔들림 12 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:0},{field:'value',max:12},{field:'vowels',min:2}]},
       {say:'맨 위 음을 모음 세 가지(아·에·이)로, 흔들림 12 cent 안으로 유지해요',kind:'top',conds:[{field:'fromTop',min:0},{field:'value',max:12},{field:'vowels',min:3}]}]},
@@ -239,6 +244,8 @@ const SKILLS=[
     // value: seconds of vibrato in one tone; rate: times a second; extent: width in cent (half of peak-to-peak) —
     // the thresholds of 소리 길 흔적 (VIB, from app/voice-path-model.js). tail / regular / cued: 1 when shown;
     // variants: how many different pitches had a cued, regular vibrato.
+    // 1단계 keeps 4–8 Hz (2026-11-30): the measure itself only finds a vibrato inside those limits
+    // (app/daily-measure-model.js VIBRATO), so a looser 1단계 criterion here could never be met by it.
     steps:[
       {say:'롱톤 끝 2초 안에 비브라토가 나타나요 (1초에 '+VIB.minHz+'~'+VIB.maxHz+'번, 폭 '+VIB.extent+' cent 넘게)',kind:'vibrato',conds:[{field:'tail',min:1},...VIB.conds]},
       {say:'비브라토를 3초 넘게 고르게 이어요',kind:'vibrato',conds:[{field:'value',min:3},{field:'regular',min:1},...VIB.conds]},
@@ -251,8 +258,8 @@ const SKILLS=[
     // 3 triplets and syncopation; bpm: the tempo; hit: % of the “타” that were heard on a beat. The device's delay is
     // measured from the count-in (no earphones) or the person's own middle offset is taken off (earphones): `method`.
     steps:[
-      {say:'4분음표를 “타”로, 박자와 0.08초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:1},{field:'hit',min:80},{field:'value',max:80}]},
-      {say:'8분음표와 쉼표를 “타”로, 박자와 0.06초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:2},{field:'hit',min:80},{field:'value',max:60}]},
+      {say:'4분음표를 “타”로, 박자와 0.12초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:1},{field:'hit',min:70},{field:'value',max:120}]},
+      {say:'8분음표와 쉼표를 “타”로, 박자와 0.09초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:2},{field:'hit',min:70},{field:'value',max:90}]},
       {say:'셋잇단음과 당김음을 “타”로, 박자와 0.04초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:3},{field:'hit',min:80},{field:'value',max:40}]},
       {say:'빠른 박자(1분에 '+FAST_BPM+'번)에서 8분음표와 쉼표를 0.06초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:2},{field:'bpm',min:FAST_BPM},{field:'hit',min:80},{field:'value',max:60}]},
       {say:'빠른 박자(1분에 '+FAST_BPM+'번)에서 셋잇단음과 당김음을 0.04초 안으로 맞춰요',kind:'rhythm',conds:[{field:'level',min:3},{field:'bpm',min:FAST_BPM},{field:'hit',min:80},{field:'value',max:40}]}]}
@@ -383,7 +390,7 @@ function areaOf(c,a){
   // "재는 연습 준비 중" for a step: its own exercise is still to come (and it was never met), or the area has none at all yet.
   const soonOf=(s,n)=>s.soon?(c.daysMet(a,n).length?'':s.soon):(!a.by.length&&!ms.length?a.soon||'':'');
   const dates=[...new Set(ms.map(m=>m.date))];
-  // What the draft table gives so far: the highest step met on three different days (on every measured day while there are fewer).
+  // What the draft table gives so far: the highest step met on RULES.days different days (on every measured day while there are fewer).
   let estimate=0;
   for(let n=1;n<=STEPS;n++){if(c.daysMet(a,n).length>=Math.min(RULES.days,Math.max(1,dates.length))&&dates.length)estimate=n;else break;}
   const nextStep=step<STEPS?a.steps[step]:null,met=nextStep?c.daysMet(a,step+1):[];
@@ -405,6 +412,67 @@ function areaOf(c,a){
 /** All eight areas, in the table's order. */
 function skills(db={},env={}){const c=context(db,env);return SKILLS.map(a=>areaOf(c,a));}
 function skill(db={},id,env={}){const a=skillOfId(id);return a?areaOf(context(db,env),a):null;}
+
+/* ---------- 거의 다 왔어요 (2026-11-30): how close the results are to the next step ---------- */
+/** Within this share of the criterion (or one note short) it is "거의 다 왔어요". */
+const NEAR=.2;
+/** 0/1 marks (shown or not): no distance to tell. */
+const MARKS=new Set(['tail','regular','cued','both']);
+const FIELD_UNIT={count:'개',gain:'반음',hit:'%',hold:'초'};
+/** The condition a step is read by: its `value`, else 음역's gain / count, else its first. */
+const mainCond=step=>step.conds.find(c=>c.field==='value')||step.conds.find(c=>c.field==='gain')||step.conds[0];
+const numText=(n,unit)=>String(round1(n))+(!unit?'':/^[%가-힣]/.test(unit)?unit:' '+unit);
+/** The best of some measures (fields worked out) against one step: {met, near, mark, value, need, left, unit, others} | null. */
+function judge(a,step,ms){
+  const main=mainCond(step),min=main.min!=null,need=min?main.min:main.max,mark=MARKS.has(main.field)||main.max===0;
+  const holds=(c,m)=>{const v=m[c.field];return fin(v)&&(c.min==null||v>=c.min)&&(c.max==null||v<=c.max);};
+  const rest=step.conds.filter(c=>c!==main);
+  const rows=ms.filter(m=>(!step.kind||step.kind===m.kind)&&fin(m[main.field])).map(m=>{
+    const others=rest.every(c=>holds(c,m));
+    return {met:holds(main,m)&&others,others,value:m[main.field],unit:main.field==='value'?String(m.unit||a.unit||''):FIELD_UNIT[main.field]||''};
+  });
+  if(!rows.length)return null;
+  const better=(x,y)=>x.met!==y.met?x.met:x.others!==y.others?x.others:min?x.value>y.value:x.value<y.value;
+  const b=rows.reduce((x,y)=>better(y,x)?y:x);
+  const left=b.met?0:Math.max(0,round1(min?need-b.value:b.value-need));
+  const near=!b.met&&b.others&&!mark&&left>0&&(left<=Math.abs(need)*NEAR+1e-9||(b.unit==='개'&&left<=1));
+  return {met:b.met,near,mark,value:b.value,need,left,unit:b.unit,others:b.others};
+}
+/**
+ * The ONE word of a result against the next criterion (the result screens of 오늘의 연습 and the 단계 area page):
+ * {word, key} — 기준 통과! (met) · 거의 다 왔어요 (near) · 조금 더; null without a result. Pure.
+ */
+const stepWord=x=>!x?null:x.met?{word:'기준 통과!',key:'pass'}:x.near?{word:'거의 다 왔어요',key:'near'}:{word:'조금 더',key:'more'};
+/** One result as a line: "오늘 최고 34 cent · 기준 30 cent까지 4 남음" / "… · 기준을 넘었어요 · 1/2일". */
+function closeLine(x,label,days){
+  if(x.mark)return x.met?'기준을 넘었어요'+(days?' · '+days:''):'아직 기준 전이에요';
+  const v=label+' '+numText(x.value,x.unit)+' · ';
+  if(x.met)return v+'기준을 넘었어요'+(days?' · '+days:'');
+  if(!x.left)return v+'나머지 기준은 아직이에요';
+  return v+'기준 '+numText(x.need,x.unit)+'까지 '+String(x.left)+' 남음';
+}
+/**
+ * How close the results are to an area's next step (all five earned: to 5단계). Reads the measures that exist plus
+ * `extra` (the measures of the exercise just done, not saved yet: taken as today's); stores nothing.
+ * → {area, step, say, final, fresh (extra had one of the step's kind), met, near, word, key, today (today's best,
+ *    judged, or null), best (all so far), count / need (different days, with today), line, bestLine} | null (nothing
+ *    of the step's kind measured, or the step has no measuring exercise yet).
+ */
+function closeness(db={},id,env={},extra=[]){
+  const a=skillOfId(id);if(!a)return null;
+  const c=context(db,env),s=areaOf(c,a),n=s.next?s.next.step:STEPS,step=a.steps[n-1];
+  if(s.next?.soon)return null;
+  const own=list(extra).map(cleanMeasure).filter(m=>m&&m.area===id).map(m=>c.fields({...m,date:c.today}));
+  const ms=(c.byArea.get(id)||[]).map(c.fields);
+  const today=judge(a,step,[...ms.filter(m=>m.date===c.today),...own]),best=judge(a,step,[...ms,...own]),x=today||best;
+  if(!x)return null;
+  const counted=!!s.next&&s.next.days.some(d=>d.date===c.today);
+  const count=s.next?Math.min(s.next.need,s.next.count+(today?.met&&!counted?1:0)):null;
+  const w=stepWord(x);
+  return {area:id,step:n,say:step.say,final:!s.next,fresh:!!judge(a,step,own),met:x.met,near:x.near,word:w.word,key:w.key,today,best,count,need:s.next?s.next.need:null,
+    line:closeLine(x,today?'오늘 최고':'지금까지 최고',s.next?count+'/'+s.next.need+'일':''),
+    bestLine:today&&best&&!best.mark&&best.value!==today.value?'지금까지 최고 '+numText(best.value,best.unit):''};
+}
 
 /* ---------- 기본기 추천 (오늘의 연습 picks it first; 다음 연습 lists it) ---------- */
 /** The exercise that measures step n of an area (the step's own kind: 음정 3–5 are the 스케일, 음역 2–5 its rising key). */
@@ -450,8 +518,8 @@ function awardable(db={},env={}){
     const opens=shift(first,RULES.calibrationDays);if(c.today<opens)continue;
     for(let n=c.stepOf(a.id)+1;n<=STEPS;n++){
       const days=c.daysMet(a,n);if(days.length<RULES.days)break;
-      const three=days.slice(0,RULES.days),last=three.at(-1).date;
-      out.push({area:a.id,title:a.title,step:n,earned:last<opens?opens:last,days:three});
+      const used=days.slice(0,RULES.days),last=used.at(-1).date;
+      out.push({area:a.id,title:a.title,step:n,earned:last<opens?opens:last,days:used});
     }
   }
   return out;
@@ -535,8 +603,8 @@ function sheetText(db={},env={}){
   return L.join('\n');
 }
 
-return {POINTS,LEVELS,HOW,PART_WORDS,RULES,SKILLS,STEPS,VIB,FAST_BPM,STATE_ID,STATE_KIND,STEP_KIND,STEP_PREFIX,
+return {POINTS,LEVELS,HOW,PART_WORDS,RULES,EASE,SKILLS,STEPS,VIB,FAST_BPM,STATE_ID,STATE_KIND,STEP_KIND,STEP_PREFIX,
   levelStart,levelOf,ledger,dayPoints,level,stateRow,nextState,keep,
-  tableIsSafe,cleanMeasure,fromHold,measurements,skills,skill,awardable,award,valueText,STEP_EXERCISE,exerciseFor,focus,
+  tableIsSafe,cleanMeasure,fromHold,measurements,skills,skill,awardable,award,valueText,closeness,stepWord,STEP_EXERCISE,exerciseFor,focus,
   badges,sheetText,noteName,shift,dayNumber};
 });

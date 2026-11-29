@@ -1,6 +1,7 @@
 // 기본기 단계 · 호흡 / 리듬 / 비브라토 measured in 오늘의 연습: “스~” 길게, “타” 따라 하기 and 롱톤 비브라토 on the dark
 // doing screen — in the set when their group is on, the mic asked once, a word first while doing, a result screen, the
-// measure kept in the ONE run row, the 단계 tiles following, a step after 3 different days. The numbers themselves are
+// measure kept in the ONE run row, the 단계 tiles following, a step after 2 different days (3 until 2026-11-30), and on the result screens the word first
+// (기준 통과! · 거의 다 왔어요 · 조금 더) with how close today is to the next step. The numbers themselves are
 // checked on generated signals in tests/daily-measure-model.test.cjs.
 // Fake data, a fake clock and a fake mic that "hears" generated sound (a hiss, short “타” bursts, a sung tone with
 // vibrato): no live account, media, person or network.
@@ -221,7 +222,7 @@ test('“스~” 길게 with the mic: asked once, the stopwatch times it, the mi
   const box = await primary(page).boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(60); expect(box.width).toBeGreaterThan(300);
   await elapse(page, 11);
-  await expect(word(page)).toHaveText('기준을 넘었어요, 계속!');          // past 10 s (the next step's criterion)
+  await expect(word(page)).toHaveText('기준을 넘었어요, 계속!');          // past 8 s (the next step's criterion)
   const live = Number(await run(page).locator('[data-run-count]').innerText());
   expect(live).toBeGreaterThan(10.5); expect(live).toBeLessThan(11.5);
   await noOverflow(page);
@@ -238,7 +239,13 @@ test('“스~” 길게 with the mic: asked once, the stopwatch times it, the mi
   await expect(run(page)).toHaveAttribute('data-state', 'result');
   await expect(primary(page)).toHaveText('다음으로');
   await expect(primary(page)).toBeEnabled();
-  await expect(word(page)).toHaveText('다음 단계 기준을 채웠어요');
+  // The word first (the big line), then the number small and how close it is to the next step.
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-run-result]')).toHaveAttribute('data-verdict', 'pass');
+  await expect(run(page).locator('[data-result-close]')).toHaveText(/^오늘 최고 2[12](\.\d)?초 · 기준을 넘었어요 · 1\/2일$/);
+  const wordBox = await word(page).boundingBox(), bigBox = await run(page).locator('[data-result-big]').boundingBox();
+  expect(wordBox.y).toBeLessThan(bigBox.y);                                  // the word above the number
+  expect(await run(page).locator('[data-result-big]').evaluate(e => parseFloat(getComputedStyle(e).fontSize))).toBeLessThanOrEqual(36);
   const big = Number((await run(page).locator('[data-result-big]').innerText()).replace(/[^\d.]/g, ''));
   expect(Math.abs(big - 22)).toBeLessThanOrEqual(.15);
   await expect(run(page).locator('[data-result-lines] li')).toHaveText([/^1번째 · 2[12]\.\d초 · 세기 흔들림 \d+(\.\d)? dB$/, '2번째 · 1초가 안 돼서 세지 않았어요',
@@ -278,15 +285,15 @@ test('“스~” 길게 with the mic: asked once, the stopwatch times it, the mi
   await expect(host(page).locator('[data-lv-how-to]')).toContainText('시간은 타이머로, 세기는 마이크가 “스~”를 들을 수 있을 때 재요');
 });
 
-test('“스~” 길게: the mic never ends a try; heard too little → the time counts, no `even`, said plainly; heard evenly over 30 s on the third day → 호흡 4단계', async ({page}) => {
+test('“스~” 길게: the mic never ends a try; heard too little → the time counts, no `even`, said plainly; heard evenly over 30 s on the second day → 호흡 4단계', async ({page}) => {
   test.setTimeout(150000);
   await page.setViewportSize({width:390, height:844});
-  // 호흡 1–3단계 earned; 4단계 (30 s, 세기 흔들림 3 dB or less) met on two different days already.
+  // 호흡 1–3단계 earned; 4단계 (30 s, 세기 흔들림 3 dB or less) met on one day already (of the 2 it needs).
   const hiss = (s, even) => [{area:'breath', kind:'hiss', value:s, unit:'초', ...(even == null ? {} : {even, evenSeconds:s}), tries:2}];
   const plan = n => ({id:'skill-step:breath:' + n, kind:'skill-step', v:1, area:'breath', step:n, earned:day(15), days:[1, 2, 3].map(d => ({date:day(d), value:32, unit:'초'})), created:1});
   await boot(page, seed({practicePlans:[prefs('hiss'), plan(1), plan(2), plan(3)],
-    practices:[runRow(day(1), 'breath-hiss', hiss(32)), runRow(day(2), 'breath-hiss', hiss(32)), runRow(day(3), 'breath-hiss', hiss(32)), runRow(day(16), 'breath-hiss', hiss(33, 2)), runRow(day(18), 'breath-hiss', hiss(33, 2.2))]}));
-  expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:4, count:2, due:false}));
+    practices:[runRow(day(1), 'breath-hiss', hiss(32)), runRow(day(2), 'breath-hiss', hiss(32)), runRow(day(3), 'breath-hiss', hiss(32)), runRow(day(16), 'breath-hiss', hiss(33, 3.6)), runRow(day(18), 'breath-hiss', hiss(33, 2.2))]}));
+  expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:4, count:1, due:false}));
   // The mic was allowed on this device before: not asked again, opened at once.
   await page.evaluate(() => { const owner = window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local'; (window.VzipAccountScope?.storage || localStorage).setItem('vzip_daily_set_mic:' + owner, 'ok'); });
   await startHiss(page, 'known');
@@ -309,7 +316,10 @@ test('“스~” 길게: the mic never ends a try; heard too little → the time
   await primary(page).click();
   await elapse(page, 2.5);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
-  await expect(word(page)).toHaveText('다음 단계 기준을 채웠어요');
+  // The word first: 32 s with an even hiss heard (≤ 3 dB) meets 4단계 — the time and the evenness, as the criterion asks.
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close] [data-close-line]')).toHaveText(/^오늘 최고 3[12](\.\d)?초 · 기준을 넘었어요 · 2\/2일$/);
+  await expect(run(page).locator('[data-result-close] [data-close-best]')).toHaveText('지금까지 최고 33초');
   await expect(run(page).locator('[data-result-lines] li')).toHaveText([/^1번째 · 3[12]\.\d초$/, /^2번째 · 3[01]\.\d초 · 세기 흔들림 \d+(\.\d)? dB$/,
     '세기 흔들림은 작을수록 고르게 내쉰 거예요', '1번째는 소리가 잘 안 들려 세기를 재지 못했어요', /^다음 4단계 · /]);
   await primary(page).click();
@@ -318,7 +328,7 @@ test('“스~” 길게: the mic never ends a try; heard too little → the time
   expect(Math.abs(m.value - 32)).toBeLessThanOrEqual(.15);                       // the longest stopwatch time (try 1)
   expect(Math.abs(m.evenSeconds - 31)).toBeLessThanOrEqual(.15);                 // `even` of the try that has one
   expect(m.even).toBeLessThanOrEqual(1);
-  await expect(page.locator('.pset-done [data-level-news] [data-news="step"]')).toHaveText(['호흡 4단계 · 기준을 서로 다른 3일에 채웠어요']);
+  await expect(page.locator('.pset-done [data-level-news] [data-news="step"]')).toHaveText(['호흡 4단계 · 기준을 서로 다른 2일에 채웠어요']);
   expect((await db(page)).practicePlans.filter(p => p.kind === 'skill-step').map(p => p.step)).toEqual([1, 2, 3, 4]);
 });
 
@@ -395,7 +405,8 @@ test('“타” 따라 하기: listen a bar, say it back; onsets ±20 ms around 
   }
   await elapse(page, 1.8);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
-  await expect(word(page)).toHaveText('박자에 맞췄어요');
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText(/^오늘 최고 \d+ ms · 기준을 넘었어요 · 1\/2일$/);
   await expect(run(page).locator('[data-result-lines] li')).toHaveCount(4);   // three rounds and the next step
   await expect(run(page).locator('[data-result-lines] li').first()).toHaveText(/^4분음표 · 80박 · 박자와 \d+ ms · 16 \/ 16개$/);
   await expect(run(page).locator('[data-result-note]')).toContainText('내 “타”의 평균 위치');
@@ -434,7 +445,8 @@ test('롱톤 비브라토: straight for 4 s, vibrato on the cue at two pitches �
     await elapse(page, 1.9);
   }
   await expect(run(page)).toHaveAttribute('data-state', 'result');
-  await expect(word(page)).toHaveText('두 높이 모두 신호에 맞췄어요');
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText('기준을 넘었어요 · 1/2일');   // 1단계 is a mark: no distance
   await expect(run(page).locator('[data-result-lines] li').first()).toHaveText(new RegExp('^' + D.noteName(notes[0]) + ' · 비브라토 \\d(\\.\\d)?초 · 1초에 5\\.5번 · 폭 (2[89]|3[01]) cent · 신호에 맞춤$'));
   await expect(run(page).locator('[data-replay]')).toHaveText(notes.map(D.noteName));
   await expect(run(page).locator('[data-run-fix] li').first()).toBeVisible();
@@ -451,13 +463,13 @@ test('롱톤 비브라토: straight for 4 s, vibrato on the cue at two pitches �
   await expect(tile(page, 'vibrato').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 4단계쯤');
 });
 
-test('3 different days: today\'s hiss is the third day of 호흡 1단계 — kept and told once after saving; two runs on one day count once', async ({page}) => {
+test('2 different days: today\'s hiss is the second day of 호흡 1단계 — kept and told once after saving; two runs on one day count once', async ({page}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width:390, height:844});
-  // 호흡 measured since the 1st (기준 맞추는 중 is over): 12 s on the 1st, and twice on the 3rd — two different days.
+  // 호흡 measured since the 1st (기준 맞추는 중 is over): 6 s on the 1st (under 8 s), and twice on the 3rd (7 s, 9 s) — one day.
   const hiss = s => [{area:'breath', kind:'hiss', value:s, unit:'초', tries:2}];
-  await boot(page, seed({practicePlans:[prefs('hiss')], practices:[runRow(day(1), 'breath-hiss', hiss(12)), runRow(day(3), 'breath-hiss', hiss(11), 'a'), runRow(day(3), 'breath-hiss', hiss(13), 'b')]}));
-  expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:2, due:false}));
+  await boot(page, seed({practicePlans:[prefs('hiss')], practices:[runRow(day(1), 'breath-hiss', hiss(6)), runRow(day(3), 'breath-hiss', hiss(7), 'a'), runRow(day(3), 'breath-hiss', hiss(9), 'b')]}));
+  expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:1, due:false}));
   // 마이크 없이 타이머로 하기: the time counts all the same.
   await startHiss(page, 'off');
   await hissTry(page, 12);
@@ -467,21 +479,29 @@ test('3 different days: today\'s hiss is the third day of 호흡 1단계 — kep
   await hissTry(page, 8);
   await elapse(page, 2.5);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText(/^오늘 최고 1[12](\.\d)?초 · 기준을 넘었어요 · 2\/2일$/);
   await primary(page).click();
   await saveSet(page);
   const news = page.locator('.pset-done [data-level-news]');
-  await expect(news.locator('[data-news="step"]')).toHaveText(['호흡 1단계 · 기준을 서로 다른 3일에 채웠어요']);
+  await expect(news.locator('[data-news="step"]')).toHaveText(['호흡 1단계 · 기준을 서로 다른 2일에 채웠어요']);
   const steps = (await db(page)).practicePlans.filter(p => p.kind === 'skill-step');
   expect(steps).toEqual([expect.objectContaining({id:'skill-step:breath:1', area:'breath', step:1, earned:TODAY})]);
-  expect(steps[0].days.map(d => d.date)).toEqual([day(1), day(3), TODAY]);
+  expect(steps[0].days.map(d => d.date)).toEqual([day(3), TODAY]);
   await page.clock.resume();
   await to(page, '#/levels');
   await expect(tile(page, 'breath').locator('strong')).toHaveText('1 / 5단계');
   await expect(tile(page, 'breath')).toHaveAttribute('data-keeping', '');
   // The next criterion, in plain words, with the count of different days.
   await tile(page, 'breath').click();
-  await expect(host(page).locator('[data-lv-next] [data-lv-say]')).toHaveText('“스~”를 한 번에 20초 넘게 이어요');
-  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('3번 중 0번 했어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-say]')).toHaveText('“스~”를 한 번에 15초 넘게 이어요');
+  await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('2번 중 0번 했어요');
+  // How close today's best is to it: 12 s of 15 — within 20%: 거의 다 왔어요.
+  const close = host(page).locator('[data-lv-next] [data-lv-close]');
+  await expect(close).toHaveAttribute('data-lv-close', 'near');
+  await expect(close.locator('[data-lv-close-word]')).toHaveText('거의 다 왔어요');
+  await expect(close.locator('[data-lv-close-line]')).toHaveText(/^오늘 최고 1[12](\.\d)?초 · 기준 15초까지 [23](\.\d)? 남음$/);
+  for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:844}); await noOverflow(page); }
 });
 
 test('“스~” 길게 without the mic (마이크 없이 타이머로 하기): no notice, the stopwatch alone; a try nobody stops ends at 90 s; 잠깐 멈춤 starts the try again', async ({page}) => {
@@ -530,9 +550,10 @@ test('단계: 호흡 · 비브라토 · 리듬 show their real state, the area p
   expect(await host(page).locator('.lv-tile').evaluateAll(els => els.map(e => [e.dataset.area, e.dataset.state]))).toEqual(
     [['breath', 'step'], ['pitch', 'ready'], ['sustain', 'ready'], ['path', 'ready'], ['range', 'ready'], ['high', 'ready'], ['vibrato', 'ready'], ['rhythm', 'calibrating']]);
   await expect(tile(page, 'breath').locator('strong')).toHaveText('1 / 5단계');
-  await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('요즘도 유지 중');
+  // 15 s (2단계 since 2026-11-30) met on the 2nd, 4th and 18th: due — given at the next finished set (the kept 1단계 stays).
+  await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('다음 연습을 마치면 2단계');
   await expect(tile(page, 'rhythm').locator('strong')).toHaveText('기준 맞추는 중');
-  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('6일째 · 지금은 1단계쯤');
+  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('6일째 · 지금은 2단계쯤');   // eighths at 59–64 ms: within 90 ms since 2026-11-30
   await expect(tile(page, 'vibrato').locator('strong')).toHaveText('아직');
   await expect(tile(page, 'vibrato').locator('[data-tile-sub]')).toHaveText('');
   for (const area of ['breath', 'pitch', 'sustain', 'path', 'range', 'high', 'vibrato', 'rhythm']) await expect(tile(page, area).locator('strong')).not.toHaveText('준비 중');
@@ -546,8 +567,8 @@ test('단계: 호흡 · 비브라토 · 리듬 show their real state, the area p
   await page.setViewportSize({width:390, height:844});
   // Each area page: what the exercise is, the next criterion in plain words, and the recent numbers.
   const pages = [
-    ['breath', '“스~” 길게', '“스~” 길게: 크게 들이쉰 뒤', '“스~”를 한 번에 20초 넘게 이어요', '가장 긴 스 19초 · 세기 흔들림 2.6 dB'],
-    ['rhythm', '“타” 따라 하기', '“타” 따라 하기: 박자 소리를 들으며', '4분음표를 “타”로, 박자와 0.08초 안으로 맞춰요', '8분음표·쉼표 80박 · 박자와 59 ms · 85% 맞춤'],
+    ['breath', '“스~” 길게', '“스~” 길게: 크게 들이쉰 뒤', '“스~”를 한 번에 15초 넘게 이어요', '가장 긴 스 19초 · 세기 흔들림 2.6 dB'],
+    ['rhythm', '“타” 따라 하기', '“타” 따라 하기: 박자 소리를 들으며', '4분음표를 “타”로, 박자와 0.12초 안으로 맞춰요', '8분음표·쉼표 80박 · 박자와 59 ms · 85% 맞춤'],
     ['vibrato', '롱톤 비브라토', '롱톤 비브라토: 들은 음을 8초 동안', '롱톤 끝 2초 안에 비브라토가 나타나요 (1초에 4~8번, 폭 15 cent 넘게)', null]];
   for (const [area, exercise, how, next, recent] of pages) {
     await to(page, '#/levels/' + area);
@@ -559,6 +580,14 @@ test('단계: 호흡 · 비브라토 · 리듬 show their real state, the area p
     if (recent) await expect(host(page).locator('[data-lv-recent] li').first()).toContainText(recent);
     for (const [width, height] of [[390, 844], [820, 1180]]) { await page.setViewportSize({width, height}); await noOverflow(page); }
     await page.setViewportSize({width:390, height:844});
+  }
+  // Not measured today: how close the best so far is (거의 다 왔어요, 2026-11-30); 비브라토 has nothing to say yet.
+  await expect(host(page).locator('[data-lv-close]')).toHaveCount(0);
+  for (const [area, line] of [['breath', '지금까지 최고 19초 · 기준을 넘었어요 · 2/2일'], ['rhythm', '지금까지 최고 47 ms · 기준을 넘었어요 · 2/2일']]) {
+    await to(page, '#/levels/' + area);
+    await expect(host(page).locator('[data-lv-area="' + area + '"]')).toBeVisible();
+    await expect(host(page).locator('[data-lv-next] [data-lv-close-line]')).toHaveText(line);
+    await expect(host(page).locator('[data-lv-next] [data-lv-close-word]')).toHaveText('기준 통과!');
   }
   // 비브라토 5단계 (모음) is measured too now (from 4단계 the second round is “오~”): nothing is 준비 중.
   expect(await host(page).locator('[data-lv-steps] li').evaluateAll(els => els.map(e => /재는 연습 준비 중/.test(e.textContent)))).toEqual([false, false, false, false, false]);
@@ -662,7 +691,8 @@ test('사이렌: hear the bottom and the top, glide up and back on “우~”; a
   await expect(word(page)).toHaveText('소리가 들리지 않았어요');
   await until(page, 'nothing', 3).catch(() => {});
   await expect(run(page)).toHaveAttribute('data-state', 'result');
-  await expect(word(page)).toHaveText('끊김 없이 올라갔다 내려왔어요');
+  await expect(word(page)).toHaveText('기준 통과!');
+  await expect(run(page).locator('[data-result-close]')).toHaveText(/^오늘 최고 1[12](\.\d)?반음 · 기준을 넘었어요 · 1\/2일$/);
   await expect(run(page).locator('[data-result-lines] li').nth(2)).toHaveText('3번째 · 소리가 들리지 않았어요');
   // 결과 다시 보기 opens on the try that broke, the break circled; the third (silent) try has no chip.
   await expect(run(page).locator('[data-replay]')).toHaveText(['1번째', '2번째']);
@@ -702,6 +732,8 @@ test('맨 위 음 유지: the top of the comfortable range and just under it, 2 
   }
   // The result of the hold: the vowel of each note big while doing it, then 다음으로.
   await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(word(page)).toHaveText('기준 통과!');                         // 고음 1단계: 3 below the top within 30 cent
+  await expect(run(page).locator('[data-result-close]')).toHaveText('오늘 최고 0 cent · 기준을 넘었어요 · 1/2일');
   await expect(run(page).locator('[data-replay]')).toHaveCount(5);
   await primary(page).click();
   await saveSet(page);

@@ -101,9 +101,9 @@ test('“스~” 길게 on the stopwatch: the time is always the stopwatch\'s; t
   assert.equal(stepOf('breath', M.breathMeasure([M.hissTimed(34, null)])), 3);
 });
 
-test('호흡 steps: 10 s → 20 s → 30 s → 30 s even → 40 s even', () => {
+test('호흡 steps: 8 s → 15 s (easier since 2026-11-30; were 10 · 20) → 30 s → 30 s even → 40 s even', () => {
   const m = (value, even) => ({area:'breath', kind:'hiss', value, unit:'초', ...(even == null ? {} : {even}), tries:2});
-  assert.deepEqual([m(9.9), m(10), m(22), m(31), m(31, 2.5), m(31, 3.5), m(41, 2), m(41)].map(x => stepOf('breath', x)), [0, 1, 2, 3, 4, 3, 5, 3]);
+  assert.deepEqual([m(7.9), m(8), m(14.9), m(15), m(22), m(31), m(31, 2.5), m(31, 3.5), m(41, 2), m(41)].map(x => stepOf('breath', x)), [0, 1, 1, 2, 2, 3, 4, 3, 5, 3]);
   assert.deepEqual(L.SKILLS.find(a => a.id === 'breath').by, ['breath-hiss']);
   // The same numbers from a measured signal: a 22-second hiss is step 2.
   const hiss = M.breathMeasure([M.hissMeasure(frames(30, t => t > 2 && t <= 24 && !(t > 10 && t <= 10.1) ? hissLevel : quiet), {t0:0})]);
@@ -150,17 +150,17 @@ test('“타” 따라 하기 with earphones: the person\'s own middle offset is
   const [measure] = M.rhythmMeasures([ok]);
   assert.deepEqual(Object.keys(measure).sort(), ['area', 'bpm', 'extra', 'hit', 'kind', 'level', 'method', 'offset', 'unit', 'value']);
   assert.equal(stepOf('rhythm', measure), 2);
-  // Every “타” 90 ms early or late in turn: nothing to take off on average, and 90 ms from the beat — no step.
-  const loose = M.rhythmRound(roundFrames(tl, tl.expect.map((t, i) => t + (i % 2 ? .09 : -.09))), tl);
-  assert.ok(loose.value >= 85 && loose.value <= 95, JSON.stringify(loose)); assert.equal(loose.hit, 100);
+  // Every “타” 130 ms early or late in turn: nothing to take off on average, and 130 ms from the beat — no step.
+  const loose = M.rhythmRound(roundFrames(tl, tl.expect.map((t, i) => t + (i % 2 ? .13 : -.13))), tl);
+  assert.ok(loose.value >= 125 && loose.value <= 135, JSON.stringify(loose)); assert.equal(loose.hit, 100);
   assert.equal(stepOf('rhythm', M.rhythmMeasures([loose])[0]), 0);
-  // 70 ms early or late in turn: step 1 (≤ 80 ms) but not step 2 (≤ 60 ms).
-  const seventy = M.rhythmRound(roundFrames(tl, tl.expect.map((t, i) => t + (i % 2 ? .07 : -.07))), tl);
-  assert.ok(seventy.value > 60 && seventy.value <= 80, JSON.stringify(seventy));
-  assert.equal(stepOf('rhythm', M.rhythmMeasures([seventy])[0]), 1);
-  // Half the “타” missing: under 80% found, no step at all however close the rest were.
+  // 100 ms early or late in turn: step 1 (≤ 120 ms) but not step 2 (≤ 90 ms).
+  const hundred = M.rhythmRound(roundFrames(tl, tl.expect.map((t, i) => t + (i % 2 ? .1 : -.1))), tl);
+  assert.ok(hundred.value > 90 && hundred.value <= 120, JSON.stringify(hundred));
+  assert.equal(stepOf('rhythm', M.rhythmMeasures([hundred])[0]), 1);
+  // Half the “타” missing: under 70% found, no step at all however close the rest were.
   const half = M.rhythmRound(roundFrames(tl, tl.expect.filter((_, i) => i % 2)), tl);
-  assert.ok(half.hit < 80); assert.equal(stepOf('rhythm', M.rhythmMeasures([half])[0]), 0);
+  assert.ok(half.hit < 70); assert.equal(stepOf('rhythm', M.rhythmMeasures([half])[0]), 0);
   // Silence: nothing to measure.
   const none = M.rhythmRound(roundFrames(tl, []), tl);
   assert.equal(none.value, null); assert.deepEqual(M.rhythmMeasures([none]), []);
@@ -176,9 +176,9 @@ test('“타” 따라 하기 without earphones: the clicks coming back are meas
   const onBeat = M.rhythmRound(roundFrames(tl, jittered(tl.expect, 20).map(t => t + rt), {rt}), tl);
   assert.equal(onBeat.method, 'echo'); assert.equal(onBeat.hit, 100);
   assert.ok(onBeat.value <= 25, JSON.stringify(onBeat));
-  // Always 0.1 s late: with the round trip measured, the lateness is NOT forgiven (it is what “박자와 n ms” says).
-  const late = M.rhythmRound(roundFrames(tl, tl.expect.map(t => t + rt + .1), {rt}), tl);
-  assert.ok(late.value >= 90 && late.value <= 110, JSON.stringify(late)); assert.ok(late.late >= 90);
+  // Always 0.13 s late: with the round trip measured, the lateness is NOT forgiven (it is what “박자와 n ms” says).
+  const late = M.rhythmRound(roundFrames(tl, tl.expect.map(t => t + rt + .13), {rt}), tl);
+  assert.ok(late.value >= 120 && late.value <= 140, JSON.stringify(late)); assert.ok(late.late >= 120);
   assert.equal(stepOf('rhythm', M.rhythmMeasures([late])[0]), 0);
   // Guard on the clicks: the soft click under each beat is not what is matched (a “타” 50 ms late reads ~50 ms, not 0).
   const fifty = M.rhythmRound(roundFrames(tl, tl.expect.map(t => t + rt + .05), {rt}), tl);
@@ -189,10 +189,10 @@ test('“타” 따라 하기 without earphones: the clicks coming back are meas
   assert.equal(M.echoOf(fr, messy.countIn, {floorDb:M.floorOf(fr, .5)}), null);
 });
 
-test('리듬 steps: quarters ≤ 80 ms → eighths with rests ≤ 60 → triplets and syncopation ≤ 40 → the same at the faster tempo', () => {
+test('리듬 steps: quarters ≤ 120 ms → eighths with rests ≤ 90 (both 70% found; easier since 2026-11-30) → triplets and syncopation ≤ 40 → the same at the faster tempo', () => {
   const m = (level, value, bpm = 80, hit = 100) => ({area:'rhythm', kind:'rhythm', value, unit:'ms', level, bpm, hit, extra:0, offset:0, method:'median'});
-  assert.deepEqual([m(1, 81), m(1, 80), m(1, 50), m(2, 60), m(2, 61), m(3, 40), m(3, 41), m(2, 55, 104), m(3, 38, 104), m(3, 38, 104, 79)].map(x => stepOf('rhythm', x)),
-    [0, 1, 1, 2, 1, 3, 2, 2, 5, 0]);
+  assert.deepEqual([m(1, 121), m(1, 120), m(1, 50), m(1, 50, 80, 70), m(1, 50, 80, 69), m(2, 90), m(2, 91), m(2, 60, 80, 75), m(3, 40), m(3, 41), m(2, 55, 104), m(3, 38, 104), m(3, 38, 104, 79), m(3, 38, 104, 69)].map(x => stepOf('rhythm', x)),
+    [0, 1, 1, 1, 0, 2, 1, 2, 3, 2, 2, 5, 2, 0]);   // 79% found: 1·2단계 (70%) but not 3단계 (80%)
   // Step 4 needs step 3 first (a step only after the one under it): eighths fast alone stay at 2.
   assert.deepEqual(L.SKILLS.find(a => a.id === 'rhythm').by, ['rhythm-ta']);
 });
@@ -262,17 +262,17 @@ test('비브라토 steps: appears at the end → 3 s regular → on the cue → 
 });
 
 /* ---------- the rules of 단계, with these numbers ---------- */
-test('3 different days, 기준 맞추는 중 for 14 days, steps never taken away — for the new areas too', () => {
+test('2 different days, 기준 맞추는 중 for 14 days, steps never taken away — for the new areas too', () => {
   const hiss = s => M.breathMeasure([{seconds:s, even:null}]);
-  // 22 s on the 1st, 2nd (twice) and 5th: three different days are needed, the same day twice counts once.
-  const rows = [setRow(day(1), [hiss(22)]), {...setRow(day(2), [hiss(21)]), id:'practice-set:a'}, {...setRow(day(2), [hiss(23)]), id:'practice-set:b'}];
+  // 22 s on the 2nd (twice) and 5th: two different days are needed (RULES.days, 3 until 2026-11-30), the same day twice counts once.
+  const rows = [{...setRow(day(2), [hiss(21)]), id:'practice-set:a'}, {...setRow(day(2), [hiss(23)]), id:'practice-set:b'}];
   let data = db(rows);
   assert.equal(L.skill(data, 'breath', {today:day(2)}).state, 'calibrating');
-  assert.deepEqual(L.award(data, {today:day(20)}), []);                       // only two different days
+  assert.deepEqual(L.award(data, {today:day(20)}), []);                       // only one day
   data = db([...rows, setRow(day(5), [hiss(24)])]);
-  assert.deepEqual(L.award(data, {today:day(14)}), []);                       // still 기준 맞추는 중 (day 14 of 14)
-  const won = L.award(data, {today:day(15)});
-  assert.deepEqual(won.map(x => [x.area, x.step, x.earned, x.days.map(d => d.date)]), [['breath', 1, day(15), [day(1), day(2), day(5)]], ['breath', 2, day(15), [day(1), day(2), day(5)]]]);
+  assert.deepEqual(L.award(data, {today:day(15)}), []);                       // still 기준 맞추는 중 (day 14 of 14)
+  const won = L.award(data, {today:day(16)});
+  assert.deepEqual(won.map(x => [x.area, x.step, x.earned, x.days.map(d => d.date)]), [['breath', 1, day(16), [day(2), day(5)]], ['breath', 2, day(16), [day(2), day(5)]]]);
   assert.deepEqual(data.practicePlans.map(p => p.id), ['skill-step:breath:1', 'skill-step:breath:2']);
   // Later days that fall short take nothing away; "요즘도 유지 중" follows the last 14 days.
   for (let n = 16; n <= 40; n++) data.practices.push(setRow(day(n), [hiss(6)]));

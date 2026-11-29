@@ -205,6 +205,14 @@ function areaRoadmap(id){
 /** 소리 길 흔적 (시험판, app/voice-path.js) lives under 소리 길: two takes of a song side by side. */
 const voicePathCard=a=>a.id!=='path'||!window.VzipVoicePath?'':'<section class="lv-card lv-vp" data-lv-voice-path aria-labelledby="lv-vp-title"><header class="lv-head"><h3 id="lv-vp-title">녹음에서 보기</h3></header>'+
   '<a class="lv-row" href="#/voice-path" data-lv-voice-path-link><span class="lv-row-main"><strong>소리 길 흔적 <span class="lv-trial">시험판</span></strong><small>같은 곡 두 녹음에서 들리는 흔적을 나란히 봐요</small></span>'+chev+'</a></section>';
+/** 거의 다 왔어요 (2026-11-30): how close the best of today (or so far) is to the next step — from the measures that
+ * exist (VzipLevels.closeness), nothing stored. The word only when it says something: 기준 통과! · 거의 다 왔어요. */
+function closeHtml(a){
+  let x=null;try{x=L.closeness?.(V.db,a.id,env())||null;}catch(error){console.error(error);}
+  if(!x||x.final)return '';
+  return '<div class="lv-close" data-lv-close="'+esc(x.key)+'">'+(x.key!=='more'?'<strong data-lv-close-word>'+esc(x.word)+'</strong>':'')+
+    '<span data-lv-close-line>'+esc(x.line)+'</span>'+(x.bestLine?'<small data-lv-close-best>'+esc(x.bestLine)+'</small>':'')+'</div>';
+}
 function areaHtml(a){
   const head=(()=>{
     if(a.state==='step')return '<p class="lv-state" data-lv-state>'+(a.step?'<strong>'+a.step+'단계</strong>예요':'아직 <strong>1단계 전</strong>이에요')+'</p>'+
@@ -221,7 +229,7 @@ function areaHtml(a){
     '<section class="lv-card" data-lv-next><h3>다음 · '+n.step+'단계</h3><p class="lv-say" data-lv-say>'+esc(n.say)+'</p>'+
       (n.soon?'<p class="lv-note" data-lv-soon>이 단계를 재는 연습을 준비 중이에요'+(a.state==='soon'?'. 연습이 생기면 그때부터 세요.':' · '+esc(n.soon))+'</p>':
         '<p class="lv-progress" data-lv-progress>'+dots+'<span>'+n.need+'번 중 '+n.count+'번 했어요</span></p>'+
-        (n.days.length?'<p class="lv-note" data-lv-days>'+n.days.map(d=>esc(day(d.date))).join(' · ')+'</p>':'')+
+        (n.days.length?'<p class="lv-note" data-lv-days>'+n.days.map(d=>esc(day(d.date))).join(' · ')+'</p>':'')+closeHtml(a)+
         '<p class="lv-note">서로 다른 날에 '+n.need+'번 채우면 돼요.'+(a.state==='calibrating'?' 기준 맞추는 중에는 세기만 하고 단계는 올리지 않아요.':n.due?' 다 채웠어요. 다음 오늘의 연습을 마치면 '+n.step+'단계가 돼요.':'')+'</p>')+'</section>';
   const recent='<section class="lv-card" data-lv-recent><h3>최근 기록</h3>'+(a.recent.length?sparkRow(a)+'<ul class="lv-recent">'+a.recent.map(r=>'<li><span>'+esc(day(r.date))+'</span><b>'+esc(r.text)+'</b></li>').join('')+'</ul>'+
     (a.base?'<p class="lv-note" data-lv-base>처음 음역 · '+esc(L.noteName(a.base.low)+'–'+L.noteName(a.base.high))+(a.base.closed?'':' (첫 주라 아직 재는 중이에요)')+'</p>':''):

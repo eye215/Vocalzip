@@ -230,11 +230,13 @@ const ENGINES={
     const finish=()=>{
       if(!mic())return r.complete(result());
       const res=result(),ok=out.filter(x=>x.ok).length,heard=out.some(x=>x.sung>0),fix=PL?PL.fixHold(out,{need,name:D.noteName}):{lines:[],worst:-1};
+      const v=heard?verdict(e.measure?.[0],res.measures):null;
       r.say('한 음을 '+need+'초씩 흔들림 없이 이은 음');
-      r.word(!heard?'소리가 들리지 않았어요':ok===out.length?'모두 이었어요':ok+' / '+out.length+'음 이었어요',heard&&ok/out.length>=.8?'exact':'wait');
+      if(v)sayVerdict(r,v);
+      else r.word(!heard?'소리가 들리지 않았어요':ok===out.length?'모두 이었어요':ok+' / '+out.length+'음 이었어요',heard&&ok/out.length>=.8?'exact':'wait');
       r.sub(heard?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
       const shown=takes.map((t,k)=>{const n=out[k],w=PL&&Number.isFinite(n?.sd)&&n.sd>=8?PL.worstPoint(t.trail,n.midi,{from:LISTEN}):null;return {...t,spot:w?{...w,text:'흔들림 ±'+Math.round(n.sd)+' cent'}:null};});
-      r.showResult(resultHtml({big:ok+' / '+out.length,unit:'음',lines:res.accuracy!=null?['맞은 시간 '+res.accuracy+'% · 이은 시간 '+res.holdSeconds+'초']:[],
+      r.showResult(resultHtml({big:ok+' / '+out.length,unit:'음',close:v,lines:res.accuracy!=null?['맞은 시간 '+res.accuracy+'% · 이은 시간 '+res.holdSeconds+'초']:[],
         note:'한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요. 소리는 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.'}),{takes:shown,pick:fix.worst>=0?fix.worst:shown.length-1,fix:fix.lines});
     };
     const paint=(cents,hint='',m=null)=>{
@@ -338,9 +340,12 @@ const ENGINES={
 };
 
 /* ---------- the measuring exercises of 기본기 단계: 호흡 · 리듬 · 비브라토 ---------- */
-/** The result screen of a measuring exercise: a big number with its unit, small lines, one plain note. */
-function resultHtml({big='',unit='',lines=[],note=''}){
-  return '<div class="dset-result" data-run-result><strong class="dset-result-big" data-result-big>'+esc(big)+(unit?'<small>'+esc(unit)+'</small>':'')+'</strong>'+
+/** The result screen of a measuring exercise: a number with its unit, small lines, one plain note. With `close` (a
+ * verdict(), 2026-11-30) the word above it (기준 통과! · 거의 다 왔어요 · 조금 더) is the big line and the number is
+ * small, followed by how close the best of today (and so far) is to the next step. */
+function resultHtml({big='',unit='',lines=[],note='',close=null}){
+  return '<div class="dset-result" data-run-result'+(close?' data-verdict="'+esc(close.key)+'"':'')+'><strong class="dset-result-big" data-result-big>'+esc(big)+(unit?'<small>'+esc(unit)+'</small>':'')+'</strong>'+
+    (close?'<p class="dset-result-close" data-result-close="'+esc(close.key)+'"><span data-close-line>'+esc(close.line)+'</span>'+(close.bestLine?'<small data-close-best>'+esc(close.bestLine)+'</small>':'')+'</p>':'')+
     (lines.length?'<ul class="dset-result-lines" data-result-lines>'+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>':'')+
     (note?'<p class="dset-rule" data-result-note>'+esc(note)+'</p>':'')+'</div>';
 }
@@ -351,8 +356,16 @@ function nextNeed(id,field){
   const a=areaNow(id),step=a?.next&&L.SKILLS.find(x=>x.id===id)?.steps[a.next.step-1],c=step?.conds.find(x=>x.field===field);
   return c?{step:a.next.step,min:c.min,max:c.max,say:step.say}:null;
 }
+/** 기준 통과! · 거의 다 왔어요 · 조금 더 (VzipLevels.closeness, its word from VzipLevels.stepWord): the measures just
+ * made (not saved yet) against the next step of `area`, or null when none of them is of that step's kind. */
+function verdict(area,measures){
+  try{const v=L?.closeness?.(V.db,area,{today:V.today()},measures||[]);return v&&v.fresh?v:null;}catch(error){console.error(error);return null;}
+}
+const VERDICT_TONE={pass:'exact',near:'hold',more:'go'};
+/** The word first: the big line of the result screen. */
+const sayVerdict=(r,v)=>r.word(v.word,VERDICT_TONE[v.key]||'go');
 const secText=n=>(Math.round(n*10)/10).toFixed(1);
-const stepNote=area=>'기준을 서로 다른 '+(L?.RULES?.days||3)+'일에 채우면 '+area+' 단계가 올라가요.';
+const stepNote=area=>'기준을 서로 다른 '+(L?.RULES?.days||2)+'일에 채우면 '+area+' 단계가 올라가요.';
 
 Object.assign(ENGINES,{
   /* 호흡 · “스~” 길게: a stopwatch the person drives, and the mic listens when it is allowed (owner, 2026-11-30: "측정은
@@ -406,8 +419,11 @@ Object.assign(ENGINES,{
     const result=()=>{const m=M?.breathMeasure?M.breathMeasure(out):null;return {mode:'hiss',parts:out.length,...(m?{longestOut:m.value,measures:[m]}:{})};};
     const finish=()=>{
       phase='done';r.primary.disabled=false;delete r.host.dataset.finish;
+      // The word first (VzipLevels.closeness: the time and, for 4–5단계, the evenness heard — as the criterion asks).
       const b=best(),m=M?.breathMeasure?M.breathMeasure(out):null,met=need&&b>=need.min&&(!evenNeed||(fin(m?.even)&&m.even<=evenNeed.max));
-      r.word(b>0?(met?'다음 단계 기준을 채웠어요':'“스~”를 '+secText(b)+'초 이었어요'):'이번에는 재지 못했어요',b>0?(met?'exact':'hold'):'wait');
+      const v=b>0&&m?verdict('breath',[m]):null;
+      if(v)sayVerdict(r,v);
+      else r.word(b>0?(met?'다음 단계 기준을 채웠어요':'“스~”를 '+secText(b)+'초 이었어요'):'이번에는 재지 못했어요',b>0?(met?'exact':'hold'):'wait');
       r.sub(b>0?'':'“스~”를 다 내쉬었을 때 큰 버튼을 눌러요');
       r.say('“스~”를 한 번에 가장 길게 이은 시간');
       // 세기: per try when the mic heard it; said plainly when the mic was on and did not hear enough (the time counts).
@@ -415,7 +431,7 @@ Object.assign(ENGINES,{
       const evenLines=[...(even.length?['세기 흔들림은 작을수록 고르게 내쉰 거예요']:[]),
         ...(missed.length?[even.length?missed.map(x=>x.n).join(' · ')+'번째는 소리가 잘 안 들려 세기를 재지 못했어요':'세기는 소리가 잘 안 들려 재지 못했어요']:
           !even.length&&timed.some(x=>x.mic)?['세기는 “스~”를 '+EVEN_MIN+'초 넘게 이어야 재요']:[])];
-      r.showResult(resultHtml({big:secText(b),unit:'초',lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초'+(fin(x.even)?' · 세기 흔들림 '+x.even+' dB':''):MIN_SECONDS+'초가 안 돼서 세지 않았어요')),
+      r.showResult(resultHtml({big:secText(b),unit:'초',close:v,lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초'+(fin(x.even)?' · 세기 흔들림 '+x.even+' dB':''):MIN_SECONDS+'초가 안 돼서 세지 않았어요')),
         ...evenLines,...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
         note:'시간은 신호가 울린 때부터 멈춤을 누른 때까지 쟀어요. 세기는 마이크에 “스~”가 들릴 때 재요. '+stepNote('호흡')}));
     };
@@ -505,10 +521,12 @@ Object.assign(ENGINES,{
       if(!mic())return r.complete(result());
       const ok=out.filter(x=>x&&x.value!=null),passed=ok.some(x=>x.value<=80&&x.hit>=80),hard=ok.slice().sort((a,b)=>b.level-a.level||a.value-b.value)[0];
       r.say(hard?M.LEVEL_WORDS[hard.level]+'에서 “타”가 박자와 떨어진 정도':'“타”가 박자와 떨어진 정도');
-      r.word(!ok.length?'“타”가 잘 안 들렸어요':passed?'박자에 맞췄어요':'조금씩 맞춰 가요',!ok.length?'wait':passed?'exact':'hold');
+      const v=ok.length?verdict('rhythm',result().measures):null;
+      if(v)sayVerdict(r,v);
+      else r.word(!ok.length?'“타”가 잘 안 들렸어요':passed?'박자에 맞췄어요':'조금씩 맞춰 가요',!ok.length?'wait':passed?'exact':'hold');
       r.sub(hard?'':'휴대폰을 앞에 두고 또렷하게 “타”');
       const need=nextNeed('rhythm','value');
-      r.showResult(resultHtml({big:hard?String(hard.value):'–',unit:hard?'ms':'',
+      r.showResult(resultHtml({big:hard?String(hard.value):'–',unit:hard?'ms':'',close:v,
         lines:[...out.map(x=>M.LEVEL_WORDS[x.level]+' · '+x.bpm+'박 · '+(x.value!=null?'박자와 '+x.value+' ms · '+x.matched+' / '+x.n+'개':'“타”가 잘 안 들렸어요')),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
         note:[methodNote(),stepNote('리듬')].filter(Boolean).join(' ')}));
     };
@@ -582,9 +600,11 @@ Object.assign(ENGINES,{
       const at=L?.SKILLS?.find(a=>a.id==='pitch')?.steps.findIndex((x,i)=>i>=reached&&x.kind===(kind==='arpeggio'?'arpeggio':'scale5'))??-1;
       const need=at>=0?{step:at+1,say:L.SKILLS.find(a=>a.id==='pitch').steps[at].say}:null;
       r.say((kind==='arpeggio'?'아르페지오':'스케일')+'에서 맞게 부른 음');
-      r.word(!p?'소리가 들리지 않았어요':p.value>=90?'아주 정확해요':p.value>=80?'잘 맞췄어요':'조금씩 맞춰 가요',p&&p.value>=80?'exact':'wait');
+      const v=p?verdict('pitch',ms):null;
+      if(v)sayVerdict(r,v);
+      else r.word(!p?'소리가 들리지 않았어요':p.value>=90?'아주 정확해요':p.value>=80?'잘 맞췄어요':'조금씩 맞춰 가요',p&&p.value>=80?'exact':'wait');
       r.sub(p?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
-      r.showResult(resultHtml({big:p?String(p.value):'0',unit:'%',lines:[...(p?['맞은 음 '+p.right+' / '+p.of+' · '+p.rounds+'개 조']:[]),
+      r.showResult(resultHtml({big:p?String(p.value):'0',unit:'%',close:v,lines:[...(p?['맞은 음 '+p.right+' / '+p.of+' · '+p.rounds+'개 조']:[]),
         ...(g?['편하게 2초 넘게 이은 맨 위 음 · '+(g.low===g.high?D.noteName(g.high):D.noteName(g.low)+'–'+D.noteName(g.high))]:[]),
         ...(stopped?['여기까지 하기로 했어요']:out.length&&!out.at(-1).top?.ok?['맨 위 음이 힘들어진 곳에서 멈췄어요']:[]),
         ...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
@@ -653,11 +673,13 @@ Object.assign(ENGINES,{
       if(!mic())return r.complete(result());
       const m=M.sirenMeasure(out),need=areaNow('path')?.next;
       r.say('사이렌으로 끊김 없이 이은 폭');
-      r.word(!m?'소리가 들리지 않았어요':!m.breaks&&!m.flips&&m.both?'끊김 없이 올라갔다 내려왔어요':!m.breaks?'끊기지 않고 이었어요':'조금씩 이어 가요',m&&!m.breaks?'exact':'wait');
+      const v=m?verdict('path',[m]):null;
+      if(v)sayVerdict(r,v);
+      else r.word(!m?'소리가 들리지 않았어요':!m.breaks&&!m.flips&&m.both?'끊김 없이 올라갔다 내려왔어요':!m.breaks?'끊기지 않고 이었어요':'조금씩 이어 가요',m&&!m.breaks?'exact':'wait');
       r.sub(m?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
       // The try shown first: the one with a break (to see where), else the widest.
       const shown=takes.findIndex(t=>t.spot),best=out.reduce((b,x,i)=>x.voiced&&(b<0||x.value>out[b].value)?i:b,-1);
-      r.showResult(resultHtml({big:m?String(m.value):'0',unit:'반음',lines:[...out.map(tryLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
+      r.showResult(resultHtml({big:m?String(m.value):'0',unit:'반음',close:v,lines:[...out.map(tryLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
         note:'0.15초 넘게 소리가 끊기면 끊김, 음이 한 번에 크게 튀어 그대로 머물면 뒤집힘으로 세요. 크게 낸 소리나 가장 높은 한 음은 세지 않아요. '+stepNote('소리 길')}),
         {takes,pick:shown>=0?shown:best>=0?best:takes.length-1,fix:PL?PL.fixSiren(out).lines:[]});
     };
@@ -720,10 +742,12 @@ Object.assign(ENGINES,{
       if(!mic())return r.complete(result());
       const m=M.vibratoMeasure(out),word=!m?'소리가 들리지 않았어요':m.variants>=2?'두 높이 모두 신호에 맞췄어요':roundWord(out.find(x=>x.seconds===m.value&&x.cued===m.cued)||out[0]);
       r.say('비브라토가 고르게 이어진 시간');
-      r.word(word,m&&(m.cued||m.tail||m.value>0)?'exact':'wait');
+      const v=m?verdict('vibrato',[m]):null;
+      if(v)sayVerdict(r,v);
+      else r.word(word,m&&(m.cued||m.tail||m.value>0)?'exact':'wait');
       r.sub(m&&m.value>0?'':'곧게 낸 소리도 좋은 연습이에요');
       const need=areaNow('vibrato')?.next;
-      r.showResult(resultHtml({big:m?String(m.value):'0',unit:'초',lines:[...out.map(roundLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
+      r.showResult(resultHtml({big:m?String(m.value):'0',unit:'초',close:v,lines:[...out.map(roundLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
         note:'1초에 '+M.VIBRATO.minHz+'~'+M.VIBRATO.maxHz+'번, 폭 '+M.VIBRATO.extent+' cent 넘게 고르게 떨릴 때만 비브라토로 세요. '+stepNote('비브라토')}),
         {takes,pick:takes.length-1,fix:PL?PL.fixVibrato(out,{minHz:M.VIBRATO.minHz,maxHz:M.VIBRATO.maxHz,extent:M.VIBRATO.extent,name:D.noteName}).lines:[]});
     };

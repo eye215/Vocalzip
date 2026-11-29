@@ -474,8 +474,12 @@ const syllableOf=(e,i)=>e?.vowels?.[i]||e?.syllable||'';
  *   'sustain' (“멈” 롱톤)  6 s; 8 s once 지속음 2단계 is earned (3·4단계 ask for 8 s); and from 4단계 a last note
  *                          2 semitones under the top of the comfortable range (5단계: 높은 음에서도)
  *   'vibrato'              from 비브라토 4단계 the second round is sung on “오~” (5단계: 모음을 바꿔도)
+ * and every hold exercise, under 2단계 of the area it measures first: the easier numbers of ease() below.
  */
 function adapt(e,stepOf){
+  return ease(grow(e,stepOf),stepOf);
+}
+function grow(e,stepOf){
   if(!e||!e.adapt)return e;
   const step=Number(typeof stepOf==='function'?stepOf(e.adapt==='sustain'?'sustain':'vibrato'):0)||0;
   if(e.adapt==='sustain'){
@@ -485,6 +489,19 @@ function adapt(e,stepOf){
   }
   if(e.adapt==='vibrato'&&step>=4)return {...e,vowels:['아~','오~'],text:'들린 음을 8초 동안 이어요. 처음엔 곧게, 신호가 울리면 떨어요. 두 번째는 “오~”로 해요'};
   return e;
+}
+/** 기본기 1·2단계 are easier (2026-11-30): while the area a hold exercise measures first is under EASE.below
+ * (app/levels-model.js), the hold is done at that area's easier numbers (음정 ±35 cent for 3 s; 지속음 · 고음 ±35
+ * cent) — the meter only keeps a note inside its tolerance, so the easier criterion could not show otherwise. */
+function ease(e,stepOf){
+  if(!e||e.mode!=='hold')return e;
+  const E=dep.levels()?.EASE,area=list(e.measure)[0],x=E?.[area];
+  if(!x||typeof x!=='object')return e;
+  const step=Number(typeof stepOf==='function'?stepOf(area):0)||0;
+  if(step>=E.below)return e;
+  const hold=x.hold??e.hold,tolerance=x.tolerance??e.tolerance;
+  if(hold===e.hold&&tolerance===e.tolerance)return e;
+  return {...e,hold,tolerance,text:String(e.text||'').replace(/\d+초 동안/,hold+'초 동안')};
 }
 const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const noteName=n=>NOTE_NAMES[((n%12)+12)%12]+(Math.floor(n/12)-1);
