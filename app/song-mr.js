@@ -152,6 +152,13 @@ V.renderSongMR=(host,song,options={})=>{
   window.VzipR2?.prefetch?.(list.filter(x=>x.kind==='file').slice(0,5).map(x=>x.r2Key)).catch(()=>{});
   for(const row of host.querySelectorAll('[data-mr]')){
    const track=list.find(x=>x.id===row.dataset.mr),player=row.querySelector('[data-mr-player]'),button=row.querySelector('[data-mr-open]');
+   // 유튜브 MR: tapping opens YouTube itself (2026-11-29, owner's ask) — no in-app embedded player.
+   if(track.kind==='youtube'){
+    button.removeAttribute('aria-expanded');button.dataset.mrYoutube='';
+    button.onclick=()=>{const link=youtube(track.url);if(!link){player.hidden=false;player.textContent='영상 링크를 확인해 주세요.';return;}
+     const w=window.open(link.url,'_blank','noopener');if(!w)location.href=link.url;};
+    continue;
+   }
    button.setAttribute('aria-expanded','false');
    button.onclick=async()=>{
     if(!player.hidden){closePlayer(player);button.setAttribute('aria-expanded','false');return;}
