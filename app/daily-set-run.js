@@ -11,10 +11,11 @@
  * guide (따라 하기, a set of one step: a hand-reviewed video with the mic off and the clock only while it plays, then
  * 혼자 해 보기 on a timer with the tuner where the exercise has one; the metronome where its text names a beat).
  * The measuring exercises of 기본기 단계 (app/daily-measure-model.js has their numbers): hiss (“스~” 길게: the length of
- * one continuous hiss) · rhythm (“타” 따라 하기: listen to a bar, say it back on the next; the distance from the beat) ·
+ * one “스~”, on a stopwatch the person stops with the big button — the only one that never opens the mic) · rhythm (“타” 따라 하기: listen to a bar, say it back on the next; the distance from the beat) ·
  * vibrato (롱톤 비브라토: 8 seconds, straight then vibrato on the cue) · scale (스케일 따라 부르기: hear it, sing it back
  * to the beat; the key rises a round at a time) · siren (사이렌: a glide up and back down). Each ends on its own result screen (word first,
- * numbers small, 다음으로) and puts its `measures` in its result; without the mic they run on a timer and measure nothing.
+ * numbers small, 다음으로) and puts its `measures` in its result; without the mic (all but hiss) they run on a timer and
+ * measure nothing.
  * harmony (화음 넣어 부르기, 3도 위: a second voice over a short melody; judged like the scale, NO measures).
  * The note modes (hold · scale · siren · vibrato · harmony) draw the 음높이 선 (app/pitch-lane.js): the target bars, my pitch
  * (folded to the note's octave where the reading folds) and a mic pill; above it 이렇게 불러요 with the syllable big
@@ -32,8 +33,8 @@ const mmss=sec=>{sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+':'+S
 const countdown=left=>(left<0?'+':'')+mmss(Math.abs(left<0?Math.floor(-left):Math.ceil(left)));
 const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
 const TRY_SECONDS=20,LISTEN=1.2,CHEER=.9;
-/** The modes that listen through the mic (asked once, a timer without it). */
-const MIC_MODES=['hold','hiss','rhythm','vibrato','scale','siren','harmony'];
+/** The modes that listen through the mic (asked once, a timer without it). Not hiss (“스~” 길게): a stopwatch. */
+const MIC_MODES=['hold','rhythm','vibrato','scale','siren','harmony'];
 /** How long a voice can stay unheard (or very quiet) on the singer's turn before the one hint line says why (s). */
 const HUSH=1.5;
 
@@ -80,8 +81,10 @@ async function openMic(){
       /** The level (RMS) of the window read last (`fresh`: read a new window first, for the mic pill): why a note was
        * not heard (too quiet, or nothing at all). */
       level(fresh=false){if(fresh)grab();let q=0;for(let i=0;i<data.length;i++)q+=data[i]*data[i];return Math.sqrt(q/data.length);},
-      /** The pitch of the last ~43 ms with its time on this context's clock: {t, hz|null} (비브라토 needs a short window). */
-      pitch(){const end=grab(),sr=ctx.sampleRate,n=Math.min(data.length,2048);return {t:end-n/2/sr,hz:V.guidedDetectPitch(data.subarray(data.length-n),sr)||null};},
+      /** The pitch of the last ~43 ms with its time on this context's clock: {t, hz|null} (비브라토 needs a short window).
+       * 2048 samples, unless half of that is shorter than the lowest period looked for (a high sample rate): then the
+       * whole window, so a low note is still heard. The time is the middle of the samples read. */
+      pitch(){const end=grab(),sr=ctx.sampleRate,low=V.guidedDetectPitch.FMIN||55,n=Math.min(data.length,2*(Math.ceil(sr/low)+2)<=2048?2048:data.length);return {t:end-n/2/sr,hz:V.guidedDetectPitch(data.subarray(data.length-n),sr)||null};},
       /** The level of every 5 ms since the last call: [{t (its end, s), rms, d}] (호흡 · 리듬). */
       frames(){
         const end=grab(),sr=ctx.sampleRate,N=data.length,hop=Math.max(1,Math.round(sr*(M?.RHYTHM.frame||.005))),endIdx=Math.round(end*sr),startIdx=endIdx-N,out=[];
@@ -350,68 +353,73 @@ const secText=n=>(Math.round(n*10)/10).toFixed(1);
 const stepNote=area=>'기준을 서로 다른 '+(L?.RULES?.days||3)+'일에 채우면 '+area+' 단계가 올라가요.';
 
 Object.assign(ENGINES,{
-  /* 호흡 · “스~” 길게: a quiet half second (the floor), a deep breath in, then one “스~” as long as possible; a gap
-   * longer than 0.25 s ends it. Two tries; the longest counts. */
+  /* 호흡 · “스~” 길게: a stopwatch the person drives — the mic is never opened (owner, 2026-11-29: "호흡은 소리 안
+   * 듣고 그냥 타이머로만 재기"). Each try: a deep breath in (a countdown of `inhale` seconds), a cue, then “스~” with the
+   * stopwatch running from the cue until the big button (다 내쉬었어요) is pressed; a short rest; the next try. Two
+   * tries; the longest counts. A press under MIN_SECONDS is not a measured try (a stray tap); a try is never longer
+   * than the cap (M.HISS.cap, 90 s): it ends there with that time. The measure is the one the mic version made
+   * (M.breathMeasure of the tries {seconds}: {area:'breath', kind:'hiss', value, unit:'초', tries}), without `even`
+   * (the loudness is not heard any more). */
   hiss(r){
-    const e=r.e,tries=e.tries||2,inhale=e.inhale||3,out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic)),need=nextNeed('breath','value');
-    const QUIET=.6,WAIT=8,REST=2.2,TIMER=20;
-    let k=0,phase='quiet',left=QUIET,wait=0,tr=null,live=0;
+    const e=r.e,tries=e.tries||2,inhale=e.inhale||3,out=[],need=nextNeed('breath','value');
+    const REST=2.2,GO=1.5,MIN_SECONDS=1,CAP=M?.HISS?.cap||90;
+    let k=0,phase='in',left=inhale,t0=0;
+    const clock=()=>(typeof performance!=='undefined'&&performance.now?performance.now():Date.now())/1000;
+    const sec=()=>Math.min(CAP,Math.max(0,clock()-t0));
     const best=()=>out.reduce((n,x)=>Math.max(n,x.seconds||0),0);
     const orb=(size,ph)=>{const o=r.q('[data-run-orb]');if(o){o.style.transform=r.reduced?'':'scale('+size.toFixed(3)+')';o.dataset.phase=ph;}};
     const barTo=part=>{const b=r.q('[data-run-breath]');if(b)b.style.width=Math.round(Math.max(0,Math.min(1,part))*100)+'%';};
     const paint=()=>{
       setDots(r,k,out.length);r.host.dataset.phase=phase;
-      if(phase==='quiet'){orb(.55,'in');text(r.q('[data-run-count]'),'…');barTo(0);r.word('잠깐 조용히 해 주세요','wait');r.sub((k+1)+' / '+tries+'번째 · 방 소리를 맞추고 있어요');return;}
       if(phase==='in'){const part=1-left/inhale;orb(.55+.45*part,'in');text(r.q('[data-run-count]'),String(Math.max(0,Math.ceil(left))));barTo(0);r.word('크게 들이쉬어요','wait');r.sub((k+1)+' / '+tries+'번째');return;}
-      if(phase==='go'){orb(1,'out');text(r.q('[data-run-count]'),'0.0');barTo(0);r.word('“스~” 시작!','go');r.sub(need?'다음 단계 기준 '+need.min+'초':'한 번에 최대한 길게');return;}
-      if(phase==='hiss'||phase==='out'){
-        const sec=phase==='out'?TIMER-left:live,goal=need?.min||30;
-        orb(Math.max(.55,1-.45*Math.min(1,sec/Math.max(goal,1))),'out');text(r.q('[data-run-count]'),phase==='out'?String(Math.max(0,Math.ceil(left))):secText(sec));barTo(sec/goal);
-        if(phase==='out'){r.word('“스~” 고르게 내쉬어요','go');r.sub((k+1)+' / '+tries+'번째 · 마이크 없이 타이머로 해요');return;}
-        r.word(need&&sec>=need.min?'기준을 넘었어요, 계속!':'좋아요, 그대로 이어요',need&&sec>=need.min?'exact':'go');
-        r.sub((need?'다음 단계 기준 '+need.min+'초':'한 번에 최대한 길게')+(out.length?' · 가장 긴 스 '+secText(best())+'초':''));return;
+      if(phase==='out'){
+        const s=sec(),goal=need?.min||30,past=need&&s>=need.min;
+        orb(Math.max(.55,1-.45*Math.min(1,s/Math.max(goal,1))),'out');text(r.q('[data-run-count]'),secText(s));barTo(s/goal);
+        if(s<GO)r.word('“스~” 시작!','go');
+        else r.word(past?'기준을 넘었어요, 계속!':'좋아요, 그대로 이어요',past?'exact':'go');
+        r.sub((need?'다음 단계 기준 '+need.min+'초':'한 번에 최대한 길게')+(out.length&&best()>0?' · 가장 긴 스 '+secText(best())+'초':'')+' · 다 내쉬면 아래 버튼');
+        return;
       }
       if(phase==='rest'){orb(.55,'rest');barTo(0);}
     };
-    const startTry=()=>{
-      left=QUIET;wait=0;live=0;
-      if(mic()){r.mic.frames();tr=M.hissStart(r.mic.ctx.currentTime);phase='quiet';}else{phase='in';left=inhale;}
-      r.say(e.text);paint();
-    };
+    const startTry=()=>{phase='in';left=inhale;r.say(e.text);paint();r.paintState();};
+    const result=()=>{const m=M?.breathMeasure?M.breathMeasure(out):null;return {mode:'hiss',parts:out.length,...(m?{longestOut:m.value,measures:[m]}:{})};};
     const finish=()=>{
-      if(!mic())return r.complete(result());
-      const m=M.breathMeasure(out),b=best(),even=m&&m.even!=null?m.even:null,met=need&&b>=need.min;
-      r.word(b>0?(met?'다음 단계 기준을 채웠어요':'“스~”를 '+secText(b)+'초 이었어요'):'“스~”가 들리지 않았어요',b>0?(met?'exact':'hold'):'wait');
-      r.sub(b>0?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
+      phase='done';r.primary.disabled=false;delete r.host.dataset.finish;
+      const b=best(),met=need&&b>=need.min;
+      r.word(b>0?(met?'다음 단계 기준을 채웠어요':'“스~”를 '+secText(b)+'초 이었어요'):'이번에는 재지 못했어요',b>0?(met?'exact':'hold'):'wait');
+      r.sub(b>0?'':'“스~”를 다 내쉬었을 때 큰 버튼을 눌러요');
       r.say('“스~”를 한 번에 가장 길게 이은 시간');
-      r.showResult(resultHtml({big:secText(b),unit:'초',lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초':'들리지 않았어요')),
-        ...(even!=null?['세기 흔들림 '+even+' dB (작을수록 고르게 내쉰 거예요)']:[]),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
-        note:'소리가 0.25초 넘게 끊기면 거기까지 세요. '+stepNote('호흡')}));
+      r.showResult(resultHtml({big:secText(b),unit:'초',lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초':MIN_SECONDS+'초가 안 돼서 세지 않았어요')),
+        ...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
+        note:'신호가 울린 때부터 멈춤을 누른 때까지 쟀어요. '+stepNote('호흡')}));
     };
-    const endTry=res=>{
-      out.push(res);phase='rest';left=REST;r.cue(1);
-      r.word(res.seconds>0?secText(res.seconds)+'초 이었어요':'“스~”가 들리지 않았어요',res.seconds>0?'hold':'wait');
-      r.sub(k<tries-1?'편하게 숨을 쉬고 한 번 더 해요':'');paint();
+    /** One try is over: pressed (or the cap). */
+    const endTry=s=>{
+      const seconds=s>=MIN_SECONDS?Math.round(s*10)/10:0;
+      out.push({seconds});phase='rest';left=REST;r.cue(0);
+      r.word(seconds>0?secText(seconds)+'초 이었어요':'너무 빨리 눌렀어요',seconds>0?'hold':'wait');
+      r.sub(seconds>=CAP?CAP+'초에서 멈췄어요':k<tries-1?'편하게 숨을 쉬고 한 번 더 해요':'');
+      paint();r.paintState();
     };
-    const result=()=>{const m=mic()?M.breathMeasure(out):null;return {mode:'hiss',...(mic()?{}:{timer:true}),parts:out.length,...(m?{longestOut:m.value,measures:[m]}:{})};};
     return {fast:true,say:()=>e.text,
       stage:()=>'<div class="dset-breath"><div class="dset-orb-box"><i class="dset-orb" data-run-orb data-phase="in" aria-hidden="true"></i><strong data-run-count></strong></div><div class="dset-breath-bar" aria-hidden="true"><i data-run-breath></i></div></div>'+dots(tries,0,0),
-      micWhy:'“스~”가 얼마나 길게 이어지는지 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
-      ready(){text(r.q('[data-run-count]'),String(inhale));r.word('준비되면 시작해요','wait');r.sub(tries+'번 해요'+(need?' · 다음 단계 기준 '+need.min+'초':'')+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 타이머로 해요':''));},
+      ready(){text(r.q('[data-run-count]'),String(inhale));r.word('준비되면 시작해요','wait');r.sub(tries+'번 해요 · 다 내쉬면 큰 버튼을 눌러요'+(need?' · 다음 단계 기준 '+need.min+'초':''));},
+      // The big button: 다 내쉬었어요 while the stopwatch runs (pressed without looking: it is big and stays put); while
+      // breathing in or resting it waits. 잠깐 멈춤 is the small button under it.
+      primaryText(state){
+        const live=state==='doing'&&phase==='out';
+        r.primary.disabled=state==='doing'&&!live;r.host.dataset.finish=live?'1':'';
+        return state==='doing'?(phase==='out'?'다 내쉬었어요':phase==='rest'?'잠깐 쉬어요':'숨을 들이쉬는 중'):state==='paused'?'계속하기':'시작하기';
+      },
+      pausable:()=>true,
+      tap(){if(phase==='out')endTry(sec());},
       start(){k=0;out.length=0;startTry();},resume(){startTry();},
+      pause(){r.primary.disabled=false;},
       tick(dt){
         if(phase==='rest'){left-=dt;if(left<=0){k++;if(k>=tries)return finish();startTry();}return;}
-        if(!mic()){
-          left-=dt;
-          if(left<=0){if(phase==='in'){phase='out';left=TIMER;r.cue(1);}else{out.push({seconds:0,timer:true});phase='rest';left=REST;r.word('편하게 쉬어요','wait');r.sub('');}}
-          return paint();
-        }
-        M.hissFeed(tr,r.mic.frames());const now=M.hissNow(tr);live=now.seconds;
-        if(phase==='quiet'){left-=dt;if(left<=0){phase='in';left=inhale;r.cue(0);}}
-        else if(phase==='in'){left-=dt;if(now.hissing)phase='hiss';else if(left<=0){phase='go';wait=0;r.cue(1);}}
-        else if(phase==='go'){wait+=dt;if(now.hissing)phase='hiss';else if(wait>=WAIT)return endTry(M.hissResult(tr));}
-        if(phase==='hiss'&&now.ended)return endTry(M.hissResult(tr));
-        paint();
+        if(phase==='in'){left-=dt;if(left<=0){phase='out';t0=clock();r.cue(1);r.paintState();}return paint();}
+        if(phase==='out'){if(clock()-t0>=CAP)return endTry(CAP);paint();}
       },
       result};
   },
@@ -1151,7 +1159,7 @@ function mount(host,ctx){
     '<ol class="dset-bar" aria-hidden="true">'+tl.map(x=>'<li class="is-'+x.state+'"></li>').join('')+'</ol><span class="dset-count"><span data-run-count-all>'+(s.index+1)+' / '+s.steps.length+'</span></span></header>'+
     (last?'<p class="dset-last" data-run-last'+(lastSkipped?' data-skipped':'')+'><i class="ph ph-'+(lastSkipped?'skip-forward':'check')+'" aria-hidden="true"></i>'+esc(last)+'</p>':'')+
     '<p class="dset-name" data-run-name><b>'+esc(label)+'</b>'+((mode==='free'&&!task)||mode==='guide'||mode==='voice'?'':'<span>'+esc(D.shortTitle(st))+'</span>')+(st.optional?'<span>선택</span>':'')+
-      (st.mic?'<span class="dset-badge"><i class="ph ph-microphone" aria-hidden="true"></i>마이크</span>':'')+'<span class="dset-badge">'+(mode==='voice'?'30초 · 시간은 따로':'약 '+st.minutes+'분')+'</span></p>'+
+      (st.mic&&mode!=='hiss'?'<span class="dset-badge"><i class="ph ph-microphone" aria-hidden="true"></i>마이크</span>':'')+'<span class="dset-badge">'+(mode==='voice'?'30초 · 시간은 따로':'약 '+st.minutes+'분')+'</span></p>'+
     '<h2 class="dset-say" id="pset-step-title" data-run-say></h2>'+
     '<div class="dset-singbox" data-run-singbox></div>'+
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
@@ -1273,6 +1281,8 @@ function mount(host,ctx){
     if(r.state==='result')return r.complete(r.engine.result());
     if(r.engine.custom)return r.state==='doing'?r.engine.press():begin();
     if(r.engine.wall&&r.state==='doing')return r.complete(r.engine.result());
+    // An exercise whose big button does something while it runs (“스~” 길게: 다 내쉬었어요); its pause is the small button.
+    if(r.state==='doing'&&r.engine.tap)return r.engine.tap();
     if(r.state==='doing')return pauseRun();
     begin();
   };

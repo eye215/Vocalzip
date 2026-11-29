@@ -150,7 +150,7 @@ function pageHtml(){
   const x=now(),areas=L.skills(V.db,env()),r=roadmap(),rm=new Map((r?.areas||[]).map(a=>[a.id,a]));
   return levelCard(x)+focusCard(r)+
     '<section class="lv-card" data-lv-skills aria-labelledby="lv-skills-title"><header class="lv-head"><h2 id="lv-skills-title">기본기</h2><span>'+areas.length+'가지</span></header>'+
-      '<p class="lv-basis">오늘의 연습을 마이크를 켜고 하면 재요. 서로 다른 '+L.RULES.days+'일에 기준을 채우면 한 단계 올라가고, 내려가지 않아요.</p>'+
+      '<p class="lv-basis">오늘의 연습을 마이크를 켜고 하면 재요. 호흡은 마이크 없이 타이머로 재요. 서로 다른 '+L.RULES.days+'일에 기준을 채우면 한 단계 올라가고, 내려가지 않아요.</p>'+
       '<ul class="lv-tiles">'+areas.map(a=>tile(a,rm.get(a.id))).join('')+'</ul></section>'+
     badgesCard()+moreCard();
 }
@@ -177,7 +177,7 @@ function sheet(){
 /* ---------- 영역 ---------- */
 function exerciseNames(a){
   const D=window.VzipDailySet;
-  return a.by.map(id=>{const e=D?.exercise?.(id);return e?{title:e.title,group:D.groupOf(e.group)?.title||''}:null;}).filter(Boolean);
+  return a.by.map(id=>{const e=D?.exercise?.(id);return e?{title:e.title,group:D.groupOf(e.group)?.title||'',mic:!!e.mic}:null;}).filter(Boolean);
 }
 /** A tiny line of the area's last measured days (one value a day, the day's last; app/growth-me-model.js tiles), which
  * was on the 기본기 tiles of 성장 › 나 before those became one row: values only, no axis, the better direction up. */
@@ -213,7 +213,7 @@ function areaHtml(a){
     if(a.state==='calibrating')return '<p class="lv-state" data-lv-state><strong>기준 맞추는 중</strong> · '+a.day+'일째</p>'+
       '<p class="lv-estimate" data-lv-estimate>'+(a.estimate?'지금 기록으로는 '+a.estimate+'단계쯤이에요':'지금 기록으로는 아직 1단계 전이에요')+'</p>'+
       '<p class="lv-note">처음 '+L.RULES.calibrationDays+'일 동안은 재기만 하고 단계는 정하지 않아요. '+a.daysLeft+'일 뒤부터 단계가 정해져요.</p>';
-    if(a.state==='ready')return '<p class="lv-state" data-lv-state>아직 재지 않았어요</p><p class="lv-note">오늘의 연습에서 아래 연습을 마이크를 켜고 하면 재기 시작해요.</p>';
+    if(a.state==='ready')return '<p class="lv-state" data-lv-state>아직 재지 않았어요</p><p class="lv-note">오늘의 연습에서 아래 연습을 '+(exerciseNames(a).some(e=>e.mic)?'마이크를 켜고 ':'')+'하면 재기 시작해요.</p>';
     return '<p class="lv-state" data-lv-state>재는 연습을 준비 중이에요</p><p class="lv-note">준비 중인 연습 · '+esc(a.soon)+'</p>';
   })();
   const n=a.next,dots=n?'<span class="lv-dots" aria-hidden="true">'+Array.from({length:n.need},(_,i)=>'<i class="'+(i<n.count?'is-on':'')+'"></i>').join('')+'</span>':'';
@@ -230,7 +230,7 @@ function areaHtml(a){
     '<span class="lv-step-copy"><strong>'+s.step+'단계'+(s.state==='earned'?' · 했어요'+(s.date?' ('+esc(day(s.date))+')':''):s.state==='next'?' · 다음':'')+'</strong><span>'+esc(s.say)+'</span>'+(s.soon?'<small>재는 연습 준비 중</small>':'')+'</span></li>').join('')+'</ol>'+
     '<p class="lv-note">첫 초안이에요. 처음 두 주의 기록을 보고 숫자를 맞춰 가요.</p></section>';
   const names=exerciseNames(a);
-  const how='<section class="lv-card" data-lv-exercise><h3>이 연습으로 재요</h3>'+(names.length?'<ul class="lv-ex">'+names.map(e=>'<li><i class="ph ph-microphone" aria-hidden="true"></i><span><strong>'+esc(e.title)+'</strong><small>'+esc(e.group)+' · 마이크를 켜고 할 때만 재요</small></span></li>').join('')+'</ul>'+
+  const how='<section class="lv-card" data-lv-exercise><h3>이 연습으로 재요</h3>'+(names.length?'<ul class="lv-ex">'+names.map(e=>'<li><i class="ph ph-'+(e.mic?'microphone':'timer')+'" aria-hidden="true"></i><span><strong>'+esc(e.title)+'</strong><small>'+esc(e.group)+(e.mic?' · 마이크를 켜고 할 때만 재요':' · 마이크 없이 타이머로 재요')+'</small></span></li>').join('')+'</ul>'+
       '<button type="button" class="lv-btn2 block" data-lv-pick><i class="ph ph-pencil-simple" aria-hidden="true"></i>오늘의 연습 편집</button>':
       '<p class="lv-say">재는 연습을 준비 중이에요</p><p class="lv-note">'+esc(a.soon)+'</p>')+
     (a.how&&names.length?'<p class="lv-how-to" data-lv-how-to>'+esc(a.how)+'</p>':'')+

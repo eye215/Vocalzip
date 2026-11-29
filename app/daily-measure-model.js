@@ -3,7 +3,10 @@
  * the mic live on the device and hands this model plain numbers; no audio is kept or sent anywhere. The step table
  * these numbers are compared with is app/levels-model.js (SKILLS · breath / rhythm / vibrato).
  *
- *   “스~” 길게 (hiss)      level frames {t, rms[, d]} → the longest continuous hiss: the noise floor is taken from the
+ *   “스~” 길게 (hiss)      (since 2026-11-29 the doing screen times it on a stopwatch the person stops, with no mic, and
+ *                         builds its measure with breathMeasure of the tries {seconds}; the frame reader below is kept
+ *                         for the tests and the stored measures it made)
+ *                         level frames {t, rms[, d]} → the longest continuous hiss: the noise floor is taken from the
  *                         first HISS.calibrate seconds; a frame counts when its level is HISS.ratio × the floor or more;
  *                         a gap longer than HISS.gap ends the hiss. `even` = how much the loudness moves over the
  *                         middle of it (dB, smaller = steadier; being louder never helps).
@@ -482,7 +485,7 @@ function resultWords(r){
   if(!r||!['hiss','rhythm','vibrato','scale','siren'].includes(r.mode))return '';
   if(r.timer)return '타이머로 했어요';
   const ms=list(r.measures);
-  if(r.mode==='hiss'){const m=ms.find(x=>x.area==='breath');return m?'가장 긴 스 '+m.value+'초':'“스~”가 들리지 않았어요';}
+  if(r.mode==='hiss'){const m=ms.find(x=>x.area==='breath');return m?'가장 긴 스 '+m.value+'초':'재지 않았어요';}
   if(r.mode==='rhythm'){const m=ms.filter(x=>x.area==='rhythm');return m.length?'박자와 '+m.map(x=>x.value).join(' · ')+' ms':'“타”가 잘 안 들렸어요';}
   if(r.mode==='scale'){const m=ms.find(x=>x.area==='pitch');return m?(m.kind==='arpeggio'?'아르페지오':'스케일')+' '+m.value+'% 맞춤':'소리가 들리지 않았어요';}
   if(r.mode==='siren'){const m=ms.find(x=>x.area==='path');return m?'사이렌 '+m.value+'반음'+(m.breaks?' · 끊김 '+m.breaks+'번':' · 끊김 없이'):'소리가 들리지 않았어요';}
