@@ -69,29 +69,82 @@ V.guidedScaleFromText=scaleFromText;
 // restarted after 0.3 s of "silence" — the phone had to be right at the mouth (owner, 2026-11-25). −48 dBFS keeps
 // a quiet room out; noise without a clear period is still refused by the YIN threshold below.
 const MIN_RMS=.004;
+// The pitches looked for (Hz): A1 … about D#7, so B1 (62 Hz) up to the whistle register (D#7 2489 Hz) are read. It
+// was 95–1000 Hz: a low voice's 솔 · 파 (G2 98 · F2 87 Hz and under) was never heard, and a note over ~1000 Hz was
+// read an octave low (owner, 2026-11-29). A sound over FMAX is not read at all (never as the octave under it).
+// Half the frame has to be longer than the lowest period: at 48 kHz 55 Hz is a lag of 873 samples, so a 2048-sample
+// frame (half 1024) is enough; a shorter frame just looks less low (maxLag below).
+const FMIN=55,FMAX=2500,THRESHOLD=.18;
+// Over HIGH Hz (a whistle note, or a low voice whose strong upper formant looks like a short period) a reading needs
+// more: a deeper dip (HIGH_THRESHOLD), and the same dip again at twice that period (a note repeats; a formant of a
+// lower voice does not, and then the voice's own, clearly deeper dip further on is read). Noise, “스” or “츠” have
+// neither.
+const HIGH=1300,HIGH_THRESHOLD=.1,DEEPER=.05,OCTAVE=.03;
 function detectPitch(frame,sampleRate,minRms=MIN_RMS){
-  const length=frame.length,half=Math.floor(length/2),minLag=Math.max(2,Math.floor(sampleRate/1000)),maxLag=Math.min(half-1,Math.ceil(sampleRate/95));
+  const length=frame.length,half=Math.floor(length/2),minLag=Math.max(3,Math.floor(sampleRate/FMAX)),maxLag=Math.min(half-2,Math.ceil(sampleRate/FMIN));
+  if(maxLag<=minLag)return null;
   let power=0;for(let i=0;i<length;i++)power+=frame[i]*frame[i];
   if(Math.sqrt(power/length)<minRms)return null;
-  const difference=new Float32Array(maxLag+1),normalized=new Float32Array(maxLag+1);
-  for(let lag=1;lag<=maxLag;lag++){
-    let sum=0;for(let i=0;i<half;i++){const delta=frame[i]-frame[i+lag];sum+=delta*delta}
-    difference[lag]=sum;
+  // The difference is worked out lag by lag and stops once the first dip under the threshold is over, so a high note
+  // costs only its own period; only a low note (or no note) reads the whole range (CPU on iPhone).
+  const normalized=new Float32Array(maxLag+2),difference=new Float64Array(maxLag+2),cumulative=new Float64Array(maxLag+2);normalized[0]=1;
+  let running=0,done=0;
+  const upTo=last=>{
+    for(let lag=done+1;lag<=last;lag++){
+      let sum=0;for(let i=0;i<half;i++){const delta=frame[i]-frame[i+lag];sum+=delta*delta}
+      difference[lag]=sum;running+=sum;cumulative[lag]=running;normalized[lag]=running?sum*lag/running:1;
+    }
+    done=Math.max(done,last);
+  };
+  /** The bottom of the first dip under `threshold` from lag `from` on: the lowest point while it stays under (not the
+   * first small turn up, which a formant's ripple makes on the way down). -1 when there is none in the range. */
+  const dip=(from,threshold)=>{
+    let best=-1;
+    for(let lag=from;lag<=maxLag+1;lag++){
+      if(lag>done)upTo(lag);
+      if(normalized[lag]<threshold){if(best<0||normalized[lag]<normalized[best])best=lag;continue;}
+      if(best>=0)return best;
+    }
+    return best>maxLag?-1:best;   // still falling at the end of the range: lower than FMIN
+  };
+  /** The normalized depth at the bottom of the dip at `lag`, between samples (the parabola's lowest value). */
+  const bottom=lag=>{const a=difference[lag-1],b=difference[lag],c=difference[lag+1],k=a-2*b+c,low=k>0?Math.max(0,b-(a-c)*(a-c)/(8*k)):b;return cumulative[lag]?low*lag/cumulative[lag]:1;};
+  /** The bottom of the dip at `lag` to a fraction of a sample: a parabola through the plain difference there (nearer
+   * a parabola than the normalized curve, which matters for a whistle note only ~18 samples long). */
+  const fraction=lag=>{const a=difference[lag-1],b=difference[lag],c=difference[lag+1];return (a-2*b+c)?Math.max(-1,Math.min(1,(a-c)/(2*(a-2*b+c)))):0;};
+  let best=dip(2,THRESHOLD);
+  if(best<0)return null;
+  // The first dip is above the range: the note is higher than FMAX. Not read (the next dip, an octave under it,
+  // would be wrong).
+  if(best<minLag)return null;
+  if(best<sampleRate/HIGH){
+    // A real high note repeats: the dip at twice its period is as clear. A formant of a lower voice does not; then the
+    // voice's own period is the first dip after it that is clearly deeper than it.
+    if(normalized[best]>=HIGH_THRESHOLD)return null;
+    const twice=Math.round(2*(best+fraction(best)));
+    let at2=twice;
+    if(twice+1<=maxLag){upTo(twice+2);for(const lag of [twice-1,twice+1])if(normalized[lag]<normalized[at2])at2=lag;}
+    // Twice the period clearly deeper (the bottoms compared between samples): the short one was the 2nd harmonic of a
+    // voice an octave lower, louder than its own first (a soprano's 2nd harmonic on a strong formant).
+    if(twice+1>maxLag){/* a frame too short to check: as read */}
+    else if(normalized[at2]<HIGH_THRESHOLD&&bottom(at2)<bottom(best)-OCTAVE)best=at2;
+    else if(normalized[at2]>=HIGH_THRESHOLD){
+      upTo(maxLag+1);
+      let low=1;for(let lag=twice;lag<=maxLag;lag++)if(normalized[lag]<low)low=normalized[lag];
+      if(low>=Math.min(THRESHOLD,normalized[best]-DEEPER))return null;
+      best=dip(twice,low+DEEPER/2);
+      if(best<0)return null;
+    }
   }
-  let running=0;
-  for(let lag=1;lag<=maxLag;lag++){
-    running+=difference[lag];normalized[lag]=running?difference[lag]*lag/running:1;
-  }
-  for(let lag=minLag;lag<maxLag;lag++){
-    if(normalized[lag]>=.18)continue;
-    while(lag+1<maxLag&&normalized[lag+1]<normalized[lag])lag++;
-    const a=normalized[lag-1],b=normalized[lag],c=normalized[lag+1];
-    const offset=(a-2*b+c)?Math.max(-1,Math.min(1,(a-c)/(2*(a-2*b+c)))):0;
-    return sampleRate/(lag+offset);
-  }
-  return null;
+  // A voice's strong formant puts ripples on the way down into its dip, and one can poke over the threshold just
+  // before the bottom: the lowest point a little further on (up to ~1.3 semitones) is the bottom of the same dip.
+  const reach=Math.min(maxLag,Math.ceil(best*1.08));upTo(reach+1);
+  for(let lag=best+1;lag<=reach;lag++)if(normalized[lag]<normalized[best])best=lag;
+  return sampleRate/(best+fraction(best));
 }
 V.guidedDetectPitch=detectPitch;
+// The range looked for, for a caller that sizes its frame (app/daily-set-run.js pitch()).
+detectPitch.FMIN=FMIN;detectPitch.FMAX=FMAX;
 /** Save 이 영상이 이 연습에 맞았나요? for one exercise and video (db.videoFeedback, one row per exercise and video). */
 V.guidedVideoFeedback=(key,videoId,verdict)=>!!V.change(d=>{d.videoFeedback||=[];const id=key+':'+videoId,entry=d.videoFeedback.find(x=>x.id===id);if(entry)entry.verdict=verdict;else d.videoFeedback.push({id,exerciseKey:key,videoId,verdict,created:Date.now()});},{silent:true});
 V.guidedCategory=(d,c)=>{

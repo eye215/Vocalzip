@@ -121,6 +121,28 @@ async function startWithMic(page, mode) {
   await primary(page).click();
   await expect(run(page)).toHaveAttribute('data-state', 'doing');
 }
+/** Start today's “스~” 길게 from the card with the clock held, then 시작하기: no mic is asked, it starts at once. */
+async function startStopwatch(page) {
+  await expect(card(page)).toBeVisible();
+  await page.clock.pauseAt(new Date(new Date(await page.evaluate(() => Date.now())).getTime() + 60000));
+  await card(page).locator('[data-set-go]').click();
+  await expect(run(page)).toHaveAttribute('data-mode', 'hiss');
+  await expect(run(page).locator('[data-run-name] .dset-badge')).toHaveCount(1);              // 약 2분 only: no 마이크 badge
+  await expect(run(page).locator('[data-run-name] .dset-badge')).not.toContainText('마이크');
+  await expect(sub(page)).toContainText('다 내쉬면 큰 버튼을 눌러요');
+  await primary(page).click();
+  await expect(run(page)).toHaveAttribute('data-state', 'doing');
+  await expect(run(page).locator('[data-run-ask]')).toHaveCount(0);
+}
+/** One try: breathe in (3 s), the cue, then “스~” for `seconds` and 다 내쉬었어요. */
+async function hissTry(page, seconds) {
+  await expect(run(page)).toHaveAttribute('data-phase', 'in');
+  await elapse(page, 3.1);
+  await expect(run(page)).toHaveAttribute('data-phase', 'out');
+  await elapse(page, seconds);
+  await expect(primary(page)).toHaveText('다 내쉬었어요');
+  await primary(page).click();
+}
 /** 기록 저장 on the summary (no popup after it: 오늘 연습 on home shows today against the target). */
 async function saveSet(page) {
   // With 목 풀기 · 호흡 · 발성 all resting, the set's own warm-up step follows: stop there.
@@ -158,49 +180,69 @@ test('오늘의 연습: the measuring exercises are in the set when 호흡 · �
   expect(await card(page).locator('.vz-pc-tile').evaluateAll(els => els.map(e => e.dataset.label))).toEqual(['목 풀기', '호흡 · 추천', '발성', '음감']);
 });
 
-test('“스~” 길게: the mic times one continuous hiss (a 0.1 s dip does not end it), the result screen says it, the run row keeps it, 단계 starts counting', async ({page}) => {
+test('“스~” 길게: a stopwatch the person stops (no mic), 다 내쉬었어요 is the big button, the result screen says it, the run row keeps the measure as before, 단계 starts counting', async ({page}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width:390, height:844});
   await boot(page, seed({practicePlans:[prefs('hiss')]}));
-  await startWithMic(page, 'hiss');
-  // A quiet half second (the floor), 3 s in, then a 22-second hiss with a 100 ms dip, starting 4 s in.
-  const t0 = await audioNow(page);
-  await page.evaluate(t => { window.__hiss = [{from:t + 4, to:t + 14, amp:.03}, {from:t + 14.1, to:t + 26, amp:.03}]; }, t0);
+  await startStopwatch(page);
+  // Breathing in: a countdown; the big button waits (it is not a pause any more: that is the small button).
   await elapse(page, .3);
-  await expect(word(page)).toHaveText('잠깐 조용히 해 주세요');
-  await elapse(page, 1);
   await expect(word(page)).toHaveText('크게 들이쉬어요');
-  await elapse(page, 13);
-  await expect(run(page)).toHaveAttribute('data-phase', 'hiss');
+  await expect(primary(page)).toHaveText('숨을 들이쉬는 중');
+  await expect(primary(page)).toBeDisabled();
+  await expect(run(page).locator('[data-run-pause]')).toBeVisible();
+  // The cue: “스~” 시작! with the stopwatch running from it, and the big button to stop it.
+  await elapse(page, 2.8);
+  await expect(run(page)).toHaveAttribute('data-phase', 'out');
+  await expect(word(page)).toHaveText('“스~” 시작!');
+  await expect(primary(page)).toHaveText('다 내쉬었어요');
+  await expect(primary(page)).toBeEnabled();
+  await expect(run(page)).toHaveAttribute('data-finish', '1');                       // the big purple button, not the quiet one
+  const box = await primary(page).boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(60); expect(box.width).toBeGreaterThan(300);
+  await elapse(page, 11);
   await expect(word(page)).toHaveText('기준을 넘었어요, 계속!');          // past 10 s (the next step's criterion)
   const live = Number(await run(page).locator('[data-run-count]').innerText());
-  expect(live).toBeGreaterThan(9.5); expect(live).toBeLessThan(10.5);
+  expect(live).toBeGreaterThan(10.5); expect(live).toBeLessThan(11.5);
   await noOverflow(page);
   await shot(page, '1-hiss-doing-390');
-  // The dip did not end it; the hiss ends at 26 s: “22.0초 이었어요”, then the second try (nothing heard) and the result.
-  await elapse(page, 13);
+  // Stopped at 22 s: “22.0초 이었어요”, a rest, then the second try — a tap under a second is not a try.
+  await elapse(page, 11);
+  await primary(page).click();
   await expect(word(page)).toHaveText(/^2[12]\.\d초 이었어요$/);
-  await elapse(page, 2.5 + .6 + 3 + 8.2 + 2.5);
+  await expect(primary(page)).toBeDisabled();
+  await elapse(page, 2.5);
+  await expect(word(page)).toHaveText('크게 들이쉬어요');
+  await elapse(page, 3.1);
+  await elapse(page, .5);
+  await primary(page).click();
+  await expect(word(page)).toHaveText('너무 빨리 눌렀어요');
+  await elapse(page, 2.5);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
   await expect(primary(page)).toHaveText('다음으로');
+  await expect(primary(page)).toBeEnabled();
   await expect(word(page)).toHaveText('다음 단계 기준을 채웠어요');
   const big = Number((await run(page).locator('[data-result-big]').innerText()).replace(/[^\d.]/g, ''));
   expect(Math.abs(big - 22)).toBeLessThanOrEqual(.15);
-  await expect(run(page).locator('[data-result-lines] li').nth(1)).toHaveText('2번째 · 들리지 않았어요');
-  await expect(run(page).locator('[data-result-note]')).toContainText('0.25초 넘게 끊기면');
-  expect(await page.evaluate(() => window.__mic.stopped)).toBeGreaterThan(0);   // the mic is off on the result screen
+  await expect(run(page).locator('[data-result-lines] li')).toHaveText([/^1번째 · 2[12]\.\d초$/, '2번째 · 1초가 안 돼서 세지 않았어요', /^다음 1단계 · /]);
+  await expect(run(page).locator('[data-result-lines]')).not.toContainText('세기 흔들림');
+  await expect(run(page).locator('[data-result-note]')).toContainText('멈춤을 누른 때까지 쟀어요');
+  expect(await page.evaluate(() => window.__mic.opened)).toBe(0);              // the mic was never opened
   await noOverflow(page);
   await shot(page, '2-hiss-result-390');
-  // Practice time is the exercise's own clock (about 40 s of doing), never a recording.
   await primary(page).click();
   await expect(page.locator('.pset-summary [data-step="ex-breath-hiss"] em')).toHaveText(/^가장 긴 스 2[12](\.\d)?초$/);
   await saveSet(page);
   const item = await todayItem(page, 'breath-hiss');
-  expect(item).toEqual(expect.objectContaining({state:'done', mode:'hiss', mic:true}));
-  expect(item.seconds).toBeGreaterThan(35); expect(item.seconds).toBeLessThan(50);
+  expect(item).toEqual(expect.objectContaining({state:'done', mode:'hiss', parts:2}));
+  expect([item.timer, item.mic]).toEqual([undefined, undefined]);              // measured (not a timer run), and no mic
+  expect(item.seconds).toBeGreaterThan(25); expect(item.seconds).toBeLessThan(45);
+  // The measure in the shape the mic version kept (no new field; `even` only came from the loudness, not heard now).
   expect(item.measures).toHaveLength(1);
-  expect(item.measures[0]).toEqual(expect.objectContaining({area:'breath', kind:'hiss', unit:'초', tries:2, even:expect.any(Number)}));
+  expect(Object.keys(item.measures[0]).sort()).toEqual(['area', 'kind', 'tries', 'unit', 'value']);
+  expect(item.measures[0]).toEqual(expect.objectContaining({area:'breath', kind:'hiss', unit:'초', tries:2}));
   expect(Math.abs(item.measures[0].value - 22)).toBeLessThanOrEqual(.15);
+  expect(item.longestOut).toBe(item.measures[0].value);
   const all = await db(page);
   expect(Object.keys(all).filter(k => /measure|level|skill|breath/i.test(k))).toEqual([]);  // no new list
   expect(JSON.stringify(all)).not.toMatch(/blob|audio\/|\.wav|\.m4a/);                   // no audio kept
@@ -211,6 +253,8 @@ test('“스~” 길게: the mic times one continuous hiss (a 0.1 s dip does not
   await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 2단계쯤');
   await tile(page, 'breath').click();
   await expect(host(page).locator('[data-lv-recent] li').first()).toContainText('가장 긴 스 2');
+  await expect(host(page).locator('[data-lv-exercise] li')).toHaveText(['“스~” 길게호흡 · 마이크 없이 타이머로 재요']);
+  await expect(host(page).locator('[data-lv-how-to]')).toContainText('마이크 없이 그 시간을 타이머로 재요');
 });
 
 test('“타” 따라 하기: listen a bar, say it back; onsets ±20 ms around the person\'s own lag pass — earphones rule said on screen', async ({page}) => {
@@ -304,13 +348,13 @@ test('3 different days: today\'s hiss is the third day of 호흡 1단계 — kep
   const hiss = s => [{area:'breath', kind:'hiss', value:s, unit:'초', tries:2}];
   await boot(page, seed({practicePlans:[prefs('hiss')], practices:[runRow(day(1), 'breath-hiss', hiss(12)), runRow(day(3), 'breath-hiss', hiss(11), 'a'), runRow(day(3), 'breath-hiss', hiss(13), 'b')]}));
   expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:2, due:false}));
-  await startWithMic(page, 'hiss');
-  const t0 = await audioNow(page);
-  await page.evaluate(t => { window.__hiss = [{from:t + 4, to:t + 16, amp:.03}]; }, t0);
-  await elapse(page, 17.5);
+  await startStopwatch(page);
+  await hissTry(page, 12);
   await expect(word(page)).toHaveText(/^1[12]\.\d초 이었어요$/);
   await expect(page.locator('[data-level-news]')).toHaveCount(0);          // nothing is told in the middle of practice
-  await elapse(page, 2.5 + .6 + 3 + 8.2 + 2.5);
+  await elapse(page, 2.5);
+  await hissTry(page, 8);
+  await elapse(page, 2.5);
   await expect(run(page)).toHaveAttribute('data-state', 'result');
   await primary(page).click();
   await saveSet(page);
@@ -329,24 +373,39 @@ test('3 different days: today\'s hiss is the third day of 호흡 1단계 — kep
   await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('3번 중 0번 했어요');
 });
 
-test('without the mic: “스~” 길게 runs on a timer, says it, and measures nothing', async ({page}) => {
-  test.setTimeout(90000);
+test('“스~” 길게 never opens the mic (even when it was allowed before); a try nobody stops ends at 90 s; 잠깐 멈춤 starts the try again', async ({page}) => {
+  test.setTimeout(120000);
   await page.setViewportSize({width:390, height:844});
   await boot(page, seed({practicePlans:[prefs('hiss')]}));
-  await page.clock.pauseAt(new Date(new Date(await page.evaluate(() => Date.now())).getTime() + 60000));
-  await card(page).locator('[data-set-go]').click();
+  // The mic allowed on this device before (the other exercises open it without asking): this one still never opens it.
+  await page.evaluate(() => { const owner = window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local'; (window.VzipAccountScope?.storage || localStorage).setItem('vzip_daily_set_mic:' + owner, 'ok'); });
+  await startStopwatch(page);
+  await expect(run(page).locator('[data-run-notice]')).toHaveCount(0);
+  // 잠깐 멈춤 (the small button) mid-try: the try starts again from breathing in.
+  await elapse(page, 3.1 + 4);
+  await expect(run(page)).toHaveAttribute('data-phase', 'out');
+  await run(page).locator('[data-run-pause]').click();
+  await expect(run(page)).toHaveAttribute('data-state', 'paused');
+  await expect(primary(page)).toHaveText('계속하기');
+  await expect(primary(page)).toBeEnabled();
   await primary(page).click();
-  await run(page).locator('[data-mic-off]').click();
   await expect(run(page)).toHaveAttribute('data-state', 'doing');
-  await expect(run(page).locator('[data-run-notice]')).toHaveText('마이크 없이 타이머로 진행해요. 이번에는 재지 않아요.');
-  await elapse(page, 4);
-  await expect(run(page).locator('[data-run-sub]')).toContainText('마이크 없이 타이머로 해요');
-  await elapse(page, 2 * (3 + 20 + 2.3));
-  await expect(page.locator('.pset-summary')).toBeVisible();
-  await expect(page.locator('.pset-summary [data-step="ex-breath-hiss"] em')).toHaveText('타이머로 했어요');
+  await expect(run(page)).toHaveAttribute('data-phase', 'in');
+  // Nobody presses: the try ends at the cap with that time.
+  await elapse(page, 3.1);
+  for (let i = 0; i < 9; i++) await elapse(page, 10);
+  await elapse(page, .3);
+  await expect(word(page)).toHaveText('90.0초 이었어요');
+  await expect(sub(page)).toHaveText('90초에서 멈췄어요');
+  await elapse(page, 2.5);
+  await hissTry(page, 5);
+  await elapse(page, 2.5);
+  await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(run(page).locator('[data-result-lines] li').nth(0)).toHaveText('1번째 · 90.0초');
+  await primary(page).click();
   await saveSet(page);
   const item = await todayItem(page, 'breath-hiss');
-  expect([item.state, item.timer, item.measures]).toEqual(['done', true, undefined]);
+  expect([item.state, item.timer, item.measures[0].value, item.measures[0].tries]).toEqual(['done', undefined, 90, 2]);
   expect(await page.evaluate(() => window.__mic.opened)).toBe(0);
 });
 
