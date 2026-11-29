@@ -403,18 +403,21 @@ V.monthlyGrowthDetail=(items,{month,songId='',practice=false}={})=>{
   '<div class="growth-month-section-title"><h3>6가지 성장 지표</h3><small>'+(songOn?'이 곡의 지난달 녹음과만 비교':'지난달과 같은 곡만 비교')+' · 근거가 부족하면 판정 보류</small></div>'+rowsHtml(rows)};
 };
 
-/* ---------- the report of 성장 › 나 (큰 정리 3번) ---------- */
-V.growthReport={mount,leave:()=>{request++;}};
-/** 지난 흐름 (#/growth-flow?period=week|month|all, with week= / month= / gc=) was its own screen: it is 성장 › 나 with that
- * period chosen now. The address leads there (replaced, one history entry). */
+/* ---------- the report of a period (성장 › 리포트, #/growth-report/month|all, app/growth-month.js) ---------- */
+/** archive(items): the months that ended keep their report (archiveMonths, as opening the report always did) — 성장's
+ * 요약 and 리포트 ask it when they open, so the list of 월간 리포트 and 다음 연습 read every finished month. */
+V.growthReport={mount,leave:()=>{request++;},archive:items=>archiveMonths(group(V.growthModel(items).songItems))};
+/** 지난 흐름 (#/growth-flow?period=week|month|all, with week= / month= / gc=) was its own screen: it is the report of
+ * that period now (#/growth-report/<kind>/…, 성장 › 리포트). The address leads there (replaced, one history entry). */
 V.route('growth-flow',{title:'성장',tab:'growth',noAutoRefresh:true,
  render:()=>'',
  mount(main,r){
   const q=r?.query,period=q?.get('period');
   const kind=period==='week'||period==='month'?period:'all';
-  // 전체 showed 무엇이 달라졌나 on top: it opens with 곡마다 자세히 (that card) open.
-  const extra=kind==='week'&&q?.get('week')?'&week='+encodeURIComponent(q.get('week')):kind==='month'&&q?.get('month')?'&month='+encodeURIComponent(q.get('month')):kind==='all'?(q?.get('gc')?'&gc='+encodeURIComponent(q.get('gc')):'&changes=1'):'';
-  location.replace('#/vocal-growth?period='+kind+extra);
+  // ?gc= (무엇이 달라졌나 of a song) is 곡마다 자세히, at that song's line.
+  if(kind==='all'&&q?.get('gc')){location.replace('#/growth-changes?period=all&gc='+encodeURIComponent(q.get('gc')));return;}
+  const at=kind==='week'&&/^\d{4}-\d{2}-\d{2}$/.test(q?.get('week')||'')?'/'+q.get('week'):kind==='month'&&/^\d{4}-\d{2}$/.test(q?.get('month')||'')?'/'+q.get('month'):'';
+  location.replace('#/growth-report/'+kind+at);
  }
 });
 

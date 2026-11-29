@@ -1,46 +1,47 @@
-/* 성장 (#385 통합, then 성장 개편 안 B — scratchpad GROWTH_B_PLAN, phases 2–4): one 성장 menu with three tabs.
- *   나       #/vocal-growth — app/growth-month.js: the report of one period (주 · 월 · 전체 with ‹ ›; 큰 정리 3번): 한 것 ·
- *            달라진 것 (곡마다 자세히 folded) · that period's 주간 요약 / 월별 / 전체 리포트. #/growth-flow?period=… and
- *            #/growth-changes (the former sub-pages) lead there.
+/* 성장 (#385 통합 → 성장 개편 안 B → 성장 구조 정리, 2026-11-29): one 성장 menu with three tabs and a 리포트 screen.
+ *   요약     #/vocal-growth — app/growth-month.js: the period at a glance (한마디 · 달라진 것 · 다음 연습 · 연습량 · 목 상태 · 단계)
+ *   지표     #/growth-metrics — app/growth-month.js: 지표 6가지 with the flow, 어느 곡에서 변했나, 음역
  *   곡       #/vocal-analysis — the songs with an analysed take, each with ONE word (좋아진 방향 · 비슷함 · 판정 보류 ·
  *            녹음 하나 …) from the verdict every 성장 screen shares (VZ.growthSong below, app/growth-song-model.js), then
- *            곡 하나 (#/growth-song/<songId>, app/vocal-lab.js + app/growth-song-page.js; #/vocal-lab/<id> leads there):
- *            기간 · 한마디 · 처음 vs 최근 · 녹음 타임라인 · 약한 곳 · 다음 연습 · 들어 본 평가와 두 녹음 비교 · 깊이 보기
- *   연구소   #/growth-lab — app/growth-lab.js: the second-tier tools (소리 깊이 보기 · 기록·기준), each with its state
+ *            곡 하나 (#/growth-song/<songId>, app/vocal-lab.js + app/growth-song-page.js; #/vocal-lab/<id> leads there)
+ *   리포트   #/growth-report — app/growth-lab.js (the header's 리포트 pill): 월간 리포트 · AI 종합 · 주간 요약 · 깊이 보기 ·
+ *            분석 기준 · 연습 시간 자세히; a period's report is #/growth-report/<week|month|all>/… (app/growth-month.js).
  * The things you DO (오늘 연습 세트 · 매일 보이스 체크 · 노래 연습실 · 보컬 트레이닝) are on 오늘 › 연습하기
  * (design-system/student-home-app.js); their screens belong to the 오늘 tab.
  * Older addresses lead into the new places: #/vocal-training and #/vocal-growth/training → 오늘 › 연습하기,
- * #/vocal-growth/analysis → 곡, #/weekly-summary(?week=) → 지난 흐름 주간, #/vocal-growth?mode=monthly → 지난 흐름 월별,
- * #/vocal-growth?gc= → 지난 흐름 전체 (that song's line), #/growth (the old practice-time page) → 이번 달. #/lab-reports,
- * #/vocal-lab…, #/compare, #/practice-room… keep their own screens; opened with nothing behind them, 뒤로 goes to the
- * tab they belong to (보관함 and the other deep tools → 연구소).
+ * #/vocal-growth/analysis → 곡, #/weekly-summary(?week=) → that week's 주간 요약, #/vocal-growth?mode=monthly → 요약 월,
+ * #/vocal-growth?gc= → 곡마다 자세히 (that song's line), #/growth (the old practice-time page) → 요약, #/growth-lab → 리포트.
+ * #/lab-reports, #/vocal-lab…, #/compare, #/practice-room… keep their own screens; opened with nothing behind them, 뒤로
+ * goes to the place they belong to (보관함 and the other deep tools → 리포트).
  * Nothing is stored, moved or deleted here; it only reads (the 성장 period is a per-device convenience).
  * History: the three tabs are ONE place in the browser history — switching between them replaces the address, so 뒤로
  * from a screen opened here returns to the tab it was opened from and 뒤로 on a tab leaves 성장 in one step. The
- * period (주간·월별·전체) does not change the address of 이번 달; inside 지난 흐름 it replaces the address. */
+ * period does not change the address of the current period; a past one replaces the address. */
 (() => {
 'use strict';
 const V = window.VZ, M = V?.media;
 if (!V || !M) return;
 const e = V.esc, G = window.VzipGrowthMetrics;
-// 성장 v2 (.kiro/specs/growth-v2): 나 · 곡 · 기록.
-const TABS = [['me', '나', '#/vocal-growth'], ['songs', '곡', '#/vocal-analysis'], ['lab', '기록', '#/growth-lab']];
-/** The three 성장 tabs; `active` is me | songs | lab. Links, so each tab has its own address. Only the chosen one is a
- * pill (no track behind them); `side` sits at the right end of the row (나's period pill). */
+// 성장 구조 정리 (2026-11-29): 요약 · 지표 · 곡.
+const TABS = [['summary', '요약', '#/vocal-growth'], ['metrics', '지표', '#/growth-metrics'], ['songs', '곡', '#/vocal-analysis']];
+/** The three 성장 tabs; `active` is summary | metrics | songs. Links, so each tab has its own address. Only the chosen
+ * one is a pill (no track behind them). */
 V.growthTabs = (active, side = '') => '<div class="growth-tabbar"><nav class="growth-top-tabs" aria-label="성장 메뉴">' + TABS.map(([key, label, href]) =>
   '<a href="' + href + '" data-growth-tab="' + key + '" data-growth-replace' + (key === active ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') + '</nav>' + side + '</div>';
-/** 보관함 (리포트 보관함, #/lab-reports) in the header of the three tabs, beside the gear. */
-const archive = () => '<a class="growth-top-pill" href="#/lab-reports" data-growth-archive>보관함</a>';
+/** The header of the tabs: 리포트 (#/growth-report) and, on 요약 · 지표, the period pill (app/growth-month.js fills it). */
+const BARS = '<svg class="growth-top-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>';
+const header = (withPeriod = false) => '<a class="growth-top-pill" href="#/growth-report" data-growth-report-link>' + BARS + '<span>리포트</span></a>' +
+  (withPeriod ? '<div class="gm-period-slot" data-gm-period-slot></div>' : '');
 /** Move between the tabs / periods of 성장 without adding a history entry. */
 const go = hash => { if (location.hash !== hash) location.replace(hash); };
-V.growthHub = {tabs:TABS.map(([key, , href]) => ({key, href})), go, archive};
+V.growthHub = {tabs:TABS.map(([key, , href]) => ({key, href})), go, header};
 /** The 성장 period (주간 · 월별 · 전체) kept on this device: 'week' | 'month' (default) | 'all'. Not part of the library. */
 const PERIOD_KEY = 'vzip:growth-period', PERIODS = ['week', 'month', 'all'];
 V.growthPeriod = {
   get() { try { const p = localStorage.getItem(PERIOD_KEY); return PERIODS.includes(p) ? p : 'month'; } catch { return 'month'; } },
   set(p) { if (!PERIODS.includes(p)) return; try { localStorage.setItem(PERIOD_KEY, p); } catch {} }
 };
-const ROOTS = ['vocal-growth', 'vocal-analysis', 'growth-lab'];
+const ROOTS = ['vocal-growth', 'growth-metrics', 'vocal-analysis'];
 const route = () => document.body.dataset.vzRoute;
 document.addEventListener('click', ev => {
   if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -49,16 +50,18 @@ document.addEventListener('click', ev => {
   if (!a) return;
   ev.preventDefault(); go(a.getAttribute('href'));
 });
-// 뒤로 on a screen that belongs to 성장 (곡 분석 · 녹음 분석 · 보관함 · 정밀 측정 …) opened with nothing behind it (a pasted
-// link, a fresh window): the 성장 tab it belongs to instead of 오늘 — a song's screens → 곡, the deep tools → 연구소,
-// anything else → 이번 달. With a history it is the ordinary 뒤로 (app/core.js). The practice screens (보이스 체크,
-// 노래 연습실, 연습 세트, 따라 하기) belong to 오늘, where the ordinary 뒤로 already leads.
-const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-lab', 'voice-path':'#/growth-lab',
-  'precision-measurement':'#/growth-lab', 'precision-report':'#/growth-lab', 'growth-ear':'#/growth-lab', 'growth-basis':'#/growth-lab'};
+// 뒤로 on a screen that belongs to 성장 (곡 분석 · 녹음 분석 · 보관함 · 정밀 측정 · 리포트 …) opened with nothing behind it
+// (a pasted link, a fresh window): the 성장 place it belongs to instead of 오늘 — a song's screens → 곡, the deep tools →
+// 리포트, a period's report → 리포트, 곡마다 자세히 → 지표, anything else → 요약. With a history it is the ordinary 뒤로
+// (app/core.js). The practice screens (보이스 체크, 노래 연습실, 연습 세트, 따라 하기) belong to 오늘.
+const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-report', 'voice-path':'#/growth-report',
+  'precision-measurement':'#/growth-report', 'precision-report':'#/growth-report', 'growth-ear':'#/growth-report', 'growth-basis':'#/growth-report', 'practice-stats':'#/growth-report',
+  'growth-changes':'#/growth-metrics'};
+const homeOf = name => name === 'growth-report' ? (/^#\/growth-report\/./.test(location.hash) ? '#/growth-report' : '#/vocal-growth') : HOME_OF[name] || '#/vocal-growth';
 document.addEventListener('click', ev => {
   if (!ev.target.closest?.('[data-back]') || history.length > 1) return;
   if (!document.querySelector('.v-nav a[data-nav="growth"][aria-current="page"]')) return;
-  ev.stopPropagation(); V.nav(HOME_OF[route()] || '#/vocal-growth');
+  ev.stopPropagation(); V.nav(homeOf(route()));
 }, true);
 
 const chev = '<i class="ph ph-caret-right chev" aria-hidden="true"></i>';
@@ -214,7 +217,7 @@ async function mountAnalysis(host) {
   const sw = host.querySelector('[data-hub-practice]');
   if (sw) sw.onchange = async () => { V.growthSong.setPractice(sw.checked); await mountAnalysis(host); host.querySelector('[data-hub-practice]')?.focus({preventScroll:true}); };
 }
-V.route('vocal-analysis', {title:'성장', tab:'growth', noAutoRefresh:true, actions:archive,
+V.route('vocal-analysis', {title:'성장', tab:'growth', noAutoRefresh:true, noSettings:true, actions:() => header(false),
   render:() => V.growthTabs('songs') + (V.listenSession ? '<a class="ls-entry" href="#/listen" data-listen-entry><i class="ph-fill ph-headphones" aria-hidden="true"></i><span><strong>듣고 고르기</strong><small>예전과 요즘 녹음을 이어 듣고 어느 쪽이 나은지 골라요. 화면을 꺼도 계속 나와요.</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '<div data-sc-notice></div><div class="growth-hub" data-growth-analysis></div>',
   mount(main) {
     mountAnalysis(main.querySelector('[data-growth-analysis]'));
@@ -228,7 +231,7 @@ V.route('vocal-analysis', {title:'성장', tab:'growth', noAutoRefresh:true, act
   leave() { request++; }
 });
 
-/* ---------- 연구소 is app/growth-lab.js. The former 보컬 트레이닝 tab was practice: that is 오늘 › 연습하기 now. ---------- */
+/* ---------- 리포트 is app/growth-lab.js. The former 보컬 트레이닝 tab was practice: that is 오늘 › 연습하기 now. ---------- */
 /** Ask 오늘 to bring a part into view when it is drawn next ('practice' = 연습하기). Home reads the ask once
  * (design-system/student-home-app.js); it is a moment's note in memory, nothing is stored. */
 V.homeShow = what => { V.homeWants = {what, at:Date.now()}; };

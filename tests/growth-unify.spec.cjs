@@ -6,7 +6,7 @@
 // touch (chromium-mobile) and the mouse (chromium-desktop) project alike.
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test);
-const {period, move, openFold, openReport} = require('./growth-me-helpers.cjs');
+const {period, move, openReport} = require('./growth-me-helpers.cjs');
 const KEY = 'vocal-zip_mvp_v1';
 const stub = `window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'ui-test-user',email:'test@example.invalid'}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{access_token:'t'}}})},
  storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'/x.wav'},error:null}),upload:async()=>({error:null}),remove:async()=>({error:null})})},
@@ -78,12 +78,12 @@ test('three tabs with their own addresses; switching never piles up history and 
   await boot(page);
   await dock(page).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
-  await expect(tabs(page)).toHaveText(['나', '곡', '기록']);
-  await expect(current(page)).toHaveText('나');
+  await expect(tabs(page)).toHaveText(['요약', '지표', '곡']);
+  await expect(current(page)).toHaveText('요약');
   await expect(page.locator('[data-gm-section="word"]')).toBeVisible();
   const entered = await depth(page);
-  for (const [i, url, label, mark] of [[1, /#\/vocal-analysis$/, '곡', '[data-hub-song]'], [2, /#\/growth-lab$/, '기록', '[data-lab-tool="reports"]'],
-    [0, /#\/vocal-growth$/, '나', '[data-gm-section="word"]'], [2, /#\/growth-lab$/, '기록', '[data-lab-tool="reports"]'], [1, /#\/vocal-analysis$/, '곡', '[data-hub-song]']]) {
+  for (const [i, url, label, mark] of [[2, /#\/vocal-analysis$/, '곡', '[data-hub-song]'], [1, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'],
+    [0, /#\/vocal-growth$/, '요약', '[data-gm-section="word"]'], [1, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'], [2, /#\/vocal-analysis$/, '곡', '[data-hub-song]']]) {
     await tabs(page).nth(i).click();
     await expect(page).toHaveURL(url);
     await expect(current(page)).toHaveText(label);
@@ -104,13 +104,14 @@ test('three tabs with their own addresses; switching never piles up history and 
   await expect(page).toHaveURL(/#\/home$/);                          // one 뒤로 leaves 성장
   await page.goForward();
   await expect(page).toHaveURL(/#\/vocal-growth\?period=all$/);     // …and 앞으로 comes back to where it was
-  await expect(current(page)).toHaveText('나');
+  await expect(current(page)).toHaveText('요약');
   await expect(page.locator('[data-gm-period="all"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a reload stays on the same tab and period; the /analysis and /training spellings land on their tabs', async ({page}) => {
+  test.setTimeout(60000);
   await boot(page);
-  for (const [hash, label, mark] of [['#/vocal-growth', '나', '[data-gm-section="word"]'], ['#/vocal-analysis', '곡', '[data-hub-song]'], ['#/growth-lab', '기록', '[data-lab-tool="reports"]']]) {
+  for (const [hash, label, mark] of [['#/vocal-growth', '요약', '[data-gm-section="word"]'], ['#/growth-metrics', '지표', '[data-gm-section="metrics"]'], ['#/vocal-analysis', '곡', '[data-hub-song]']]) {
     await page.goto('/' + hash);
     await expect(page.locator(mark).first()).toBeVisible();
     await page.reload();
@@ -120,7 +121,14 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
     await expect(page.locator(mark).first()).toBeVisible();
     await expect(dock(page)).toHaveAttribute('aria-current', 'page');
   }
-  // 이번 달's period is kept on the device: 주간 survives a reload.
+  // 리포트 (no tab of its own) survives a reload too.
+  await page.goto('/#/growth-report');
+  await expect(page.locator('[data-lab-tool="take"]')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  await expect(page.locator('[data-lab-tool="take"]')).toBeVisible();
+  // 요약's period is kept on the device: 주간 survives a reload.
   await page.goto('/#/vocal-growth');
   await period(page, 'week');
   await page.reload();
@@ -128,11 +136,11 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
   await expect(page.locator('[data-gm-period="week"]')).toHaveAttribute('aria-pressed', 'true');
   // The period and the month follow the address: 월 · ‹ survives a reload, without a new history entry.
   await page.goto('/' + REPORT_ALL);
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=all&changes=1$/);
+  await expect(page).toHaveURL(/#\/growth-report\/all$/);
   const before = await depth(page);
   await period(page, 'month');
   await move(page, -1);
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=month&month=\d{4}-\d{2}$/);
+  await expect(page).toHaveURL(/#\/growth-report\/month\/\d{4}-\d{2}$/);
   expect(await depth(page)).toBe(before);
   const label = await page.locator('[data-gm-label]').textContent();
   await page.reload();
@@ -141,10 +149,17 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
   await expect(page.locator('[data-gm-label]')).toHaveText(label);
   await expect(page.locator('[data-gm-report="month"] [data-month-section="results"]')).toBeVisible();
   await period(page, 'all');
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=all$/);
+  await expect(page).toHaveURL(/#\/growth-report\/all$/);
   await expect(page.locator('[data-gm-report="all"] [data-overall-body]')).toBeVisible();
+  // 요약 at a past month survives a reload as well.
+  await page.goto('/#/vocal-growth?period=month');
+  await move(page, -1);
+  const past = await page.locator('[data-gm-label]').textContent();
+  await page.reload();
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await expect(page.locator('[data-gm-label]')).toHaveText(past);
   await page.goto('/#/home'); await page.goto('/#/weekly-summary?week=' + ago(7));
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week&week=/);
+  await expect(page).toHaveURL(/#\/growth-report\/week\/\d{4}-\d{2}-\d{2}$/);
   await page.reload();
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect(page.locator('[data-gm-report="week"] .ws-hero, [data-gm-report="week"] [data-ws-empty]').first()).toBeVisible();
@@ -167,7 +182,7 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
 test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit on the way', async ({page}) => {
   await boot(page, {extra:{...REPORT, practices:ROOM}});
   await dock(page).click();
-  await tabs(page).nth(1).click();
+  await tabs(page).nth(2).click();
   const back = async url => { await page.locator('[data-back]').click(); await expect(page).toHaveURL(url); };
   // 곡 → 곡 분석 (the ONE song screen, light like the others) → 뒤로
   await page.locator('[data-hub-song="s1"]').click();
@@ -191,27 +206,32 @@ test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit o
   await back(/#\/lab-reports$/);
   await back(/#\/vocal-analysis$/);
   await expect(page.locator('[data-hub-song]').first()).toBeVisible();
-  // 연구소 → a deep tool (리포트 보관함, 귀와 숫자, 분석 기준) → 뒤로
-  await tabs(page).nth(2).click();
-  for (const [key, url] of [['reports', /#\/lab-reports$/], ['ear', /#\/growth-ear$/], ['basis', /#\/growth-basis$/]]) {
+  // 리포트 → a deep tool (리포트 보관함, 귀와 숫자, 분석 기준, 연습 시간 자세히) → 뒤로
+  await page.locator('#top [data-growth-report-link]').click();
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  for (const [key, url] of [['reports', /#\/lab-reports$/], ['ear', /#\/growth-ear$/], ['basis', /#\/growth-basis$/], ['practice-stats', /#\/practice-stats$/]]) {
     await page.locator('[data-lab-tool="' + key + '"]').click();
     await expect(page).toHaveURL(url);
     await expect(dock(page)).toHaveAttribute('aria-current', 'page');
-    await back(/#\/growth-lab$/);
-    await expect(current(page)).toHaveText('기록');
+    await back(/#\/growth-report$/);
   }
-  // 나 (월, the default period) → its month report → 다음 연습 전체 보기 → 뒤로 keeps the month view (큰 정리 3번).
+  await back(/#\/vocal-analysis$/);                                  // 리포트 → the tab it was opened from
+  // 요약 (월, the default period) → its month report → 다음 연습 전체 보기 → 뒤로 keeps the month report.
   await tabs(page).nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
-  await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
   await openReport(page);
+  await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#view [data-gm-report="month"] [data-month-section="practice"] [data-np-all]').click();
   await expect(page).toHaveURL(/#\/next-practice$/);
   await expect(page.locator('.v-nav a[data-nav="home"]')).toHaveAttribute('aria-current', 'page');   // a practice screen: 오늘's (phase 4)
-  await back(/#\/vocal-growth$/);
+  await back(/#\/growth-report\/month\/\d{4}-\d{2}$/);
   await expect(dock(page)).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(current(page)).toHaveText('나');
+  await back(/#\/vocal-growth$/);
+  await expect(current(page)).toHaveText('요약');
+  // 요약 › 다음 연습's 전체 보기 → 뒤로 returns to 요약.
+  await page.locator('[data-gm-next-all]').click();
+  await expect(page).toHaveURL(/#\/next-practice$/);
+  await back(/#\/vocal-growth$/);
   // 오늘 → 노래 연습실 keeps 오늘 lit.
   await page.goto('/#/home'); await page.evaluate(() => { location.hash = '#/practice-room'; });
   await expect(page.locator('iframe.vzip-practice-room-frame')).toBeVisible();
@@ -228,17 +248,28 @@ test('a 성장 screen opened with nothing behind it: 뒤로 goes to its 성장 t
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect(page.locator('#top h1')).toHaveText('리포트 보관함');
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-lab$/);                   // 리포트 보관함 belongs to 연구소
-  await expect(current(page)).toHaveText('기록');
+  await expect(page).toHaveURL(/#\/growth-report$/);               // 리포트 보관함 belongs to 리포트
+  await page.locator('[data-back]').click();
+  await expect(page).toHaveURL(/#\/vocal-growth$/);                // 리포트 belongs to 성장 (요약)
+  await expect(current(page)).toHaveText('요약');
+  // A period's report → 리포트; 곡마다 자세히 → 지표.
+  await page.evaluate(() => { location.hash = '#/growth-report/month'; });
+  await expect(page.locator('[data-gm-report="month"]')).toBeAttached();
+  await page.locator('[data-back]').click();
+  await expect(page).toHaveURL(/#\/growth-report$/);
+  await page.evaluate(() => { location.hash = '#/growth-changes'; });
+  await expect(page.locator('[data-gm-section="changes"]')).toBeVisible();
+  await page.locator('[data-back]').click();
+  await expect(page).toHaveURL(/#\/growth-metrics$/);
   await page.evaluate(() => { location.hash = '#/vocal-lab/s1'; });
   await expect(page.locator('#top h1')).toHaveText('곡 분석');
   await expect(page).toHaveURL(/#\/growth-song\/s1$/);
   await page.locator('[data-back]').click();
   await expect(page).toHaveURL(/#\/vocal-analysis$/);               // a song's 연구소 belongs to 곡
-  // The old 지난 흐름 address is 나 itself now (replaced): a tab, with no 뒤로 of its own.
+  // The old 지난 흐름 address is the 전체 report now (replaced), whose 뒤로 leads to 리포트.
   await page.evaluate(() => { location.hash = '#/growth-flow?period=all'; });
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=all&changes=1$/);
-  await expect(current(page)).toHaveText('나');
+  await expect(page).toHaveURL(/#\/growth-report\/all$/);
+  await expect(page.locator('#top h1')).toHaveText('전체 리포트');
   // Screens of the other menus keep their own fallback (오늘).
   await page.evaluate(() => { location.hash = '#/lessons'; });
   await expect(page.locator('#top h1')).toHaveText('레슨 목록');
@@ -268,20 +299,22 @@ test('older deep links land where they did', async ({page}) => {
   await page.goto('/#/home'); await page.goto('/#/practice-room?result=roomaaaa1111');
   await expect(page.locator('iframe.vzip-practice-room-frame')).toHaveAttribute('src', /result=roomaaaa1111/);
   await page.goto('/#/home'); await page.goto('/#/vocal-growth');
-  await expect(current(page)).toHaveText('나');
+  await expect(current(page)).toHaveText('요약');
   await expect(page.locator('[data-gm-section="word"]')).toBeVisible();
   await page.goto('/#/home'); await page.goto('/#/vocal-growth?mode=monthly');
   await expect(page).toHaveURL(/#\/vocal-growth\?period=month$/);
   await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/#/home'); await page.goto('/#/vocal-growth?gc=s1');
   await expect(page.locator('[data-gc-song="s1"]').first()).toBeInViewport();
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=all$/);
+  await expect(page).toHaveURL(/#\/growth-changes\?period=all$/);
   await page.goto('/#/home'); await page.goto('/#/weekly-summary');
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=week$/);
+  await expect(page).toHaveURL(/#\/growth-report\/week$/);
   await expect(page.locator('[data-gm-report="week"]')).toBeVisible();
   await page.goto('/#/home'); await page.goto('/#/growth');
   await expect(page).toHaveURL(/#\/vocal-growth$/);
-  await expect(current(page)).toHaveText('나');
+  await expect(current(page)).toHaveText('요약');
+  await page.goto('/#/home'); await page.goto('/#/growth-lab');
+  await expect(page).toHaveURL(/#\/growth-report$/);
   // The former 보컬 트레이닝 address: practice is on 오늘 now. Replaced, so 뒤로 returns to where it was typed.
   await page.goto('/#/home'); await page.goto('/#/vocal-growth'); await page.evaluate(() => { location.hash = '#/vocal-training'; });
   await expect(page).toHaveURL(/#\/home$/);
@@ -298,17 +331,17 @@ test('older deep links land where they did', async ({page}) => {
   await expect(page).toHaveURL(/#\/vocal-analysis$/);
 });
 
-test('나: 주 · 월 · 전체 as a period control smaller than the tabs, with ‹ ›; each period is its report right under it', async ({page}) => {
+test('요약: 주 · 월 · 전체 as a period control smaller than the tabs, with ‹ ›; each period has its report on its own page', async ({page}) => {
   await boot(page, {extra:{practices:ROOM}});
   await page.goto('/#/vocal-growth');
-  // 새 디자인: the period pill beside the tabs opens it.
+  // 새 디자인: the period pill in the header opens it.
   await page.locator('[data-gm-period-open]').click();
   const own = page.locator('[data-growth-month] .growth-view-tabs');
   await expect(own).toHaveAttribute('aria-label', '성장 기간');
   await expect(own.locator('button')).toHaveText(['주', '월', '전체']);
   const shape = await page.evaluate(() => {
     const box = e => e.getBoundingClientRect(), tab = document.querySelector('.growth-top-tabs'), row = document.querySelector('.growth-view-tabs');
-    return {below:box(tab).bottom <= box(row).top, narrower:box(row).width < box(document.querySelector('.growth-tabbar')).width - 40,
+    return {below:box(tab).bottom <= box(row).top, narrower:box(row).width < document.getElementById('view').getBoundingClientRect().width - 40,
       font:[parseFloat(getComputedStyle(tab.querySelector('a')).fontSize), parseFloat(getComputedStyle(row.querySelector('button')).fontSize)],
       targets:[...tab.querySelectorAll('a'), ...row.querySelectorAll('button,a'), ...document.querySelectorAll('[data-gm-move]')].map(e => Math.round(box(e).height))};
   });
@@ -317,12 +350,11 @@ test('나: 주 · 월 · 전체 as a period control smaller than the tabs, with 
   expect(shape.font[1]).toBeLessThan(shape.font[0]);
   for (const h of shape.targets) expect(h).toBeGreaterThanOrEqual(44);
   // 전체: the lifetime report. 월: the month's cards. 주: the weekly summary. No second period control inside them.
-  await period(page, 'all');
+  await page.goto('/#/growth-report/all');
   await expect(page.locator('[data-gm-report="all"] [data-overall-body] .growth-stats-grid [data-growth-metric]')).toHaveCount(6);
   await period(page, 'month');
   await expect(page.locator('[data-gm-report="month"] .growth-metrics [data-growth-metric]')).toHaveCount(6);
   await period(page, 'week');
-  await openReport(page);
   await expect(page.locator('[data-gm-report="week"] [data-ws-minutes]')).toBeVisible();
   await expect(page.locator('[data-growth-mode], [data-growth-select], [data-ws-tab], .growth-weekly-tab, .ws-week')).toHaveCount(0);
   await expect(page.locator('.growth-view-tabs')).toHaveCount(1);
@@ -338,7 +370,7 @@ test('곡: songs with their one word from the shared verdict (one list read, one
   });
   await page.evaluate(() => { location.hash = '#/vocal-growth'; });
   await expect(page.locator('[data-gm-section="word"]')).toBeVisible();
-  await tabs(page).nth(1).click();
+  await tabs(page).nth(2).click();
   const rows = page.locator('[data-hub-song]');
   await expect(rows).toHaveCount(4);                                 // s3 has no recording
   // 성장 개편 phase 3: the word is the song's verdict as 이번 달 says it (처음·최근, same method and version) —
@@ -363,7 +395,8 @@ test('곡: songs with their one word from the shared verdict (one list read, one
   await expect(page.locator('.growth-hub-more:not([data-hub-waiting]) summary')).toHaveText('녹음이 없는 곡 1');
   // Back and forth between the tabs: still the one read and the one pass (이번 달's 다음 연습 reads the same model).
   await tabs(page).nth(0).click(); await openReport(page); await expect(page.locator('[data-gm-report="month"] [data-month-section="results"]')).toBeVisible();
-  await tabs(page).nth(1).click(); await expect(rows).toHaveCount(4);
+  await page.locator('[data-back]').click(); await tabs(page).nth(1).click(); await expect(page.locator('[data-gm-section="where"]')).toBeVisible();
+  await tabs(page).nth(2).click(); await expect(rows).toHaveCount(4);
   expect(await page.evaluate(() => [window.__reads, window.__passes])).toEqual([1, 1]);
   // A new analysis arrives while the tab is open: the row follows.
   await page.evaluate(async a => { const m = (await VZ.media.list()).find(x => x.id === 'd2'); await VZ.media.update(m, {analysis:a}); }, v2({into:20}));
@@ -425,18 +458,17 @@ test('recordings added or analysed after the first open show up without a reload
   await expect(page.locator('[data-lab-state="take"]')).toHaveText('분석한 녹음 ' + analysed + '개');
 });
 
-test('연구소 holds no practice entries; the practice screens open from 성장 with 오늘 lit and 뒤로 returns', async ({page}) => {
+test('리포트 holds no practice entries; the practice screens open from 성장 with 오늘 lit and 뒤로 returns', async ({page}) => {
   await boot(page, {extra:{practices:ROOM}});
-  await page.goto('/#/growth-lab');
+  await page.goto('/#/growth-report');
   await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
   for (const sel of ['[data-hub-room]', '[data-hub-check]', '[data-hub-set]', '[data-hub-review]', '[data-hub-tip]', '[data-hub-training-take]', '[data-hub-result]', '[data-precision-entry]'])
     await expect(page.locator(sel)).toHaveCount(0);
   await expect(page.locator('#view iframe')).toHaveCount(0);         // nothing embedded
-  // 나 (주) › 다음 연습 keeps starting a measured exercise where it is practised (연습 따라 하기) — a screen of 오늘 now.
-  await tabs(page).nth(0).click();
+  // 요약 (주): a measured exercise starts where it is practised (연습 따라 하기) — a screen of 오늘 now.
+  await page.locator('[data-back]').click();
+  await page.goto('/#/vocal-growth');
   await period(page, 'week');
-  await expect(page.locator('[data-gm-today]')).toHaveText('연습은 오늘 탭에서 해요');
-  await expect(page.locator('[data-gm-today]')).toHaveAttribute('href', '#/home');
   const key = await page.evaluate(async () => VZ.practiceTips(await VZ.media.list()).tips[0].key);
   // Its old address opens 오늘의 연습 with a set of that one step; ✕ before starting goes back and keeps no set.
   await to(page, '#/guided-practice/' + encodeURIComponent('analysis:' + key));
@@ -464,12 +496,16 @@ test('empty states say what is missing and offer one way forward', async ({page}
   await expect(page.locator('[data-growth-analysis] .empty')).toContainText('먼저 곡을 추가해 주세요.');
   await expect(page.locator('[data-growth-analysis] .empty a.btn')).toHaveAttribute('href', '#/songs');
   await expect(page.locator('[data-hub-reports]')).toContainText('저장한 리포트가 아직 없어요');
-  await tabs(page).nth(2).click();
+  await page.locator('#top [data-growth-report-link]').click();
   for (const key of ['take', 'reports', 'ear']) await expect(page.locator('[data-lab-state="' + key + '"]')).toHaveText('아직 없음');
   await expect(page.locator('[data-lab-state][data-state="ok"]')).toHaveCount(0);                 // nothing made up
+  await page.locator('[data-back]').click();
   await tabs(page).nth(0).click();
-  await expect(page.locator('[data-gm-tile="recordings"] strong')).toHaveText('0개');
+  await expect(page.locator('[data-gm-word-basis]')).toContainText('분석한 녹음 0개');
+  await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
   await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
+  await to(page, '#/growth-report/month');
+  await expect(page.locator('[data-gm-tile="recordings"] strong')).toHaveText('0개');
   await to(page, REPORT_ALL);
   await expect(page.locator('[data-overall-body]')).toContainText('아직 측정된 곡 녹음이 없어요');
   // Songs, but nothing recorded for them yet: one action.
@@ -487,7 +523,7 @@ test('empty states say what is missing and offer one way forward', async ({page}
 for (const width of [320, 375]) test('phone ' + width + 'px: every tab fits without sideways scroll and keeps 44px tabs', async ({page}) => {
   await page.setViewportSize({width, height:width === 320 ? 640 : 812});
   await boot(page, {extra:{...REPORT, practices:ROOM}});
-  for (const [hash, mark] of [['#/vocal-growth', '[data-gm-section="word"]'], [REPORT_ALL, '[data-overall-body]'], ['#/vocal-growth?period=month', '[data-gm-report="month"] [data-month-section="results"]'], ['#/vocal-growth?period=week', '[data-gm-report="week"] .ws-card'], ['#/vocal-analysis', '[data-hub-song]'], ['#/growth-lab', '[data-lab-tool="reports"]']]) {
+  for (const [hash, mark] of [['#/vocal-growth', '[data-gm-section="word"]'], ['#/growth-metrics', '[data-gm-section="where"]'], [REPORT_ALL, '[data-overall-body]'], ['#/growth-report/month', '[data-gm-report="month"] [data-month-section="results"]'], ['#/growth-report/week', '[data-gm-report="week"] .ws-card'], ['#/vocal-analysis', '[data-hub-song]'], ['#/growth-report', '[data-lab-tool="reports"]']]) {
     await page.goto('/#/home'); await page.goto('/' + hash);
     await expect(page.locator(mark).first()).toBeVisible();
     expect(await overflow(page), hash).toEqual({wide:false, over:0});
@@ -505,8 +541,8 @@ for (const [width, height] of [[820, 1180], [1180, 820]]) test('tablet ' + width
   await page.setViewportSize({width, height});
   await boot(page, {extra:{...REPORT, practices:ROOM}});
   const column = Math.min(width, 1040) - 48;
-  // 곡: its two columns. 연구소: its two groups (소리 깊이 보기 | 기록·기준).
-  for (const [hash, mark, cols] of [['#/vocal-analysis', '[data-hub-song]', '.growth-hub-col'], ['#/growth-lab', '[data-lab-tool="reports"]', '.growth-lab-group']]) {
+  // 곡: its two columns. 리포트: its groups side by side (깊이 보기 | 기준).
+  for (const [hash, mark, cols] of [['#/vocal-analysis', '[data-hub-song]', '.growth-hub-col'], ['#/growth-report', '[data-lab-tool="reports"]', '[data-lab-group]']]) {
     await page.goto('/#/home'); await page.goto('/' + hash);
     await expect(page.locator(mark).first()).toBeVisible();
     const box = await page.evaluate(sel => { const [a, b] = [...document.querySelectorAll(sel)].map(e => e.getBoundingClientRect()); return {a:{l:a.left, r:a.right, t:a.top}, b:{l:b.left, r:b.right, t:b.top}, view:document.getElementById('view').getBoundingClientRect().width}; }, cols);
@@ -518,20 +554,19 @@ for (const [width, height] of [[820, 1180], [1180, 820]]) test('tablet ' + width
     await expect(dock(page)).toHaveAttribute('aria-current', 'page');
   }
   await expect(page.locator('.growth-hub-hint')).toHaveCount(0);     // the hint belongs to 곡
-  await tabs(page).nth(1).click();
+  await page.goto('/#/vocal-analysis');
   await expect(page.locator('.growth-hub-hint')).toBeVisible();
-  // 나: 단계 in one row (the 기본기 tiles are on 단계); the one line, 다음 연습 and 한 것 below, nothing wider than the screen.
+  // 요약: 달라진 것 on the left, 다음 연습 on the right, 단계 across; nothing wider than the screen.
   await tabs(page).nth(0).click();
   await period(page, 'week');
-  await openFold(page, 'next');                                         // 다음 연습: a row of 나
   await expect(page.locator('[data-gm-section="next"]')).toBeVisible();
   const me = await page.evaluate(() => {
     const box = s => document.querySelector(s).getBoundingClientRect();
-    return {lv:box('[data-gme-lv]'), tiles:document.querySelectorAll('[data-gme-tile]').length, line:box('[data-gm-section="line"]'), next:box('[data-gm-section="next"]'), tabs:box('.growth-top-tabs').width, view:box('#view').width};
+    return {lv:box('[data-gme-lv]'), changed:box('[data-gm-section="changed"]'), next:box('[data-gm-section="next"]'), tabs:box('.growth-top-tabs').width, view:box('#view').width};
   });
-  expect(me.tiles).toBe(0);
   expect(me.lv.height).toBeLessThan(80);
-  expect(me.next.top).toBeGreaterThan(me.lv.top);
+  expect(me.next.left).toBeGreaterThan(me.changed.right);
+  expect(me.lv.top).toBeGreaterThan(me.next.top);
   expect(me.tabs).toBeLessThan(me.view);                       // the tab box keeps a phone-like width
   expect(await overflow(page)).toEqual({wide:false, over:0});
   // 지난 흐름 › 전체 분석: the six measures three across, AI 코치 beside 다음 연습; the cards themselves are unchanged.

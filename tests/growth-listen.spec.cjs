@@ -50,7 +50,8 @@ async function boot(page, db = seed(), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-flow?period=all'; }); await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
+ await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
 const data = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 const verdicts = async page => (await data(page)).comparisonReports.filter(x => x.kind === 'listen-verdict');
 const sheet = page => page.locator('.sheet-page [data-lc]');
@@ -156,8 +157,9 @@ test.describe('phone 375', () => {
     await boot(page, seed({comparisonReports:[VERDICT]}));
     await report(page);
     const card = page.locator('[data-growth-changes-card]');
-    // The card sits above the existing report.
-    expect(await page.evaluate(() => { const c = document.querySelector('[data-growth-changes]'), b = document.querySelector('[data-overall-body]'); return !!(c.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
+    // The card is 곡마다 자세히 itself (성장 구조 정리): its own page, the 전체 리포트 is not under it.
+    await expect(page.locator('#top h1')).toHaveText('곡마다 자세히');
+    await expect(page.locator('[data-overall-body]')).toHaveCount(0);
     await expect(card.locator('[data-gc-group]')).toHaveCount(3);
     await expect(card.locator('[data-gc-verdict="listen:seeded"] .gc-quote')).toHaveText('나2026년 11월 녹음이 2025년 8월 녹음보다 낫다고 들었어요');
     // Same song, same method: s1 by its two MR 빼고 takes; the 2025 take measured as recorded is not paired with them.

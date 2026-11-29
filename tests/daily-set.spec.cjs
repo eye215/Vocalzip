@@ -318,7 +318,7 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   expect(await line(page).evaluateAll(els => els.map(e => e.dataset.state))).toEqual(['done', 'done', 'done', 'done']);
   await expect(goText(page)).toHaveText('한 번 더 하기');
   await expect(tiles(page)).toHaveCount(1); // done steps leave the row (none of them is a goal)
-  await to(page, '#/growth');
+  await to(page, '#/growth-report/month');   // 성장 › 리포트 › this month: 이번 달에 한 것
   await expect(page.locator('[data-gm-section="done"] [data-gm-tile="minutes"] strong')).toHaveText(minutes + '분');
   expect(await page.evaluate(() => VZ.todayPractice().minutes)).toBeCloseTo(row.minutes, 1);
 });

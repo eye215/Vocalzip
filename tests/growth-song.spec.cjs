@@ -199,9 +199,9 @@ test('판정은 이번 달과 같다: 같은 곡의 처음·최근 줄과 지난
   await expect(page.locator('[data-song-month] strong')).toHaveText('지난달 대비');
   await expect(page.locator('[data-song-month] span')).toHaveText(month.word + ' · ' + month.text);
   await expect(page.locator('[data-song-month] small')).toHaveText(month.basis);
-  // 뒤로 returns to 나 › 곡마다 자세히 (the old 달라진 것 자세히 leads there), where it was opened from.
+  // 뒤로 returns to 곡마다 자세히 (#/growth-changes, the old 달라진 것 자세히), where it was opened from.
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/vocal-growth\?period=all&changes=1$/);
+  await expect(page).toHaveURL(/#\/growth-changes$/);
   // 월별 › 곡별 Home: the song screen at this month's chip, with that month's line (지난 기간 vs 이번 기간).
   await period(page, 'month');
   await expect(page.locator('[data-gm-section="changes"] [data-gc-song="s5"] .gc-basis')).toContainText('지난 기간 마지막 녹음과 이번 기간');

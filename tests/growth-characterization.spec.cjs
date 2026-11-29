@@ -61,6 +61,9 @@
 // month options) and the first 6 of 주간 (기간 … the week and its badge) — are cut from the pinned values when comparing,
 // and nothing else. labStates is compared by key: 기록's groups are in the order 지난 리포트 · 소리 깊이 보기 · 기준 now.
 // The snapshot file is byte-for-byte what it was.
+// 성장 구조 정리 (2026-11-29) moved screens only, no number: the report of a period is its own page under 성장 › 리포트
+// (#/growth-report/all | month/<YYYY-MM> | week/<monday>) and 기록 is the 리포트 screen (#/growth-report) with the same
+// state words. This spec reads them at those addresses; the snapshot file is byte-for-byte what it was.
 // To take the snapshot again on purpose: UPDATE_GROWTH_SNAPSHOT=1 npx playwright test tests/growth-characterization.spec.cjs --project=chromium-mobile --workers=1
 const {test, expect} = require('@playwright/test');
 const fs = require('node:fs'), path = require('node:path');
@@ -96,14 +99,14 @@ async function collect(page, monthKeys) {
   const out = {};
   await boot(page);
   // 전체 리포트 (성장 › 나 › 전체): the report, and the model the 보컬 분석 tab shares.
-  await go(page, '#/vocal-growth?period=all', '[data-gm-report="all"] [data-overall-body]');
+  await go(page, '#/growth-report/all', '[data-gm-report="all"] [data-overall-body]');
   out.overallScreen = await page.locator('[data-gm-report="all"]').evaluate(texts());
   out.overallModel = await page.evaluate(async () => JSON.parse(JSON.stringify(VZ.growthModel(await VZ.media.list()).overall)));
   out.songTakeIds = await page.evaluate(async () => VZ.growthModel(await VZ.media.list()).songItems.map(m => m.id));
   // 월별 리포트 (성장 › 나 › 월, ‹ › to each month the report used to offer), with the plans and their outcome previews.
   out.monthly = {};
   for (const month of monthKeys) {
-    await go(page, '#/vocal-growth?period=month&month=' + month, '[data-gm-section="word"]');
+    await go(page, '#/growth-report/month/' + month, '[data-gm-report="month"]');
     await expect(page.locator('[data-gm-label]')).toContainText(month.slice(0, 4) + '년 ' + Number(month.slice(5)) + '월');
     await expect(page.locator('[data-gm-report="month"] [data-month-section="history"]')).toBeAttached();
     out.monthly[month] = await page.locator('[data-gm-report="month"]').evaluate(texts());
@@ -117,7 +120,7 @@ async function collect(page, monthKeys) {
   // 주간 요약: six weeks, and the 홈 row.
   out.weekly = {};
   for (const week of ['2026-11-09', '2026-11-02', '2026-10-26', '2026-10-19', '2026-09-28', '2026-08-10']) {
-    await go(page, '#/vocal-growth?period=week&week=' + week, '[data-gm-report="week"]');
+    await go(page, '#/growth-report/week/' + week, '[data-gm-report="week"]');
     await expect(page.locator('[data-gm-report="week"]')).toHaveAttribute('data-week', week);
     out.weekly[week] = await page.locator('[data-gm-report="week"]').evaluate(texts());
   }
@@ -129,7 +132,7 @@ async function collect(page, monthKeys) {
   out.analysisRecent = await page.locator('[data-hub-take]').evaluateAll(els => els.map(e => e.dataset.hubTake));
   // 연구소 (phase 4): the state words of its rows. The former 보컬 트레이닝 content left 성장 (practice is on 오늘 ›
   // 연습하기); the numbers that tab showed are pinned from where they are worked out (practiceNumbers).
-  await go(page, '#/growth-lab', '[data-lab-tool="reports"]');
+  await go(page, '#/growth-report', '[data-lab-tool="reports"]');
   await expect(page.locator('[data-lab-state="take"]')).toBeVisible();
   await expect(page.locator('[data-lab-state="precision-report"]')).toBeVisible();
   out.labStates = await page.locator('[data-lab-state]').evaluateAll(els => els.map(e => [e.dataset.labState, e.textContent, e.dataset.state]));

@@ -187,7 +187,7 @@ test('old addresses: #/vocal-training and #/vocal-growth/training land on 오늘
     await homeLit(page);
   };
   for (const old of ['#/vocal-training', '#/vocal-growth/training']) {
-    await to(page, '#/vocal-growth?period=week');                     // 나 carries 다음 연습 as a row (새 디자인)
+    await to(page, '#/vocal-growth?period=week');                     // 요약 carries 다음 연습 as a card
     await openFold(page, 'next');
     await expect(page.locator('[data-gm-section="next"]')).toBeVisible();
     await to(page, old);
@@ -195,7 +195,7 @@ test('old addresses: #/vocal-training and #/vocal-growth/training land on 오늘
     await page.goBack();                                              // replaced: 뒤로 does not bounce back into the old address
     await expect(page).toHaveURL(/#\/vocal-growth\?period=week$/);
   }
-  // 나 › 다음 연습: one line where the practice entries used to be reached from 성장.
+  // 요약 › 다음 연습: one line where the practice entries used to be reached from 성장.
   await openFold(page, 'next');
   const line = page.locator('[data-gm-section="next"] [data-gm-today]');
   await expect(line).toHaveText('연습은 오늘 탭에서 해요');
@@ -203,10 +203,6 @@ test('old addresses: #/vocal-training and #/vocal-growth/training land on 오늘
   await line.click();
   await shown();
   expect(await page.evaluate(() => document.querySelector('.vz-student-home').shadowRoot.activeElement?.id)).toBe('vz-practice-title');
-  // 연구소's lead says the same.
-  await to(page, '#/growth-lab');
-  await page.locator('[data-lab-lead] a').click();
-  await shown();
   // An ordinary visit to 오늘 afterwards starts at the top: the ask is used once.
   await to(page, '#/songs');
   await expect(page.locator('#top h1')).toHaveText('내 곡');
@@ -215,7 +211,7 @@ test('old addresses: #/vocal-training and #/vocal-growth/training land on 오늘
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => scrollY)).toBe(0);
   // Every other old address keeps working (tests/growth-month.spec.cjs and tests/growth-unify.spec.cjs follow each one).
-  for (const [from, url] of [['#/growth', /#\/vocal-growth$/], ['#/vocal-growth/analysis', /#\/vocal-analysis$/], ['#/weekly-summary', /#\/vocal-growth\?period=week$/], ['#/vocal-growth?mode=monthly', /#\/vocal-growth\?period=month$/]]) {
+  for (const [from, url] of [['#/growth', /#\/vocal-growth$/], ['#/vocal-growth/analysis', /#\/vocal-analysis$/], ['#/weekly-summary', /#\/growth-report\/week$/], ['#/growth-lab', /#\/growth-report$/], ['#/vocal-growth?mode=monthly', /#\/vocal-growth\?period=month$/]]) {
     await to(page, '#/songs'); await to(page, from);
     await expect(page, from).toHaveURL(url);
   }
@@ -255,8 +251,8 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   await check('곡 분석', '[data-song-section="changes"]');
   await expect(page).toHaveURL(/#\/growth-song\/s1$/);          // 곡 분석 is the song screen (큰 정리 2번)
   await expect(page.locator('#top h1')).toHaveText('곡 분석');
-  await to(page, '#/growth-lab');
-  await check('연구소', '[data-lab-tool="reports"]');
+  await to(page, '#/growth-report');
+  await check('리포트', '[data-lab-tool="reports"]');
   await to(page, '#/growth-ear');
   await check('귀와 숫자', '[data-growth-lab-page] [data-lab-rule]');
   await to(page, '#/growth-basis');
@@ -284,7 +280,7 @@ for (const [width, height] of [[820, 1180], [1180, 820]]) test('iPad ' + width +
   expect(home.side.l).toBeGreaterThanOrEqual(home.practice.r);       // the summary column is beside it
   await expect.poll(() => section(page).locator('button').evaluateAll(els => els.length ? Math.min(...els.filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().height)) : 0)).toBeGreaterThanOrEqual(44);
   expect(await overflow(page)).toEqual({wide:false, over:0});
-  await to(page, '#/growth-lab');
+  await to(page, '#/growth-report');
   await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
   const lab = await page.evaluate(() => [...document.querySelectorAll('[data-lab-group]')].map(e => { const b = e.getBoundingClientRect(); return {l:b.left, r:b.right, t:b.top}; }));
   expect(lab[1].l).toBeGreaterThan(lab[0].r); expect(Math.abs(lab[0].t - lab[1].t)).toBeLessThan(2);
