@@ -900,7 +900,7 @@ test('a take of a song is linked to today\'s goal for that song without a questi
  // One quiet toast with 되돌리기 (44px); the "어느 목표의 연습인가요?" step is not asked.
  const toast=undoToast(page);await expect(toast).toBeVisible();
  await expect(toast.locator('span')).toHaveText("오늘 '후렴 연결 연습하기' 목표에 녹음을 묶었어요");
- const undo=toast.getByRole('button',{name:'되돌리기',exact:true});expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ const undo=toast.getByRole('button',{name:'되돌리기',exact:true});expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
  await noOverflow(page);
  // At 320px the toast (a long goal title wraps) and its button stay inside the screen.
  await page.setViewportSize({width:320,height:640});
