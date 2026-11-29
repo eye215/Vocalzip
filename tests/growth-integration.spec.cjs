@@ -10,7 +10,9 @@ test('new vocal growth route does not replace existing statistics growth',()=>{
  assert.match(old,/VZ\.route\('growth'/);
  assert.match(old,/VZ\.route\('practice-stats'/);
  assert.match(added,/V\.route\('growth-flow'/);
- assert.match(month,/V\.route\('vocal-growth'/);
+ // 성장 개편 (요약 · 지표 · 곡): 요약 is #/vocal-growth, registered with the tab routes from one table.
+ assert.match(month,/summary:'vocal-growth'/);
+ assert.match(month,/V\.route\(ROUTE\[page\]/);
  assert.doesNotMatch(added,/V\.route\('growth'/);
  assert.match(html,/href="#\/vocal-growth" data-nav="growth"/);
 });
