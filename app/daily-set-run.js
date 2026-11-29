@@ -11,11 +11,12 @@
  * guide (따라 하기, a set of one step: a hand-reviewed video with the mic off and the clock only while it plays, then
  * 혼자 해 보기 on a timer with the tuner where the exercise has one; the metronome where its text names a beat).
  * The measuring exercises of 기본기 단계 (app/daily-measure-model.js has their numbers): hiss (“스~” 길게: the length of
- * one “스~”, on a stopwatch the person stops with the big button — the only one that never opens the mic) · rhythm (“타” 따라 하기: listen to a bar, say it back on the next; the distance from the beat) ·
+ * one “스~”, on a stopwatch the person stops with the big button, with or without the mic; the mic, when allowed, only
+ * adds how evenly it went) · rhythm (“타” 따라 하기: listen to a bar, say it back on the next; the distance from the beat) ·
  * vibrato (롱톤 비브라토: 8 seconds, straight then vibrato on the cue) · scale (스케일 따라 부르기: hear it, sing it back
  * to the beat; the key rises a round at a time) · siren (사이렌: a glide up and back down). Each ends on its own result screen (word first,
- * numbers small, 다음으로) and puts its `measures` in its result; without the mic (all but hiss) they run on a timer and
- * measure nothing.
+ * numbers small, 다음으로) and puts its `measures` in its result; without the mic (all but hiss, which still keeps its
+ * time) they run on a timer and measure nothing.
  * harmony (화음 넣어 부르기, 3도 위: a second voice over a short melody; judged like the scale, NO measures).
  * The note modes (hold · scale · siren · vibrato · harmony) draw the 음높이 선 (app/pitch-lane.js): the target bars, my pitch
  * (folded to the note's octave where the reading folds) and a mic pill; above it 이렇게 불러요 with the syllable big
@@ -33,8 +34,9 @@ const mmss=sec=>{sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+':'+S
 const countdown=left=>(left<0?'+':'')+mmss(Math.abs(left<0?Math.floor(-left):Math.ceil(left)));
 const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
 const TRY_SECONDS=20,LISTEN=1.2,CHEER=.9;
-/** The modes that listen through the mic (asked once, a timer without it). Not hiss (“스~” 길게): a stopwatch. */
-const MIC_MODES=['hold','rhythm','vibrato','scale','siren','harmony'];
+/** The modes that listen through the mic (asked once, a timer without it). hiss (“스~” 길게) is a stopwatch either way:
+ * the mic only adds how evenly it was breathed out. */
+const MIC_MODES=['hold','hiss','rhythm','vibrato','scale','siren','harmony'];
 /** How long a voice can stay unheard (or very quiet) on the singer's turn before the one hint line says why (s). */
 const HUSH=1.5;
 
@@ -353,24 +355,38 @@ const secText=n=>(Math.round(n*10)/10).toFixed(1);
 const stepNote=area=>'기준을 서로 다른 '+(L?.RULES?.days||3)+'일에 채우면 '+area+' 단계가 올라가요.';
 
 Object.assign(ENGINES,{
-  /* 호흡 · “스~” 길게: a stopwatch the person drives — the mic is never opened (owner, 2026-11-29: "호흡은 소리 안
-   * 듣고 그냥 타이머로만 재기"). Each try: a deep breath in (a countdown of `inhale` seconds), a cue, then “스~” with the
-   * stopwatch running from the cue until the big button (다 내쉬었어요) is pressed; a short rest; the next try. Two
-   * tries; the longest counts. A press under MIN_SECONDS is not a measured try (a stray tap); a try is never longer
-   * than the cap (M.HISS.cap, 90 s): it ends there with that time. The measure is the one the mic version made
-   * (M.breathMeasure of the tries {seconds}: {area:'breath', kind:'hiss', value, unit:'초', tries}), without `even`
-   * (the loudness is not heard any more). */
+  /* 호흡 · “스~” 길게: a stopwatch the person drives, and the mic listens when it is allowed (owner, 2026-11-30: "측정은
+   * 하되 수음 안 되도 그냥 타이머 작동되게"). Each try: (with the mic) a quiet moment for the room's level, a deep breath
+   * in (a countdown of `inhale` seconds), a cue, then “스~” with the stopwatch running from the cue until the big button
+   * (다 내쉬었어요) is pressed; a short rest; the next try. Two tries; the longest counts.
+   * The time of a try is ALWAYS the stopwatch's: a press under MIN_SECONDS is not a measured try (a stray tap); a try is
+   * never longer than the cap (M.HISS.cap, 90 s): it ends there with that time. The mic never ends a try, and no mic (not
+   * allowed, refused, quiet) never holds the stopwatch: it only reads level frames inside the stopwatch time for `even`
+   * (M.hissTimed — the evenness of the hiss heard, left out when it heard too little of it). The measure is the one it
+   * always was: M.breathMeasure of the tries — {area:'breath', kind:'hiss', value, unit:'초', tries}, with `even` only
+   * when one was heard. */
   hiss(r){
-    const e=r.e,tries=e.tries||2,inhale=e.inhale||3,out=[],need=nextNeed('breath','value');
-    const REST=2.2,GO=1.5,MIN_SECONDS=1,CAP=M?.HISS?.cap||90;
-    let k=0,phase='in',left=inhale,t0=0;
+    const e=r.e,tries=e.tries||2,inhale=e.inhale||3,out=[],need=nextNeed('breath','value'),evenNeed=nextNeed('breath','even');
+    const QUIET=.6,REST=2.2,GO=1.5,MIN_SECONDS=1,CAP=M?.HISS?.cap||90,EVEN_MIN=M?.HISS?.evenMinSeconds||6;
+    let k=0,phase='in',left=inhale,t0=0,tr=null,cueAt=0;
     const clock=()=>(typeof performance!=='undefined'&&performance.now?performance.now():Date.now())/1000;
     const sec=()=>Math.min(CAP,Math.max(0,clock()-t0));
+    const fin=v=>typeof v==='number'&&Number.isFinite(v);
     const best=()=>out.reduce((n,x)=>Math.max(n,x.seconds||0),0);
+    /** The mic of this try (a tracker started), or nothing: without it the try is the stopwatch alone. */
+    const listening=()=>!!M&&!!r.mic&&!!tr;
+    /** Feed what the mic heard since the last read: in the quiet moment the room's level only; after the cue the frames
+     * inside the stopwatch time (up to `until` on the mic's clock). Breathing in is never fed. */
+    const hear=(until=Infinity)=>{
+      if(!listening())return;
+      const f=r.mic.frames();
+      M.hissFeed(tr,phase==='quiet'?f.filter(x=>x.t<tr.t0+M.HISS.calibrate):f.filter(x=>x.t>cueAt&&x.t<=until));
+    };
     const orb=(size,ph)=>{const o=r.q('[data-run-orb]');if(o){o.style.transform=r.reduced?'':'scale('+size.toFixed(3)+')';o.dataset.phase=ph;}};
     const barTo=part=>{const b=r.q('[data-run-breath]');if(b)b.style.width=Math.round(Math.max(0,Math.min(1,part))*100)+'%';};
     const paint=()=>{
       setDots(r,k,out.length);r.host.dataset.phase=phase;
+      if(phase==='quiet'){orb(.55,'in');text(r.q('[data-run-count]'),'…');barTo(0);r.word('잠깐 조용히 해 주세요','wait');r.sub((k+1)+' / '+tries+'번째 · 방 소리를 맞추고 있어요');return;}
       if(phase==='in'){const part=1-left/inhale;orb(.55+.45*part,'in');text(r.q('[data-run-count]'),String(Math.max(0,Math.ceil(left))));barTo(0);r.word('크게 들이쉬어요','wait');r.sub((k+1)+' / '+tries+'번째');return;}
       if(phase==='out'){
         const s=sec(),goal=need?.min||30,past=need&&s>=need.min;
@@ -382,44 +398,57 @@ Object.assign(ENGINES,{
       }
       if(phase==='rest'){orb(.55,'rest');barTo(0);}
     };
-    const startTry=()=>{phase='in';left=inhale;r.say(e.text);paint();r.paintState();};
+    const startTry=()=>{
+      if(M&&r.mic){r.mic.frames();tr=M.hissStart(r.mic.ctx.currentTime);phase='quiet';left=QUIET;}
+      else{tr=null;phase='in';left=inhale;}
+      r.say(e.text);paint();r.paintState();
+    };
     const result=()=>{const m=M?.breathMeasure?M.breathMeasure(out):null;return {mode:'hiss',parts:out.length,...(m?{longestOut:m.value,measures:[m]}:{})};};
     const finish=()=>{
       phase='done';r.primary.disabled=false;delete r.host.dataset.finish;
-      const b=best(),met=need&&b>=need.min;
+      const b=best(),m=M?.breathMeasure?M.breathMeasure(out):null,met=need&&b>=need.min&&(!evenNeed||(fin(m?.even)&&m.even<=evenNeed.max));
       r.word(b>0?(met?'다음 단계 기준을 채웠어요':'“스~”를 '+secText(b)+'초 이었어요'):'이번에는 재지 못했어요',b>0?(met?'exact':'hold'):'wait');
       r.sub(b>0?'':'“스~”를 다 내쉬었을 때 큰 버튼을 눌러요');
       r.say('“스~”를 한 번에 가장 길게 이은 시간');
-      r.showResult(resultHtml({big:secText(b),unit:'초',lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초':MIN_SECONDS+'초가 안 돼서 세지 않았어요')),
-        ...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
-        note:'신호가 울린 때부터 멈춤을 누른 때까지 쟀어요. '+stepNote('호흡')}));
+      // 세기: per try when the mic heard it; said plainly when the mic was on and did not hear enough (the time counts).
+      const timed=out.filter(x=>x.seconds>0),even=timed.filter(x=>fin(x.even)),missed=out.map((x,i)=>({...x,n:i+1})).filter(x=>x.mic&&x.seconds>=EVEN_MIN&&!fin(x.even));
+      const evenLines=[...(even.length?['세기 흔들림은 작을수록 고르게 내쉰 거예요']:[]),
+        ...(missed.length?[even.length?missed.map(x=>x.n).join(' · ')+'번째는 소리가 잘 안 들려 세기를 재지 못했어요':'세기는 소리가 잘 안 들려 재지 못했어요']:
+          !even.length&&timed.some(x=>x.mic)?['세기는 “스~”를 '+EVEN_MIN+'초 넘게 이어야 재요']:[])];
+      r.showResult(resultHtml({big:secText(b),unit:'초',lines:[...out.map((x,i)=>(i+1)+'번째 · '+(x.seconds>0?secText(x.seconds)+'초'+(fin(x.even)?' · 세기 흔들림 '+x.even+' dB':''):MIN_SECONDS+'초가 안 돼서 세지 않았어요')),
+        ...evenLines,...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
+        note:'시간은 신호가 울린 때부터 멈춤을 누른 때까지 쟀어요. 세기는 마이크에 “스~”가 들릴 때 재요. '+stepNote('호흡')}));
     };
-    /** One try is over: pressed (or the cap). */
+    /** One try is over: pressed (or the cap). Its time is the stopwatch's; the mic (if it listened) only adds `even`. */
     const endTry=s=>{
-      const seconds=s>=MIN_SECONDS?Math.round(s*10)/10:0;
-      out.push({seconds});phase='rest';left=REST;r.cue(0);
+      const seconds=s>=MIN_SECONDS?Math.round(s*10)/10:0,mic=listening();
+      if(mic)hear(cueAt+s);
+      const x=M?.hissTimed?M.hissTimed(seconds,mic?tr:null):{seconds,even:null};
+      out.push({seconds:x.seconds,even:x.even,mic});tr=null;phase='rest';left=REST;r.cue(0);
       r.word(seconds>0?secText(seconds)+'초 이었어요':'너무 빨리 눌렀어요',seconds>0?'hold':'wait');
       r.sub(seconds>=CAP?CAP+'초에서 멈췄어요':k<tries-1?'편하게 숨을 쉬고 한 번 더 해요':'');
       paint();r.paintState();
     };
     return {fast:true,say:()=>e.text,
       stage:()=>'<div class="dset-breath"><div class="dset-orb-box"><i class="dset-orb" data-run-orb data-phase="in" aria-hidden="true"></i><strong data-run-count></strong></div><div class="dset-breath-bar" aria-hidden="true"><i data-run-breath></i></div></div>'+dots(tries,0,0),
+      micWhy:'“스~”가 고른 세기로 이어지는지 재려고 소리를 들어요. 시간은 마이크 없이도 재요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){text(r.q('[data-run-count]'),String(inhale));r.word('준비되면 시작해요','wait');r.sub(tries+'번 해요 · 다 내쉬면 큰 버튼을 눌러요'+(need?' · 다음 단계 기준 '+need.min+'초':''));},
       // The big button: 다 내쉬었어요 while the stopwatch runs (pressed without looking: it is big and stays put); while
-      // breathing in or resting it waits. 잠깐 멈춤 is the small button under it.
+      // quiet, breathing in or resting it waits. 잠깐 멈춤 is the small button under it.
       primaryText(state){
         const live=state==='doing'&&phase==='out';
         r.primary.disabled=state==='doing'&&!live;r.host.dataset.finish=live?'1':'';
-        return state==='doing'?(phase==='out'?'다 내쉬었어요':phase==='rest'?'잠깐 쉬어요':'숨을 들이쉬는 중'):state==='paused'?'계속하기':'시작하기';
+        return state==='doing'?(phase==='out'?'다 내쉬었어요':phase==='rest'?'잠깐 쉬어요':phase==='quiet'?'잠깐 조용히':'숨을 들이쉬는 중'):state==='paused'?'계속하기':'시작하기';
       },
       pausable:()=>true,
       tap(){if(phase==='out')endTry(sec());},
       start(){k=0;out.length=0;startTry();},resume(){startTry();},
-      pause(){r.primary.disabled=false;},
+      pause(){r.primary.disabled=false;tr=null;},
       tick(dt){
         if(phase==='rest'){left-=dt;if(left<=0){k++;if(k>=tries)return finish();startTry();}return;}
-        if(phase==='in'){left-=dt;if(left<=0){phase='out';t0=clock();r.cue(1);r.paintState();}return paint();}
-        if(phase==='out'){if(clock()-t0>=CAP)return endTry(CAP);paint();}
+        if(phase==='quiet'){hear();left-=dt;if(left<=0){phase='in';left=inhale;r.cue(0);r.paintState();}return paint();}
+        if(phase==='in'){left-=dt;if(left<=0){phase='out';t0=clock();if(listening()){r.mic.frames();cueAt=r.mic.ctx.currentTime;}r.cue(1);r.paintState();}return paint();}
+        if(phase==='out'){if(clock()-t0>=CAP)return endTry(CAP);hear();paint();}
       },
       result};
   },
@@ -1159,7 +1188,7 @@ function mount(host,ctx){
     '<ol class="dset-bar" aria-hidden="true">'+tl.map(x=>'<li class="is-'+x.state+'"></li>').join('')+'</ol><span class="dset-count"><span data-run-count-all>'+(s.index+1)+' / '+s.steps.length+'</span></span></header>'+
     (last?'<p class="dset-last" data-run-last'+(lastSkipped?' data-skipped':'')+'><i class="ph ph-'+(lastSkipped?'skip-forward':'check')+'" aria-hidden="true"></i>'+esc(last)+'</p>':'')+
     '<p class="dset-name" data-run-name><b>'+esc(label)+'</b>'+((mode==='free'&&!task)||mode==='guide'||mode==='voice'?'':'<span>'+esc(D.shortTitle(st))+'</span>')+(st.optional?'<span>선택</span>':'')+
-      (st.mic&&mode!=='hiss'?'<span class="dset-badge"><i class="ph ph-microphone" aria-hidden="true"></i>마이크</span>':'')+'<span class="dset-badge">'+(mode==='voice'?'30초 · 시간은 따로':'약 '+st.minutes+'분')+'</span></p>'+
+      (st.mic?'<span class="dset-badge"><i class="ph ph-microphone" aria-hidden="true"></i>마이크</span>':'')+'<span class="dset-badge">'+(mode==='voice'?'30초 · 시간은 따로':'약 '+st.minutes+'분')+'</span></p>'+
     '<h2 class="dset-say" id="pset-step-title" data-run-say></h2>'+
     '<div class="dset-singbox" data-run-singbox></div>'+
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
@@ -1222,7 +1251,7 @@ function mount(host,ctx){
       begin();
     };
   }
-  const noMicText=()=>mode==='hold'||mode==='harmony'?'마이크를 쓸 수 없어서 타이머로 진행해요. 기기 설정에서 마이크를 허용하면 음정을 바로 알려 드려요.':
+  const noMicText=()=>mode==='hiss'?'마이크를 쓸 수 없어서 시간만 재요. 세기는 재지 않아요.':mode==='hold'||mode==='harmony'?'마이크를 쓸 수 없어서 타이머로 진행해요. 기기 설정에서 마이크를 허용하면 음정을 바로 알려 드려요.':
     '마이크를 쓸 수 없어서 타이머로 진행해요. 이번에는 재지 않아요. 기기 설정에서 마이크를 허용하면 기본기 단계를 잴 수 있어요.';
   const notice=r.notice=message=>{const el=r.q('[data-run-notice]')||Object.assign(document.createElement('p'),{className:'dset-notice'});el.dataset.runNotice='';el.setAttribute('role','status');el.textContent=message;r.q('[data-run-stage]').after(el);};
   async function connectMic(){
@@ -1234,13 +1263,14 @@ function mount(host,ctx){
     if(r.dead||r.state==='doing')return;
     if(r.engine.custom)return r.engine.begin();
     if(needsRange&&!r.comfort)return askRange();
-    if(MIC_MODES.includes(mode)&&st.mic){
+    // “스~” 길게 asks too when a set made before 2026-11-30 kept it without the mic (its time never needs it).
+    if(MIC_MODES.includes(mode)&&(st.mic||mode==='hiss')){
       const known=ctx.mic();
       if(!known)return askMic();
       if(known==='granted'&&!r.mic){
         r.primary.disabled=true;const ok=await connectMic();if(r.dead)return;r.primary.disabled=false;
         if(!ok)notice(noMicText());
-      }else if(known!=='granted'&&!r.q('[data-run-notice]'))notice(mode==='hold'||mode==='harmony'?'마이크 없이 타이머로 진행해요.':'마이크 없이 타이머로 진행해요. 이번에는 재지 않아요.');
+      }else if(known!=='granted'&&mode!=='hiss'&&!r.q('[data-run-notice]'))notice(mode==='hold'||mode==='harmony'?'마이크 없이 타이머로 진행해요.':'마이크 없이 타이머로 진행해요. 이번에는 재지 않아요.');
     }
     if(!r.mic)audioSession('playback');
     // The cue and reference sounds are unlocked inside this tap.

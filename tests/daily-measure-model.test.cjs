@@ -60,6 +60,47 @@ test('“스~” 길게: `even` is how much the loudness moves over the middle (
   assert.equal(L.cleanMeasure(M.breathMeasure([{seconds:12, even:1}])).value, 12);
 });
 
+test('“스~” 길게 on the stopwatch: the time is always the stopwatch\'s; the mic only adds `even` (the same reader) when it heard enough', () => {
+  /** A tracker fed as the doing screen feeds it: the quiet first half second, then only the frames inside the stopwatch time. */
+  const heard = (seconds, level, {cue = 4} = {}) => {
+    const all = frames(cue + seconds + 2, level), tr = M.hissStart(0);
+    M.hissFeed(tr, all.filter(f => f.t < M.HISS.calibrate));
+    M.hissFeed(tr, all.filter(f => f.t > cue && f.t <= cue + seconds));
+    return tr;
+  };
+  const steady = t => hissLevel * (1 + .05 * Math.sin(t * 9)), swell = t => hissLevel * (1 + .7 * Math.sin(t * .8));
+  // A steady hiss heard through the whole 34-second try (it began 0.3 s after the cue): the time is the stopwatch's 34 s,
+  // `even` is exactly what the old reader gives for that hiss.
+  const a = M.hissTimed(34, heard(34, t => t > 4.3 ? steady(t) : quiet));
+  const old = M.hissMeasure(frames(40, t => t > 4.3 && t <= 38 ? steady(t) : quiet), {t0:0});
+  assert.deepEqual(a, {seconds:34, even:old.even, heard:old.seconds});
+  assert.ok(a.even < 1, JSON.stringify(a));
+  // An uneven one: measured, and over 3 dB (steps 4 · 5 need 3 or less).
+  assert.ok(M.hissTimed(34, heard(34, t => t > 4.3 ? swell(t) : quiet)).even > 3);
+  // The hiss the mic heard after the press does not count, nor what it heard before the cue (breathing in).
+  const early = M.hissTimed(20, heard(20, t => t > 1 && t <= 30 ? steady(t) : quiet));
+  assert.ok(Math.abs(early.heard - 20) <= .05 && early.even != null, JSON.stringify(early));
+  // A silent mic: the time counts, no `even`.
+  assert.deepEqual(M.hissTimed(31.25, heard(31.25, () => quiet)), {seconds:31.3, even:null, heard:0});
+  // Heard for less than half the stopwatch time (12 of 30 s): no `even`, the time still counts.
+  const part = M.hissTimed(30, heard(30, t => t > 4 && t <= 16 ? steady(t) : quiet));
+  assert.equal(part.seconds, 30); assert.equal(part.even, null); assert.ok(Math.abs(part.heard - 12) <= .05);
+  // Just over half (16 of 30 s): measured.
+  assert.ok(M.hissTimed(30, heard(30, t => t > 4 && t <= 20 ? steady(t) : quiet)).even != null);
+  // Under the old minimum for `even` (6 s): heard all through, still no `even`.
+  assert.equal(M.hissTimed(5, heard(5, t => t > 4 ? steady(t) : quiet)).even, null);
+  // No mic: the stopwatch alone; 0 for nothing; never over the cap.
+  assert.deepEqual(M.hissTimed(12.34, null), {seconds:12.3, even:null, heard:null});
+  assert.deepEqual(M.hissTimed(0, null), {seconds:0, even:null, heard:null});
+  assert.equal(M.hissTimed(95, null).seconds, M.HISS.cap);
+  // The tries → the same measure as ever: `even` only when one was heard.
+  assert.deepEqual(M.breathMeasure([a, M.hissTimed(20, null)]), {area:'breath', kind:'hiss', value:34, unit:'초', even:a.even, evenSeconds:34, tries:2});
+  assert.deepEqual(M.breathMeasure([M.hissTimed(31.25, heard(31.25, () => quiet)), M.hissTimed(0, null)]), {area:'breath', kind:'hiss', value:31.3, unit:'초', tries:2});
+  // Step 4 (30 s and even ≤ 3 dB) can be earned again from a stopwatch try the mic heard evenly; not without `even`.
+  assert.equal(stepOf('breath', M.breathMeasure([a])), 4);
+  assert.equal(stepOf('breath', M.breathMeasure([M.hissTimed(34, null)])), 3);
+});
+
 test('호흡 steps: 10 s → 20 s → 30 s → 30 s even → 40 s even', () => {
   const m = (value, even) => ({area:'breath', kind:'hiss', value, unit:'초', ...(even == null ? {} : {even}), tries:2});
   assert.deepEqual([m(9.9), m(10), m(22), m(31), m(31, 2.5), m(31, 3.5), m(41, 2), m(41)].map(x => stepOf('breath', x)), [0, 1, 2, 3, 4, 3, 5, 3]);

@@ -83,7 +83,8 @@ const GROUPS=[
  * The measuring exercises of 호흡 · 리듬 · 비브라토 (the numbers: app/daily-measure-model.js; all but 'hiss' need the
  * mic, a timer without it, then nothing is measured):
  *      'hiss'    tries, inhale                                  one “스~” as long as possible on a stopwatch the person
- *                                                              stops (no mic, 2026-11-29): its length only
+ *                                                              stops: its length always; its evenness when the mic
+ *                                                              (asked like the others, 2026-11-30) hears it
  *      'rhythm'  (rounds from the 리듬 step reached)            listen to a bar of “타”, say it back on the next bar
  *      'vibrato' offsets, hold, cue, syllable                   an 8-second tone: straight, then vibrato on the cue
  *      'scale'   syllable                                       a scale (or the arpeggio from 음정 4단계) sung back to the
@@ -118,7 +119,7 @@ const CATALOG=[
     offsets:[0,3,5],hold:6,tolerance:25,syllable:'멈~',text:'들린 음을 “멈~”으로 6초 동안 이어요',measure:['sustain','range'],adapt:'sustain'},
   {id:'ear-follow',group:'ear',title:'음 따라 부르기',why:'듣고 바로 같은 음을 내는 힘이 음정의 바탕이에요',minutes:3,mic:true,mode:'hold',
     count:5,hold:4,tolerance:25,syllable:'아~',text:'들린 음을 “아~”로 4초 동안 이어요',measure:['pitch','range']},
-  {id:'breath-hiss',group:'breath',title:'“스~” 길게',why:'한 번에 길고 고르게 내쉬는 숨이 긴 소절을 받쳐 줘요',minutes:2,mic:false,mode:'hiss',
+  {id:'breath-hiss',group:'breath',title:'“스~” 길게',why:'한 번에 길고 고르게 내쉬는 숨이 긴 소절을 받쳐 줘요',minutes:2,mic:true,mode:'hiss',
     tries:2,inhale:3,text:'크게 들이쉬고 “스~”를 한 번에 최대한 길게 내쉬어요',measure:['breath']},
   {id:'voice-vibrato',group:'voice',title:'롱톤 비브라토',why:'곧게 내다가 원할 때 떨 수 있으면 긴 음 끝이 자연스러워져요',minutes:3,mic:true,mode:'vibrato',
     offsets:[0,4],hold:8,cue:4,syllable:'아~',text:'들린 음을 8초 동안 이어요. 처음엔 곧게, 신호가 울리면 떨어요',measure:['vibrato'],adapt:'vibrato'},
