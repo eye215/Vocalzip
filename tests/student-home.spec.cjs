@@ -855,13 +855,17 @@ test('건너뛰기 after a take made for a goal keeps the take linked, the goal 
 });
 test('a plain take asks once which goal it was for: 목표 없이 저장 changes nothing, picking a goal completes it through the same sheet',async({page,browserName})=>{
  test.skip(browserName==='webkit',FAKE_MIC);
- await phoneWidth(page);const value=timeSeed();value.dailyGoals[2].songId='s1';
+ // No goal of today is for the take's song (a goal for it would take the take by itself: 녹음 자동으로 묶기 below).
+ await phoneWidth(page);const value=timeSeed();
  for(let i=0;i<5;i++)value.dailyGoals.push({id:'more'+i,date:TODAY,title:'추가 목표 '+i,source:'personal',completed:false,order:3+i});
  await boot(page,value);const before=await db(page);
+ // The goals offered: at most five unfinished ones, one for the take's song first (when the take is not linked by itself).
+ expect(await page.evaluate(()=>{VZ.db.dailyGoals[2].songId='s1';const out=VZ.unfinishedGoals('s1').map(g=>g.title);delete VZ.db.dailyGoals[2].songId;return out;}))
+  .toEqual(['후렴 연결 연습하기','호흡을 길게 유지하기','추가 목표 0','추가 목표 1','추가 목표 2']);
  await page.goto('/#/record?song=s1');await takeLength(page,61);await recordTake(page);
  const step=pickGoal(page);await expect(step).toBeVisible();
- // At most five unfinished goals, the one for this song first; completed goals are not offered.
- await expect(step.locator('.vz-goal-pick-row>span')).toHaveText(['후렴 연결 연습하기','호흡을 길게 유지하기','추가 목표 0','추가 목표 1','추가 목표 2']);
+ // At most five unfinished goals in their order; completed goals are not offered.
+ await expect(step.locator('.vz-goal-pick-row>span')).toHaveText(['호흡을 길게 유지하기','후렴 연결 연습하기','추가 목표 0','추가 목표 1','추가 목표 2']);
  for(const row of await step.locator('.vz-goal-pick-row').all())expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
  const none=step.getByRole('button',{name:'목표 없이 저장',exact:true});await expect(none).toBeFocused();
  await noOverflow(page);
@@ -883,6 +887,116 @@ test('a plain take asks once which goal it was for: 목표 없이 저장 changes
  expect(after.dailyGoals.filter(g=>g.id!=='g3')).toEqual(before.dailyGoals.filter(g=>g.id!=='g3'));
 });
 const noDialog=async page=>{await page.evaluate(()=>new Promise(r=>setTimeout(r,400)));await expect(page.getByRole('dialog')).toHaveCount(0);};
+// ----- 녹음 자동으로 묶기 (2026-11-29): a take of a song saved today joins today's goal for that song by itself -----
+const undoToast=page=>page.locator('.toast.vz-goal-undo-toast');
+const goalOf=(value,id)=>value.dailyGoals.find(g=>g.id===id);
+const noStamp=value=>JSON.parse(JSON.stringify(value,(k,v)=>k==='updatedAt'?undefined:v));
+test('a take of a song is linked to today\'s goal for that song without a question, a check or time; 되돌리기 removes only that link',async({page,browserName})=>{
+ test.skip(browserName==='webkit',FAKE_MIC);
+ await phoneWidth(page);const value=timeSeed();value.dailyGoals[2].songId='s1';
+ await boot(page,value);const before=await db(page),g3=goalOf(before,'g3');
+ await page.goto('/#/record?song=s1');await takeLength(page,61);await recordTake(page);
+ const [take]=await takes(page);expect(take).toBeTruthy();
+ // One quiet toast with 되돌리기 (44px); the "어느 목표의 연습인가요?" step is not asked.
+ const toast=undoToast(page);await expect(toast).toBeVisible();
+ await expect(toast.locator('span')).toHaveText("오늘 '후렴 연결 연습하기' 목표에 녹음을 묶었어요");
+ const undo=toast.getByRole('button',{name:'되돌리기',exact:true});expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await noOverflow(page);
+ // At 320px the toast (a long goal title wraps) and its button stay inside the screen.
+ await page.setViewportSize({width:320,height:640});
+ for(const box of [await toast.boundingBox(),await undo.boundingBox()]){expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(320);}
+ await noOverflow(page);await page.setViewportSize({width:390,height:844});
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ let after=await db(page);const linked=goalOf(after,'g3');
+ // The existing link (goal.performance) and nothing else: not checked, no practice row, no minutes, other goals as they were.
+ expect(Object.keys(linked).filter(k=>k!=='updatedAt').sort()).toEqual([...Object.keys(g3),'performance'].sort());
+ expect(Object.keys(linked.performance).sort()).toEqual(['at','mediaIds','minutes']);
+ expect(linked).toMatchObject({...g3,completed:false,performance:{minutes:null,mediaIds:[take]}});
+ expect(after.dailyGoals.filter(g=>g.id!=='g3')).toEqual(before.dailyGoals.filter(g=>g.id!=='g3'));
+ expect(after.practices).toEqual(before.practices);expect(await page.evaluate(()=>VZ.todayPractice().minutes)).toBe(12);
+ // The recorder's card still offers the song's practice time (nothing was completed with the take).
+ await expect(page.locator('[data-review] [data-rec-practice]')).toBeVisible();
+ // 되돌리기: only that link goes; the goal is as it was and the take stays.
+ await undo.click();await expect(toast).toHaveCount(0);await expect(page.locator('.toast')).toHaveText('목표에서 녹음을 뺐어요. 녹음은 그대로예요.');
+ after=await db(page);
+ expect(noStamp(after.dailyGoals)).toEqual(before.dailyGoals);expect(after.practices).toEqual(before.practices);
+ expect(await takes(page)).toEqual([take]);
+ // Saving the take again would not link it twice: the same take, once more through the app's link, is one entry.
+ await page.evaluate(id=>VZ.autoLinkRecording({mediaId:id,songId:'s1',date:VZ.today()}),take);
+ await page.evaluate(id=>VZ.autoLinkRecording({mediaId:id,songId:'s1',date:VZ.today()}),take);
+ expect(goalOf(await db(page),'g3').performance.mediaIds).toEqual([take]);
+ // Another day's take, a take without a song, or one held by 오늘의 연습 is never linked.
+ expect(await page.evaluate(()=>[VZ.autoLinkRecording({mediaId:'x1',songId:'s1',date:'2026-11-03'}),VZ.autoLinkRecording({mediaId:'x2',songId:'',date:VZ.today()})])).toEqual([null,null]);
+});
+test('a lesson-type take or one already linked by 오늘의 연습 is not linked to the goal; the score viewer\'s take is',async({page,browserName})=>{
+ test.skip(browserName==='webkit',FAKE_MIC);
+ await phoneWidth(page);const value=timeSeed();value.dailyGoals[2].songId='s1';
+ value.practices.push({id:'practice-set:r1:s1',date:TODAY,minutes:0,manualMinutes:0,practiceTimeSource:'practice-set',practiceSetId:'r1',practiceMode:'song',songId:'s1',mediaIds:['set-take']});
+ await boot(page,value);const before=await db(page);
+ expect(await page.evaluate(()=>VZ.autoLinkRecording({mediaId:'set-take',songId:'s1',date:VZ.today()}))).toBeNull();
+ expect(await db(page)).toEqual(before);
+ // Saved as 레슨 녹음 outside a lesson: the recorder does not link it (the 레슨 question comes first, as before).
+ await page.goto('/#/record?song=s1');await takeLength(page,30);
+ await page.getByRole('button',{name:'녹음 시작',exact:true}).click();await expect(page.getByRole('button',{name:'녹음 종료',exact:true})).toBeVisible();
+ await page.waitForTimeout(700);await page.getByRole('button',{name:'녹음 종료',exact:true}).click();
+ await expect(page.locator('[data-review] [data-p] .player')).toBeVisible();
+ await page.locator('[data-review]').getByRole('radiogroup',{name:'녹음 유형'}).getByRole('radio',{name:'레슨 녹음',exact:true}).click();
+ await page.locator('[data-review] [data-save]').click();await expect(page.getByText('저장했어요',{exact:true})).toBeVisible();
+ await page.evaluate(()=>new Promise(r=>setTimeout(r,500)));
+ await expect(undoToast(page)).toHaveCount(0);expect(goalOf(await db(page),'g3').performance).toBeUndefined();
+ await page.keyboard.press('Escape');
+ // 악보 보며 녹음 (app/score-audio.js) says a take of the song was saved: it joins the goal like a recorder take.
+ await page.goto('/#/home');await ready(page);
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('vzip:score-take-saved',{detail:{songId:'s1',id:'score-take'}})));
+ await expect(undoToast(page).locator('span')).toHaveText("오늘 '후렴 연결 연습하기' 목표에 녹음을 묶었어요");
+ expect(goalOf(await db(page),'g3')).toMatchObject({completed:false,performance:{minutes:null,mediaIds:['score-take']}});
+});
+test('the 시간·녹음 sheet ticks today\'s unlinked takes of the goal\'s song and opens its fold; unticking saves; a later take joins without time',async({page,browserName})=>{
+ test.skip(browserName==='webkit',FAKE_MIC);
+ await phoneWidth(page);const value=timeSeed();value.dailyGoals[2].songId='s1';
+ await boot(page,value);
+ // The fixture's clock stands still; here it moves on so "made after the record was saved" can be told apart.
+ await page.evaluate(()=>{let t=Date.now();Date.now=()=>(t+=1000);});
+ await page.goto('/#/record?song=s1');await takeLength(page,61);await recordTake(page);
+ const [take]=await takes(page);
+ await undoToast(page).getByRole('button',{name:'되돌리기',exact:true}).click();
+ expect(goalOf(await db(page),'g3').performance).toBeUndefined();
+ // Checked on home (a plain check: nothing opens), then its 시간·녹음 sheet.
+ await page.goto('/#/home');await ready(page);await mission(page,'후렴 연결 연습하기').click();
+ await expect.poll(async()=>goalOf(await db(page),'g3').completed).toBe(true);
+ await page.evaluate(()=>{VZ.goalPerformanceSheet('g3');});
+ const sheet=timeSheet(page),media=sheet.locator('.vz-time-media');
+ await expect(media).toBeVisible();await expect(media).toHaveAttribute('open','');
+ await expect(media.locator('summary')).toContainText('오늘 녹음 연결 1개 연결됨');await expect(media.locator('input[value="'+take+'"]')).toBeChecked();
+ await noOverflow(page);
+ await sheet.getByRole('button',{name:'10분',exact:true}).click();await sheet.getByRole('button',{name:'저장',exact:true}).click();await expect(sheet).toHaveCount(0);
+ let after=await db(page);
+ expect(goalOf(after,'g3').performance).toMatchObject({minutes:10,mediaIds:[take]});
+ expect(after.practices.find(p=>p.id==='goal:g3')).toMatchObject({manualMinutes:10,mediaIds:[take],songId:'s1'});
+ // Opened again: the take is the goal's own now; untick and save → the link goes, the time stays, the take stays.
+ await page.evaluate(()=>{VZ.goalPerformanceSheet('g3');});
+ await expect(media).not.toHaveAttribute('open','');await expect(media.locator('input[value="'+take+'"]')).toBeChecked();
+ await media.locator('summary').click();await media.locator('.vz-plan-option').filter({has:page.locator('input[value="'+take+'"]')}).click();
+ await expect(media.locator('summary')).toContainText('선택');
+ await sheet.getByRole('button',{name:'저장',exact:true}).click();await expect(sheet).toHaveCount(0);
+ after=await db(page);
+ expect(goalOf(after,'g3').performance).toMatchObject({minutes:10,mediaIds:[]});
+ expect(after.practices.find(p=>p.id==='goal:g3')).toMatchObject({manualMinutes:10,mediaIds:[]});expect(await takes(page)).toEqual([take]);
+ // Left unticked on purpose: not ticked again, and the fold stays closed.
+ await page.evaluate(()=>{VZ.goalPerformanceSheet('g3');});
+ await expect(media).toBeVisible();await expect(media).not.toHaveAttribute('open','');await expect(media.locator('input[value="'+take+'"]')).not.toBeChecked();
+ await sheet.getByRole('button',{name:'닫기',exact:true}).click();await expect(sheet).toHaveCount(0);
+ // A later take of the song: the goal is done, so it joins the one goal of the song; still done, the time unchanged.
+ const minutes=await page.evaluate(()=>VZ.todayPractice().minutes),row=after.practices.find(p=>p.id==='goal:g3');
+ await page.goto('/#/record?song=s1');await recordTake(page);
+ const second=(await takes(page)).find(id=>id!==take);
+ await expect(undoToast(page)).toBeVisible();
+ after=await db(page);
+ expect(goalOf(after,'g3')).toMatchObject({completed:true,performance:{minutes:10,mediaIds:[second]}});
+ const next=after.practices.find(p=>p.id==='goal:g3');
+ expect(Object.keys(next).sort()).toEqual(Object.keys(row).sort());expect(next).toMatchObject({manualMinutes:10,minutes:10,mediaIds:[second]});
+ expect(await page.evaluate(()=>VZ.todayPractice().minutes)).toBe(minutes);
+});
 test('no goal step after a take for a lesson recording or while the practice set runs',async({page,browserName})=>{
  test.skip(browserName==='webkit',FAKE_MIC);
  // A 보이스 체크 saved today: the set has no ① and starts on the homework goal.

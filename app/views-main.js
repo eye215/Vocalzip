@@ -616,11 +616,12 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
       if (songPractice) VZ.recPracticeBlock(review.querySelector('.card'), {songId:state.songId, date:item.recordedDate, mediaId:id});
       VZ.toast('녹음을 저장했어요.');
       status.textContent = '';
-      // A practice take can belong to one of today's goals (made from its row, or picked now): app/goal-routines.js.
+      // A practice take can belong to one of today's goals (made from its row, linked to today's goal for its song, or
+      // picked now): app/goal-routines.js.
       // When the goal was completed with it, the time is already recorded there, so 연습 기록 gives way to 오늘.
       // Saved as 레슨 녹음 outside a lesson: the same question as everywhere — link it to that day's lesson? (asked first)
       if (!lessonId && kind === 'lesson') await VZ.recordingType.offerLessonLink([item]).catch(error => console.error(error));
-      if (!lessonId) VZ.goalRecordingSaved?.({mediaId:id, goalId:state.goalId, songId:state.songId, durationSeconds:item.durationSeconds, date:item.recordedDate})
+      if (!lessonId) VZ.goalRecordingSaved?.({mediaId:id, goalId:state.goalId, songId:state.songId, durationSeconds:item.durationSeconds, date:item.recordedDate, autoLinkable:kind !== 'lesson' && !state.type.performance()})
         ?.then(done => { if (done?.completed) review.querySelector('[data-log]')?.replaceWith(Object.assign(document.createElement('a'), {className:'btn secondary', href:'#/home', textContent:'오늘로'})); }).catch(error => console.error(error));
     } catch (e) {
       btn.disabled = false; btn.innerHTML = '<i class="ph ph-arrow-clockwise"></i>다시 저장';
