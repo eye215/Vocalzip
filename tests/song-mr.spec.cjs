@@ -58,7 +58,7 @@ const pickLibraryImportFiles=(page,files)=>sheet(page).locator('[data-file]').la
 
 async function openReferences(page){await page.goto('/#/song/s1');await page.locator('[data-tab=ar]').click();await expect(page.locator('[data-mr-add]')).toBeVisible();}
 const mrDialog=page=>page.getByRole('dialog',{name:'MR 추가',exact:true});
-test('MR YouTube links save above AR, survive reload, and open inline only after a tap',async({page})=>{
+test('MR YouTube links save above AR, survive reload, and open YouTube itself on a tap',async({page})=>{
  const seed=legacy();seed.songs[0].arLinks=[{id:'ar1',label:'기존 AR',url:'https://example.com/ar'}];
  await boot(page,{seed,media:false});await openReferences(page);
  expect(await page.locator('[data-body] section[aria-label]').evaluateAll(els=>els.map(x=>x.getAttribute('aria-label')))).toEqual(['MR 반주','AR 레퍼런스']);
@@ -72,11 +72,12 @@ test('MR YouTube links save above AR, survive reload, and open inline only after
  await expect(page.locator('[data-mr-open]')).toContainText('공연 반주');
  await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  await page.reload();await page.locator('[data-tab=ar]').click();
- await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'<p>video fixture</p>'}));
+ // A YouTube MR opens YouTube itself (a new tab/app), never an embedded player here.
+ await page.evaluate(()=>{window.__opened=[];window.open=(u,t,f)=>{window.__opened.push([u,t,f]);return {};};});
  await page.locator('[data-mr-open]').click();
- await expect(page.locator('.vz-mr-links iframe')).toHaveAttribute('src','https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+ expect(await page.evaluate(()=>window.__opened)).toEqual([['https://www.youtube.com/watch?v=dQw4w9WgXcQ','_blank','noopener']]);
+ await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  await expect(page.locator('.vz-ar-list')).toContainText('기존 AR');
- await page.locator('[data-mr-open]').click();await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  const saved=await data(page);expect(saved.songs[0].mrTracks[0].kind).toBe('youtube');expect(saved.songs[0].arLinks).toEqual(seed.songs[0].arLinks);
 });
 test('MR file uses private upload and retries metadata save without duplicating a file or practice',async({page})=>{
@@ -194,17 +195,17 @@ test('File MR key capsule shifts playback, is remembered per MR, and never touch
  expect(mediaRequests.length).toBeGreaterThan(0); expect(mediaRequests.every(m => m === 'GET')).toBe(true);
  expect(page.__errors).toEqual([]);
 });
-test('YouTube MR hides the key capsule and says why', async ({page}) => {
+test('YouTube MR opens YouTube itself: no embedded player, no key capsule', async ({page}) => {
  const seed = legacy(); seed.songs[0].mrKeyShift = 2;
  seed.songs[0].mrTracks = [{id:'mr-y', kind:'youtube', videoId:'dQw4w9WgXcQ', url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title:'유튜브 반주', created:1}];
  await boot(page, {seed, media:false});
- await page.route('https://www.youtube-nocookie.com/**', r => r.fulfill({contentType:'text/html', body:'<p>video fixture</p>'}));
  await openReferences(page);
  await expect(page.locator('[data-mr-open] small')).toHaveText('유튜브 영상');
+ await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return {}; }; });
  await page.locator('[data-mr-open]').click();
- await expect(page.locator('.vz-mr-links iframe')).toBeVisible();
+ expect(await page.evaluate(() => window.__opened)).toEqual(['https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
+ await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  await expect(page.locator('[data-mr-key]')).toHaveCount(0);
- await expect(page.locator('[data-mr-key-off]')).toContainText('유튜브 MR은 키를 바꿀 수 없어요');
 });
 
 // Private downloads: fake audio only. A bare cross-origin audio URL plays in Safari;
