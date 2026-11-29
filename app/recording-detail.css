@@ -93,14 +93,17 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
 .vz-recd-ana .small{font-size:12px;line-height:18px}
 .vz-recd-ana .muted{color:#667085}
 /* The pitch curve: a light-purple well, note marks in purple shades (closer = darker). */
+.vz-recd-ana .ana-ovw{margin:0 0 10px}
+.vz-recd-ana .ana-ovw-line{color:#667085}
 .vz-recd-ana .ana-chart{margin:0 0 4px;border-radius:14px;background:#F7F5FB;box-shadow:none}
 .vz-recd-ana .ana-labels span{color:#98A2B3}
 .vz-recd-ana .ana-scroll .g{stroke:#ECE6F7}
 .vz-recd-ana .ana-scroll .g-c{stroke:#C9B8EA}
-.vz-recd-ana .ana-scroll .curve{stroke:#B892FF}
-.vz-recd-ana .ana-scroll .n.ok,.vz-recd-ana .ana-legend .k.ok{stroke:#5B1FC2;background:#5B1FC2}
-.vz-recd-ana .ana-scroll .n.warn,.vz-recd-ana .ana-legend .k.warn{stroke:#9A5BFF;background:#9A5BFF}
-.vz-recd-ana .ana-scroll .n.bad,.vz-recd-ana .ana-legend .k.bad{stroke:#D9C6FF;background:#D9C6FF}
+.vz-recd-ana .ana-scroll .curve{stroke:#D3C1F6}
+/* Same shades as the 전체 보기 strip (app/analysis.js OVW_COLORS): ±20 purple, ±35 light purple, 그 밖 gray. */
+.vz-recd-ana .ana-scroll .n.ok,.vz-recd-ana .ana-legend .k.ok{stroke:#7A32F5;background:#7A32F5}
+.vz-recd-ana .ana-scroll .n.warn,.vz-recd-ana .ana-legend .k.warn{stroke:#B892FF;background:#B892FF}
+.vz-recd-ana .ana-scroll .n.bad,.vz-recd-ana .ana-legend .k.bad{stroke:#98A2B3;background:#98A2B3}
 .vz-recd-ana .ana-scroll .head{stroke:#101828}
 .vz-recd-ana .ana-legend{margin:6px 0 0;color:#667085}
 /* Notes: no green/orange — light purple wells, the icon in purple. */

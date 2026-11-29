@@ -124,11 +124,49 @@ VZ.analysisComparable = (a,b) => !!a && !!b && a.v === b.v && VZ.analysisReliabl
 
 /* ---------- drawing ---------- */
 const PX_PER_S = 36, H = 200, PAD = 30;
+/* Purple only (ovw1): the note marks of the chart, the strip and the legend share these shades. */
+const OVW_COLORS = {ok:'#7A32F5', warn:'#B892FF', bad:'#98A2B3', curve:'#D3C1F6'};
+const PO = () => window.VzipPitchOverview;
+function rangeOf(pts) {
+  if (PO()) return PO().range(pts);
+  let min = Infinity, max = -Infinity; for (const v of pts) if (v != null) { if (v < min) min = v; if (v > max) max = v; }
+  return min === Infinity ? null : {lo:Math.floor((min - 150) / 100) * 100, hi:Math.ceil((max + 150) / 100) * 100};
+}
+const noteClass = dev => PO() ? PO().noteClass(dev) : Math.abs(dev) <= 20 ? 'ok' : Math.abs(dev) <= 35 ? 'warn' : 'bad';
+/* 전체 보기 (ovw1): the whole recording in one strip above the scrolling chart, which shows ~10 s at a time.
+ * A slider: the box marks what the chart shows; tap/drag/arrows move the chart there. Drawn once to a canvas. */
+function overview(r) {
+  const P = PO(); if (!P) return '';
+  const secs = r.curve.length / r.fps, sung = P.segments(r.curve, r.fps).length;
+  return '<div class="ana-ovw" data-ovw><div class="ana-ovw-strip" data-ovw-strip role="slider" tabindex="0" aria-label="전체 녹음에서 볼 곳" aria-valuemin="0" aria-valuemax="' + Math.round(secs) + '" aria-valuenow="0" aria-valuetext="' + P.valueText(0, secs) + '">' +
+    '<canvas data-ovw-canvas aria-hidden="true"></canvas><span class="ana-ovw-win" data-ovw-win aria-hidden="true"></span><span class="ana-ovw-head" data-ovw-head aria-hidden="true" hidden></span></div>' +
+    '<p class="small muted ana-ovw-line" data-ovw-line>전체 ' + P.total(secs) + ' · 노래한 곳 ' + sung + '곳 · 밀어서 자세히</p></div>';
+}
+/** Draws the strip for its current size (CSS pixels × devicePixelRatio). */
+function drawOverview(canvas, r) {
+  const P = PO(), box = canvas.parentElement, w = box.clientWidth, h = box.clientHeight;
+  if (!P || !w || !h) return false;
+  const dpr = Math.min(3, window.devicePixelRatio || 1), ctx = canvas.getContext('2d'); if (!ctx) return false;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const g = rangeOf(r.curve); if (!g) return false;
+  const pad = 6, secs = r.curve.length / r.fps, y = c => pad + (g.hi - c) / (g.hi - g.lo) * (h - pad * 2);
+  ctx.fillStyle = OVW_COLORS.curve;
+  P.columns(r.curve, w).forEach((c, x) => { if (!c) return; const top = y(c.max), bottom = y(c.min); ctx.fillRect(x, top - .75, 1, Math.max(1.5, bottom - top + 1.5)); });
+  ctx.lineCap = 'round'; ctx.lineWidth = 3;
+  for (const cls of ['bad', 'warn', 'ok']) {   // closest last, so it stays on top
+    ctx.strokeStyle = OVW_COLORS[cls]; ctx.beginPath();
+    for (const n of r.notes) if (P.noteClass(n.dev) === cls) { const x0 = n.t / secs * w, x1 = Math.max(x0 + .5, (n.t + n.dur) / secs * w); ctx.moveTo(x0, y(n.cents)); ctx.lineTo(x1, y(n.cents)); }
+    ctx.stroke();
+  }
+  canvas.dataset.drawnWidth = String(w);
+  return true;
+}
 function chart(r) {
   const pts = r.curve, secs = pts.length / r.fps, w = Math.max(320, Math.round(secs * PX_PER_S));
-  const vals = pts.filter(v => v != null);
-  if (!vals.length) return '';
-  const lo = Math.floor((Math.min(...vals) - 150) / 100) * 100, hi = Math.ceil((Math.max(...vals) + 150) / 100) * 100;
+  const g = rangeOf(pts);
+  if (!g) return '';
+  const {lo, hi} = g;
   const y = c => PAD / 2 + (hi - c) / (hi - lo) * (H - PAD), x = t => t / secs * w;
   let grid = '';
   for (let c = lo; c <= hi; c += 100) {
@@ -137,11 +175,11 @@ function chart(r) {
   }
   let d = '', open = false;
   pts.forEach((v, i) => { if (v == null) { open = false; return; } d += (open ? 'L' : 'M') + x(i / r.fps).toFixed(1) + ' ' + y(v).toFixed(1); open = true; });
-  const dots = r.notes.map(n => { const cls = Math.abs(n.dev) <= 20 ? 'ok' : Math.abs(n.dev) <= 35 ? 'warn' : 'bad'; return '<line x1="' + x(n.t).toFixed(1) + '" x2="' + x(n.t + n.dur).toFixed(1) + '" y1="' + y(n.cents).toFixed(1) + '" y2="' + y(n.cents).toFixed(1) + '" class="n ' + cls + '"><title>' + noteName(n.cents) + ' ' + (n.dev > 0 ? '+' : '') + n.dev + ' cent</title></line>'; }).join('');
+  const dots = r.notes.map(n => { const cls = noteClass(n.dev); return '<line x1="' + x(n.t).toFixed(1) + '" x2="' + x(n.t + n.dur).toFixed(1) + '" y1="' + y(n.cents).toFixed(1) + '" y2="' + y(n.cents).toFixed(1) + '" class="n ' + cls + '"><title>' + noteName(n.cents) + ' ' + (n.dev > 0 ? '+' : '') + n.dev + ' cent</title></line>'; }).join('');
   // Note names stay put on the left while the curve scrolls.
   let labels = '';
   for (let c = lo; c <= hi; c += 100) if (((Math.round(c / 100) % 12) + 12) % 12 === 0 || c === lo + 100 || c === hi - 100) labels += '<span style="top:' + (y(c) - 7).toFixed(0) + 'px">' + noteName(c) + '</span>';
-  return '<div class="ana-chart"><div class="ana-labels">' + labels + '</div><div class="ana-scroll" data-scroll><svg width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '" role="img" aria-label="시간에 따른 음높이 곡선">' + grid + '<path d="' + d + '" class="curve"/>' + dots + '<line class="head" data-head x1="0" x2="0" y1="0" y2="' + H + '"/></svg></div></div>' +
+  return overview(r) + '<div class="ana-chart"><div class="ana-labels">' + labels + '</div><div class="ana-scroll" data-scroll><svg width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '" role="img" aria-label="시간에 따른 음높이 곡선">' + grid + '<path d="' + d + '" class="curve"/>' + dots + '<line class="head" data-head x1="0" x2="0" y1="0" y2="' + H + '"/></svg></div></div>' +
     '<p class="small muted ana-legend"><span><span class="k ok"></span>±20</span><span><span class="k warn"></span>±35</span><span><span class="k bad"></span>그 밖 (cent)</span><span>· 곡선을 누르면 그 위치부터 재생</span></p>';
 }
 const HELP_KEY = {'음정 정확도':'into', '지속음 흔들림':'wob', '비브라토':'vib', '음역':'range', '프레이즈 길이':'phr'};
@@ -272,6 +310,56 @@ VZ.analysisCompare = (result, saved) => {
     rows.map(([k, f]) => '<tr><th scope="row">' + k + '</th>' + cols.map(c => '<td>' + f(c.x) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div><p class="small muted">음정 정확도·흔들림은 작을수록 정확해요. AI로 나눈 목소리는 저장하지 않아서 숫자만 남아요. 원본 녹음은 위에서 들을 수 있어요.</p></details>';
 };
+/** Wires the 전체 보기 strip to the scrolling chart (and the player when there is one). Returns
+ * {update, head(t, playing), held(), onSeek} or null. A tap seeks only while the recording is already playing. */
+function wireOverview(out, r, scroll, w, player, signal) {
+  const P = PO(), strip = out.querySelector('[data-ovw-strip]'); if (!P || !strip) return null;
+  const canvas = strip.querySelector('[data-ovw-canvas]'), win = strip.querySelector('[data-ovw-win]'), dot = strip.querySelector('[data-ovw-head]');
+  const secs = r.curve.length / r.fps;
+  let frame = 0, drag = null, heldUntil = 0, drawnW = 0;
+  const api = {onSeek:null};
+  const draw = () => { const cw = strip.clientWidth; if (cw && cw !== drawnW && drawOverview(canvas, r)) drawnW = cw; };
+  api.update = () => {
+    frame = 0;
+    const v = P.windowOf(scroll.scrollLeft, scroll.clientWidth, w, secs);
+    win.style.left = (v.start / secs * 100) + '%'; win.style.width = ((v.end - v.start) / secs * 100) + '%';
+    const now = Math.round(v.center); strip.setAttribute('aria-valuenow', String(now)); strip.setAttribute('aria-valuetext', P.valueText(now, secs));
+  };
+  const later = () => { if (!frame) frame = requestAnimationFrame(api.update); };
+  api.head = (t, playing) => { dot.hidden = !(playing || t > 0); dot.style.left = (Math.min(secs, t) / secs * 100) + '%'; };
+  api.held = () => Date.now() < heldUntil;
+  const go = t => { heldUntil = Date.now() + 4000; scroll.scrollLeft = P.scrollFor(Math.max(0, Math.min(secs, t)), scroll.clientWidth, w, secs); api.update(); };
+  const at = (x, box) => Math.max(0, Math.min(1, (x - box.left) / (box.width || 1))) * secs;
+  scroll.addEventListener('scroll', later, {passive:true});
+  strip.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    drag = {x:e.clientX, box:strip.getBoundingClientRect(), moved:false};
+    try { strip.setPointerCapture(e.pointerId); } catch {}
+    drag.t = at(e.clientX, drag.box); go(drag.t);
+  });
+  strip.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
+    drag.t = at(e.clientX, drag.box); go(drag.t);
+  });
+  strip.addEventListener('pointerup', () => {
+    const d = drag; drag = null; if (!d || d.moved) return;
+    const el = player?.el; if (!el || el.paused) return;   // never starts playback by itself
+    try { el.currentTime = d.t; } catch {}
+    heldUntil = 0; api.onSeek?.();
+  });
+  strip.addEventListener('pointercancel', () => { drag = null; });
+  strip.addEventListener('keydown', e => {
+    const now = P.windowOf(scroll.scrollLeft, scroll.clientWidth, w, secs).center;
+    const to = {ArrowLeft:now - 5, ArrowDown:now - 5, ArrowRight:now + 5, ArrowUp:now + 5, PageDown:now - 30, PageUp:now + 30, Home:0, End:secs}[e.key];
+    if (to == null) return;
+    e.preventDefault(); go(to);
+  });
+  draw();
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(draw); ro.observe(strip); signal?.addEventListener?.('abort', () => ro.disconnect(), {once:true}); }
+  api.update();
+  return api;
+}
 /* ---------- 녹음 화면의 자세히 (merge 6, 2026-11-29) ----------
  * What the 녹음 분석 screen (#/analysis/<id>) did now lives in the 녹음 화면 (#/take/<id>, app/recording-detail.js) under
  * its 자세히 fold: the same on-device analysis of the whole recording (curve, notes, measurement cards, 측정 방식별 비교),
@@ -304,16 +392,24 @@ VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], 
   out.innerHTML = chart(result) + confidence(result) + (result.cut ? '<p class="small muted">앞 15분만 분석했어요.</p>' : '') +
     '<div class="ana-grid">' + cards(result, true) + '</div>' +
     '<p class="small muted ana-trial" style="margin-top:12px">시험판이에요. 점수가 아니라 측정값이고, 같은 곡의 이전 녹음과 비교할 때 가장 의미 있어요. 음정 정확도는 맞는 음을 불렀는지가 아니라 낸 음이 반음 칸에 얼마나 정확히 맞았는지예요. 음원만으로 발성의 질이나 호흡법은 판단하지 않아요.</p><p class="small muted" data-saved></p>';
-  // Playhead follows playback; tapping the curve seeks there.
+  // Playhead follows playback; tapping the curve seeks there. The 전체 보기 strip marks what the chart shows.
   const scroll = out.querySelector('[data-scroll]'), head = out.querySelector('[data-head]'), svg = scroll?.querySelector('svg');
+  const ovw = svg ? wireOverview(out, result, scroll, +svg.getAttribute('width'), player, signal) : null;
   if (svg && player?.el) {
     const secs = result.curve.length / result.fps, w = +svg.getAttribute('width');
-    const paint = () => { const x = (player.el.currentTime || 0) / secs * w; head.setAttribute('x1', x); head.setAttribute('x2', x); if (!player.el.paused && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 40)) scroll.scrollLeft = x - 40; };
+    const paint = () => {
+      const t = player.el.currentTime || 0, x = t / secs * w; head.setAttribute('x1', x); head.setAttribute('x2', x); ovw?.head(t, !player.el.paused);
+      if (!player.el.paused && !ovw?.held() && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 40)) scroll.scrollLeft = x - 40;
+    };
     player.el.addEventListener('timeupdate', paint);
-    // Start where the singing starts (intros are often long).
-    const first = result.curve.findIndex(v => v != null); if (first > 0) scroll.scrollLeft = Math.max(0, first / result.fps / secs * w - 20);
+    player.el.addEventListener('pause', paint);
+    if (ovw) ovw.onSeek = paint;
     svg.addEventListener('click', e => { const box = svg.getBoundingClientRect(), t = (e.clientX - box.left) / box.width * secs; player.el.currentTime = Math.max(0, t); paint(); if (player.el.paused) player.play(); });
   }
+  // Start where the singing starts (intros are often long); the strip's box follows.
+  const first = result.curve.findIndex(v => v != null);
+  if (scroll && svg && first > 0) scroll.scrollLeft = Math.max(0, first / result.fps / (result.curve.length / result.fps) * +svg.getAttribute('width') - 20);
+  ovw?.update();
   // Evidence: play the recording from just before the reported highest note.
   out.addEventListener('click', e => {
     const b = e.target.closest('[data-seek-at]'); if (b && player) VZ.analysisPlayAt(player, b.dataset.seekAt);
