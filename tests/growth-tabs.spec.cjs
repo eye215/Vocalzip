@@ -263,8 +263,9 @@ test('리포트 › 녹음 하나 분석 picks a recording; MR로 다시 분석 
   await pick.locator('[data-lab-take-q]').fill('on my own');
   for (const a of await pick.locator('[data-lab-take]:visible').all()) expect((await a.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await pick.locator('[data-lab-take="b2"]').click();
-  await expect(page).toHaveURL(/#\/analysis\/b2$/);
-  await expect(page.locator('#top h1')).toHaveText('녹음 분석');      // not 보컬 분석: that was a tab's name too
+  // 녹음 분석 is the 녹음 화면's 자세히 now (merge 6): the row's old address lands there, 성장 still lit.
+  await expect(page).toHaveURL(/#\/take\/b2\?detail=1&from=growth$/);
+  await expect(page.locator('#top h1')).toHaveText('녹음');
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-back]').click();
   await expect(page).toHaveURL(/#\/growth-report$/);

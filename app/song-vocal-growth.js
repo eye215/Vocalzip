@@ -94,7 +94,7 @@ function spark(metric, pts) {
   const x = i => rows.length === 1 ? W / 2 : P + i * (W - 2 * P) / (rows.length - 1), y = v => P + (hi - v) / (hi - lo) * (H - 2 * P);
   const ok = rows.map((r, i) => r.p.ok ? [x(i), y(r.v)] : null).filter(Boolean);
   const line = ok.length > 1 ? '<polyline points="' + ok.map(([a, b]) => a.toFixed(1) + ',' + b.toFixed(1)).join(' ') + '" class="vg-line"/>' : '';
-  const dots = rows.map((r, i) => '<a href="#/analysis/' + encodeURIComponent(r.p.m.id) + '"><circle cx="' + x(i).toFixed(1) + '" cy="' + y(r.v).toFixed(1) + '" r="5" class="vg-dot' + (r.p.ok ? '' : ' weak') + '"><title>' + esc(VZ.dateLabel(r.p.date) + (r.p.guess ? ' (날짜 추정)' : '') + ' · ' + metric.fmt(r.v) + (r.p.ok ? '' : ' · 신뢰도 낮음')) + '</title></circle></a>').join('');
+  const dots = rows.map((r, i) => '<a href="#/take/' + encodeURIComponent(r.p.m.id) + '?detail=1"><circle cx="' + x(i).toFixed(1) + '" cy="' + y(r.v).toFixed(1) + '" r="5" class="vg-dot' + (r.p.ok ? '' : ' weak') + '"><title>' + esc(VZ.dateLabel(r.p.date) + (r.p.guess ? ' (날짜 추정)' : '') + ' · ' + metric.fmt(r.v) + (r.p.ok ? '' : ' · 신뢰도 낮음')) + '</title></circle></a>').join('');
   const reliable = rows.filter(r => r.p.ok), last = reliable.at(-1) || rows.at(-1);
   return '<div class="vg-chart"><div class="vg-head"><span class="vg-label">' + metric.label + '</span><span class="vg-now">' + esc(metric.fmt(last.v)) + '</span></div>' +
     '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(metric.label + ' 날짜별 변화, 최근 ' + metric.fmt(last.v)) + '">' + line + dots + '</svg>' +

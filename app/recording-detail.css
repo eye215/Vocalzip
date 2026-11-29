@@ -74,7 +74,78 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
 .vz-recd-row span{flex:1;min-width:0;font-size:13px;line-height:19px;color:#667085;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vz-recd-row i{flex:none;margin-left:auto;font-size:15px;color:#7D8597}
 
+/* 자세히 (the former 녹음 분석 screen, app/analysis.js VZ.recordingAnalysisDetail): a fold row under 분석 결과. Purple only. */
+.vz-recd-more{margin:14px -16px -16px;border-top:1px solid #F2EFF7}
+.vz-recd-more[hidden]{display:none}
+.vz-recd-more-row{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 16px;list-style:none;cursor:pointer}
+.vz-recd-more-row::-webkit-details-marker{display:none}
+.vz-recd-more-row>span{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;flex:1;min-width:0}
+.vz-recd-more-row strong{font-size:15px;line-height:21px;font-weight:800;color:#101828}
+.vz-recd-more-row small{font-size:13px;line-height:19px;color:#667085}
+.vz-recd-more-row>i{flex:none;font-size:16px;color:#7A32F5;transition:transform .15s}
+.vz-recd-more[open]>.vz-recd-more-row>i{transform:rotate(180deg)}
+.vz-recd-more-row:focus-visible{outline:2px solid #DCC4FF;outline-offset:-2px;border-radius:16px}
+.vz-recd-ana{min-width:0;padding:0 16px 16px}
+.vz-recd-ana .ana-progress p{margin:0;font-size:14px;line-height:20px;color:#475467}
+.vz-recd-ana .ana-progress p.small{margin-top:6px;font-size:12px;line-height:18px;color:#667085}
+.vz-recd-ana .ana-bar{height:8px;margin:10px 0 0;border-radius:99px;background:#EFE8FC}
+.vz-recd-ana .ana-bar span{background:linear-gradient(90deg,#9A5BFF,#7A32F5)}
+.vz-recd-ana .small{font-size:12px;line-height:18px}
+.vz-recd-ana .muted{color:#667085}
+/* The pitch curve: a light-purple well, note marks in purple shades (closer = darker). */
+.vz-recd-ana .ana-chart{margin:0 0 4px;border-radius:14px;background:#F7F5FB;box-shadow:none}
+.vz-recd-ana .ana-labels span{color:#98A2B3}
+.vz-recd-ana .ana-scroll .g{stroke:#ECE6F7}
+.vz-recd-ana .ana-scroll .g-c{stroke:#C9B8EA}
+.vz-recd-ana .ana-scroll .curve{stroke:#B892FF}
+.vz-recd-ana .ana-scroll .n.ok,.vz-recd-ana .ana-legend .k.ok{stroke:#5B1FC2;background:#5B1FC2}
+.vz-recd-ana .ana-scroll .n.warn,.vz-recd-ana .ana-legend .k.warn{stroke:#9A5BFF;background:#9A5BFF}
+.vz-recd-ana .ana-scroll .n.bad,.vz-recd-ana .ana-legend .k.bad{stroke:#D9C6FF;background:#D9C6FF}
+.vz-recd-ana .ana-scroll .head{stroke:#101828}
+.vz-recd-ana .ana-legend{margin:6px 0 0;color:#667085}
+/* Notes: no green/orange — light purple wells, the icon in purple. */
+.vz-recd-ana .ana-note{margin:10px 0;border-radius:14px;font-size:13px;line-height:19px}
+.vz-recd-ana .ana-note.ok{background:#F7F5FB;color:#475467}
+.vz-recd-ana .ana-note.warn{background:#EFE8FC;color:#5B1FC2}
+.vz-recd-ana .ana-note i{color:#7A32F5}
+.vz-recd-ana .ana-note b{color:#101828}
+.vz-recd-ana .ana-note audio{width:100%;margin-top:6px}
+/* Measurement cards: tiles like 분석 결과's, two per row. */
+.vz-recd-ana .ana-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.vz-recd .vz-recd-ana .ana-card{min-width:0;margin:0;padding:10px;border:0;border-radius:12px;background:#F6F3FB;box-shadow:none;overflow-wrap:anywhere}
+.vz-recd-ana .ana-k{font-size:13px;line-height:18px;color:#667085;font-weight:700}
+.vz-recd-ana .ana-k i{color:#7A32F5}
+.vz-recd-ana .ana-v{font-size:15px;line-height:21px;font-weight:800;color:#101828}
+.vz-recd-ana .ana-card .small{color:#475467}
+.vz-recd-ana .ana-card .small.muted{color:#7D8597}
+.vz-recd-ana .ana-evidence .chip{min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-weight:800}
+.vz-recd .vz-recd-ana .empty{padding:16px;border-radius:14px;background:#F7F5FB;text-align:center;color:#475467}
+.vz-recd-ana .empty i{font-size:26px;color:#7A32F5}
+/* 측정 방식별 비교 */
+.vz-recd .vz-recd-ana .ana-cmp{margin:12px 0 0;padding:0 12px;border-radius:14px;background:#F7F5FB;box-shadow:none}
+.vz-recd-ana .ana-cmp summary{list-style:none;font-size:14px;font-weight:800;color:#101828}
+.vz-recd-ana .ana-cmp summary::-webkit-details-marker{display:none}
+.vz-recd-ana .ana-cmp summary i{color:#7A32F5}
+.vz-recd-ana .ana-cmp .ana-cmp-caret{margin-left:auto;transition:transform .15s}
+.vz-recd-ana .ana-cmp[open] .ana-cmp-caret{transform:rotate(180deg)}
+.vz-recd-ana .ana-cmp table{font-size:13px}
+.vz-recd-ana .ana-cmp th,.vz-recd-ana .ana-cmp td{border-bottom-color:#ECE6F7}
+.vz-recd-ana .ana-cmp-held{color:#5B1FC2;font-weight:800}
+.vz-recd-ana .ana-cmp>p{padding-bottom:12px}
+.vz-recd-ana .ana-trial{margin:12px 0 0}
+.vz-recd-ana [data-saved]{margin:8px 0 0}
+.vz-recd-ana [data-saved]:empty{display:none}
+.vz-recd-ana .ana-redo{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;margin-top:10px;padding:0 14px;border:0;border-radius:14px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:14px;font-weight:800;box-shadow:none;cursor:pointer}
+.vz-recd-ana .ana-redo:disabled{opacity:.6;cursor:default}
+.vz-recd-ana .ana-redo:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px}
+.vz-recd-ana .vz-analysis-selected-scroll a{min-height:44px;box-sizing:border-box;display:flex;align-items:center;background:#F2EFF7;color:#667085}
+.vz-recd-ana .vz-analysis-selected-scroll a[aria-current="true"]{background:#EFE8FC;color:#5B1FC2}
+
 @media(max-width:359px){
+  .vz-recd-more{margin:14px -14px -14px}
+  .vz-recd-more-row{padding:10px 14px}
+  .vz-recd-ana{padding:0 14px 14px}
+  .vz-recd-ana .ana-grid{grid-template-columns:minmax(0,1fr)}
   .vz-recd-card{padding:14px}
   .vz-recd-rows{padding:2px 14px}
   .vz-recd-tile{padding:8px}
@@ -85,4 +156,4 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
 @media(min-width:768px){
   body[data-vz-route="take"] .v-app{max-width:620px}
 }
-@media(prefers-reduced-motion:reduce){.vz-recd-play:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.vz-recd-play:active{transform:none}.vz-recd-more-row>i,.vz-recd-ana .ana-cmp .ana-cmp-caret{transition:none}}
