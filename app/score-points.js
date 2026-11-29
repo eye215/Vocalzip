@@ -12,7 +12,8 @@
  *   the point — its row then says 표기가 지워졌어요.
  * A run is saved only with 저장 at the end. A take recorded in the viewer during the run is linked by its id
  * (vzip:score-take-saved from app/score-audio.js); practice time is never counted from a run.
- *   window.VzipScorePoints.viewer(ctx) → {menu(actions), add(measure), destroy()}
+ *   window.VzipScorePoints.viewer(ctx) → {menu(actions), add(measure), at(measure), edit(id), list(), mark(m), destroy()}
+ *   (지적 수정 from the score: the press-and-hold menu of a measure lists its points; ⋯ › 레슨 지적 고치기 opens the list.)
  *   VZ.scorePoints = {card(host, songId), lessonEntry(main, lesson), manage(songId), editor(songId, preset), start(songId), begin(songId), addMany(rows),
  *     fromMark(songId, {text, measures, fromMark, scoreId})} */
 (() => {
@@ -423,14 +424,14 @@ window.VzipAccountScope?.beforeLeave?.(() => { if (live) close(); pending = null
  * outside() (leaves the viewer's own fullscreen so this can be seen)}. */
 function viewer(ctx) {
   const c = {...ctx};
-  let button = null;
+  let button = null, listButton = null;
   viewerCtx = c;
   if (pending && pending.songId === c.songId && Date.now() - pending.at < 120000) { pending = null; setTimeout(() => { if (viewerCtx === c) start(c.songId, {ctx:c, wait:true}); }, 0); }
   else if (live && live.songId === c.songId && !live.ctx && live.view !== 'summary') bind(c, true);
   return {
     /** ⋯ menu of the viewer: 부르면서 체크 (with how many points). */
     menu(actions) {
-      if (!actions) { button?.remove(); button = null; return; }
+      if (!actions) { button?.remove(); button = null; listButton?.remove(); listButton = null; return; }
       if (!button) {
         button = document.createElement('button'); button.type = 'button'; button.className = 'icon-btn'; button.setAttribute('data-ink-points-run', '');
         button.innerHTML = '<i class="ph ph-list-checks" aria-hidden="true"></i><span class="score-ink-menu-label"></span>';
@@ -441,6 +442,15 @@ function viewer(ctx) {
         };
       }
       if (!button.isConnected) actions.append(button);
+      // 레슨 지적: the list with 수정 · 이제 됐어요 · 삭제, without leaving the score (2026-11-29).
+      if (!listButton) {
+        listButton = document.createElement('button'); listButton.type = 'button'; listButton.className = 'icon-btn'; listButton.setAttribute('data-ink-points-list', '');
+        listButton.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i><span class="score-ink-menu-label">레슨 지적 고치기</span>';
+        listButton.setAttribute('aria-label', '레슨 지적 고치기'); listButton.title = '레슨 지적 고치기';
+        listButton.onclick = () => { Promise.resolve(c.outside?.()).catch(() => {}).then(() => manage(c.songId)); };
+      }
+      if (!listButton.isConnected) button.after(listButton);
+      listButton.hidden = !pointsOf(c.songId).length;
       const n = P.active(pointsOf(c.songId)).length, text = '부르면서 체크';
       button.setAttribute('aria-label', text + (n ? ' · 지적 ' + n + '개' : ' · 지적 추가')); button.title = text;
       const l = button.querySelector('.score-ink-menu-label'); l.textContent = text;
@@ -451,11 +461,24 @@ function viewer(ctx) {
       const from = parseInt(String(measure?.number ?? ''), 10), last = parseInt(String(measure?.last ?? ''), 10);
       Promise.resolve(c.outside?.()).catch(() => {}).then(() => editor(c.songId, {from:Number.isFinite(from) ? from : '', to:Number.isFinite(last) ? last : '', scoreId:c.scoreId}));
     },
+    /** The points (still checked) that cover a measure box, for its press-and-hold menu: [{id, text, label}]. */
+    at(measure) {
+      const from = parseInt(String(measure?.number ?? ''), 10), last = parseInt(String(measure?.last ?? measure?.number ?? ''), 10);
+      if (!Number.isFinite(from)) return [];
+      const to = Number.isFinite(last) ? last : from;
+      return P.active(pointsOf(c.songId)).filter(p => p.measures.from <= to && p.measures.to >= from).map(p => ({id:p.id, text:p.text, label:P.label(p.measures)}));
+    },
+    /** 지적 수정 right from the score: the same form as the song page (text · measures · 이제 됐어요 · 삭제). */
+    edit(id) {
+      Promise.resolve(c.outside?.()).catch(() => {}).then(() => { const p = pointById(id); if (p) editor(c.songId, {point:p}); else VZ.toast('다른 기기에서 지운 지적이에요.'); });
+    },
+    /** 레슨 지적 (the whole list, each row opens 지적 수정) from the score's ⋯ menu. */
+    list() { Promise.resolve(c.outside?.()).catch(() => {}).then(() => manage(c.songId)); },
     /** 지적으로 in the menu of a placed 표기 (app/score-sync.js): the form filled from the mark — {text, from, to, fromMark}. */
     mark(m) {
       Promise.resolve(c.outside?.()).catch(() => {}).then(() => editor(c.songId, {from:m?.from ?? '', to:m?.to ?? '', text:m?.text || '', fromMark:m?.fromMark || undefined, scoreId:c.scoreId}));
     },
-    destroy() { if (viewerCtx === c) viewerCtx = null; button?.remove(); button = null; if (live?.ctx === c) unbind(); }
+    destroy() { if (viewerCtx === c) viewerCtx = null; button?.remove(); button = null; listButton?.remove(); listButton = null; if (live?.ctx === c) unbind(); }
   };
 }
 window.VzipScorePoints = {viewer};

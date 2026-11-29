@@ -340,3 +340,32 @@ test('in the viewer without a matched MR the run is the list; a measure box can 
  expect(await noOverflow(page)).toBe(true);
  await run(page).getByRole('button',{name:'끝내기'}).click();await run(page).getByRole('button',{name:'저장 안 하고 닫기'}).click();
 });
+
+test('지적 수정 right from the score: a measure lists its points to fix; ⋯ › 레슨 지적 고치기 opens the list',async({page})=>{
+ await setup(page,{score:true,points:[point('a',5,6,'여기서 숨 미리')]});
+ await page.evaluate(()=>window.VZ.change(d=>{delete d.songs[0].scores[0].mrSync;},{silent:true}));
+ await page.evaluate(()=>localStorage.setItem('vzip_score_measures_v1:ui-test-user',JSON.stringify({on:true,noted:true})));
+ await page.goto('/#/song/s1');await page.getByRole('tab',{name:'악보',exact:true}).click();
+ await page.getByRole('button',{name:'연습 악보 열기',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'악보 개인 필기'});
+ await expect(dialog.locator('[data-ink-save-state]')).toContainText('필기 준비됨',{timeout:20000});
+ await expect(dialog.locator('[data-ink-measures] .score-measure-box')).toHaveCount(8,{timeout:15000});
+ // Press and hold measure 6 (inside 5–6): the point is listed with 고치기, above 이 마디에 지적 추가.
+ await dialog.getByRole('button',{name:'이동',exact:true}).click();
+ const r=await dialog.locator('[data-ink-box]').boundingBox(),s=SYSTEMS[1],w=(s.x1-s.x0)/4,x=r.x+(s.x0+w*1.5)/PW*r.width,y=r.y+(s.y+STAFF/2)/PH*r.height;
+ await page.mouse.move(x,y);await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
+ const menu=page.getByRole('dialog',{name:'6마디 메뉴'});
+ await expect(menu.locator('[data-sync-point-edit]')).toHaveCount(1);
+ await expect(menu.locator('[data-sync-point-edit]')).toContainText('여기서 숨 미리');
+ await expect(menu.locator('[data-sync-point-edit]')).toContainText('5–6마디 · 고치기');
+ await menu.locator('[data-sync-point-edit]').click();
+ const sheet=editorSheet(page,'지적 수정');await expect(sheet.locator('textarea[name=text]')).toHaveValue('여기서 숨 미리');
+ await sheet.locator('textarea[name=text]').fill('숨 미리 채우기');await sheet.getByRole('button',{name:'저장'}).click();
+ expect((await rows(page,'score-point')).map(p=>p.text)).toEqual(['숨 미리 채우기']);
+ // ⋯ › 레슨 지적 고치기: the list, each row opens 지적 수정.
+ if(await dialog.getAttribute('data-ink-more-open')!=='true')await dialog.locator('[data-ink-more]').click();
+ await dialog.locator('[data-ink-points-list]').click();
+ const list=page.getByRole('dialog',{name:'레슨 지적'});await expect(list.locator('[data-pts-edit]')).toHaveCount(1);
+ await list.locator('[data-pts-edit]').click();await expect(editorSheet(page,'지적 수정').locator('textarea[name=text]')).toHaveValue('숨 미리 채우기');
+ expect(await noOverflow(page)).toBe(true);
+});
