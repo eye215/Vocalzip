@@ -51,8 +51,15 @@ async function boot(page, db, takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
- await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
+ // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
+ await expect(async () => { const fold = page.locator('[data-gm-where-more]');
+  if (await fold.getAttribute('open') === null) await fold.locator('> summary').click();
+  await expect(page.locator('[data-growth-changes-card]')).toBeVisible({timeout:3000}); }).toPass({timeout:20000}); };
+const listen = async page => { await page.evaluate(() => { location.hash = '#/home'; }); await page.evaluate(() => { location.hash = '#/listen'; });
+ await expect(page.locator('[data-ls-verdicts]')).toBeVisible(); };
 const data = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 // Names what runs off the screen (the deepest elements past the right edge), so a failure on an engine that cannot be
 // run locally still says where to look.
@@ -113,6 +120,11 @@ test('그 사이에 한 것: under a song pair and a verdict, closed; what was r
     '연습 기록 3일 · 적은 시간 45분 (이 곡 2일 · 30분, 다른 연습 1일 · 15분)',
     '한 숙제·목표 3번 · 롱톤 5분 2번, 립트릴 1번',
     '이 곡 녹음 1개 (비교한 두 녹음 빼고)']);
+  // The verdicts are on 듣고 고르기 (성장 하위 화면 합치기 3번), with the same line under each.
+  const songCard = page.locator('[data-growth-changes-card]');
+  expect(await songCard.innerText()).not.toMatch(/지운 레슨|취소한 레슨|안 한 목표|1시간/);
+  expect(await songCard.locator('.gc-between').allInnerTexts()).not.toContainEqual(expect.stringMatching(BANNED));
+  await listen(page);
   // Under the verdict m2 (2026-03-02) → m3: the same records; the pair's own takes are not counted.
   const verdict = page.locator('[data-gc-verdict="listen:m23"] [data-gc-between="verdict:listen:m23"]');
   await expect(verdict.locator('summary')).toHaveText(/그 사이에 한 것\s*레슨 2번 · 연습 3일 · 숙제·목표 3번$/);

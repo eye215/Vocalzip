@@ -4,6 +4,9 @@
  *                 are shown once a side is chosen). A choice is a 들어 본 평가 row (app/listen-verdict-model.js make →
  *                 comparisonReports, kind listen-verdict), the same as the 두 녹음 비교 sheet saves; it is quoted on 성장.
  *   그냥 이어 듣기 every take, newest first.
+ * Under it (성장 하위 화면 합치기 3번, 2026-11-29 — they were 귀와 숫자 #/growth-ear and the 들어 본 평가 group of 곡마다
+ * 자세히): 들어 본 평가, every verdict kept, and 귀와 숫자 under them (app/growth-changes-ui.js part 'verdicts': 듣기 ·
+ * 고치기 · 이 평가와 숫자 · 그 사이에 한 것; the table folded, ?ear=1 opens it). Read-only.
  * ONE <audio> element in the page plays the whole session and moves on by itself ('ended', or the end of 앞 1분), so it
  * keeps going with the screen off or in another app; the lock screen shows the take and has ▶︎/❚❚ · 이전 · 다음 (Media
  * Session). The next takes' sources are fetched ahead so a cloud take starts without a wait. Choosing happens in the app:
@@ -228,22 +231,21 @@ if (navigator.mediaSession) {
 
 /* ---------- the screen ---------- */
 let host = null, setup = {mode:'pick', clip:true, songId:''}, cached = [];
+const tab = (name, value, label) => '<button type="button" class="ls-tab" data-ls-' + name + '="' + value + '" aria-pressed="' + (String(setup[name]) === String(value)) + '">' + label + '</button>';
 function setupHtml() {
   const songs = [...new Map(cached.map(t => [t.songId, t.songId])).keys()].map(id => ({id, n:cached.filter(t => t.songId === id).length}))
     .filter(s => setup.mode === 'play' || s.n >= 2).sort((a, b) => title(a.id).localeCompare(title(b.id), 'ko'));
   if (setup.songId && !songs.some(s => s.id === setup.songId)) setup.songId = '';
   const pairs = setup.mode === 'pick' ? S.pairs(cached, {songId:setup.songId || null, verdicts:L.list(V.db), random:() => 0}).length : 0;
   const count = setup.mode === 'pick' ? pairs : S.queue(cached, {songId:setup.songId || null}).length;
-  const seg = (name, value, label) => '<button type="button" data-ls-' + name + '="' + value + '" aria-pressed="' + (String(setup[name]) === String(value)) + '">' + label + '</button>';
   return '<section class="ls-setup" data-ls-setup>' +
-    '<div class="ls-seg" role="group" aria-label="듣는 방법">' + seg('mode', 'pick', '듣고 고르기') + seg('mode', 'play', '그냥 이어 듣기') + '</div>' +
-    '<p class="ls-lead">' + (setup.mode === 'pick' ? '같은 곡의 예전 녹음과 요즘 녹음을 A·B로 이어 들려 드려요. 어느 쪽이 나은지 고르면 그때 날짜를 알려 드려요.' : '녹음을 최근 것부터 하나씩 이어서 들려 드려요.') + '</p>' +
-    '<label class="field"><span>곡</span><select data-ls-song><option value="">전체 곡</option>' + songs.map(s => '<option value="' + e(s.id) + '"' + (s.id === setup.songId ? ' selected' : '') + '>' + e(title(s.id)) + ' (' + s.n + ')</option>').join('') + '</select></label>' +
-    '<div class="ls-seg" role="group" aria-label="길이">' + seg('clip', 'true', '앞 1분씩') + seg('clip', 'false', '전체') + '</div>' +
-    '<p class="ls-count" data-ls-count>' + (setup.mode === 'pick' ? '비교 ' + count + '개' : '녹음 ' + count + '개') + '</p>' +
-    '<button type="button" class="btn block" data-ls-start' + (count ? '' : ' disabled') + '><i class="ph-fill ph-play" aria-hidden="true"></i>시작</button>' +
-    (count ? '' : '<p class="muted small">' + (setup.mode === 'pick' ? '한 곡에 녹음이 두 개 넘게 있어야 비교할 수 있어요. 이미 고른 짝은 다시 나오지 않아요.' : '들을 녹음이 없어요.') + '</p>') +
-    '<p class="ls-note">화면을 끄거나 다른 앱을 써도 다음 녹음이 이어서 나와요. 잠금화면에서는 멈춤·이전·다음만 되고, 고르기는 이 화면에서 해요.</p></section>';
+    '<div class="ls-seg ls-tabs" role="group" aria-label="듣는 방법">' + tab('mode', 'pick', '듣고 고르기') + tab('mode', 'play', '그냥 이어 듣기') + '</div>' +
+    '<p class="ls-lead">' + (setup.mode === 'pick' ? '같은 곡의 예전·요즘 녹음을 A·B로 들려 드려요. 고르면 날짜를 알려 드려요.' : '녹음을 최근 것부터 이어서 들려 드려요.') + '</p>' +
+    '<label class="ls-field"><span class="ls-field-label">곡</span><span class="ls-select"><select data-ls-song><option value="">전체 곡</option>' + songs.map(s => '<option value="' + e(s.id) + '"' + (s.id === setup.songId ? ' selected' : '') + '>' + e(title(s.id)) + ' (' + s.n + ')</option>').join('') + '</select><i class="ph ph-caret-down" aria-hidden="true"></i></span></label>' +
+    '<div class="ls-row"><span class="ls-field-label" id="ls-clip-label">길이</span><div class="ls-seg ls-tabs" role="group" aria-labelledby="ls-clip-label">' + tab('clip', 'true', '앞 1분씩') + tab('clip', 'false', '전체') + '</div></div>' +
+    '<button type="button" class="ls-start" data-ls-start' + (count ? '' : ' disabled') + '><i class="ph-fill ph-play" aria-hidden="true"></i><span>시작</span><small class="ls-count" data-ls-count>' + (setup.mode === 'pick' ? '비교 ' + count + '개' : '녹음 ' + count + '개') + '</small></button>' +
+    (count ? '' : '<p class="ls-none">' + (setup.mode === 'pick' ? '한 곡에 녹음이 두 개 넘게 있어야 비교할 수 있어요. 이미 고른 짝은 다시 나오지 않아요.' : '들을 녹음이 없어요.') + '</p>') +
+    '<p class="ls-note"><i class="ph ph-lock-simple" aria-hidden="true"></i><span>화면을 끄거나 다른 앱을 써도 이어서 나와요. 잠금화면에서는 멈춤·이전·다음만 되고, 고르기는 이 화면에서 해요.</span></p></section>';
 }
 function nowHtml() {
   const x = session.extra || step(), pick = session.mode === 'pick';
@@ -288,7 +290,7 @@ function missedHtml() {
   if (!session?.missed.length) return '';
   return '<section class="ls-missed" data-ls-missed><h2>답 안 한 비교 ' + session.missed.length + '</h2>' + session.missed.map(p =>
     '<div class="ls-missed-row" data-ls-row="' + e(p.key) + '"><p><strong>' + e(title(p.songId)) + '</strong></p>' +
-    '<div class="ls-again"><button type="button" data-ls-hear="A">▶ A</button><button type="button" data-ls-hear="B">▶ B</button></div>' + choiceHtml(p) + '</div>').join('') + '</section>';
+    '<div class="ls-again"><button type="button" data-ls-hear="A" aria-label="A 다시 듣기"><i class="ph-fill ph-play" aria-hidden="true"></i> A</button><button type="button" data-ls-hear="B" aria-label="B 다시 듣기"><i class="ph-fill ph-play" aria-hidden="true"></i> B</button></div>' + choiceHtml(p) + '</div>').join('') + '</section>';
 }
 function paint() {
   if (!host?.isConnected) return;
@@ -319,6 +321,40 @@ function wire() {
   });
 }
 
+/* ---------- 들어 본 평가 · 귀와 숫자 (under the session) ---------- */
+let below = null;   // {box, items, earOpen}
+const verdictCount = () => L.list(V.db).length;
+function belowHtml() {
+  const n = verdictCount();
+  const head = '<header class="ls-card-head"><h2 id="ls-verdicts-title">들어 본 평가</h2>' + (n ? '<span data-ls-verdict-n>' + n + '개</span>' : '') + '</header>';
+  if (n && window.VzipGrowthChangesUI) return '<section class="ls-card ls-verdicts" data-ls-verdicts aria-labelledby="ls-verdicts-title">' + head + '<div class="gc-host" data-growth-changes></div></section>';
+  return '<section class="ls-card ls-verdicts ls-empty-card" data-ls-verdicts data-ls-verdicts-empty aria-labelledby="ls-verdicts-title">' + head +
+    '<div class="ls-empty"><i class="ph-fill ph-ear" aria-hidden="true"></i><strong>아직 남긴 평가가 없어요</strong><p>위에서 듣고 고르면 고른 것과 귀와 숫자 표가 여기에 모여요.</p>' +
+    '<a class="ls-empty-act" href="#/vocal-analysis" data-lab-ear-songs>곡에서 들어 보고 평가 남기기</a></div></section>';
+}
+/** The list (with 귀와 숫자 under it) is drawn by app/growth-changes-ui.js, which redraws itself on a new verdict. */
+function paintBelow() {
+  const b = below;
+  if (!b?.box?.isConnected) return;
+  b.box.innerHTML = belowHtml();
+  const host = b.box.querySelector('[data-growth-changes]');
+  if (host) window.VzipGrowthChangesUI.mount(host, b.items, {head:false, part:'verdicts', earOpen:b.earOpen});
+}
+// A recording analysed again meanwhile (이 녹음도 MR 빼고 재기 under a verdict): the list and 귀와 숫자 again, as they were.
+window.addEventListener('vzip:analysis-saved', async () => {
+  if (!below?.box?.isConnected) return;
+  try { below.items = await M.list(); } catch {}
+  paintBelow();
+});
+// The first verdict (or the last one taken back): the part is drawn again, empty card ↔ list.
+window.addEventListener('vzip:listen-verdicts', async () => {
+  if (!below?.box?.isConnected) return;
+  const shown = !below.box.querySelector('[data-ls-verdicts-empty]');
+  if (shown === verdictCount() > 0) { const n = below.box.querySelector('[data-ls-verdict-n]'); if (n) n.textContent = verdictCount() + '개'; return; }
+  try { below.items = await M.list(); } catch {}
+  paintBelow();
+});
+
 /* ---------- a small bar on other screens while a session plays ---------- */
 let barEl = null;
 function bar() {
@@ -333,13 +369,24 @@ function bar() {
 window.addEventListener('hashchange', bar);
 
 V.route('listen', {title:'듣고 고르기', back:true, tab:'growth', noAutoRefresh:true,
-  render:() => '<div class="ls" data-listen>' + (V.loadingRows?.(3) ?? '<p class="muted" role="status">불러오는 중…</p>') + '</div>',
+  render:() => '<div class="ls" data-listen><div class="ls-main" data-ls-main>' + (V.loadingRows?.(3) ?? '<p class="muted" role="status">불러오는 중…</p>') + '</div><div class="ls-below" data-ls-below></div></div>',
   async mount(main, r) {
-    host = main.querySelector('[data-listen]');
-    // #/listen?song=<id> (성장 › 곡 하나 › 듣고 고르기): that song is chosen.
+    host = main.querySelector('[data-ls-main]');
+    const box = main.querySelector('[data-ls-below]');
+    // #/listen?song=<id> (성장 › 곡 하나 › 듣고 고르기): that song is chosen. ?ear=1 (the old 귀와 숫자): the table open.
     const pre = r?.query?.get?.('song'); if (pre && V.song(pre)) setup.songId = pre;
+    const ear = r?.query?.get?.('ear') === '1';
+    below = {box, items:M.cached?.() || [], earOpen:ear};
+    // 귀와 숫자 opened or closed: kept for a redraw (toggle does not bubble, so it is caught on the way down).
+    box.addEventListener('toggle', ev => { if (ev.target.matches?.('[data-gc-ear]')) below.earOpen = ev.target.open; }, true);
     if (!session) { cached = await takes(); if (!host.isConnected) return; }
     paint();
+    try { below.items = await M.list(); } catch {}
+    if (!box.isConnected) return;
+    paintBelow();
+    if (ear) setTimeout(() => { if (box.isConnected) box.querySelector('[data-growth-ear]')?.scrollIntoView({block:'start'}); }, 700);
   }});
+// 귀와 숫자 (#/growth-ear) is part of this screen now: its address leads here, the table open.
+V.route('growth-ear', {title:'듣고 고르기', tab:'growth', render:() => '', mount() { location.replace('#/listen?ear=1'); }});
 V.listenSession = {start, next, prev, stop, choose, undo, advance, fixSong, state:() => session, audio};
 })();

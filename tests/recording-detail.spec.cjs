@@ -109,6 +109,13 @@ test('분석 결과: six values of the saved analysis, 처음 녹음과 비교 a
   // 구간 자세히: 곡 분석 with this take open (이 녹음 자세히).
   await expect(page.locator('[data-recd-detail]')).toHaveAttribute('href', '#/growth-song/s1?a=m0');
   for (const b of await page.locator('.vz-recd-soft').all()) expect(await b.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(239, 232, 252)');
+  // 자세히 (the former 녹음 분석 screen, merge 6): a closed fold row under 분석 결과 — nothing runs until it is opened.
+  const fold = page.locator('[data-recd-ana-more]');
+  await expect(fold).toBeVisible();
+  await expect(fold).not.toHaveAttribute('open', '');
+  await expect(fold.locator('summary')).toContainText('음높이 곡선 · 측정값 · 방식별 비교');
+  await expect(fold.locator('summary i.ph-caret-down')).toHaveCount(1);
+  await expect(page.locator('[data-out]')).toHaveCount(0);
   // The first analysed take has nothing earlier to compare with: 구간 자세히 only.
   await page.locator('[data-recd-prev]').click();
   await expect(page).toHaveURL(/#\/take\/m1$/);
@@ -121,6 +128,7 @@ test('분석 결과: six values of the saved analysis, 처음 녹음과 비교 a
   await expect(page.locator('[data-recd-chips] .vz-recd-chip')).toHaveText(['곡 녹음', '공연']);
   await expect(page.locator('[data-recd-none]')).toHaveText('아직 분석하지 않은 녹음이에요.');
   await expect(page.locator('[data-recd-tiles]')).toHaveCount(0);
+  await expect(page.locator('[data-recd-ana-more]')).toBeHidden();   // not analysed: 이 녹음 분석하기 instead of 자세히
   // No practice record holds it: no 연습 기록 row, and no 내 만족도 yet.
   await expect(page.locator('[data-recd-practice]')).toHaveCount(0);
   await expect(page.locator('[data-recd-rating]')).toHaveAttribute('data-stars', '0');

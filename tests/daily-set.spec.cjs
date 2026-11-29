@@ -318,8 +318,10 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   expect(await line(page).evaluateAll(els => els.map(e => e.dataset.state))).toEqual(['done', 'done', 'done', 'done']);
   await expect(goText(page)).toHaveText('한 번 더 하기');
   await expect(tiles(page)).toHaveCount(1); // done steps leave the row (none of them is a goal)
-  await to(page, '#/growth-report/month');   // 성장 › 리포트 › this month: 이번 달에 한 것
-  await expect(page.locator('[data-gm-section="done"] [data-gm-tile="minutes"] strong')).toHaveText(minutes + '분');
+  // 이번 달에 한 것 (what 성장's month report showed; it is on 연습 시간 now): the set's minutes counted once.
+  expect(await page.evaluate(async () => Math.round(window.VzipGrowthMonth.done(VZ.db, await VZ.media.list(), {from:VZ.today().slice(0, 8) + '01', to:VZ.today(), prev:null, today:VZ.today()}).minutes))).toBe(minutes);
+  await to(page, '#/practice-stats');
+  await expect(page.locator('.stat-hero b')).toHaveText(minutes + '분');
   expect(await page.evaluate(() => VZ.todayPractice().minutes)).toBeCloseTo(row.minutes, 1);
 });
 

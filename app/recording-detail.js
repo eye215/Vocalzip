@@ -8,6 +8,12 @@
  *            VzipGrowthMetrics.single reads them), 처음 녹음과 비교 (곡 분석 › 두 녹음 비교 with the song's first take and this
  *            one) and 구간 자세히 (곡 분석 with this take open: 이 녹음 자세히). Not analysed: one line + 이 녹음 분석하기
  *            (VZ.openAnalysisSelection, the ⋯ menu's 보컬 분석).
+ *   자세히   (merge 6, 2026-11-29: the former 녹음 분석 screen #/analysis/<id>, which now redirects here with ?detail=1)
+ *            a fold under 분석 결과: opened, VZ.recordingAnalysisDetail (app/analysis.js) analyses the whole recording on
+ *            this device as that screen did — pitch curve (tap to play there), MR / AI separation / confidence notes,
+ *            measurement cards with 들어 보기 moments, 측정 방식별 비교, the same saving rule and 다시 분석해서 저장. Closed
+ *            by default (nothing heavy runs on an ordinary visit); ?detail=1 opens it. ?from=growth: reached from 성장, so
+ *            the bottom nav lights 성장 instead of 내 곡.
  *   rows     연습 기록 (VZ.practiceDetail: edit / delete) or 레슨 기록 (#/lesson/<id>) when one holds this recording,
  *            곡 분석에서 보기 (#/growth-song/<songId>), 다른 곡으로 옮기기 (the ⋯ menu's 곡 지정 flow).
  *   ⋯        the shared recording menu (app/recording-menu.js): 재생 · 정보 수정 · 곡 지정 · 녹음 유형 · 공유 · 보컬 분석 ·
@@ -37,6 +43,7 @@ function linkedRecord(item) {
 }
 const canAnalyze = item => M.songSearchEligible(item) && !!songOf(item);
 const analysisOf = item => item?.analysis?.metrics ? item.analysis : null;
+const fromGrowth = () => /[?&]from=growth(&|$)/.test(location.hash);
 
 /** Up to six measured values of one analysis: [label, value]. Nothing is made up; a value that is not there is left out. */
 function tiles(a, song) {
@@ -58,7 +65,7 @@ function tiles(a, song) {
   return out.slice(0, 6);
 }
 
-VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
+VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : 'songs'; }, back:true, noAutoRefresh:true,
   actions:() => '<button type="button" class="icon-btn" data-recd-more aria-label="녹음 더보기"><i class="ph ph-dots-three-outline"></i></button>',
   render:() => '<div class="vz-recd" data-recd><p class="vz-recd-loading" role="status">녹음을 불러오는 중…</p></div>',
   leave() {
@@ -96,7 +103,10 @@ VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
         '<button type="button" class="vz-recd-rating" data-recd-rating></button>' +
         '<p class="vz-recd-review" data-recd-review hidden></p>' +
       '</section>' +
-      '<section class="vz-recd-card" data-recd-analysis aria-labelledby="vz-recd-analysis-title"></section>' +
+      '<section class="vz-recd-card" data-recd-analysis aria-labelledby="vz-recd-analysis-title"><div data-recd-analysis-body></div>' +
+        '<details class="vz-recd-more" data-recd-ana-more hidden><summary class="vz-recd-more-row"><span><strong>자세히</strong><small>음높이 곡선 · 측정값 · 방식별 비교</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>' +
+          '<div class="vz-recd-ana" data-recd-ana></div></details>' +
+      '</section>' +
       '<nav class="vz-recd-card vz-recd-rows" data-recd-rows aria-label="이 녹음과 연결된 곳"></nav>';
     const $ = s => host.querySelector(s);
 
@@ -129,7 +139,7 @@ VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
       const same = list.filter(m => m.songId === item.songId).sort(order), at = same.findIndex(m => String(m.id) === String(item.id));
       return [at > 0 ? same[at - 1] : null, at >= 0 && at < same.length - 1 ? same[at + 1] : null];
     };
-    const go = other => { if (other) location.replace('#/take/' + encodeURIComponent(other.id)); };
+    const go = other => { if (other) location.replace('#/take/' + encodeURIComponent(other.id) + (fromGrowth() ? '?from=growth' : '')); };
     $('[data-recd-prev]').onclick = () => go(neighbours()[0]);
     $('[data-recd-next]').onclick = () => go(neighbours()[1]);
 
@@ -155,8 +165,21 @@ VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
       const review = $('[data-recd-review]'), text = String(item.review || '').trim();
       review.hidden = !text; review.textContent = text;
     };
+    /* 자세히: the former 녹음 분석 screen, run once when first opened (the address's ?detail=1 opens it right away). */
+    const query = new URLSearchParams(location.hash.split('?')[1] || ''), wantDetail = query.get('detail') === '1';
+    const fold = $('[data-recd-ana-more]'), ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let detailStarted = false;
+    cleanup.push(() => ctl?.abort());
+    const runDetail = () => {
+      if (detailStarted) return; detailStarted = true;
+      VZ.recordingAnalysisDetail?.($('[data-recd-ana]'), item, {player, signal:ctl?.signal, from:fromGrowth() ? 'growth' : '',
+        selected:(query.get('selected') || '').split(',').filter(Boolean)}).catch(() => {});
+    };
+    fold.addEventListener('toggle', () => { if (fold.open) runDetail(); });
+    const openDetail = () => { fold.hidden = false; fold.open = true; runDetail(); fold.scrollIntoView?.({block:'start', behavior:'smooth'}); };
     const paintAnalysis = () => {
-      const box = $('[data-recd-analysis]'), a = analysisOf(item), song = songOf(item), shown = a ? tiles(a, song) : [];
+      const box = $('[data-recd-analysis-body]'), a = analysisOf(item), song = songOf(item), shown = a ? tiles(a, song) : [];
+      fold.hidden = !(a || wantDetail || detailStarted);
       const head = '<h2 class="vz-recd-h" id="vz-recd-analysis-title">분석 결과</h2>';
       if (!a || !shown.length) {
         const line = !a ? (canAnalyze(item) ? '아직 분석하지 않은 녹음이에요.' : song ? '곡 녹음 · 레슨 녹음만 분석할 수 있어요.' : '곡을 지정하면 분석할 수 있어요.') : '이 녹음에서 잰 값이 없어요. 목소리가 짧거나 반주가 컸을 수 있어요.';
@@ -172,8 +195,10 @@ VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
         (reliable ? '' : '<p class="vz-recd-note">' + esc(window.VzipGrowthMetrics?.holdText?.('confidence') || '측정 신뢰도가 낮아요') + ' · 참고로만 봐 주세요.</p>') +
         '<div class="vz-recd-buttons">' +
           (first ? '<a class="vz-recd-soft" data-recd-compare href="#/growth-song/' + encodeURIComponent(item.songId) + '?a=' + encodeURIComponent(first.id) + '&b=' + encodeURIComponent(item.id) + '&compare=1">처음 녹음과 비교</a>' : '') +
-          '<a class="vz-recd-soft" data-recd-detail href="' + (song ? '#/growth-song/' + encodeURIComponent(item.songId) + '?a=' + encodeURIComponent(item.id) : '#/analysis/' + encodeURIComponent(item.id)) + '">구간 자세히</a>' +
+          (song ? '<a class="vz-recd-soft" data-recd-detail href="#/growth-song/' + encodeURIComponent(item.songId) + '?a=' + encodeURIComponent(item.id) + '">구간 자세히</a>'
+            : '<button type="button" class="vz-recd-soft" data-recd-detail>구간 자세히</button>') +
         '</div>';
+      box.querySelector('button[data-recd-detail]')?.addEventListener('click', openDetail);
     };
     const paintRows = () => {
       const song = songOf(item), link = linkedRecord(item), rows = [];
@@ -233,5 +258,6 @@ VZ.route('take', {title:'녹음', tab:'songs', back:true, noAutoRefresh:true,
     window.addEventListener('vzip:data-changed', onData);
     cleanup.push(() => { window.removeEventListener('vzip:media-updated', onMedia); window.removeEventListener('vzip:v6-media', onMedia); window.removeEventListener('vzip:analysis-saved', onMedia); window.removeEventListener('vzip:data-changed', onData); });
     paint();
+    if (wantDetail) { fold.hidden = false; fold.open = true; runDetail(); }
   }});
 })();

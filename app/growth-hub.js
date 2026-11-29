@@ -54,7 +54,7 @@ document.addEventListener('click', ev => {
 // (a pasted link, a fresh window): the 성장 place it belongs to instead of 오늘 — a song's screens → 곡, the deep tools →
 // 리포트, a period's report → 리포트, 곡마다 자세히 → 지표, anything else → 요약. With a history it is the ordinary 뒤로
 // (app/core.js). The practice screens (보이스 체크, 노래 연습실, 연습 세트, 따라 하기) belong to 오늘.
-const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-report', 'voice-path':'#/growth-report',
+const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-report', 'voice-path':'#/levels/path',
   'precision-measurement':'#/growth-report', 'precision-report':'#/growth-report', 'growth-ear':'#/growth-report', 'growth-basis':'#/growth-report', 'practice-stats':'#/growth-report',
   'growth-changes':'#/growth-metrics'};
 const homeOf = name => name === 'growth-report' ? (/^#\/growth-report\/./.test(location.hash) ? '#/growth-report' : '#/vocal-growth') : HOME_OF[name] || '#/vocal-growth';
@@ -182,7 +182,7 @@ async function mountAnalysis(host) {
   };
   // 연습: a 연습실 · 트레이닝 연습 recording of a song. 영상: a video.
   const kinds = m => { const r = ds.row(m); return (r?.hasSong && r.practiceTake ? kindChip('practice') : '') + (r?.video ? kindChip('video') : ''); };
-  const takeRow = m => row('#/analysis/' + encodeURIComponent(m.id), 'chart-line', M.label(m),
+  const takeRow = m => row('#/take/' + encodeURIComponent(m.id) + '?detail=1&from=growth', 'chart-line', M.label(m),
     [m.songId && V.song(m.songId) ? V.songTitle(m.songId) : '곡 미지정', shortDate(dayOf(m))].filter(Boolean).join(' · '), ' data-hub-take="' + e(m.id) + '"', kinds(m));
   const practised = analysed.some(s => bySong.get(s.id).practiceAnalysed);
   const tools = (analysed.length >= SEARCH_FROM ? '<div class="search growth-hub-search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input type="search" data-hub-q placeholder="곡 제목 검색" aria-label="곡 제목 검색" value="' + e(hubQuery) + '"></div>' : '') +

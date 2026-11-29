@@ -28,10 +28,10 @@ test('permission refusal and leaving preserve the uncompleted task and existing 
  await page.evaluate(()=>{VZ.media.capture=async()=>{throw new DOMException('fixture refusal','NotAllowedError');};});
  await page.getByRole('button',{name:'녹음 시작',exact:true}).click();await expect(page.locator('[data-precision-error]')).toContainText('권한이 거절');
  await expect(page.locator('[data-precision-session]')).toContainText('0 / 20');expect(await page.evaluate(()=>JSON.stringify(VZ.db))).toBe(before);
- // 성장 › 리포트 › 깊이 보기 lists 발성 정밀 측정 as its own row (성장 구조 정리): it is in the screen as drawn — the same
+ // 성장 › 리포트 lists 발성 정밀 측정 as its own row (성장 구조 정리, 하위 화면 합치기): it is in the screen as drawn — the same
  // turn the address changes, nothing added to the list afterwards — and says how far the measurement is.
  expect(await page.evaluate(()=>{location.hash='#/growth-report';VZ.render();
-  const row=document.querySelector('#view [data-lab-group="deep"] a[data-lab-tool="precision"]');return row&&{href:row.getAttribute('href'),title:row.querySelector('strong').textContent,state:row.querySelector('[data-lab-state]').textContent};}))
+  const row=document.querySelector('#view [data-lab-tools] a[data-lab-tool="precision"]');return row&&{href:row.getAttribute('href'),title:row.querySelector('strong').textContent,state:row.querySelector('[data-lab-state]').textContent};}))
   .toEqual({href:'#/precision-measurement',title:'발성 정밀 측정',state:'과제 0/20 완료'});
  await page.waitForTimeout(300);await expect(page.locator('[data-precision-entry]')).toHaveCount(0);await expect(page.locator('[data-lab-tool="precision"]')).toHaveCount(1);
  expect((await page.locator('[data-lab-tool="precision"]').boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -64,4 +64,26 @@ test('quota failure while saving analysis progress releases controls and preserv
  await page.evaluate(()=>{__quota=false;VZ.precisionAnalyze=async()=>({metrics:{f0:{value:220}},quality:{state:'high'}});});
  await page.getByRole('button',{name:'보관된 녹음 분석'}).click();await expect(page.locator('[data-precision-error]')).toContainText('과제 분석을 보관');
  expect(await page.evaluate(()=>__quotaSaves.length)).toBe(1);expect(page.__errors).toEqual([]);
+});
+// 성장 sub-screen design (2026-11-29): a short intro with 자세히, the new input style with a Phosphor caret, one gradient
+// primary per state, the tasks as one card of rows, no sideways scroll at phone widths.
+test('new design: 자세히 fold, caret select, one gradient primary, tasks in one card, no overflow at 320/390/430',async({page})=>{
+ await boot(page);await page.evaluate(()=>VZ.nav('#/precision-measurement'));const host=page.locator('[data-precision-session]');
+ await expect(host.locator('.precision-lead')).toContainText('편안한 음역만');
+ const more=host.locator('.precision-more');await expect(more.locator('summary i.ph-caret-down')).toHaveCount(1);await more.locator('summary').click();await expect(more).toContainText('원본과 기존 분석은 그대로 보관해요');
+ expect(await host.locator('[name=pitch]').evaluate(el=>[getComputedStyle(el).appearance,getComputedStyle(el).backgroundColor])).toEqual(['none','rgb(242, 239, 247)']);
+ await expect(host.locator('.precision-select i.ph-caret-down')).toHaveCount(1);
+ const gradients=()=>host.locator('.btn').evaluateAll(els=>els.filter(el=>getComputedStyle(el).backgroundImage.includes('gradient')).map(el=>el.textContent.trim()));
+ expect(await gradients()).toEqual(['측정 준비']);
+ for(const width of [320,390,430]){await page.setViewportSize({width,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth),'setup '+width).toBeLessThanOrEqual(width);}
+ await page.locator('[name=environment]').fill('가짜 마이크 환경');await page.locator('[name=clean]').check();await page.getByRole('button',{name:'측정 준비',exact:true}).click();
+ await expect(host).toContainText('0 / 20');
+ expect(await gradients()).toEqual(['녹음 시작']);
+ expect(await host.locator('[data-next]').evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color])).toEqual(['rgb(239, 232, 252)','rgb(91, 31, 194)']);
+ await expect(host.locator('.precision-tasks [data-task]')).toHaveCount(20);
+ expect(await host.locator('.precision-tasks').evaluate(el=>[getComputedStyle(el).borderTopLeftRadius,getComputedStyle(el).backgroundColor])).toEqual(['22px','rgb(255, 255, 255)']);
+ for(const b of await host.locator('[data-task]').all())expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ expect(await host.evaluate(el=>/[▼▾⌄✦]/.test(el.innerText))).toBe(false);
+ for(const width of [320,390,430]){await page.setViewportSize({width,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth),'session '+width).toBeLessThanOrEqual(width);}
+ expect(page.__errors).toEqual([]);
 });

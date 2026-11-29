@@ -57,8 +57,15 @@ async function boot(page, db = seed(ALL), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
- await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
+ // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
+ await expect(async () => { const fold = page.locator('[data-gm-where-more]');
+  if (await fold.getAttribute('open') === null) await fold.locator('> summary').click();
+  await expect(page.locator('[data-growth-changes-card]')).toBeVisible({timeout:3000}); }).toPass({timeout:20000}); };
+const listen = async page => { await page.evaluate(() => { location.hash = '#/home'; }); await page.evaluate(() => { location.hash = '#/listen'; });
+ await expect(page.locator('[data-ls-verdicts]')).toBeVisible(); };
 const data = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 // Names what runs off the screen (the deepest elements past the right edge), so a failure on an engine that cannot be
 // run locally still says where to look.
@@ -84,7 +91,7 @@ test.describe('phone 375', () => {
   test('귀와 숫자: one closed line under 무엇이 달라졌나, the table when opened, what was left out and why', async ({page}) => {
     await boot(page);
     const stored = JSON.stringify((await data(page)).comparisonReports);
-    await report(page);
+    await listen(page);
     const ear = page.locator('[data-growth-ear]');
     // Under the card, closed by default, one summary line.
     expect(await page.evaluate(() => { const c = document.querySelector('[data-growth-changes-card]'), x = document.querySelector('[data-growth-ear]'); return !!(c.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
@@ -128,30 +135,32 @@ test.describe('phone 375', () => {
     expect(page.__errors).toEqual([]);
   });
 
-  test('리포트 › 귀와 숫자 표: the same table, open on its own page, with what was left out', async ({page}) => {
+  test('귀와 숫자 (#/growth-ear) is part of 듣고 고르기: the old address opens it there, the table open, the same counts', async ({page}) => {
     await boot(page);
-    await report(page);
+    await listen(page);
     await page.locator('[data-growth-ear] [data-gc-ear] > summary').click();
     const folded = {summary:await page.locator('[data-growth-ear] [data-gc-ear-summary]').innerText(), rows:await page.locator('[data-growth-ear] [data-gc-ear-measure]').allInnerTexts(),
       excluded:await page.locator('[data-growth-ear] [data-gc-ear-excluded-item]').count()};
+    // 리포트 has no row of its own for it any more.
     await page.evaluate(() => { location.hash = '#/growth-report'; });
-    await expect(page.locator('[data-lab-state="ear"]')).toHaveText('평가 ' + (await data(page)).comparisonReports.filter(r => r.kind === 'listen-verdict').length + '개');
-    await page.locator('[data-lab-tool="ear"]').click();
-    await expect(page).toHaveURL(/#\/growth-ear$/);
-    const full = page.locator('[data-growth-ear-page]');
-    await expect(full.locator('[data-gc-ear-table]')).toBeVisible();                           // open, nothing to unfold
+    await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
+    await expect(page.locator('[data-lab-tool="ear"]')).toHaveCount(0);
+    await page.evaluate(() => { location.hash = '#/growth-ear'; });
+    await expect(page).toHaveURL(/#\/listen\?ear=1$/);
+    await expect(page.locator('#top h1')).toHaveText('듣고 고르기');
+    const full = page.locator('[data-growth-ear]');
+    await expect(full.locator('[data-gc-ear]')).toHaveAttribute('open', '');
+    await expect(full.locator('[data-gc-ear-table]')).toBeVisible();
     expect(await full.locator('[data-gc-ear-summary]').innerText()).toBe(folded.summary);
-    expect(await full.locator('[data-gc-ear-measure]').allInnerTexts()).toEqual(folded.rows);   // the same counts as under 달라진 것
+    expect(await full.locator('[data-gc-ear-measure]').allInnerTexts()).toEqual(folded.rows);
     await expect(full.locator('[data-gc-ear-excluded-item]')).toHaveCount(folded.excluded);
     await expect(full).not.toContainText(BANNED);
     await noOverflow(page);
-    await page.locator('[data-back]').click();
-    await expect(page).toHaveURL(/#\/growth-report$/);
   });
 
   test('이 평가와 숫자: each measure next to the verdict, and why a pair is not compared', async ({page}) => {
     await boot(page);
-    await report(page);
+    await listen(page);
     const detail = page.locator('[data-gc-verdict="listen:m13"] [data-gc-ear-verdict]');
     await expect(detail).not.toHaveAttribute('open', '');
     await expect(detail.locator('summary')).toHaveText(/이 평가와 숫자\s*같은 쪽 3 · 반대 0 · 차이 없음 3/);
@@ -189,7 +198,7 @@ test.describe('phone 375', () => {
   test('the "귀와 자주 같아요" mark appears only with 3 agreements and none against; fewer than 3 verdicts: only the count', async ({page}) => {
     // Two usable verdicts (the mixed pair does not count): nothing summed up, no mark, no table.
     await boot(page, seed([MIXED, M23, M13]));
-    await report(page);
+    await listen(page);
     const ear = page.locator('[data-growth-ear]');
     await expect(ear.locator('[data-gc-ear-summary]')).toHaveText('평가가 3개 이상 모이면 보여 드려요 (지금 2개)');
     await ear.locator('[data-gc-ear] > summary').click();
@@ -223,7 +232,7 @@ test('tablet 1024: 귀와 숫자 spans the width under the card, opened without 
   test.skip(info.project.name !== 'chromium-desktop', 'sizes are set explicitly');
   await page.setViewportSize({width:1024, height:1366});
   await boot(page);
-  await report(page);
+  await listen(page);
   const card = page.locator('[data-growth-changes-card]'), ear = page.locator('[data-growth-ear]');
   await ear.locator('[data-gc-ear] > summary').click();
   await expect(ear.locator('[data-gc-ear-table]')).toBeVisible();

@@ -9,7 +9,7 @@
  *   녹음별          the song's recordings (date pills, player, 내 만족도) · 이 녹음 분석 (처음 녹음과 비교 · 구간 자세히 =
  *                 이 녹음 자세히: 구간·최고음·악보·원곡 비교) · 두 녹음 비교 (가리고 듣고 평가, 측정값 나란히, 메모) ·
  *                 깊이 보기 (녹음별 변화 · 같은 날 녹음 세기 · 측정 방식별 비교 · 리포트 저장 · MR로 다시 분석 · 소리 길 흔적 ·
- *                 정밀 리포트 · 리포트 보관함 · 분석 기준 · 곡 상세)
+ *                 정밀 리포트 · 보관함 · 분석 기준 · 곡 상세)
  *   약한 곳         약한 곳 (아쉬운 쪽으로 움직인 지표 · 파사지오 참고) · 음높이 확인 구간 (app/weak-phrase.js) · 레슨 지적
  *                 (app/score-points.js) · 구간 A/B (app/segment-ab-ui.js, reachable without a plan)
  *   다음 연습        VZ.nextPractice for this song (app/next-practice.js) · 약한 구간 반복 듣기 · AI 추천 하나 더 (asks first)
@@ -794,7 +794,7 @@ function paintEmpty(s){
     (n?'<button type="button" class="sa-row" data-sa-go="takes"><span><strong>녹음 '+n+'개</strong><small>들어 보기</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>':'')+
     (V.listenSession&&n>=2?'<a class="sa-row" href="#/listen?song='+encodeURIComponent(s.song.id)+'" data-sa-listen><span><strong>듣고 고르기</strong><small>두 녹음 중 더 나은 쪽</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a>':'')+
     '<button type="button" class="sa-row" data-sa-go="weak"><span><strong>레슨 지적</strong><small>이 곡 지적 '+points+'개</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'+
-    '<button type="button" class="sa-row" data-sa-deep><span><strong>깊이 보기</strong><small>정밀 리포트 · 리포트 보관함</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button></nav>';
+    '<button type="button" class="sa-row" data-sa-deep><span><strong>깊이 보기</strong><small>정밀 리포트 · 보관함</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button></nav>';
   intro.querySelector('[data-sa-analyse]')?.addEventListener('click',()=>analyseMany(s));
   intro.querySelectorAll('[data-sa-go]').forEach(b=>b.onclick=()=>{s.explored=true;setTab(s,b.dataset.saGo,{focus:true});});
   // 깊이 보기 lives in 녹음별: open that tab with the fold open, so the tools stay reachable before any take is analysed.
@@ -1009,7 +1009,7 @@ function deepHtml(s,m){
   return (V.voicePathLink?V.voicePathLink(s.song,m):'')+
     // data-precision-lab-entry: app/precision-report-ui.js adds its own link to this screen unless one is here already.
     (window.VzipPrecisionReport?deepLink('precision','#/precision-report','발성 정밀 리포트','표준 과제로 잰 결과를 과제별로 비교해요',' data-precision-lab-entry'):'')+
-    deepLink('reports','#/lab-reports','리포트 보관함',reports?'저장한 리포트 '+reports+'개':'저장한 리포트가 아직 없어요')+
+    deepLink('reports','#/lab-reports','보관함',reports?'저장한 리포트 '+reports+'개':'저장한 리포트가 아직 없어요')+
     deepLink('basis','#/growth-basis','분석 기준','어떤 녹음을 세고, 무엇을 왜 비교에서 뺐는지 봐요')+
     deepLink('library','#/library','녹음을 직접 골라 분석','전체 녹음에서 선택한 뒤 분석을 눌러요')+
     deepLink('song','#/song/'+encodeURIComponent(s.song.id),'곡 상세','악보 · MR · 레슨 지적 · 녹음 목록');
@@ -1272,7 +1272,7 @@ V.route('vocal-lab',{title:'곡 분석',back:true,tab:'growth',noAutoRefresh:tru
     }
   },leave:clean
 });
-const labMenu=song=>V.menu({title:'곡 분석',body:'<div class="vz-choice-list"><a class="vz-choice" href="#/lab-reports">리포트 보관함 <i class="ph ph-caret-right"></i></a><a class="vz-choice" href="#/song/'+encodeURIComponent(song.id)+'">곡 상세 <i class="ph ph-caret-right"></i></a>'+
+const labMenu=song=>V.menu({title:'곡 분석',body:'<div class="vz-choice-list"><a class="vz-choice" href="#/lab-reports">보관함 <i class="ph ph-caret-right"></i></a><a class="vz-choice" href="#/song/'+encodeURIComponent(song.id)+'">곡 상세 <i class="ph ph-caret-right"></i></a>'+
   (V.mrReanalyze?.count(song,[])?'<button type="button" class="vz-choice" data-lab-remr-menu>MR로 다시 분석 <i class="ph ph-caret-right"></i></button>':'')+'</div>',
   onMount:(el,close)=>el.querySelector('[data-lab-remr-menu]')?.addEventListener('click',()=>{close();if(current&&!current.dead&&current.song.id===song.id)openRemr(current);})});
 V.route('growth-song',{title:'곡 분석',back:true,tab:'growth',noAutoRefresh:true,
@@ -1331,10 +1331,48 @@ window.addEventListener('vzip:analysis-saved',e=>{
 });
 // A 레슨 지적 added, retired or checked meanwhile.
 for(const name of ['vzip:score-points','vzip:data-changed'])window.addEventListener(name,()=>{const s=live();if(s)paintPoints(s);});
+/* 보관함 (#/lab-reports; 성장 하위 화면 합치기 5번, 2026-11-29): ONE place for what is kept — the months 월별 리포트 kept by
+ * itself (monthlyGrowthReports → that month's 기간 리포트) and the saved comparison reports (곡 분석's 리포트 저장 and 비교
+ * 메모 → 곡 분석). Chips 전체 · 월간 · 비교 (this visit only). 들어 본 평가 are not reports of this list (듣고 고르기 has
+ * them). Read-only apart from 월별 리포트's own monthly archive, asked once the list is read (as 리포트 asks it). */
+let labFilter='all';
+const LAB_FILTERS=[['all','전체'],['month','월간'],['compare','비교']];
+const labGone=(list,id)=>(V.db.deleted?.[list]||[]).includes(id);
+const labChev='<i class="ph ph-caret-right lr-chev" aria-hidden="true"></i>';
+const labMonths=()=>(V.db.monthlyGrowthReports||[]).filter(r=>/^\d{4}-\d{2}$/.test(r?.month||'')&&!labGone('monthlyGrowthReports',r.id)).slice().sort((a,b)=>b.month.localeCompare(a.month));
+const labCompares=()=>(V.db.comparisonReports||[]).filter(x=>x.kind!=='listen-verdict'&&!labGone('comparisonReports',x.id)).slice().sort((a,b)=>(b.created||0)-(a.created||0));
+function labMonthRow(r){
+  const better=(r.metrics||[]).filter(x=>x.comparison?.state==='better').length,worse=(r.metrics||[]).filter(x=>x.comparison?.state==='worse').length;
+  const sub=['녹음 '+(r.recordingCount??r.analysisCount??0),better?'좋아짐 '+better:'',worse?'아쉬움 '+worse:'',!better&&!worse?'비교 전':''].filter(Boolean).join(' · ');
+  return '<a class="lr-row" href="#/growth-report/month/'+r.month+'" data-lr-month="'+esc(r.month)+'"><span class="lr-icon" aria-hidden="true"><i class="ph ph-calendar-blank"></i></span><span class="lr-main"><strong>'+esc(r.month.slice(0,4)+'년 '+Number(r.month.slice(5,7))+'월 리포트')+'</strong><small>'+esc(sub)+'</small></span><span class="lr-chip">월간</span>'+labChev+'</a>';
+}
 // Older comparison memos carry no songId: they open through 비교, which finds the song from the two recordings.
-V.route('lab-reports',{title:'리포트 보관함',back:true,tab:'growth',render(){
-  // 들어 보고 남긴 평가 are not reports of this list (they are shown in 결과 리포트 › 무엇이 달라졌나).
-  const reports=(V.db.comparisonReports||[]).filter(x=>x.kind!=='listen-verdict').sort((a,b)=>(b.created||0)-(a.created||0));
-  return '<div class="vl vl-reports">'+(reports.length?reports.map(x=>'<a class="vl-report" href="'+(x.kind!=='vocal-lab'&&!x.songId?'#/compare?a='+encodeURIComponent(x.firstId)+'&b='+encodeURIComponent(x.secondId):'#/growth-song/'+encodeURIComponent(x.songId||'')+'?'+(x.kind==='vocal-lab'?'report='+encodeURIComponent(x.id):'a='+encodeURIComponent(x.firstId)+'&b='+encodeURIComponent(x.secondId)+'&compare=1'))+'"><strong>'+esc(x.song||'삭제된 곡')+'</strong><span>'+esc(new Date(x.created).toLocaleDateString('ko-KR'))+' · '+(x.kind==='vocal-lab'?'녹음 '+(x.mediaIds||[]).length+'개':'비교 메모')+'</span><i class="ph ph-caret-right"></i></a>').join(''):'<div class="vl-empty">저장한 리포트가 없어요.<br><small>곡 분석의 깊이 보기에서 리포트를 저장하면 여기에 모여요.</small></div>')+'</div>';
-}});
+const labCompareRow=x=>'<a class="lr-row vl-report" data-lr-compare="'+esc(x.id)+'" href="'+(x.kind!=='vocal-lab'&&!x.songId?'#/compare?a='+encodeURIComponent(x.firstId)+'&b='+encodeURIComponent(x.secondId):'#/growth-song/'+encodeURIComponent(x.songId||'')+'?'+(x.kind==='vocal-lab'?'report='+encodeURIComponent(x.id):'a='+encodeURIComponent(x.firstId)+'&b='+encodeURIComponent(x.secondId)+'&compare=1'))+'">'+
+  '<span class="lr-icon" aria-hidden="true"><i class="ph ph-'+(x.kind==='vocal-lab'?'chart-line-up':'note-pencil')+'"></i></span><span class="lr-main"><strong>'+esc(x.song||'삭제된 곡')+'</strong><small>'+esc(new Date(x.created).toLocaleDateString('ko-KR'))+' · '+(x.kind==='vocal-lab'?'녹음 '+(x.mediaIds||[]).length+'개':'비교 메모')+'</small></span><span class="lr-chip">비교</span>'+labChev+'</a>';
+function labEmpty(f){
+  const [title,text,href,act]=f==='month'?['보관된 월간 리포트가 없어요','달이 끝나면 그 달 리포트가 여기에 저절로 보관돼요.','#/growth-report/month/'+V.today().slice(0,7),'이번 달 리포트 보기']
+    :f==='compare'?['저장한 비교 리포트가 없어요','곡 분석에서 녹음을 골라 리포트를 저장하면 여기에 모여요.','#/vocal-analysis','곡 분석하러 가기']
+    :['보관한 리포트가 아직 없어요','지난달 리포트와 곡 분석에서 저장한 리포트가 여기에 모여요.','#/vocal-analysis','곡 분석하러 가기'];
+  return '<div class="lr-empty" data-lr-empty="'+f+'"><span class="lr-empty-icon" aria-hidden="true"><i class="ph-fill ph-archive"></i></span><strong>'+title+'</strong><p>'+text+'</p><a class="lr-empty-act" href="'+href+'">'+act+'</a></div>';
+}
+function labReportsHtml(){
+  const months=labMonths(),compares=labCompares(),f=labFilter;
+  const chips='<div class="lr-chips" role="group" aria-label="보관함 보기">'+LAB_FILTERS.map(([k,l])=>'<button type="button" class="lr-filter" data-lr-filter="'+k+'" aria-pressed="'+(k===f)+'">'+l+'</button>').join('')+'</div>';
+  const group=(key,title,rows)=>rows.length?'<section class="lr-card" data-lr-group="'+key+'"><header class="lr-head"><h2>'+title+'</h2><span>'+rows.length+'개</span></header>'+rows.join('')+'</section>':'';
+  let body=(f!=='compare'?group('month','월간 리포트',months.map(labMonthRow)):'')+(f!=='month'?group('compare','비교 리포트',compares.map(labCompareRow)):'');
+  if(!body)body='<section class="lr-card">'+labEmpty(f)+'</section>';
+  return chips+body;
+}
+V.route('lab-reports',{title:'보관함',back:true,tab:'growth',
+  render:()=>'<div class="vl vl-reports lr" data-lab-reports>'+labReportsHtml()+'</div>',
+  async mount(main){
+    const host=main.querySelector('[data-lab-reports]');
+    const paint=()=>{if(!host.isConnected)return;host.innerHTML=labReportsHtml();host.querySelectorAll('[data-lr-filter]').forEach(b=>b.onclick=()=>{labFilter=b.dataset.lrFilter;paint();host.querySelector('[data-lr-filter="'+labFilter+'"]')?.focus();});};
+    paint();
+    // The months that ended keep their report (월별 리포트's own archive): the list is then complete.
+    const before=(V.db.monthlyGrowthReports||[]).length;
+    try{V.growthReport?.archive?.(await M.list());}catch(error){console.error(error);}
+    if((V.db.monthlyGrowthReports||[]).length!==before)paint();
+  }
+});
 })();

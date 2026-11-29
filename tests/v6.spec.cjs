@@ -754,8 +754,8 @@ test('보컬 분석: a recording sung over an MR gets a pitch curve and measurem
     for (const [id, url] of [['song', '/__song.wav'], ['mr', '/__mr.wav']]) await window.vzipStorePracticeMedia({id, name:id === 'song' ? '노래 + MR' : 'MR만', created:Date.now(), type:'audio/wav', source:'practice', songId:'s1', blob:await (await fetch(url)).blob(), durationSeconds:20});
     VZ.media.invalidate();
   });
-  // Test the existing analysis route directly; navigation menus have their own coverage.
-  await page.goto('/#/analysis/song');
+  // The 녹음 화면's 자세히 (the former #/analysis screen, merge 6) directly; navigation menus have their own coverage.
+  await page.goto('/#/take/song?detail=1');
   const out = page.locator('[data-out]');
   await expect(out.locator('.ana-grid')).toBeVisible({timeout:60000});
   await expect(out).toContainText('유효 최고 C5');
@@ -778,7 +778,7 @@ test('보컬 분석: a recording sung over an MR gets a pitch curve and measurem
   await svg.click({position:{x:Math.min(box.width - 5, 10 * 36), y:100}});
   await expect.poll(() => out.locator('[data-head]').evaluate(l => +l.getAttribute('x1'))).toBeGreaterThan(9 * 36 * 0.9);
   // Accompaniment only: no voice is invented.
-  await page.goto('/#/analysis/mr');
+  await page.goto('/#/take/mr?detail=1');
   await expect(page.locator('[data-out]')).toContainText('목소리를 찾지 못했어요', {timeout:60000});
 });
 
@@ -798,7 +798,7 @@ test('보컬 분석: a take whose MR drowns the voice is measured again with the
     await window.vzipStorePracticeMedia({id:'mixed', name:'MR 크게 들어간 녹음', created:Date.now(), type:'audio/wav', source:'practice', songId:'s1', blob:await (await fetch('/__mixed.wav')).blob()});
     VZ.media.invalidate();
   });
-  await page.goto('/#/analysis/mixed');
+  await page.goto('/#/take/mixed?detail=1');
   const out = page.locator('[data-out]');
   await expect(out.locator('.ana-grid')).toBeVisible({timeout:90000});
   const note = out.locator('[data-mr-removed]');
@@ -837,14 +837,14 @@ test('보컬 분석: a held-back saved result is replaced when the MR can now be
       analysis:{v:2, at:222, by:'server', metrics:detail, confidence:{pitchConfidence:0.93, aiSeparated:{model:'htdemucs'}}, scope:{kind:'whole-recording', separationTried:true}}});
     VZ.media.invalidate();
   }, [detail]);
-  await page.goto('/#/analysis/held');
+  await page.goto('/#/take/held?detail=1');
   const out = page.locator('[data-out]');
   await expect(out.locator('[data-mr-removed]')).toBeVisible({timeout:90000});
   await expect(out.locator('[data-saved]')).toContainText('저장했어요');
   const held = await page.evaluate(async () => (await window.vzipReadMedia()).find(x => x.id === 'held').analysis);
   expect(held.confidence.mrRemoved).toMatchObject({trackId:'mr-1'}); expect(held.history.at(-1).at).toBe(111);
   // The AI-separated result is not overwritten by the take as recorded (no MR file for it); it is labelled.
-  await page.goto('/#/analysis/aisep');
+  await page.goto('/#/take/aisep?detail=1');
   await expect(out.locator('[data-ai-separated]')).toContainText('AI 분리 후 측정(참고)', {timeout:90000});
   await expect(out.locator('[data-saved]')).toContainText('그대로 두었어요');
   const kept = await page.evaluate(async () => (await window.vzipReadMedia()).find(x => x.id === 'aisep').analysis);
@@ -902,7 +902,7 @@ test('곡별 보컬 측정 변화: the recordings of a song are analyzed on the 
   await page.goto('/#/song/s1');
   await mount();
   await page.locator('[data-song-vocal] .vg-chart').first().locator('a').last().click();
-  await expect(page).toHaveURL(/#\/analysis\/t3$/);
+  await expect(page).toHaveURL(/#\/take\/t3\?detail=1/);   // 녹음 분석 lives in the recording screen now (merge 6)
 });
 
 test('자동 보컬 분석: unmeasured recordings are analyzed in the background, never during a busy screen, and it can be switched off', async ({page}) => {

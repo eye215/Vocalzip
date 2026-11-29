@@ -8,7 +8,6 @@ const VZ = window.VZ, M = VZ.media, esc = VZ.esc, L = window.VzipAudioFile;
 const WORKER = 'app/vocal-analysis.js?v=13', MAX_BYTES = 250 * 1024 * 1024, MAX_SECONDS = 15 * 60;
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const noteName = c => { const m = Math.round(c / 100); return NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
-let job = 0, stop = null; // stop: ends the screen's on-device analysis when the screen is left
 
 /** Mono samples of a recording, decoded by the browser. */
 async function decode(item, onStage, signal) {
@@ -231,7 +230,7 @@ VZ.openRecordingAnalysisSheet = item => {
     onMount:async el=>{
       const status=el.querySelector('[data-ana-sheet-status]'),out=el.querySelector('[data-ana-sheet-output]');
       try{
-        // Reuse the same renderer that powers #/analysis/:id and keep its result scoped to this sheet.
+        // Reuse the same renderer that powers the 녹음 화면's 자세히 (#/take/:id) and keep its result scoped to this sheet.
         const result=await VZ.analyzeRecording(item,{save:false,onStage:text=>{if(alive&&el.isConnected)status.textContent=text;}});
         if(!alive||!el.isConnected)return;
         if(!result.metrics?.voicedSeconds){
@@ -241,7 +240,7 @@ VZ.openRecordingAnalysisSheet = item => {
         status.textContent='녹음 전체 · '+VZ.clock(result.seconds||item.durationSeconds||0);
         out.innerHTML=chart(result)+confidence(result)+(result.cut?'<p class="small muted">앞 15분만 분석했어요.</p>':'')+
           '<div class="ana-grid">'+cards(result)+'</div>'+
-          '<p class="small muted">그래프는 녹음 분석 화면과 같은 방식으로 이 기기에서 계산했어요. 저장된 녹음이나 측정 결과는 변경하지 않았어요.</p>';
+          '<p class="small muted">그래프는 녹음 화면의 자세히와 같은 방식으로 이 기기에서 계산했어요. 저장된 녹음이나 측정 결과는 변경하지 않았어요.</p>';
       }catch(error){if(alive&&el.isConnected)status.textContent='전체 그래프를 불러오지 못했어요: '+String(error?.message||error);}
     }
   });
@@ -268,86 +267,96 @@ VZ.analysisCompare = (result, saved) => {
     ['지속음 흔들림', x => num(x.metrics?.stability?.wobbleCents, ' cent')],
     ['유효 최고음', x => esc(x.metrics?.range?.validHigh?.note || '—')],
   ];
-  return '<details class="card ana-cmp" data-ana-compare><summary><i class="ph ph-columns" aria-hidden="true"></i> 측정 방식별 비교</summary>' +
+  return '<details class="card ana-cmp" data-ana-compare><summary><i class="ph ph-columns" aria-hidden="true"></i> 측정 방식별 비교<i class="ph ph-caret-down ana-cmp-caret" aria-hidden="true"></i></summary>' +
     '<div class="ana-cmp-scroll"><table><thead><tr><th scope="col"></th>' + cols.map(c => '<th scope="col">' + c.label + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(([k, f]) => '<tr><th scope="row">' + k + '</th>' + cols.map(c => '<td>' + f(c.x) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div><p class="small muted">음정 정확도·흔들림은 작을수록 정확해요. AI로 나눈 목소리는 저장하지 않아서 숫자만 남아요. 원본 녹음은 위에서 들을 수 있어요.</p></details>';
 };
-/* ---------- view ---------- */
-VZ.route('analysis', {title:'녹음 분석', back:true, tab:'growth', noAutoRefresh:true,
-  render() { return '<div data-ana><div class="empty compact"><span class="muted">불러오는 중…</span></div></div>'; },
+/* ---------- 녹음 화면의 자세히 (merge 6, 2026-11-29) ----------
+ * What the 녹음 분석 screen (#/analysis/<id>) did now lives in the 녹음 화면 (#/take/<id>, app/recording-detail.js) under
+ * its 자세히 fold: the same on-device analysis of the whole recording (curve, notes, measurement cards, 측정 방식별 비교),
+ * the same saving rule and 다시 분석해서 저장. host gets the old [data-out] block; player is the 녹음 화면's M.player.
+ * opts.signal stops the download and the worker (leaving the screen). Nothing here changes how a result is computed or
+ * stored. Returns the result (or null). */
+VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], from = ''} = {}) => {
+  const id = item.id, alive = () => !signal?.aborted && host.isConnected;
+  const allItems = selected.length > 1 ? await M.list().catch(() => []) : [];
+  const allowed = new Set(selected.map(String));
+  const chosen = allItems.filter(m => allowed.has(String(m.id)) && m.songId === item.songId);
+  const chosenParam = chosen.map(m => m.id).join(',');
+  // 선택한 녹음 (an old #/analysis/<id>?selected=… link): switch between them here.
+  const selector = chosen.length > 1 ? '<div class="vz-analysis-selected"><div class="small muted">선택한 녹음 ' + chosen.length + '개</div><div class="vz-analysis-selected-scroll">' + chosen.map(m => '<a href="#/take/' + encodeURIComponent(m.id) + '?detail=1&selected=' + encodeURIComponent(chosenParam) + (from ? '&from=' + encodeURIComponent(from) : '') + '" aria-current="' + (m.id === id ? 'true' : 'false') + '">' + esc(M.label(m)) + '</a>').join('') + '</div></div>' : '';
+  if (!alive()) return null;
+  host.innerHTML = selector + '<div data-out><div class="ana-progress"><p data-stage>준비 중…</p><div class="ana-bar"><span data-bar style="width:0%"></span></div><p class="small muted">이 기기 안에서 분석해요. 파일이 밖으로 나가지 않아요. 5분짜리 곡은 보통 10~30초 걸려요.</p></div></div>';
+  const out = host.querySelector('[data-out]'), stage = t => { const s = out.querySelector('[data-stage]'); if (s) s.textContent = t; }, bar = p => { const b = out.querySelector('[data-bar]'); if (b) b.style.width = Math.round(p * 100) + '%'; };
+  let result;
+  try {
+    result = await VZ.analyzeRecording(item, {onStage:stage, onProgress:p => { if (alive()) bar(p); }, save:false, signal});
+  } catch (e) {
+    if (alive()) out.innerHTML = '<div class="ana-note warn"><i class="ph ph-warning"></i><span>분석하지 못했어요: ' + esc(e.message) + '</span></div>';
+    return null;
+  }
+  if (!alive()) return null;
+  if (!result.metrics.voicedSeconds) {
+    out.innerHTML = '<div class="empty"><i class="ph ph-microphone-slash"></i><p>목소리를 찾지 못했어요.</p><p class="small muted">반주만 있거나, 목소리가 반주보다 작게 녹음된 파일일 수 있어요.</p></div>';
+    return result;
+  }
+  out.innerHTML = chart(result) + confidence(result) + (result.cut ? '<p class="small muted">앞 15분만 분석했어요.</p>' : '') +
+    '<div class="ana-grid">' + cards(result, true) + '</div>' +
+    '<p class="small muted ana-trial" style="margin-top:12px">시험판이에요. 점수가 아니라 측정값이고, 같은 곡의 이전 녹음과 비교할 때 가장 의미 있어요. 음정 정확도는 맞는 음을 불렀는지가 아니라 낸 음이 반음 칸에 얼마나 정확히 맞았는지예요. 음원만으로 발성의 질이나 호흡법은 판단하지 않아요.</p><p class="small muted" data-saved></p>';
+  // Playhead follows playback; tapping the curve seeks there.
+  const scroll = out.querySelector('[data-scroll]'), head = out.querySelector('[data-head]'), svg = scroll?.querySelector('svg');
+  if (svg && player?.el) {
+    const secs = result.curve.length / result.fps, w = +svg.getAttribute('width');
+    const paint = () => { const x = (player.el.currentTime || 0) / secs * w; head.setAttribute('x1', x); head.setAttribute('x2', x); if (!player.el.paused && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 40)) scroll.scrollLeft = x - 40; };
+    player.el.addEventListener('timeupdate', paint);
+    // Start where the singing starts (intros are often long).
+    const first = result.curve.findIndex(v => v != null); if (first > 0) scroll.scrollLeft = Math.max(0, first / result.fps / secs * w - 20);
+    svg.addEventListener('click', e => { const box = svg.getBoundingClientRect(), t = (e.clientX - box.left) / box.width * secs; player.el.currentTime = Math.max(0, t); paint(); if (player.el.paused) player.play(); });
+  }
+  // Evidence: play the recording from just before the reported highest note.
+  out.addEventListener('click', e => {
+    const b = e.target.closest('[data-seek-at]'); if (b && player) VZ.analysisPlayAt(player, b.dataset.seekAt);
+  });
+  // Keep the summary with the recording (only this field changes; other devices' edits stay) — but never over a
+  // current saved result (the server's included): that one changes only when the person asks for it.
+  const note = out.querySelector('[data-saved]');
+  const keep = async previous => {
+    const summary = summaryOf(result, previous);
+    try { await M.update(item, {analysis:summary}, {quiet:true}); window.dispatchEvent(new CustomEvent('vzip:analysis-saved', {detail:{id:item.id, analysis:summary}})); if (alive()) note.textContent = '분석 v' + result.version + '를 저장했어요.' + (previous?.v ? ' 이전 결과는 분석 이력에 보존했어요.' : ''); return true; }
+    catch (e) { if (alive()) note.textContent = '결과를 저장하지 못했어요: ' + e.message; return false; }
+  };
+  // The result saved right now (the server may have saved one while this screen was analysing).
+  const saved = async () => ((await M.list().catch(() => [])).find(m => m.id === id) || item).analysis;
+  const before = await saved();
+  if (!alive()) return result;
+  note.insertAdjacentHTML('beforebegin', VZ.analysisCompare(result, before));
+  // A held-back saved result is replaced by one that can be trusted now (e.g. measured with the song's MR removed);
+  // a result the server measured after AI separation stays unless the person asks.
+  if (!VZ.analysisCurrent(before, result.version) || (!VZ.analysisReliable(before) && !before?.confidence?.aiSeparated && reliableResult(result))) { await keep(before); return result; }
+  note.textContent = '저장된 분석 결과는 그대로 두었어요. 위 그래프와 값은 이 기기에서 방금 계산해 보여 드린 거예요.';
+  if (before?.confidence?.aiSeparated) note.insertAdjacentHTML('beforebegin', '<div class="ana-note ok" data-ai-separated><i class="ph ph-sparkle"></i><span><b>저장된 결과: AI 분리 후 측정(참고)</b> · 서버에서 AI로 반주와 목소리를 나눈 뒤 목소리만 측정한 결과예요. 위 값은 녹음 그대로 이 기기에서 계산한 거예요.</span></div>');
+  note.insertAdjacentHTML('afterend', '<div data-ana-redo><button type="button" class="btn sm ghost ana-redo" data-ana-reanalyze><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> 다시 분석해서 저장</button>' +
+    '<p class="small muted" style="margin-top:6px">누르면 저장된 결과를 이 기기의 결과로 바꿔요. 이전 결과는 이력으로 남겨요.</p></div>');
+  const redo = out.querySelector('[data-ana-reanalyze]');
+  redo.onclick = async () => {
+    redo.disabled = true;
+    if (await keep(await saved())) out.querySelector('[data-ana-redo]')?.remove(); else redo.disabled = false;
+  };
+  return result;
+};
+/* ---------- the old address ----------
+ * #/analysis/<id>[?selected=…] opens that recording's 녹음 화면 with 자세히 open (the analysis runs there as it did here);
+ * #/analysis without a recording, or one that no longer exists, opens 전체 녹음. location.replace: 뒤로 skips it. */
+VZ.analysisHref = (id, {selected = '', from = 'growth'} = {}) => '#/take/' + encodeURIComponent(id) + '?detail=1' + (selected ? '&selected=' + encodeURIComponent(selected) : '') + (from ? '&from=' + encodeURIComponent(from) : '');
+VZ.route('analysis', {title:'녹음', back:true, tab:'growth', noAutoRefresh:true,
+  render() { return '<div class="vz-recd"><p class="vz-recd-loading" role="status">녹음을 불러오는 중…</p></div>'; },
   async mount(main, r) {
-    const id = r.params[0], my = ++job, host = main.querySelector('[data-ana]');
-    stop?.abort(); const ctl = stop = typeof AbortController === 'function' ? new AbortController() : null;
-    const alive = () => my === job && document.body.contains(host);
-    const allItems = await M.list().catch(() => []), item = allItems.find(m => m.id === id);
-    if (!alive()) return;
-    if (!item) { host.innerHTML = '<div class="empty"><i class="ph ph-question"></i><p>녹음을 찾지 못했어요.</p></div>'; return; }
-    const song = VZ.songTitle(item.songId);
-    const selectedIds = (r.query.get('selected') || '').split(',').filter(Boolean);
-    const allowed = new Set(selectedIds);
-    const chosen = allItems.filter(m => allowed.has(String(m.id)) && m.songId === item.songId);
-    const chosenParam = chosen.map(m => m.id).join(',');
-    const selector = chosen.length > 1 ? '<div class="vz-analysis-selected"><div class="small muted">선택한 녹음 ' + chosen.length + '개</div><div class="vz-analysis-selected-scroll">' + chosen.map(m => '<a href="#/analysis/' + encodeURIComponent(m.id) + '?selected=' + encodeURIComponent(chosenParam) + '" aria-current="' + (m.id === id ? 'true' : 'false') + '">' + esc(M.label(m)) + '</a>').join('') + '</div></div>' : '';
-    host.innerHTML = selector + '<div class="card"><div class="item-title">' + esc(M.label(item)) + '</div><div class="small muted">' + esc([VZ.dateLabel(M.dateOf(item)), song].filter(Boolean).join(' · ')) + '</div><div data-p style="margin-top:10px"></div></div>' +
-      '<div data-out><div class="card"><p data-stage>준비 중…</p><div class="ana-bar"><span data-bar style="width:0%"></span></div><p class="small muted">이 기기 안에서 분석해요. 파일이 밖으로 나가지 않아요. 5분짜리 곡은 보통 10~30초 걸려요.</p></div></div>';
-    const player = M.player(host.querySelector('[data-p]'), item, {prefetch:true});
-    const out = host.querySelector('[data-out]'), stage = t => { const s = out.querySelector('[data-stage]'); if (s) s.textContent = t; }, bar = p => { const b = out.querySelector('[data-bar]'); if (b) b.style.width = Math.round(p * 100) + '%'; };
-    let result;
-    try {
-      result = await VZ.analyzeRecording(item, {onStage:stage, onProgress:p => { if (alive()) bar(p); }, save:false, signal:ctl?.signal});
-    } catch (e) {
-      if (alive()) out.innerHTML = '<div class="ana-note warn"><i class="ph ph-warning"></i><span>분석하지 못했어요: ' + esc(e.message) + '</span></div>';
-      return;
-    }
-    if (!alive()) return;
-    if (!result.metrics.voicedSeconds) {
-      out.innerHTML = '<div class="empty"><i class="ph ph-microphone-slash"></i><p>목소리를 찾지 못했어요.</p><p class="small muted">반주만 있거나, 목소리가 반주보다 작게 녹음된 파일일 수 있어요.</p></div>';
-      return;
-    }
-    out.innerHTML = chart(result) + confidence(result) + (result.cut ? '<p class="small muted">앞 15분만 분석했어요.</p>' : '') +
-      '<div class="ana-grid">' + cards(result, true) + '</div>' +
-      '<p class="small muted" style="margin-top:12px">시험판이에요. 점수가 아니라 측정값이고, 같은 곡의 이전 녹음과 비교할 때 가장 의미 있어요. 음정 정확도는 맞는 음을 불렀는지가 아니라 낸 음이 반음 칸에 얼마나 정확히 맞았는지예요. 음원만으로 발성의 질이나 호흡법은 판단하지 않아요.</p><p class="small muted" data-saved></p>';
-    // Playhead follows playback; tapping the curve seeks there.
-    const scroll = out.querySelector('[data-scroll]'), head = out.querySelector('[data-head]'), svg = scroll?.querySelector('svg');
-    if (svg) {
-      const secs = result.curve.length / result.fps, w = +svg.getAttribute('width');
-      const paint = () => { const x = (player.el.currentTime || 0) / secs * w; head.setAttribute('x1', x); head.setAttribute('x2', x); if (!player.el.paused && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 40)) scroll.scrollLeft = x - 40; };
-      player.el.addEventListener('timeupdate', paint);
-      // Start where the singing starts (intros are often long).
-      const first = result.curve.findIndex(v => v != null); if (first > 0) scroll.scrollLeft = Math.max(0, first / result.fps / secs * w - 20);
-      svg.addEventListener('click', e => { const box = svg.getBoundingClientRect(), t = (e.clientX - box.left) / box.width * secs; player.el.currentTime = Math.max(0, t); paint(); if (player.el.paused) player.play(); });
-    }
-    // Evidence: play the recording from just before the reported highest note.
-    out.addEventListener('click', e => {
-      const b = e.target.closest('[data-seek-at]'); if (b) VZ.analysisPlayAt(player, b.dataset.seekAt);
-    });
-    // Keep the summary with the recording (only this field changes; other devices' edits stay) — but never over a
-    // current saved result (the server's included): that one changes only when the person asks for it.
-    const note = out.querySelector('[data-saved]');
-    const keep = async previous => {
-      const summary = summaryOf(result, previous);
-      try { await M.update(item, {analysis:summary}, {quiet:true}); window.dispatchEvent(new CustomEvent('vzip:analysis-saved', {detail:{id:item.id, analysis:summary}})); if (alive()) note.textContent = '분석 v' + result.version + '를 저장했어요.' + (previous?.v ? ' 이전 결과는 분석 이력에 보존했어요.' : ''); return true; }
-      catch (e) { if (alive()) note.textContent = '결과를 저장하지 못했어요: ' + e.message; return false; }
-    };
-    // The result saved right now (the server may have saved one while this screen was analysing).
-    const saved = async () => ((await M.list().catch(() => [])).find(m => m.id === id) || item).analysis;
-    const before = await saved();
-    if (!alive()) return;
-    note.insertAdjacentHTML('beforebegin', VZ.analysisCompare(result, before));
-    // A held-back saved result is replaced by one that can be trusted now (e.g. measured with the song's MR removed);
-    // a result the server measured after AI separation stays unless the person asks.
-    if (!VZ.analysisCurrent(before, result.version) || (!VZ.analysisReliable(before) && !before?.confidence?.aiSeparated && reliableResult(result))) { await keep(before); return; }
-    note.textContent = '저장된 분석 결과는 그대로 두었어요. 위 그래프와 값은 이 기기에서 방금 계산해 보여 드린 거예요.';
-    if (before?.confidence?.aiSeparated) note.insertAdjacentHTML('beforebegin', '<div class="ana-note ok" data-ai-separated><i class="ph ph-sparkle"></i><span><b>저장된 결과: AI 분리 후 측정(참고)</b> · 서버에서 AI로 반주와 목소리를 나눈 뒤 목소리만 측정한 결과예요. 위 값은 녹음 그대로 이 기기에서 계산한 거예요.</span></div>');
-    note.insertAdjacentHTML('afterend', '<div data-ana-redo><button type="button" class="btn sm ghost" data-ana-reanalyze><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> 다시 분석해서 저장</button>' +
-      '<p class="small muted" style="margin-top:6px">누르면 저장된 결과를 이 기기의 결과로 바꿔요. 이전 결과는 이력으로 남겨요.</p></div>');
-    const redo = out.querySelector('[data-ana-reanalyze]');
-    redo.onclick = async () => {
-      redo.disabled = true;
-      if (await keep(await saved())) out.querySelector('[data-ana-redo]')?.remove(); else redo.disabled = false;
-    };
-  },
-  leave() { job++; stop?.abort(); stop = null; }
+    const id = r.params[0], hash = location.hash;
+    if (!id) { location.replace('#/library'); return; }
+    const item = (await M.list().catch(() => M.cached?.() || [])).find(m => String(m.id) === String(id));
+    if (location.hash !== hash) return; // the person already went elsewhere
+    location.replace(item ? VZ.analysisHref(item.id, {selected:r.query.get('selected') || ''}) : '#/library');
+  }
 });
 })();

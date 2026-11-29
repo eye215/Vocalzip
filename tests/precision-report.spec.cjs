@@ -92,3 +92,37 @@ test('independent: absent engine dependencies fail without saving or modifying o
  const result=await page.evaluate(async audio=>{const before=JSON.stringify(VZ.db),url=URL.createObjectURL(new Blob([Uint8Array.from(atob(audio),c=>c.charCodeAt(0))],{type:'audio/wav'}));VZ.media.src=async()=>({url});let failed=false;try{await VZ.precisionAnalyze({id:'missing-engine',durationSeconds:2,recordedDate:'2026-11-01'});}catch{failed=true;}URL.revokeObjectURL(url);return {before,after:JSON.stringify(VZ.db),failed,count:(await VzipPrecisionStore.list(vzipCloudUserId())).length};},audio);
  expect(result.failed).toBe(true);expect(result.count).toBe(0);expect(result.after).toBe(result.before);expect(page.__errors).toEqual([]);
 });
+// 성장 sub-screen design (2026-11-29): white cards, Phosphor carets instead of ▶/▼, #F2EFF7 inputs, one gradient primary,
+// a short intro with the rest under 자세히, an empty-state card; no sideways scroll at phone widths.
+test('new design: carets, short intro with 자세히, one gradient primary, empty-state card, no overflow at 320/390/430',async({page})=>{
+ await go(page);const before=await page.evaluate(()=>JSON.stringify(VZ.db));const host=page.locator('[data-precision-report]');
+ await expect(host).toContainText('생리학적 상태나 질환을 판정하지 않아요');
+ const more=host.locator('.pr-more');await expect(more).not.toHaveAttribute('open','');await more.locator('summary').click();await expect(more).toContainText('이 계정의 이 기기에 보관해요');
+ // Every fold's summary carries a Phosphor caret and hides the browser's triangle.
+ for(const s of await host.locator('details>summary').all()){await expect(s.locator('i.ph-caret-down')).toHaveCount(1);expect(await s.evaluate(el=>getComputedStyle(el).display)).not.toBe('list-item');}
+ expect(await host.evaluate(el=>/[▼▾⌄✦▶]/.test(el.innerText))).toBe(false);
+ // Selects: appearance none, the caret drawn by an icon, the new input fill.
+ const media=host.locator('[name=media]');expect(await media.evaluate(el=>[getComputedStyle(el).appearance,getComputedStyle(el).backgroundColor])).toEqual(['none','rgb(242, 239, 247)']);
+ await expect(host.locator('.pr-select i.ph-caret-down')).toHaveCount(4);
+ // One gradient primary (이 구간 분석); the other buttons are #EFE8FC.
+ const grads=await host.locator('.btn').evaluateAll(els=>els.filter(el=>el.offsetParent&&getComputedStyle(el).backgroundImage.includes('gradient')).map(el=>el.textContent.trim()));expect(grads).toEqual(['이 구간 분석']);
+ // Nothing kept: an empty-state card with the one action.
+ const empty=host.locator('[data-pr-empty]');await expect(empty).toContainText('아직 보관된 측정이 없어요');await expect(empty.locator('i.ph')).toHaveCount(1);
+ await expect(host.locator('a[href="#/precision-measurement"]')).toBeVisible();
+ expect(await host.locator('.pr-card').first().evaluate(el=>[getComputedStyle(el).borderTopLeftRadius,getComputedStyle(el).backgroundColor])).toEqual(['22px','rgb(255, 255, 255)']);
+ for(const width of [320,390,430]){await page.setViewportSize({width,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth),'width '+width).toBeLessThanOrEqual(width);}
+ expect(await page.evaluate(()=>JSON.stringify(VZ.db))).toBe(before);expect(page.__errors).toEqual([]);
+});
+test('new design with a kept result: pill tabs without a track, tiles, 44px targets',async({page})=>{
+ await go(page);
+ await page.evaluate(async()=>{const owner=vzipCloudUserId(),result={engineVersion:'pa-1.0.0',recordedDate:'2026-11-01',source:{id:'synthetic',revision:'r1'},context:{owner,task:'sustain'},metrics:{f0:{value:220,unit:'Hz',confidence:'medium'}},limitations:[],frames:[],scope:{start:0,end:2}};await VzipPrecisionStore.append({id:'kept',owner,key:'kept',result});});
+ await page.reload();await expect(page.locator('[data-pr-result]')).toHaveValue('kept');
+ const tabs=page.locator('.pr-tabs');expect(await tabs.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderTopWidth])).toEqual(['rgba(0, 0, 0, 0)','0px']);
+ const on=tabs.locator('[aria-selected=true]'),off=tabs.locator('[aria-selected=false]').first();
+ expect(await on.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color])).toEqual(['rgb(239, 232, 252)','rgb(91, 31, 194)']);
+ expect(await off.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+ for(const b of await tabs.locator('button').all())expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await expect(page.locator('[data-pr-empty]')).toHaveCount(0);
+ for(const width of [320,390,430]){await page.setViewportSize({width,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth),'width '+width).toBeLessThanOrEqual(width);}
+ expect(page.__errors).toEqual([]);
+});

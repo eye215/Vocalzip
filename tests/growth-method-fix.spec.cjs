@@ -68,8 +68,15 @@ async function boot(page, {mr = true} = {}) {
     };
   }, [TAKES, v2({into:24, wob:20})]);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
- await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
+ // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
+ await expect(async () => { const fold = page.locator('[data-gm-where-more]');
+  if (await fold.getAttribute('open') === null) await fold.locator('> summary').click();
+  await expect(page.locator('[data-growth-changes-card]')).toBeVisible({timeout:3000}); }).toPass({timeout:20000}); };
+const listen = async page => { await page.evaluate(() => { location.hash = '#/home'; }); await page.evaluate(() => { location.hash = '#/listen'; });
+ await expect(page.locator('[data-ls-verdicts]')).toBeVisible(); };
 const sheet = page => page.getByRole('dialog', {name:'MR로 다시 분석', exact:true});
 const stored = (page, id) => page.evaluate(async id => (await window.vzipReadMedia()).find(x => x.id === id).analysis, id);
 test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
@@ -115,7 +122,7 @@ test('무엇이 달라졌나: the mixed pair offers 이 녹음도 MR 빼고 재�
 
 test('귀와 숫자 and 이 평가와 숫자: the owner\'s 8월 vs 11월 pair, the AI 분리 case explained, compared after the re-analysis', async ({page}) => {
   await boot(page);
-  await report(page);
+  await listen(page);                                                          // 듣고 고르기 › 들어 본 평가 · 귀와 숫자
   // 이 평가와 숫자 under the 8월 vs 11월 verdict.
   const mixed = page.locator('[data-gc-verdict="listen:mixed"] [data-gc-ear-verdict]');
   await mixed.locator('summary').click();
@@ -153,6 +160,10 @@ test('귀와 숫자 and 이 평가와 숫자: the owner\'s 8월 vs 11월 pair, t
 
 test('no MR file on the song: says so and links to the song\'s MR files', async ({page}) => {
   await boot(page, {mr:false});
+  await listen(page);
+  const mixed = page.locator('[data-gc-verdict="listen:mixed"] [data-gc-ear-verdict]');
+  await mixed.locator('summary').click();
+  await expect(mixed.locator('[data-gc-remr-none]')).toBeVisible();
   await report(page);
   const card = page.locator('[data-growth-changes-card]');
   await card.locator('[data-gc-excluded] summary').click();
@@ -162,9 +173,6 @@ test('no MR file on the song: says so and links to the song\'s MR files', async 
   const link = s2.locator('[data-gc-remr-link]');
   await expect(link).toHaveAttribute('href', '#/song/s2?tab=ar');
   expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  const mixed = page.locator('[data-gc-verdict="listen:mixed"] [data-gc-ear-verdict]');
-  await mixed.locator('summary').click();
-  await expect(mixed.locator('[data-gc-remr-none]')).toBeVisible();
   // The link opens the song on 레퍼런스 (its MR files), once: the address goes back to the plain song page.
   await link.click();
   await expect(page.locator('[data-tab=ar]')).toHaveAttribute('aria-selected', 'true');

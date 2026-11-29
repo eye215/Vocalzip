@@ -137,10 +137,19 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   // (c) 선생님 지적 배지: what was retired as 이제 됐어요, newest first, apart from the numbers.
   await expect(host(page).locator('[data-badge] strong')).toHaveText(['고음에서 턱 내리기', '12마디 숨 미리 마시기']);
   await expect(host(page).locator('[data-badge] small')).toHaveText(['지금 이 순간 · 11.18 (수) 몸에 붙었어요', 'This Is the Moment · 11.14 (토) 몸에 붙었어요']);
+  // The new light design (성장 합치기 1): the Lv mark is the gradient pill of 요약's 단계 card, the cards are white R22,
+  // 점수는 이렇게 쌓여요 is folded until opened, every chip/segment colour is of the purple family (no green/amber/blue).
+  expect(await host(page).locator('.lv-pill').evaluate(e => getComputedStyle(e).backgroundImage)).toContain('linear-gradient');
+  expect(await host(page).locator('.lv-card').evaluateAll(els => [...new Set(els.map(e => getComputedStyle(e).borderRadius + ' ' + getComputedStyle(e).backgroundColor))])).toEqual(['22px rgb(255, 255, 255)']);
+  await expect(host(page).locator('[data-lv-how]')).not.toHaveAttribute('open', '');
+  await host(page).locator('[data-lv-how] > summary').click();
+  await expect(host(page).locator('[data-lv-how] li').first()).toBeVisible();
+  expect((await host(page).locator('[data-lv-how] > summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await host(page).evaluate(el => [...el.querySelectorAll('.lv-tile *, .lv-rm-chip, .lv-keep, .lv-keepline')].map(e => getComputedStyle(e).color).filter(c => /rgb\((35, 133, 92|20, 125, 86|6, 118, 71|138, 90, 0)\)/.test(c)))).toEqual([]);
   // Light screen, 44px targets, nothing wider than the screen.
   expect(await page.evaluate(() => getComputedStyle(document.body).colorScheme)).not.toBe('dark');
   await expect(page.locator('body')).not.toHaveClass(/vz-set-run/);
-  for (const [width, height] of SIZES) {
+  for (const [width, height] of [...SIZES, [320, 700], [430, 932]]) {
     await page.setViewportSize({width, height});
     await targets(host(page).locator('.lv-tile,button'));
     await noOverflow(page);
@@ -187,7 +196,7 @@ test('an area: the next step in plain words, "3번 중 n번 했어요", recent v
   await expect(host(page).locator('[data-lv-steps] li').nth(2)).not.toContainText('재는 연습 준비 중');
   // What measures it, and the way into 오늘의 연습 고르기.
   await expect(host(page).locator('[data-lv-exercise] li')).toHaveText(['음 따라 부르기음감 · 마이크를 켜고 할 때만 재요', '스케일 따라 부르기음감 · 마이크를 켜고 할 때만 재요']);
-  for (const [width, height] of SIZES) { await page.setViewportSize({width, height}); await targets(host(page).locator('button')); await noOverflow(page); }
+  for (const [width, height] of [...SIZES, [320, 700], [430, 932]]) { await page.setViewportSize({width, height}); await targets(host(page).locator('button')); await noOverflow(page); }
   await page.setViewportSize({width:390, height:844});
   // 오늘의 연습 편집: today's list, where the set is changed.
   await host(page).getByRole('button', {name:'오늘의 연습 편집'}).click();
@@ -229,6 +238,72 @@ test('an area: the next step in plain words, "3번 중 n번 했어요", recent v
   await to(page, '#/levels/high');
   await expect(host(page).locator('[data-lv-guard]')).toHaveText('가장 높은 음이나 큰 소리를 세는 것이 아니에요. 목이 불편한 날은 건너뛰어도 돼요.');
   expect((await plans(page, 'skill-step')).map(p => p.id)).toEqual(['skill-step:pitch:1']);
+});
+
+// 성장 합치기 (2026-11-29): 단계 (+ areas), 다음 연습 and 소리 길 흔적 are 성장 screens — 성장 lit, except when they are
+// opened from 오늘 (its 단계 chips): then 오늘 stays lit along the way. A cold load (a pasted link) is 성장's.
+test('the bottom tab: 단계 · its areas · 소리 길 흔적 · 다음 연습 light 성장, or 오늘 when opened from 오늘; #/roadmap leads to 단계', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  const lit = tab => expect(page.locator('.v-nav a[aria-current="page"]')).toHaveAttribute('data-nav', tab);
+  // Cold load of each address: 성장.
+  await boot(page, rich(), {hash:'#/levels'});
+  for (const [hash, url] of [['#/levels', /#\/levels$/], ['#/levels/path', /#\/levels\/path$/], ['#/voice-path', /#\/voice-path$/], ['#/next-practice', /#\/next-practice$/], ['#/roadmap', /#\/levels$/]]) {
+    await to(page, hash); await page.reload();
+    await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+    await expect(page, hash).toHaveURL(url);
+    await lit('growth');
+  }
+  // From 오늘: the 단계 chip → 단계 → an area → 소리 길 흔적, 오늘 lit all the way; 뒤로 keeps it.
+  await to(page, '#/home');
+  await lit('home');
+  await chip(page).click();
+  await expect(page).toHaveURL(/#\/levels$/);
+  await lit('home');
+  await tile(page, 'path').click();
+  await expect(page).toHaveURL(/#\/levels\/path$/);
+  await lit('home');
+  await host(page).locator('[data-lv-voice-path-link]').click();
+  await expect(page).toHaveURL(/#\/voice-path$/);
+  await lit('home');
+  await page.goBack(); await expect(page).toHaveURL(/#\/levels\/path$/); await lit('home');
+  await to(page, '#/home'); await to(page, '#/next-practice'); await expect(page).toHaveURL(/#\/next-practice$/); await lit('home');
+  await to(page, '#/home'); await to(page, '#/roadmap'); await expect(page).toHaveURL(/#\/levels$/); await lit('home');
+  // From 성장 (요약's 단계 card): 성장 lit on 단계, its area and 소리 길 흔적; the bottom 오늘 then lights 오늘 again.
+  await to(page, '#/vocal-growth');
+  await lit('growth');
+  await page.locator('[data-gme-lv]').click();
+  await expect(page).toHaveURL(/#\/levels$/);
+  await lit('growth');
+  await to(page, '#/levels/path'); await lit('growth');
+  await host(page).locator('[data-lv-voice-path-link]').click();
+  await expect(page).toHaveURL(/#\/voice-path$/); await lit('growth');
+  await to(page, '#/vocal-growth'); await to(page, '#/next-practice'); await lit('growth');
+  await page.locator('.v-nav a[data-nav="home"]').click();
+  await expect(page).toHaveURL(/#\/home$/); await lit('home');
+});
+
+test('소리 길 › 소리 길 흔적 (시험판): a row on the area page leads into it; the other areas have none', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, rich(), {hash:'#/levels/path'});
+  const card = host(page).locator('[data-lv-voice-path]');
+  await expect(card).toBeVisible();
+  const link = card.locator('[data-lv-voice-path-link]');
+  await expect(link).toHaveAttribute('href', '#/voice-path');
+  await expect(link).toContainText('소리 길 흔적');
+  await expect(link.locator('.lv-trial')).toHaveText('시험판');
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // Before 단계 기준 (after 최근 기록), on the area page only.
+  expect(await host(page).locator(':scope > section').evaluateAll(els => els.map(e => Object.keys(e.dataset).find(k => k.startsWith('lv')) || ''))).toEqual(['lvArea', 'lvNext', 'lvRecent', 'lvVoicePath', 'lvSteps', 'lvExercise']);
+  for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:844}); await noOverflow(page); }
+  await link.click();
+  await expect(page).toHaveURL(/#\/voice-path$/);
+  await expect(page.locator('#top h1')).toHaveText('소리 길 흔적');
+  // No recordings on this device: the empty-state card with its one action.
+  const empty = page.locator('[data-vp-empty]');
+  await expect(empty.locator('strong')).toHaveText('곡에 연결된 녹음이 아직 없어요');
+  await expect(empty.getByRole('link', {name:'곡 녹음하기'})).toHaveAttribute('href', '#/record');
+  for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:844}); await noOverflow(page); }
+  for (const area of ['pitch', 'sustain', 'range']) { await to(page, '#/levels/' + area); await expect(host(page).locator('[data-lv-area="' + area + '"]')).toBeVisible(); await expect(host(page).locator('[data-lv-voice-path]')).toHaveCount(0); }
 });
 
 test('기준표 보기: the whole table and my numbers as plain text, 복사 copies it', async ({page}) => {

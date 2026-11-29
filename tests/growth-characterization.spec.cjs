@@ -133,8 +133,7 @@ async function collect(page, monthKeys) {
   // 연구소 (phase 4): the state words of its rows. The former 보컬 트레이닝 content left 성장 (practice is on 오늘 ›
   // 연습하기); the numbers that tab showed are pinned from where they are worked out (practiceNumbers).
   await go(page, '#/growth-report', '[data-lab-tool="reports"]');
-  await expect(page.locator('[data-lab-state="take"]')).toBeVisible();
-  await expect(page.locator('[data-lab-state="precision-report"]')).toBeVisible();
+  await expect(page.locator('[data-lab-state="basis"]')).toBeVisible();
   out.labStates = await page.locator('[data-lab-state]').evaluateAll(els => els.map(e => [e.dataset.labState, e.textContent, e.dataset.state]));
   out.practiceNumbers = await page.evaluate(async () => {
     const items = await VZ.media.list(), gone = VZ.db.deleted?.practices || [];
@@ -155,6 +154,11 @@ async function collect(page, monthKeys) {
   expect(page.__errors).toEqual([]);
   return out;
 }
+// 성장 하위 화면 합치기 (2026-11-29): 리포트 keeps 보관함 · 발성 정밀 측정 · 분석 기준 · 연습 시간. The rows of what moved
+// (녹음 하나 분석 → a recording's screen, 소리 길 흔적 → 단계, 발성 정밀 리포트 · MR로 다시 분석 → 곡 분석, 귀와 숫자 →
+// 듣고 고르기) are gone from it, and 보관함 counts the kept monthly reports too now: the rows still there with the same
+// meaning must say what they said.
+const LAB_KEPT = ['precision', 'basis'];
 const leaves = v => v == null || typeof v !== 'object' ? 1 : Object.values(v).reduce((n, x) => n + leaves(x), 0);
 for (const [zone, label] of [['Asia/Seoul', 'Korea time'], ['UTC', 'UTC']]) test.describe(label, () => {
   test.use({timezoneId:zone, locale:'ko-KR', viewport:{width:390, height:844}});
@@ -175,8 +179,8 @@ for (const [zone, label] of [['Asia/Seoul', 'Korea time'], ['UTC', 'UTC']]) test
     const n = Object.keys(stored[zone].monthly).length, byKey = list => list.slice().sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     const was = {...stored[zone], overallScreen:stored[zone].overallScreen.slice(7),
       monthly:Object.fromEntries(Object.entries(stored[zone].monthly).map(([k, v]) => [k, v.slice(10 + n)])),
-      weekly:Object.fromEntries(Object.entries(stored[zone].weekly).map(([k, v]) => [k, v.slice(6)])), labStates:byKey(stored[zone].labStates)};
-    const now = {...got, labStates:byKey(got.labStates)};
+      weekly:Object.fromEntries(Object.entries(stored[zone].weekly).map(([k, v]) => [k, v.slice(6)])), labStates:byKey(stored[zone].labStates.filter(([k]) => LAB_KEPT.includes(k)))};
+    const now = {...got, labStates:byKey(got.labStates.filter(([k]) => LAB_KEPT.includes(k)))};
     for (const key of Object.keys(was)) expect(now[key], key).toEqual(was[key]);
     expect(Object.keys(got).sort()).toEqual(Object.keys(stored[zone]).sort());
   });

@@ -1,18 +1,77 @@
-.precision-report{max-width:560px;margin:auto;padding-bottom:180px;word-break:keep-all;color:var(--vz-color-primary)}
-.precision-report .pr-card{margin:12px 0;padding:16px;background:var(--vz-color-surface,#fff);border-radius:20px}
-.precision-report h2{font-size:18px;line-height:26px;margin:0 0 12px}.precision-report h3{font-size:16px;line-height:22px}
-.precision-report p,.precision-report dd,.precision-report dt{font-size:14px;line-height:20px}
-.precision-report .pr-meta{font-size:12px;line-height:18px;color:var(--vz-color-ink-muted)}
-.precision-report .pr-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px 0;scrollbar-width:thin}
-.precision-report .pr-tabs button{flex:none;min-height:44px;border:0;border-radius:99px;padding:8px 14px;background:transparent;color:var(--vz-color-ink-secondary);font:600 14px/20px inherit}
-.precision-report .pr-tabs button[aria-selected=true]{background:var(--vz-color-selected-bg);color:var(--vz-color-accent)}
-.precision-report .pr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.precision-report .pr-grid>div{padding:12px;border-radius:16px;background:var(--vz-color-accent-soft)}
-.precision-report dl{margin:0}.precision-report dd{margin:8px 0 0}.precision-report strong{font-variant-numeric:tabular-nums}
-.precision-report label{display:grid;gap:8px;margin:12px 0;font-size:13px}
-.precision-report input,.precision-report select{box-sizing:border-box;max-width:100%;width:100%;min-height:52px;border:0;border-radius:15px;padding:12px;font:inherit;background:var(--vz-color-input,#F2EFF7)}
-.precision-report button.btn{min-height:52px;border-radius:16px}.precision-report .pr-actions{display:grid;gap:8px;margin:12px 0}
-.precision-report svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}.precision-report svg .pr-line{stroke:var(--vz-color-accent);stroke-width:2;fill:none}.precision-report svg text{font:11px system-ui;fill:var(--vz-color-ink-muted)}
-.precision-report .pr-table-wrap{overflow:auto}.precision-report table{width:100%;border-collapse:collapse;font-size:12px;line-height:18px}.precision-report th,.precision-report td{padding:8px;text-align:left;border-bottom:1px solid var(--vz-color-line,#E8E4F0)}
-.precision-report .pr-held{border-radius:16px;background:var(--vz-color-accent-soft);padding:12px;font-size:13px;line-height:20px}
-.precision-report [role=alert]{color:var(--vz-color-danger,#C93A3A)}
-@media(min-width:768px){.precision-report{max-width:1040px}.precision-report .pr-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.precision-report .pr-card{margin:0 0 12px}}
+/* 발성 정밀 리포트 (#/precision-report, app/precision-report-ui.js): the 성장 sub-screen design (2026-11-29) — white
+ * cards R22, purple only, pill tabs without a track, #F2EFF7 inputs with a Phosphor caret, one gradient primary
+ * (이 구간 분석), #EFE8FC secondaries, folds with a caret instead of ▶, an empty-state card, 44px targets. */
+body[data-vz-route=precision-report]{background:var(--vz-color-canvas,#F7F5FB)}
+.precision-report{max-width:560px;margin:auto;padding-bottom:180px;color:#101828;word-break:keep-all;overflow-wrap:anywhere}
+.precision-report .pr-card{box-sizing:border-box;min-width:0;margin:0 0 14px;padding:16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.precision-report h2{margin:0 0 10px;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em;color:#101828}
+.precision-report h3{margin:12px 0 4px;font-size:15px;line-height:22px;font-weight:800}
+.precision-report p,.precision-report dd,.precision-report dt{font-size:14px;line-height:20px;color:#475467}
+.precision-report p{margin:6px 0 0}
+.precision-report .pr-lead{margin:0}
+.precision-report .pr-meta{font-size:12px;line-height:18px;color:#667085}
+.precision-report figure{margin:12px 0 0}
+.precision-report figcaption{font-size:13px;line-height:18px;font-weight:700;color:#475467}
+/* Folds: 자세히 (gray, small) and the row folds (기존 녹음 분석하기 · 측정값과 알고리즘 보기). */
+.precision-report details>summary{list-style:none;cursor:pointer}
+.precision-report details>summary::-webkit-details-marker{display:none}
+.precision-report details>summary i{flex:none;color:#7A32F5;transition:transform .15s}
+.precision-report details[open]>summary i{transform:rotate(180deg)}
+.precision-report .pr-more>summary{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#667085;font-size:13px;font-weight:700}
+.precision-report .pr-more>p{margin:0 0 4px;font-size:13px;color:#667085}
+.precision-report .pr-fold{margin:4px 0 0;border-top:1px solid #F3EEFC}
+.precision-report .pr-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;font-size:15px;font-weight:800;color:#101828}
+.precision-report .pr-fold-sub>summary{font-size:14px;font-weight:700;color:#344054}
+.precision-report .pr-fold>summary:focus-visible,.precision-report .pr-more>summary:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:12px}
+.precision-report pre{margin:0 0 8px;padding:12px;border-radius:14px;background:#F7F5FB;font-size:12px;line-height:18px;color:#475467}
+/* Pill tabs: only the selected one is a pill, no track behind them. */
+.precision-report .pr-tabs{display:flex;gap:2px;margin:0 0 12px;padding:2px 0;overflow-x:auto;scrollbar-width:none}
+.precision-report .pr-tabs::-webkit-scrollbar{display:none}
+.precision-report .pr-tabs button{flex:none;min-height:44px;margin:0;padding:0 14px;border:0;border-radius:99px;background:transparent;color:#667085;font:inherit;font-size:14px;line-height:20px;font-weight:700;cursor:pointer}
+.precision-report .pr-tabs button[aria-selected=true]{background:#EFE8FC;color:#5B1FC2;font-weight:800}
+.precision-report .pr-tabs button:focus-visible{outline:2px solid #DCC4FF;outline-offset:-2px}
+/* Measurement tiles */
+.precision-report .pr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.precision-report .pr-grid>div{min-width:0;padding:10px 12px;border-radius:14px;background:#F6F3FB}
+.precision-report dl{margin:0}.precision-report dt{font-size:13px;line-height:18px;color:#667085;font-weight:700}
+.precision-report dd{margin:2px 0 0}.precision-report dd p{margin:2px 0 0}
+.precision-report strong{color:#101828;font-size:15px;line-height:21px;font-weight:800;font-variant-numeric:tabular-nums}
+/* Inputs */
+.precision-report label{display:grid;gap:8px;margin:14px 0;font-size:13px;line-height:18px;font-weight:700;color:#344054}
+.precision-report label[hidden]{display:none}
+.precision-report input:not([type=checkbox]),.precision-report select{box-sizing:border-box;width:100%;max-width:100%;min-height:48px;margin:0;padding:0 14px;border:0;border-radius:14px;background:#F2EFF7;color:#101828;font:inherit;font-size:16px;font-weight:600}
+.precision-report input::placeholder{color:#98A2B3;font-weight:500}
+.precision-report input:focus-visible,.precision-report select:focus-visible{outline:2px solid #DCC4FF;outline-offset:0}
+.precision-report .pr-select{position:relative;display:block;min-width:0}
+.precision-report .pr-select select{appearance:none;-webkit-appearance:none;padding-right:40px;text-overflow:ellipsis}
+.precision-report .pr-select i{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#7A32F5;font-size:16px;pointer-events:none}
+.precision-report .pr-check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+.precision-report .pr-check input{flex:none;width:22px;height:22px;margin:0;accent-color:#7A32F5}
+.precision-report .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.precision-report .two label{margin:6px 0}
+/* Buttons: one gradient primary, #EFE8FC secondaries */
+.precision-report .btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:48px;margin:0;padding:0 16px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:15px;font-weight:800;text-decoration:none;box-shadow:none;cursor:pointer}
+.precision-report .btn.pr-primary{margin-top:12px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;box-shadow:0 8px 18px rgba(122,50,245,.25)}
+.precision-report .btn:disabled{opacity:.55;cursor:default}
+.precision-report .btn[hidden]{display:none}
+.precision-report .btn:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px}
+.precision-report a.btn.block{margin-top:12px}
+.precision-report [data-pr-cancel]{margin-top:10px}
+.precision-report .pr-actions{display:grid;gap:8px;margin:12px 0}
+.precision-report [data-pr-status]:empty,.precision-report [data-pr-error]:empty,.precision-report [data-pr-ai-status]:empty{display:none}
+.precision-report [data-pr-status]{margin-top:10px;font-size:13px;color:#5B1FC2;font-weight:700}
+.precision-report [role=alert]{margin:10px 0 0;padding:10px 12px;border-radius:14px;background:#EFE8FC;color:#5B1FC2;font-size:13px;font-weight:700}
+.precision-report [data-pr-ai-output]{white-space:pre-wrap;font-size:14px;line-height:21px;color:#101828}
+/* Empty state */
+.precision-report .pr-empty{display:grid;justify-items:center;gap:4px;padding:14px 8px 4px;text-align:center}
+.precision-report .pr-empty>i{display:grid;place-items:center;width:44px;height:44px;margin-bottom:4px;border-radius:14px;background:#EFE8FC;color:#7A32F5;font-size:22px}
+.precision-report .pr-empty strong{font-size:15px}
+.precision-report .pr-empty p{margin:0;font-size:13px;color:#667085}
+/* Charts and tables */
+.precision-report svg{display:block;width:100%;height:auto;max-height:220px;overflow:visible}.precision-report svg .pr-line{stroke:#7A32F5;stroke-width:2;fill:none}.precision-report svg text{font:11px system-ui;fill:#98A2B3}
+.precision-report .pr-table-wrap{overflow:auto}.precision-report table{width:100%;border-collapse:collapse;font-size:12px;line-height:18px}.precision-report th,.precision-report td{padding:8px;text-align:left;border-bottom:1px solid #F3EEFC}
+.precision-report .pr-held{margin-top:8px;border-radius:14px;background:#EFE8FC;padding:12px;font-size:13px;line-height:20px;color:#5B1FC2}
+.precision-report article{padding:8px 0;border-bottom:1px solid #F3EEFC}
+@media(max-width:359px){.precision-report .pr-card{padding:14px}.precision-report .two{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:768px){.precision-report{max-width:1040px}.precision-report .pr-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.precision-report .pr-card{margin:0 0 14px}}
+@media(prefers-reduced-motion:reduce){.precision-report details>summary i{transition:none}}

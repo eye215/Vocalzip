@@ -123,10 +123,11 @@ test('the practice screens belong to 오늘: opened from 연습하기 the 오늘
   await homeLit(page);
   await to(page, '#/home');
   await expect(section(page)).toBeVisible();
-  // 내 로드맵 (it took the place of 노래 연습실 and 보컬 트레이닝; reached from 성장, opened here by its address).
+  // 내 로드맵 (it took the place of 노래 연습실 and 보컬 트레이닝): since the 성장 merge (합치기 1) it is part of 단계 —
+  // its old address, opened from 오늘, lands there (replaced) and 오늘 stays lit (단계 opened from 오늘).
   await to(page, '#/roadmap');
-  await expect(page).toHaveURL(/#\/roadmap$/);
-  await expect(page.locator('#top h1')).toHaveText('내 로드맵');
+  await expect(page).toHaveURL(/#\/levels$/);
+  await expect(page.locator('#top h1')).toHaveText('단계');
   await expect(page.locator('[data-roadmap]')).toBeVisible();
   await homeLit(page);
   await back();
@@ -150,25 +151,41 @@ test('the practice screens belong to 오늘: opened from 연습하기 the 오늘
   await homeLit(page);
 });
 
-test('내 로드맵 from the analysed recordings: what to fix with its exercise (first in 오늘의 연습), all eight areas, the old 노래 연습실 submissions kept', async ({page}) => {
+test('내 로드맵 (now on 단계) from the analysed recordings: what to fix with its exercise (first in 오늘의 연습), all eight areas, the old 노래 연습실 submissions kept', async ({page}) => {
   await boot(page);
-  await to(page, '#/roadmap');
-  const road = page.locator('[data-roadmap]');
+  await to(page, '#/levels');
+  const lv = page.locator('[data-lv-host]'), road = lv.locator('[data-roadmap]');
+  // 단계's order: the Lv card, then 지금 손볼 곳, then the eight 기본기.
+  expect(await lv.locator(':scope > section').evaluateAll(els => els.slice(0, 3).map(e => e.matches('[data-lv-level]') ? 'level' : e.matches('[data-roadmap]') ? 'focus' : e.matches('[data-lv-skills]') ? 'skills' : '?'))).toEqual(['level', 'focus', 'skills']);
+  await expect(road.locator('h2')).toHaveText('지금 손볼 곳');
   await expect(road.locator('[data-rm-basis]')).toContainText('최근 분석된 녹음 6개');
   const focus = road.locator('[data-rm-focus]').first(), area = await focus.getAttribute('data-rm-focus');
   await expect(focus.locator('.rm-from')).toHaveText('녹음에서');
   await expect(focus.locator('[data-rm-why]')).toContainText('최근 녹음에서');
-  await expect(road.locator('[data-rm-area="' + area + '"]')).toHaveAttribute('data-state', 'fix');
-  await expect(road.locator('[data-rm-area]')).toHaveCount(8);
-  expect(await road.locator('[data-rm-area]').evaluateAll(els => els.map(e => e.dataset.rmArea))).toEqual(['breath', 'pitch', 'sustain', 'path', 'range', 'high', 'vibrato', 'rhythm']);
+  // The area status list is the 기본기 tiles: the recordings' word on each one they speak for, all eight in order.
+  await expect(lv.locator('.lv-tile[data-area="' + area + '"]')).toHaveAttribute('data-rm-state', 'fix');
+  await expect(lv.locator('.lv-tile[data-area="' + area + '"] [data-rm-chip]')).toHaveText('손볼 곳');
+  await expect(lv.locator('.lv-tile')).toHaveCount(8);
+  expect(await lv.locator('.lv-tile').evaluateAll(els => els.map(e => e.dataset.area))).toEqual(['breath', 'pitch', 'sustain', 'path', 'range', 'high', 'vibrato', 'rhythm']);
+  expect(await lv.locator('.lv-tile[data-rm-area]').count()).toBe(8);
   // Nothing of 노래 연습실 is lost: its two submissions are one tap away.
-  await expect(road.locator('[data-rm-room]')).toHaveText(/지난 노래 연습실 제출 2개 보기/);
-  expect(await overflow(page)).toEqual({wide:false, over:0});
-  for (const b of await road.locator('a').evaluateAll(els => els.map(e => e.getBoundingClientRect().height))) expect(b).toBeGreaterThanOrEqual(44);
-  // Its exercises are the ones 오늘의 연습 marks 추천 (one per focus), with the recordings' reason.
+  await expect(lv.locator('[data-rm-room]')).toContainText('지난 노래 연습실 제출 2개 보기');
+  for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:844}); expect(await overflow(page), String(w)).toEqual({wide:false, over:0}); }
+  await page.setViewportSize({width:390, height:844});
+  for (const b of await lv.locator('a,button').evaluateAll(els => els.filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().height))) expect(b).toBeGreaterThanOrEqual(44);
+  // 기본기 보기 opens the area; there the full line of the recordings and the same way into 오늘의 연습.
+  await focus.locator('[data-rm-area-link]').click();
+  await expect(page).toHaveURL(new RegExp('#/levels/' + area + '$'));
+  await expect(lv.locator('[data-lv-rec="fix"]')).toContainText('손볼 곳');
+  await expect(lv.locator('[data-lv-focus] .rm-why')).toContainText('최근 녹음에서');
+  await expect(lv.locator('[data-lv-focus] [data-rm-go]')).toHaveText('오늘의 연습 하기');
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/levels$/);
+  // Its exercises are the ones 오늘의 연습 marks 추천 (one per focus), with the recordings' reason; ONE button for both.
   const n = await road.locator('[data-rm-focus]').count();
   expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(2);
-  await focus.getByRole('link', {name:'오늘의 연습 하기'}).click();
+  await expect(road.getByRole('link', {name:'오늘의 연습 하기'})).toHaveCount(1);
+  await road.getByRole('link', {name:'오늘의 연습 하기'}).click();
   await expect(page).toHaveURL(/#\/practice-set$/);
   await expect(page.locator('.pset-row .pset-focus-tag')).toHaveCount(n);
   await expect(page.locator('.pset-row [data-focus-why]').first()).toContainText('최근 녹음에서');
@@ -228,8 +245,8 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   });
   const check = async (name, mark) => { await expect(page.locator(mark).first(), name).toBeVisible(); await page.waitForTimeout(250); const text = await said(); expect(text.match(OLD)?.[0] || '', name).toBe(''); return text; };
   await check('오늘', '.vz-student-home [data-home-practice]');
-  await to(page, '#/roadmap');
-  await check('내 로드맵', '[data-roadmap]');
+  await to(page, '#/levels');
+  await check('단계 · 지금 손볼 곳', '[data-roadmap]');
   await to(page, '#/vocal-growth?period=week');
   await openFold(page, 'next');
   expect(await check('나 · 주', '[data-gm-section="next"]')).toContain('다음 연습');
@@ -253,24 +270,26 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   await expect(page.locator('#top h1')).toHaveText('곡 분석');
   await to(page, '#/growth-report');
   await check('리포트', '[data-lab-tool="reports"]');
-  await to(page, '#/growth-ear');
-  await check('귀와 숫자', '[data-growth-lab-page] [data-lab-rule]');
+  await to(page, '#/growth-ear');                                       // 귀와 숫자 is part of 듣고 고르기 now
+  await check('듣고 고르기', '[data-ls-verdicts]');
   await to(page, '#/growth-basis');
   await check('분석 기준·뺀 것', '[data-lab-basis]');
   await to(page, '#/lab-reports');
-  await check('리포트 보관함', '.vl-reports');
+  await check('보관함', '.vl-reports');
   await to(page, '#/practice-review');
   await check('다음 연습 (AI)', '[data-review]');
   await expect(page.locator('#top h1')).toHaveText('다음 연습'); // one name per thing (성장 개편 안 B 4단계, owner-approved)
+  // 녹음 분석 is now the 녹음 화면's 자세히 (merge 6): the old address opens it there.
   await to(page, '#/analysis/a6');
-  await check('녹음 분석', '[data-ana]');
-  await expect(page.locator('#top h1')).toHaveText('녹음 분석');
+  await expect(page).toHaveURL(/#\/take\/a6\?detail=1&from=growth$/);
+  await check('녹음 · 자세히', '[data-recd-ana-more][open]');
+  await expect(page.locator('#top h1')).toHaveText('녹음');
   await to(page, '#/practice-stats');
   await check('연습 시간', '.growth-shell');
   await expect(page.locator('#top h1')).toHaveText('연습 시간');
 });
 
-for (const [width, height] of [[820, 1180], [1180, 820]]) test('iPad ' + width + ' × ' + height + ': 연습하기 sits in the main column of 오늘; 연구소 shows its two groups side by side', async ({page}, info) => {
+for (const [width, height] of [[820, 1180], [1180, 820]]) test('iPad ' + width + ' × ' + height + ': 연습하기 sits in the main column of 오늘; 리포트 shows its first two cards side by side', async ({page}, info) => {
   test.skip(info.project.name !== 'chromium-desktop', 'sizes are set explicitly');   // same rule as the other tablet tests (phone projects emulate a phone)
   await page.setViewportSize({width, height});
   await boot(page);
@@ -282,9 +301,10 @@ for (const [width, height] of [[820, 1180], [1180, 820]]) test('iPad ' + width +
   expect(await overflow(page)).toEqual({wide:false, over:0});
   await to(page, '#/growth-report');
   await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
-  const lab = await page.evaluate(() => [...document.querySelectorAll('[data-lab-group]')].map(e => { const b = e.getBoundingClientRect(); return {l:b.left, r:b.right, t:b.top}; }));
+  // 기간 리포트 and AI 종합 side by side; 보관함 · 발성 정밀 측정 · 분석 기준 · 연습 시간 under them.
+  const lab = await page.evaluate(() => [...document.querySelectorAll('[data-gr-card]')].map(e => { const b = e.getBoundingClientRect(); return {l:b.left, r:b.right, t:b.top}; }));
   expect(lab[1].l).toBeGreaterThan(lab[0].r); expect(Math.abs(lab[0].t - lab[1].t)).toBeLessThan(2);
   expect(Math.min(...await page.locator('[data-lab-tool]').evaluateAll(els => els.map(e => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
   expect(await overflow(page)).toEqual({wide:false, over:0});
-  for (const hash of ['#/growth-ear', '#/growth-basis']) { await to(page, hash); await expect(page.locator('[data-lab-rule]')).toBeVisible(); expect(await overflow(page), hash).toEqual({wide:false, over:0}); }
+  for (const [hash, mark] of [['#/growth-basis', '[data-lab-rule]'], ['#/growth-ear', '[data-ls-verdicts]'], ['#/lab-reports', '[data-lr-filter]']]) { await to(page, hash); await expect(page.locator(mark).first()).toBeVisible(); expect(await overflow(page), hash).toEqual({wide:false, over:0}); }
 });

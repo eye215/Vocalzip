@@ -41,7 +41,7 @@ VZ.wireMedia = (host, items) => {
       } else panel._player?.destroy();
     }
     if (e.target.closest('[data-edit]')) VZ.editMedia(item);
-    if (e.target.closest('[data-analyze]')) { row.querySelector('.media-open')._player?.destroy(); VZ.nav('#/analysis/' + encodeURIComponent(item.id)); }
+    if (e.target.closest('[data-analyze]')) { row.querySelector('.media-open')._player?.destroy(); VZ.nav('#/take/' + encodeURIComponent(item.id) + '?detail=1'); }
     if (e.target.closest('[data-download]')) M.download(item).catch(err => VZ.toast('저장하지 못했어요: ' + err.message, 'error'));
     if (e.target.closest('[data-delete]')) {
       const button = e.target.closest('[data-delete]');

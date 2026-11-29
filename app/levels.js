@@ -1,6 +1,8 @@
 /* 단계 (#/levels, #/levels/<area>) — the viewing screens (light) of app/levels-model.js, and what the rest of the app
- * asks of it (VZ.levels): the chips on 오늘 (design-system/student-home-app.js), and the step-up / level-up notice on
- * the completion summary of 오늘의 연습 (app/practice-set.js).
+ * asks of it (VZ.levels). Since the 성장 merge (합치기 1 · 7, 2026-11-29) it is also 내 로드맵 (#/roadmap leads here; the
+ * plan itself is app/roadmap-model.js via VZ.roadmap) and, under 소리 길, the way into 소리 길 흔적 (#/voice-path).
+ * Others ask it for the chips on 오늘 (design-system/student-home-app.js) and the step-up / level-up notice on the
+ * completion summary of 오늘의 연습 (app/practice-set.js).
  *   큰 단계 (Lv + 이름)  꾸준함 only; points are derived from the records each time, nothing about them is stored
  *   기본기 단계          8 areas × 5 steps from what the voice-only exercises of 오늘의 연습 measured
  *   선생님 지적 배지      레슨 지적 retired as 이제 됐어요 / 몸에 붙었어요
@@ -28,7 +30,6 @@ const now=()=>L.level(V.db,env());
 /** 이/가 after a Korean word (by its last syllable's final consonant). */
 const subject=word=>{const c=String(word).trim().charCodeAt(String(word).trim().length-1)-0xAC00;return c>=0&&c<11172&&c%28===0?'가':'이';};
 const areaName=a=>a.title+(a.sub?' · '+a.sub:'');
-const pips=(n,ghost=0)=>'<span class="lv-pips" aria-hidden="true">'+Array.from({length:L.STEPS},(_,i)=>'<i class="'+(i<n?'is-on':i<ghost?'is-ghost':'')+'"></i>').join('')+'</span>';
 const bar=(percent,label)=>'<div class="lv-bar" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><i style="width:'+percent+'%"></i></div>';
 
 /* ---------- what other screens ask ---------- */
@@ -70,53 +71,88 @@ V.levels={
 };
 
 /* ---------- 단계 ---------- */
+// 성장 합치기 1 (2026-11-29): 단계 is also 내 로드맵 (its "지금 손볼 곳" and each area's state from the recordings) and the
+// home of the eight 기본기. Light cards; the Lv mark is the gradient pill of 요약's 단계 card; 5 segments per area.
+const chev='<i class="ph ph-caret-right lv-chev" aria-hidden="true"></i>';
+const segs=(n,ghost=0,cls='')=>'<span class="lv-pips'+cls+'" aria-hidden="true">'+Array.from({length:L.STEPS},(_,i)=>'<i class="'+(i<n?'is-on':i<ghost?'is-ghost':'')+'"></i>').join('')+'</span>';
+const roadmap=()=>{try{return V.roadmap?.()||null;}catch(error){console.error(error);return null;}};
+const RM_WORD=()=>V.roadmapState||{fix:'손볼 곳',ok:'괜찮아요',skill:'기본기',unknown:'아직 몰라요'};
 function levelCard(x){
   const t=x.today;
   return '<section class="lv-card lv-level" data-lv-level aria-labelledby="lv-level-title">'+
-    '<p class="lv-eyebrow">큰 단계 · 꾸준히 한 만큼</p>'+
-    '<h2 id="lv-level-title" class="lv-now"><span class="lv-num" data-lv-num>Lv '+x.level+'</span><span class="lv-name" data-lv-name>'+esc(x.name)+'</span></h2>'+
+    '<header class="lv-head"><p class="lv-eyebrow">큰 단계 · 꾸준히 한 만큼</p></header>'+
+    '<h2 id="lv-level-title" class="lv-now"><span class="lv-pill"><span class="lv-num" data-lv-num>Lv '+x.level+'</span><span class="lv-dot" aria-hidden="true">·</span><span class="lv-name" data-lv-name>'+esc(x.name)+'</span></span></h2>'+
     bar(x.percent,'다음 단계까지')+
     '<p class="lv-sub" data-lv-points>'+x.points+'점'+(x.next==null?' · 가장 높은 단계예요':' · 다음 Lv '+(x.level+1)+' '+esc(x.nextName)+'까지 '+x.toNext+'점')+'</p>'+
     (x.held?'<p class="lv-note" data-lv-held>기록이 줄어 점수는 내려갔지만, 한 번 오른 단계는 그대로예요.</p>':'')+
     '<div class="lv-today" data-lv-today><h3>오늘 받은 점수 <b>'+t.points+'점</b></h3>'+
       (t.parts.length?'<ul class="lv-parts">'+t.parts.map(p=>'<li data-part="'+p.key+'"><span>'+esc(p.text)+'</span><b>+'+p.points+'</b></li>').join('')+'</ul>'+
         (t.capped?'<p class="lv-note">하루에 받는 점수는 '+L.POINTS.dayCap+'점까지예요.</p>':''):
-        '<p class="lv-empty">오늘은 아직 없어요. 오늘의 연습을 하면 점수가 쌓여요.</p>')+'</div>'+
-    '<div class="lv-how" data-lv-how><h3>점수는 이렇게 쌓여요</h3><ul class="lv-parts">'+L.HOW.map(([what,points])=>'<li><span>'+esc(what)+'</span><b>'+esc(points)+'</b></li>').join('')+'</ul>'+
-      '<p class="lv-note">하루 최대 '+L.POINTS.dayCap+'점이에요. 연습 시간과 녹음 길이는 점수가 아니에요. 기록을 지우면 점수도 그만큼 줄지만, 한 번 오른 단계는 내려가지 않아요.</p></div>'+
+        '<p class="lv-quiet">오늘은 아직 없어요. 오늘의 연습을 하면 점수가 쌓여요.</p>')+'</div>'+
+    '<details class="lv-how lv-fold" data-lv-how><summary><span>점수는 이렇게 쌓여요</span><i class="ph ph-caret-down" aria-hidden="true"></i></summary><ul class="lv-parts">'+L.HOW.map(([what,points])=>'<li><span>'+esc(what)+'</span><b>'+esc(points)+'</b></li>').join('')+'</ul>'+
+      '<p class="lv-note">하루 최대 '+L.POINTS.dayCap+'점이에요. 연습 시간과 녹음 길이는 점수가 아니에요. 기록을 지우면 점수도 그만큼 줄지만, 한 번 오른 단계는 내려가지 않아요.</p></details>'+
     '</section>';
 }
-function tile(a){
+/** 지금 손볼 곳 (내 로드맵): the top two with what they practise; ONE 오늘의 연습 하기 for both (they go first in the set). */
+function focusHtml(f,i){
+  const D=window.VzipDailySet,e=D?.exercise?.(f.exercise),on=V.roadmapIsOn?V.roadmapIsOn(f.exercise):true;
+  return '<li class="rm-focus" data-rm-focus="'+esc(f.area)+'"><div class="rm-focus-head"><span class="rm-num" aria-hidden="true">'+(i+1)+'</span><strong>'+esc(f.title)+'</strong>'+
+    '<span class="rm-from">'+(f.from==='recording'?'녹음에서':'기본기에서')+'</span></div>'+
+    '<p class="rm-why" data-rm-why>'+esc(f.why)+'</p>'+
+    (f.goal?'<p class="rm-goal"><b>목표</b> '+esc(f.goal)+'</p>':'')+
+    '<p class="rm-ex" data-rm-ex><i class="ph ph-barbell" aria-hidden="true"></i><span>'+esc(e?.title||f.exercise)+(f.step?' · 기본기 '+f.step+'단계 도전':'')+'</span><small>'+(on?'오늘의 연습에 먼저 들어가요':'오늘의 연습 편집에서 꺼 두었어요')+'</small></p>'+
+    '<a class="lv-btn2" href="#/levels/'+encodeURIComponent(f.area)+'" data-rm-area-link>기본기 보기'+chev+'</a></li>';
+}
+function focusCard(r){
+  if(!r)return '';
+  const b=r.basis;
+  const basis='<p class="lv-basis" data-rm-basis>'+(b.enough?'최근 분석된 녹음 '+b.count+'개'+(b.range?' · 음역 '+esc(b.range):'')+'를 보고 정했어요. 새 녹음이 분석되면 바로 다시 정해요.':
+    '분석된 녹음이 3개를 넘으면 녹음을 보고 정해요'+(b.count?' (지금 '+b.count+'개)':'')+'. 그 전에는 기본기 기록으로 정해요.')+'</p>';
+  const record='<a class="lv-row" href="#/record" data-rm-record><span class="lv-row-main"><strong>곡 녹음하기</strong><small>음정·지속음·비브라토·호흡은 녹음에서, 나머지는 오늘의 연습에서 재요</small></span>'+chev+'</a>';
+  const body=r.focus.length?'<ol class="rm-focus-list">'+r.focus.map(focusHtml).join('')+'</ol>'+
+      '<a class="lv-btn1" href="#/practice-set" data-rm-go><i class="ph ph-play" aria-hidden="true"></i>오늘의 연습 하기</a>'+record:
+    '<div class="lv-emptycard" data-rm-empty><span class="lv-empty-ico" aria-hidden="true"><i class="ph ph-compass"></i></span><strong>아직 손볼 곳을 정할 기록이 없어요</strong>'+
+      '<p>곡을 녹음하거나 오늘의 연습을 해 보세요.</p><a class="lv-btn2" href="#/record"><i class="ph ph-microphone" aria-hidden="true"></i>곡 녹음하기</a></div>';
+  return '<section class="lv-card lv-focus" data-roadmap aria-labelledby="lv-focus-title"><header class="lv-head"><h2 id="lv-focus-title">지금 손볼 곳</h2></header>'+basis+body+
+    '<p class="lv-note rm-note">녹음의 숫자로 고르는 연습 안내예요. 목소리를 평가하거나 진단하는 것이 아니에요. 목이 아프면 쉬어 주세요.</p></section>';
+}
+function tile(a,rm){
   let big,small,ghost=0;
   if(a.state==='step'){big='<strong>'+a.step+' / '+L.STEPS+'<small>단계</small></strong>';
     small=a.next?.due?'다음 연습을 마치면 '+a.next.step+'단계':a.step?(a.keeping?'요즘도 유지 중':'최근 '+L.RULES.keepDays+'일엔 기록이 없어요'):'아직 1단계 전이에요';}
   else if(a.state==='calibrating'){big='<strong class="is-word">기준 맞추는 중</strong>';small=a.day+'일째'+(a.estimate?' · 지금은 '+a.estimate+'단계쯤':'');ghost=a.estimate;}
-  // Not measured yet: one quiet word (UI 정리 2차) — the card's line above already says where it is measured, so eight
-  // tiles do not repeat "아직 안 쟀어요 · 오늘의 연습에서 재요".
+  // Not measured yet: one quiet word (UI 정리 2차) — the card's line above already says where it is measured.
   else if(a.state==='ready'){big='<strong class="is-word">아직</strong>';small='';}
   else{big='<strong class="is-word">준비 중</strong>';small='재는 연습을 준비 중이에요';}
   const said=a.state==='step'?a.step+'단계'+(a.keeping?', 요즘도 유지 중':''):a.state==='calibrating'?'기준 맞추는 중 '+a.day+'일째':a.state==='ready'?'아직 재지 않았어요':'재는 연습을 준비 중이에요';
-  return '<li><a class="lv-tile" href="#/levels/'+a.id+'" data-area="'+a.id+'" data-state="'+a.state+'"'+(a.keeping?' data-keeping':'')+' aria-label="'+esc(areaName(a)+', '+said+', 자세히 보기')+'">'+
+  // 내 로드맵's word for the area, when the recordings say something about it (손볼 곳 · 괜찮아요).
+  const rs=rm?.state||'',word=['fix','ok'].includes(rs)?RM_WORD()[rs]:'';
+  return '<li><a class="lv-tile" href="#/levels/'+a.id+'" data-area="'+a.id+'" data-state="'+a.state+'"'+(rs?' data-rm-area="'+esc(a.id)+'" data-rm-state="'+esc(rs)+'"':'')+(a.keeping?' data-keeping':'')+
+    ' aria-label="'+esc(areaName(a)+', '+said+(word?', 녹음에서 '+word:'')+', 자세히 보기')+'">'+
     '<span class="lv-tile-name">'+esc(a.title)+(a.sub?'<small>'+esc(a.sub)+'</small>':'')+(a.keeping?'<i class="ph ph-check-circle lv-keep" aria-hidden="true"></i>':'')+'</span>'+
-    big+pips(a.step,ghost)+'<span class="lv-tile-sub" data-tile-sub>'+esc(small)+'</span></a></li>';
+    big+segs(a.step,ghost)+'<span class="lv-tile-sub" data-tile-sub>'+esc(small)+'</span>'+(word?'<span class="lv-rm-chip" data-rm-chip="'+esc(rs)+'">'+esc(word)+'</span>':'')+'</a></li>';
 }
 function badgesCard(){
   const rows=L.badges(V.db);
-  return '<section class="lv-card" data-lv-badges aria-labelledby="lv-badges-title"><h2 id="lv-badges-title">선생님 지적 배지</h2>'+
-    '<p class="lv-basis">레슨에서 들은 지적 가운데 “이제 됐어요”로 넘긴 것들이에요. 숫자와는 따로 모아요.</p>'+
+  return '<section class="lv-card" data-lv-badges aria-labelledby="lv-badges-title"><header class="lv-head"><h2 id="lv-badges-title">선생님 지적 배지</h2>'+(rows.length?'<span>'+rows.length+'개</span>':'')+'</header>'+
+    '<p class="lv-basis">레슨 지적 가운데 “이제 됐어요”로 넘긴 것들이에요. 숫자와는 따로 모아요.</p>'+
     (rows.length?'<ul class="lv-badges">'+rows.map(b=>'<li class="lv-badge" data-badge><span class="lv-badge-mark" aria-hidden="true"><i class="ph ph-seal-check"></i></span><span class="lv-badge-copy"><strong>'+esc(b.text)+'</strong>'+
       '<small>'+esc([b.song,b.date?day(b.date)+' 몸에 붙었어요':''].filter(Boolean).join(' · '))+'</small></span></li>').join('')+'</ul>':
       '<p class="lv-empty">아직 없어요. 곡 화면의 레슨 지적에서 “이제 됐어요”를 고르면 여기에 모여요.</p>')+'</section>';
 }
+function moreCard(){
+  const rooms=(V.db.practices||[]).filter(p=>p?.practiceRoom&&!p.practiceRoom.demo&&!(V.db.deleted?.practices||[]).includes(p.id)).length;
+  return '<section class="lv-card lv-more" data-lv-more aria-label="더 보기">'+
+    '<button type="button" class="lv-row" data-lv-sheet><span class="lv-row-main"><strong>기준표 보기</strong><small>모든 단계의 기준과 내 숫자를 글로 봐요</small></span>'+chev+'</button>'+
+    (rooms?'<a class="lv-row" href="#/practice-room" data-rm-room><span class="lv-row-main"><strong>지난 노래 연습실 제출 '+rooms+'개 보기</strong><small>예전 노래 연습실에 낸 것들이에요</small></span>'+chev+'</a>':'')+'</section>';
+}
 function pageHtml(){
-  const x=now(),areas=L.skills(V.db,env());
-  return levelCard(x)+
-    '<section class="lv-card" data-lv-skills aria-labelledby="lv-skills-title"><h2 id="lv-skills-title">기본기</h2>'+
-      '<p class="lv-basis">오늘의 연습에서 목소리만으로 하는 연습을 마이크를 켜고 하면 재요. 기준을 서로 다른 '+L.RULES.days+'일에 채우면 한 단계 올라가고, 한 번 오른 단계는 내려가지 않아요.</p>'+
-      '<ul class="lv-tiles">'+areas.map(tile).join('')+'</ul></section>'+
-    badgesCard()+
-    '<section class="lv-card lv-sheet-card"><h2>기준표</h2><p class="lv-basis">모든 단계의 기준과 지금 내 숫자를 글로 볼 수 있어요. 선생님께 보여 드리거나 기준을 맞출 때 써요.</p>'+
-      '<button type="button" class="btn secondary block" data-lv-sheet><i class="ph ph-list-checks" aria-hidden="true"></i>기준표 보기</button></section>';
+  const x=now(),areas=L.skills(V.db,env()),r=roadmap(),rm=new Map((r?.areas||[]).map(a=>[a.id,a]));
+  return levelCard(x)+focusCard(r)+
+    '<section class="lv-card" data-lv-skills aria-labelledby="lv-skills-title"><header class="lv-head"><h2 id="lv-skills-title">기본기</h2><span>'+areas.length+'가지</span></header>'+
+      '<p class="lv-basis">오늘의 연습을 마이크를 켜고 하면 재요. 서로 다른 '+L.RULES.days+'일에 기준을 채우면 한 단계 올라가고, 내려가지 않아요.</p>'+
+      '<ul class="lv-tiles">'+areas.map(a=>tile(a,rm.get(a.id))).join('')+'</ul></section>'+
+    badgesCard()+moreCard();
 }
 async function copyText(text){
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true;}}catch{}
@@ -154,6 +190,21 @@ function sparkRow(a){
   return '<p class="lv-spark-row" data-lv-spark="'+points.length+'"><svg class="lv-spark" viewBox="0 0 '+w+' '+h+'" aria-hidden="true"><polyline points="'+xy.map(p=>p.join(',')).join(' ')+'"/>'+
     '<circle cx="'+xy.at(-1)[0]+'" cy="'+xy.at(-1)[1]+'" r="2.4"/></svg><small>최근 '+points.length+'일 흐름 · 위로 갈수록 기준에 가까워요</small></p>';
 }
+/** 내 로드맵 on an area's page: what the recordings say about it (one line with its word), and — when it is one of the
+ * places to fix now — why, the goal and the way to 오늘의 연습. */
+function areaRoadmap(id){
+  const r=roadmap();if(!r)return '';
+  const a=r.areas.find(x=>x.id===id),f=r.focus.find(x=>x.area===id);
+  if(!a)return '';
+  // Only what the recordings add: an area they do not measure (or only its 기본기 step) says nothing new here.
+  const said=a.state==='fix'||a.state==='ok'||(a.state==='unknown'&&/녹음/.test(a.line));
+  return (said?'<div class="lv-rec" data-lv-rec="'+esc(a.state)+'"><span class="lv-rm-chip" data-rm-chip="'+esc(a.state)+'">'+esc(RM_WORD()[a.state]||'')+'</span><span>'+esc(a.line)+'</span></div>':'')+
+    (f?'<div class="lv-area-focus" data-lv-focus><p class="rm-why">'+esc(f.why)+'</p>'+(f.goal?'<p class="rm-goal"><b>목표</b> '+esc(f.goal)+'</p>':'')+
+      '<a class="lv-btn1" href="#/practice-set" data-rm-go><i class="ph ph-play" aria-hidden="true"></i>오늘의 연습 하기</a></div>':'');
+}
+/** 소리 길 흔적 (시험판, app/voice-path.js) lives under 소리 길: two takes of a song side by side. */
+const voicePathCard=a=>a.id!=='path'||!window.VzipVoicePath?'':'<section class="lv-card lv-vp" data-lv-voice-path aria-labelledby="lv-vp-title"><header class="lv-head"><h3 id="lv-vp-title">녹음에서 보기</h3></header>'+
+  '<a class="lv-row" href="#/voice-path" data-lv-voice-path-link><span class="lv-row-main"><strong>소리 길 흔적 <span class="lv-trial">시험판</span></strong><small>같은 곡 두 녹음에서 들리는 흔적을 나란히 봐요</small></span>'+chev+'</a></section>';
 function areaHtml(a){
   const head=(()=>{
     if(a.state==='step')return '<p class="lv-state" data-lv-state>'+(a.step?'<strong>'+a.step+'단계</strong>예요':'아직 <strong>1단계 전</strong>이에요')+'</p>'+
@@ -180,16 +231,16 @@ function areaHtml(a){
     '<p class="lv-note">첫 초안이에요. 처음 두 주의 기록을 보고 숫자를 맞춰 가요.</p></section>';
   const names=exerciseNames(a);
   const how='<section class="lv-card" data-lv-exercise><h3>이 연습으로 재요</h3>'+(names.length?'<ul class="lv-ex">'+names.map(e=>'<li><i class="ph ph-microphone" aria-hidden="true"></i><span><strong>'+esc(e.title)+'</strong><small>'+esc(e.group)+' · 마이크를 켜고 할 때만 재요</small></span></li>').join('')+'</ul>'+
-      '<button type="button" class="btn secondary block" data-lv-pick><i class="ph ph-pencil-simple" aria-hidden="true"></i>오늘의 연습 편집</button>':
+      '<button type="button" class="lv-btn2 block" data-lv-pick><i class="ph ph-pencil-simple" aria-hidden="true"></i>오늘의 연습 편집</button>':
       '<p class="lv-say">재는 연습을 준비 중이에요</p><p class="lv-note">'+esc(a.soon)+'</p>')+
     (a.how&&names.length?'<p class="lv-how-to" data-lv-how-to>'+esc(a.how)+'</p>':'')+
     (a.note?'<p class="lv-note" data-lv-guard>'+esc(a.note)+'</p>':'')+'</section>';
   return '<section class="lv-card lv-area-head" data-lv-area="'+a.id+'" data-state="'+a.state+'"><p class="lv-eyebrow">기본기</p><h2>'+esc(a.title)+(a.sub?'<small>'+esc(a.sub)+'</small>':'')+'</h2><p class="lv-basis">'+esc(a.line)+'</p>'+
-    pips(a.step,a.state==='calibrating'?a.estimate:0)+head+(a.limit?'<p class="lv-limit" data-lv-limit><i class="ph ph-info" aria-hidden="true"></i><span>'+esc(a.limit)+'</span></p>':'')+'</section>'+next+recent+steps+how;
+    segs(a.step,a.state==='calibrating'?a.estimate:0)+head+(a.limit?'<p class="lv-limit" data-lv-limit><i class="ph ph-info" aria-hidden="true"></i><span>'+esc(a.limit)+'</span></p>':'')+areaRoadmap(a.id)+'</section>'+next+recent+voicePathCard(a)+steps+how;
 }
-
 let stop=()=>{};
-V.route('levels',{title:r=>L.SKILLS.find(a=>a.id===r.params[0])?.title||'단계',back:true,tab:'home',noSettings:true,
+// A 성장 screen: 성장 lit, but 오늘 when it was opened from 오늘 (its 단계 chips) — app/core.js tabFrom.
+V.route('levels',{title:r=>L.SKILLS.find(a=>a.id===r.params[0])?.title||'단계',back:true,tab:'growth',tabFrom:['home'],noSettings:true,
   render:()=>'<div class="lv" data-lv-host></div>',
   mount(main,r){
     stop();
@@ -198,7 +249,10 @@ V.route('levels',{title:r=>L.SKILLS.find(a=>a.id===r.params[0])?.title||'단계'
       if(!host.isConnected)return;
       try{
         host.dataset.lvView=area?'area':'main';
+        // A repaint (the media list arriving) keeps "점수는 이렇게 쌓여요" as the person left it.
+        const howOpen=!!host.querySelector('[data-lv-how][open]');
         host.innerHTML=area?areaHtml(L.skill(V.db,area.id,env())):pageHtml();
+        if(howOpen)host.querySelector('[data-lv-how]')?.setAttribute('open','');
       }catch(error){console.error(error);host.innerHTML='<p role="alert" class="lv-empty">단계를 불러오지 못했어요. 기록은 그대로 있어요.</p>';return;}
       host.querySelector('[data-lv-sheet]')?.addEventListener('click',sheet);
       host.querySelector('[data-lv-pick]')?.addEventListener('click',()=>{if(V.dailySet?.pick)V.dailySet.pick();else V.nav('#/practice-set');});
