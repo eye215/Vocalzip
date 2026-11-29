@@ -1,23 +1,34 @@
 /* 소리 길 흔적 (시험판) — design guide §26 (성장) recipes: light screen, white R20 cards 16px inside and 12px apart,
  * card title 16/22/600, body 14/20, meta 12/18, field label 13/18/600, inputs #F2EFF7 R15 52px, primary 52px R16,
- * every control at least 44px. Markers are neutral: 비슷함 grey, 다름 accent-soft, 표본 부족 · 잴 수 없음 amber — never
- * green/red, because nothing here is a verdict. One column on phones (320–430), two from 768px. */
+ * every control at least 44px. Markers are neutral: 비슷함 · 표본 부족 · 잴 수 없음 grey, 다름 purple-soft — never
+ * green/red/amber, because nothing here is a verdict (성장 합치기 7: purple family only, R22 cards with the soft shadow). One column on phones (320–430), two from 768px. */
 .vp{display:grid;gap:12px;min-width:0;padding:0 0 46px;overflow-wrap:anywhere;color:var(--vz-color-ink-secondary,#475467);font-size:14px;line-height:20px;letter-spacing:-.02em}
-.vp-note{display:flex;gap:10px;align-items:flex-start;margin:0;padding:14px 16px;border-radius:16px;background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-primary,#344054);font-size:14px;line-height:20px;font-weight:600}
-.vp-note i{flex:none;margin-top:1px;color:var(--vz-color-accent,#7A32F5);font-size:20px}
+.vp-note{display:flex;gap:10px;align-items:flex-start;margin:0;padding:14px 16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06);color:#344054;font-size:14px;line-height:20px;font-weight:600}
+.vp-note i{flex:none;display:grid;place-items:center;width:32px;height:32px;margin-top:-6px;border-radius:50%;background:#EFE8FC;color:#7A32F5;font-size:18px}
 .vp-song{display:flex;align-items:center;gap:8px;min-width:0;margin:4px 4px 0}
-.vp-song strong{min-width:0;color:var(--vz-color-ink,#101828);font-size:18px;line-height:26px;font-weight:700}
-.vp-trial{flex:none;padding:2px 8px;border-radius:99px;background:#F2EFF7;color:#475467;font-size:11px;line-height:16px;font-weight:600;white-space:nowrap}
+.vp-song strong{min-width:0;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.vp-trial{flex:none;padding:2px 8px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:11px;line-height:16px;font-weight:600;white-space:nowrap}
 .vp-cols,.vp-results,.vp-takes{display:grid;gap:12px;min-width:0;align-content:start}
 /* Single-column grids may shrink below their content's widest unbreakable piece (Safari: a select's longest option). */
 .vp,.vp-results,.vp-takes,.vp-picker,.vp-progress,.vp-mr,.vp-take,.vp-row,.vp-zone{grid-template-columns:minmax(0,1fr)}
-.vp-card{min-width:0;padding:16px;border-radius:20px;background:var(--vz-color-surface,#fff)}
+.vp-card{min-width:0;padding:16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
 .vp-card h2{margin:0 0 4px;color:var(--vz-color-ink,#101828);font-size:16px;line-height:22px;font-weight:600}
 .vp-card h3{margin:16px 0 8px;color:var(--vz-color-primary,#344054);font-size:14px;line-height:20px;font-weight:600}
 .vp-muted{margin:0;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:18px}
 .vp-foot{margin:0 4px}
-.vp-songs .item{min-height:60px}
-.vp-songs .item-sub{white-space:normal}
+/* the song list (성장 합치기 7): white card, rows with a chevron, no pictures */
+.vp-songs{display:grid;padding:4px 16px}
+.vp-song-row{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 0;border-top:1px solid #F3EEFC;color:#101828;text-decoration:none}
+.vp-song-row:first-child{border-top:0}
+.vp-song-row i{flex:none;color:#98A2B3;font-size:16px}
+.vp-song-row:focus-visible,.vp-empty-go:focus-visible{outline:2px solid #7A32F5;outline-offset:2px;border-radius:12px}
+.vp-song-main{display:grid;gap:2px;flex:1;min-width:0}
+.vp-song-main strong{font-size:15px;line-height:22px;font-weight:800}
+.vp-song-main small{color:#667085;font-size:13px;line-height:18px;word-break:keep-all}
+.vp-empty{display:grid;justify-items:center;gap:6px;padding:20px 16px;text-align:center}
+.vp-empty strong{color:#101828;font-size:15px;line-height:22px;font-weight:800}
+.vp-empty-ico{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#EFE8FC;color:#7A32F5;font-size:20px}
+.vp-empty-go{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:4px;padding:0 18px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:14px;font-weight:800;text-decoration:none}
 /* picker */
 .vp-picker{display:grid;gap:12px}
 .vp-picker h2{margin:0}
@@ -55,12 +66,12 @@
 .vp-take{display:grid;gap:8px}
 .vp-take-head{display:flex;align-items:center;gap:8px;min-width:0}
 .vp-take-head strong{min-width:0;overflow:hidden;color:var(--vz-color-ink,#101828);font-size:15px;line-height:21px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
-.vp-role{flex:none;padding:2px 8px;border-radius:99px;background:var(--vz-color-selected-bg,#EDE1FF);color:var(--vz-color-accent,#7A32F5);font-size:11px;line-height:16px;font-weight:600}
+.vp-role{flex:none;padding:2px 8px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:11px;line-height:16px;font-weight:600}
 .vp-take [data-vp-playing]:empty{display:none}
 .vp-take .player input[type=range]{min-width:0}
-.vp-unclean{display:flex;gap:8px;align-items:flex-start;margin:0;padding:12px 14px;border-radius:14px;background:var(--vz-color-warning-soft,#FFF3DC);color:#8A5A00;font-size:13px;line-height:19px}
-.vp-unclean i{flex:none;margin-top:1px;font-size:17px}
-.vp-unclean[data-vp-mr-note]{background:var(--vz-color-success-soft,#E3F4EC);color:#147D56}
+.vp-unclean{display:flex;gap:8px;align-items:flex-start;margin:0;padding:12px 14px;border-radius:14px;background:#F7F5FB;color:#475467;font-size:13px;line-height:19px}
+.vp-unclean i{flex:none;margin-top:1px;color:#7A32F5;font-size:17px}
+.vp-unclean[data-vp-mr-note]{background:#EFE8FC;color:#5B1FC2}
 .vp-unclean b{font-weight:600}
 /* rows */
 .vp-group ul{display:grid;gap:0;margin:8px 0 0;padding:0;list-style:none}
@@ -68,8 +79,8 @@
 .vp-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .vp-row-head strong{min-width:0;color:var(--vz-color-ink,#101828);font-size:15px;line-height:21px;font-weight:600}
 .vp-mark{flex:none;padding:2px 10px;border-radius:99px;background:#F2EFF7;color:#475467;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap}
-.vp-mark[data-vp-mark="different"]{background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-accent,#7A32F5)}
-.vp-mark[data-vp-mark="hold"]{background:var(--vz-color-warning-soft,#FFF3DC);color:#8A5A00}
+.vp-mark[data-vp-mark="different"]{background:#EFE8FC;color:#5B1FC2}
+.vp-mark[data-vp-mark="hold"]{background:#F2EFF7;color:#667085}
 .vp-vals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
 .vp-vals>div{min-width:0;padding:10px 12px;border-radius:14px;background:var(--vz-color-canvas,#F8F6FD)}
 .vp-vals dt{color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:18px}

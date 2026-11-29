@@ -406,7 +406,7 @@ const routes = {};
 VZ.route = (name, def) => { routes[name] = def; };
 VZ.nav = hash => { if (location.hash === hash) VZ.render(); else location.hash = hash; };
 window.vzipNavigate = tab => VZ.nav('#/' + ({lessons:'lessons', practice:'record', media:'library', archive:'growth', manage:'settings'}[tab] || 'home'));
-let current = null, guard = null, lastHash = location.hash, lastTab = 'home';
+let current = null, guard = null, lastHash = location.hash, lastTab = 'home', shown = false;
 /** A view may block navigation (e.g. while recording). Return a message to confirm. */
 VZ.setGuard = fn => { guard = fn; };
 function parse() {
@@ -425,7 +425,11 @@ VZ.render = () => {
   document.body.dataset.vzRoute = r.name;
   document.querySelectorAll('.v-nav a').forEach(a => a.toggleAttribute('aria-current', false));
   // tab:'keep' (설정 and its pages): the bottom tab stays on the screen the user came from.
-  const tab = lastTab = def.tab === 'keep' ? lastTab : def.tab || r.name;
+  // tabFrom:[tabs] (성장's 단계 · 다음 연습 · 소리 길 흔적): the screen's own tab, except when it is entered from a screen
+  // of one of those tabs (오늘's 단계 chips) — then that tab stays lit. A cold load (nothing shown before) is its own tab.
+  const kept = def.tab === 'keep' || (shown && Array.isArray(def.tabFrom) && def.tabFrom.includes(lastTab));
+  const tab = lastTab = kept ? lastTab : def.tab || r.name;
+  shown = true;
   document.querySelector('.v-nav a[data-nav="' + tab + '"]')?.setAttribute('aria-current', 'page');
   const title = typeof def.title === 'function' ? def.title(r) : def.title;
   const back = def.back ? '<button type="button" class="icon-btn" data-back aria-label="뒤로"><i class="ph ph-caret-left"></i></button>' : '';
