@@ -130,10 +130,17 @@ function fillWhereMore(v, section) {
 /** &gc=<songId> (the old 무엇이 달라졌나 link of a song): the fold opened at that song's line, once. */
 function focusLine(v, id) {
   if (/[?&]gc=/.test(location.hash)) try { history.replaceState(null, '', hashOf(v.period, 'metrics')); } catch {}
-  const line = [...v.host.querySelectorAll('[data-gc-song]')].find(x => x.dataset.gcSong === id);
-  if (!line) return;
-  const more = line.closest('details:not([data-gm-where-more])'); if (more) more.open = true;
-  line.scrollIntoView({behavior:reduced() ? 'auto' : 'smooth', block:'start'});
+  const find = () => [...v.host.querySelectorAll('[data-gc-song]')].find(x => x.dataset.gcSong === id);
+  const go = smooth => {
+    const line = find(); if (!line) return;
+    const more = line.closest('details:not([data-gm-where-more])'); if (more) more.open = true;
+    line.scrollIntoView({behavior:smooth && !reduced() ? 'smooth' : 'auto', block:'start'});
+  };
+  go(true);
+  // The list redraws once the full recording list has loaded (Safari sooner or later than Chrome): land on the line
+  // again if that redraw moved it out of view.
+  for (const ms of [500, 1300]) setTimeout(() => { const line = find(); if (!line || !v.host.isConnected) return;
+    const r = line.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) go(false); }, ms);
 }
 function bindWhere(v, section) {
   const fold = section.querySelector('[data-gm-where-more]');
