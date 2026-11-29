@@ -224,6 +224,13 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   expect(await page.evaluate(() => window.__mic.opened)).toBe(1);
   // The app plays the note itself; then a word first, the cents small.
   await expect(word(page)).toHaveText('들어 보세요');
+  // The pitch lane in place of the needle; above it 이렇게 불러요 with the syllable big, the note big with 1 / 5.
+  await expect(run(page).locator('[data-run-sing]')).toContainText('이렇게 불러요');
+  await expect(run(page).locator('[data-run-syllable]')).toHaveText('음');
+  await expect(run(page).locator('[data-run-of]')).toHaveText('1 / 5');
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-points', '0');
+  await expect(run(page).locator('[data-pitch-lane] canvas')).toHaveAttribute('aria-hidden', 'true');
+  await expect(run(page).locator('.dset-track,[data-run-needle]')).toHaveCount(0);
   const first = await run(page).locator('[data-run-note]').innerText();
   expect(first).toBe(D.noteName(D.notesFor(D.exercise('voice-hum'), D.comfort({voiceCheck:{refNote:60, highNote:69}}), TODAY)[0]));
   expect(await page.evaluate(() => window.__tones.at(-1))).toBeCloseTo(440 * 2 ** ((midiOf(first) - 69) / 12), 0);
@@ -237,10 +244,22 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   await expect(word(page)).toHaveText('그대로 유지!'); await expect(sub(page)).toHaveText(/^\+20 cent · \d\.\d \/ 4초$/);
   await sing(page, 6); await elapse(page, 1);
   await expect(word(page)).toHaveText('딱 맞아요');
+  // My pitch is drawn (folded to the note), with the dot on the now line; the mic pill shows the level.
+  expect(Number(await run(page).locator('[data-pitch-lane]').getAttribute('data-points'))).toBeGreaterThan(20);
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-on', '1');
+  await expect(run(page).locator('[data-lane-mic]')).toBeVisible();
   await elapse(page, 2.3);
   await expect(word(page)).toHaveText('좋아요!'); // four seconds inside ±25 cent
   await sing(page, null); await elapse(page, 1);
   for (let i = 1; i < 5; i++) await holdNote(page);
+  // With the mic a hold ends on its result: the notes held, each note's line again (결과 다시 보기), 다음으로.
+  await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(word(page)).toHaveText('모두 이었어요');
+  await expect(run(page).locator('[data-result-big]')).toHaveText('5 / 5음');
+  await expect(run(page).locator('[data-replay]')).toHaveCount(5);
+  await expect(run(page).locator('[data-run-fix] li').first()).toBeVisible();
+  await expect(primary(page)).toHaveText('다음으로');
+  await primary(page).click();
   // 4 / 4 음감: no second question about the mic.
   await expect(count(page)).toHaveText('4 / 4');
   await expect(run(page).locator('[data-run-last]')).toHaveText('허밍 롱톤 · 음 5개 중 5개 맞췄어요');
@@ -255,7 +274,10 @@ test('a whole set on the doing screen: timer, paced breathing, held notes with w
   await expect(word(page)).toHaveText('딱 맞아요'); await expect(sub(page)).toHaveText(/^\+6 cent · /);
   await elapse(page, 3.2); await sing(page, null); await elapse(page, 1);
   for (let i = 1; i < 4; i++) await holdNote(page);
-  await elapse(page, 1.3); await elapse(page, 21); // the last note is never matched: the set moves on by itself
+  await elapse(page, 1.3); await elapse(page, 21); // the last note is never matched: the step moves on by itself …
+  await expect(word(page)).toHaveText('4 / 5음 이었어요'); // … to its result
+  await expect(run(page).locator('[data-run-fix] li')).toContainText([/에서는 소리가 들리지 않았어요/]);
+  await primary(page).click();
   // Summary (light again): what was done, measured time only.
   const summary = page.locator('.pset-summary');
   await expect(summary).toBeVisible();
@@ -368,6 +390,10 @@ test('mic refused: the steps that listen fall back to a timer and say so, once',
   await expect(word(page)).toHaveText('“음~” 이어요');
   await expect(sub(page)).toContainText('마이크 없이 타이머로 해요');
   await expect(run(page).locator('[data-run-rule]')).toBeHidden(); // nothing is being matched
+  // The lane shows the note's bar and a moving now line only: no pitch line, no dot, no mic pill.
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-points', '0');
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-on', '');
+  await expect(run(page).locator('[data-lane-mic]')).toBeHidden();
   await page.evaluate(() => { window.__sing = 300; }); // singing changes nothing: nobody is listening
   await elapse(page, 5 * (1.2 + 6 + .9) + 3);
   // The next listening step does not ask again.
@@ -465,6 +491,20 @@ test('편집: ONE screen — a built-in row says which exercises take turns or r
   await page.clock.setFixedTime(new Date('2026-11-05T09:00:00.000Z'));
   await page.reload(); await ready(page);
   await expect(tiles(page).nth(1).locator('.vz-pc-title')).toHaveText('허밍');
+  // 화음 넣어 부르기 (2026-11-29) is in 음감's list but off until chosen; chosen, 고르기 keeps it on as false.
+  await card(page).locator('[data-set-pick]').click();
+  await plan.locator('.pset-row[data-kind="exercise"]').filter({hasText:'음감'}).locator('[data-edit]').click();
+  const ear = page.locator('[data-group-sheet="ear"]');
+  await expect(ear.locator('.dset-opt')).toHaveCount(3);
+  await expect(ear.locator('[value="ear-harmony"]')).not.toBeChecked();
+  await expect(ear.locator('[value="ear-follow"]')).toBeChecked();
+  await ear.locator('.dset-opt').filter({has:page.locator('[value="ear-harmony"]')}).click();
+  await page.getByRole('button', {name:'저장'}).click();
+  await expect(ear).toHaveCount(0);
+  row = (await db(page)).practicePlans.filter(p => p.kind === 'daily-set-prefs');
+  expect(row[0].off).toEqual({'loosen-neck':true, 'loosen-liptrill':true, 'loosen-siren':true, 'ear-harmony':false});
+  await plan.locator('.pset-row[data-kind="exercise"]').filter({hasText:'음감'}).locator('[data-edit]').click();
+  await expect(page.locator('[data-group-sheet="ear"] [value="ear-harmony"]')).toBeChecked();
 });
 
 test('연습 전후 30초 녹음: turned on in 고르기, saved as practice recordings linked to the set, then 가리고 듣기 for the pair', async ({page}) => {
@@ -639,6 +679,10 @@ test('the doing screen fits phones and tablets, keeps 44px targets and stays sti
   await skipTo(page, 'hold');
   await primary(page).click(); await primary(page).click();
   await elapse(page, 1.3); await sing(page, 6); await elapse(page, 1);
+  // Reduced motion: the lane is drawn still (no halo on the dot); 320 / 430 wide too; the sing block fits.
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-reduced', '1');
+  for (const width of [320, 430]) { await page.setViewportSize({width, height:844}); await noOverflow(page); }
+  expect(await run(page).evaluate(el => [...el.querySelectorAll('.dset-sing strong,.dset-sing small')].filter(e => e.getBoundingClientRect().right > innerWidth).length)).toBe(0);
   await fits();
   // Words are whole sentences in 해요체; nothing on the screen is cut off.
   expect(await run(page).evaluate(el => [...el.querySelectorAll('.dset-say,.dset-why,.dset-word,.dset-sub')].filter(e => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
@@ -657,7 +701,7 @@ test('a finished set on 오늘: a step under a minute says its seconds, not "0�
   await expect(card(page).locator('[data-set-bar]')).toHaveAttribute('aria-label', '오늘 연습 끝 · 3분. 허밍 롱톤 30초 완료, 립트릴 2분 완료, “스~” 길게 0분 건너뜀');
 });
 
-test('소리 안내: on a hold, 2 s with no note heard says why — nothing reaches the mic, too quiet, — and goes once a note is heard', async ({page}) => {
+test('소리 안내: on a hold, 1.5 s with no note heard says why — nothing reaches the mic, too quiet, — and goes once a note is heard', async ({page}) => {
   await boot(page);
   await start(page);
   await skipTo(page, 'hold');
@@ -671,12 +715,16 @@ test('소리 안내: on a hold, 2 s with no note heard says why — nothing reac
   // A voice under the floor (about −53 dBFS): too quiet.
   await page.evaluate(() => { window.__amp = .003; }); await sing(page, 0);
   await elapse(page, .5);
-  await expect(sub(page)).toHaveText('소리가 작게 들려요 · 조금 더 크게 불러 보세요');
+  await expect(sub(page)).toHaveText('소리가 작게 들려요 · 휴대폰을 입에서 한 뼘쯤 가까이');
+  // The mic pill on the lane says it too (one hint system: the line under the word and the pill agree).
+  await expect(run(page).locator('[data-lane-mic]')).toBeVisible();
+  await expect(run(page).locator('[data-lane-mic]')).toHaveAttribute('data-low', '1');
   // Heard: the usual reading comes back.
   await page.evaluate(() => { window.__amp = .2; });
   await elapse(page, .5);
   await expect(sub(page)).toContainText(' / 4초');
   await expect(sub(page)).not.toContainText('소리가');
+  await expect(run(page).locator('[data-lane-mic]')).toHaveAttribute('data-low', '');
 });
 
 test('곡에 적용하기: the set list names the task; a 보이스 체크 of 목 상태 1–2 done during the set turns it into the task without singing', async ({page}) => {

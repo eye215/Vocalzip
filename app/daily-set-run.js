@@ -15,6 +15,11 @@
  * vibrato (롱톤 비브라토: 8 seconds, straight then vibrato on the cue) · scale (스케일 따라 부르기: hear it, sing it back
  * to the beat; the key rises a round at a time) · siren (사이렌: a glide up and back down). Each ends on its own result screen (word first,
  * numbers small, 다음으로) and puts its `measures` in its result; without the mic they run on a timer and measure nothing.
+ * harmony (화음 넣어 부르기, 3도 위: a second voice over a short melody; judged like the scale, NO measures).
+ * The note modes (hold · scale · siren · vibrato · harmony) draw the 음높이 선 (app/pitch-lane.js): the target bars, my pitch
+ * (folded to the note's octave where the reading folds) and a mic pill; above it 이렇게 불러요 with the syllable big
+ * and the note to sing. Their result screens show the line again (결과 다시 보기) with "여기를 고쳐 봐요" — held in
+ * memory on this screen only, never in a result, its measures or anything saved.
  * Nothing here is analysed later or uploaded: the mic is only read live on this screen, and no audio is kept. */
 (()=>{
 'use strict';
@@ -28,7 +33,9 @@ const countdown=left=>(left<0?'+':'')+mmss(Math.abs(left<0?Math.floor(-left):Mat
 const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
 const TRY_SECONDS=20,LISTEN=1.2,CHEER=.9;
 /** The modes that listen through the mic (asked once, a timer without it). */
-const MIC_MODES=['hold','hiss','rhythm','vibrato','scale','siren'];
+const MIC_MODES=['hold','hiss','rhythm','vibrato','scale','siren','harmony'];
+/** How long a voice can stay unheard (or very quiet) on the singer's turn before the one hint line says why (s). */
+const HUSH=1.5;
 
 /* ---------- sound: reference notes and small cues (created inside the tap, for iPhone Safari) ---------- */
 function tones(){
@@ -70,8 +77,9 @@ async function openMic(){
     let lastIdx=null;
     return {ctx,
       read(){grab();return V.guidedDetectPitch(data,ctx.sampleRate);},
-      /** The level (RMS) of the window read last: why a note was not heard (too quiet, or nothing at all). */
-      level(){let q=0;for(let i=0;i<data.length;i++)q+=data[i]*data[i];return Math.sqrt(q/data.length);},
+      /** The level (RMS) of the window read last (`fresh`: read a new window first, for the mic pill): why a note was
+       * not heard (too quiet, or nothing at all). */
+      level(fresh=false){if(fresh)grab();let q=0;for(let i=0;i<data.length;i++)q+=data[i]*data[i];return Math.sqrt(q/data.length);},
       /** The pitch of the last ~43 ms with its time on this context's clock: {t, hz|null} (비브라토 needs a short window). */
       pitch(){const end=grab(),sr=ctx.sampleRate,n=Math.min(data.length,2048);return {t:end-n/2/sr,hz:V.guidedDetectPitch(data.subarray(data.length-n),sr)||null};},
       /** The level of every 5 ms since the last call: [{t (its end, s), rms, d}] (호흡 · 리듬). */
@@ -91,6 +99,17 @@ const centsFrom=(frequency,midi)=>{if(!frequency)return null;const c=1200*Math.l
 const octaveFrom=(frequency,midi)=>frequency?Math.round(Math.log2(frequency/hz(midi))):0;
 /** A frequency as a MIDI number with its fraction (사이렌 · 스케일 keep the pitch as sung, not folded). */
 const midiOf=frequency=>frequency?Math.round((69+12*Math.log2(frequency/440))*100)/100:null;
+
+/* ---------- the pitch lane (app/pitch-lane.js) and the block above it ---------- */
+const PL=window.VzipPitchLane||null;
+/** The syllable as it is shown big (“아~” → 아). */
+const sungAs=v=>String(v||'').replace(/~+$/,'').trim();
+/** 이렇게 불러요 with the syllable big, the note to sing big on the right with where it is (2 / 5). `note` is HTML.
+ * Left out for an exercise without a syllable. */
+const singHead=({syllable='',note='',of=''})=>!syllable?'':'<div class="dset-sing" data-run-sing><p class="dset-sing-say"><small>이렇게 불러요</small><strong data-run-syllable>'+esc(syllable)+'</strong></p>'+
+  '<p class="dset-sing-note"><strong data-run-note>'+note+'</strong><small data-run-of>'+esc(of)+'</small></p></div>';
+const againChip='<button type="button" class="dset-chip dset-lane-chip" data-run-again><i class="ph ph-speaker-high" aria-hidden="true"></i>음 다시 듣기</button>';
+const enoughChip='<button type="button" class="dset-chip dset-lane-chip" data-run-enough><i class="ph ph-hand" aria-hidden="true"></i>여기까지 할게요</button>';
 
 /* ---------- engines: what happens inside one step ---------- */
 const dots=(n,at,done)=>'<ol class="dset-dots" data-run-dots aria-hidden="true">'+Array.from({length:n},(_,i)=>'<li class="'+(i<done?'is-done':i===at?'is-now':'')+'"></li>').join('')+'</ol>';
@@ -172,19 +191,29 @@ const ENGINES={
   /* 발성 롱톤 · 음 따라 부르기: hear a note, then hold it inside the tolerance for `hold` seconds. Without a mic the
    * same notes run on a timer and nothing is measured (result.timer).
    * With the mic each note keeps {ok, held, accuracy, cents, sd (how much the pitch moved during the hold, cent),
-   * octave?}, and the step's result carries `measures` for 기본기 단계 (VzipLevels.fromHold: 음정 · 지속음 · 음역). */
+   * octave?}, and the step's result carries `measures` for 기본기 단계 (VzipLevels.fromHold: 음정 · 지속음 · 음역).
+   * The pitch lane shows the note as a bar that fills while it is held, the voice folded to the note's octave; the
+   * result screen shows each note's line again (kept in memory on this screen only). */
   hold(r){
-    const e=r.e,notes=D.notesFor(e,r.comfort,r.ctx.session.date),need=e.hold,tol=e.tolerance,out=[];
-    let i=0,phase='listen',left=LISTEN,h=D.holdStart(),tried=0;
-    const mic=()=>!!r.mic;
+    const e=r.e,notes=D.notesFor(e,r.comfort,r.ctx.session.date),need=e.hold,tol=e.tolerance,out=[],takes=[];
+    let i=0,phase='listen',left=LISTEN,h=D.holdStart(),tried=0,lt=0,end=null;
+    const mic=()=>!!r.mic||(r.state==='result'&&!!r.wasMic);
     const play=()=>r.tone(notes[i],.05,LISTEN-.1);
-    const needle=cents=>{const n=r.q('[data-run-needle]');if(n){n.style.left=(50+Math.max(-45,Math.min(45,(cents||0)*.9)))+'%';n.dataset.on=cents==null?'':'1';}};
-    const meter=part=>{const m=r.q('[data-run-hold]');if(m)m.style.width=Math.round(Math.max(0,Math.min(1,part))*100)+'%';};
+    const rowsOf=k=>PL?PL.rowsAround(notes[k]):[];
+    /** The note in hand as a bar on the lane: from the singer's turn, as long as is still needed; full once held. */
+    const bar=()=>{
+      const t={midi:notes[i],from:LISTEN,kind:'target'};
+      if(end!=null)return {...t,to:Math.max(LISTEN+.5,end),state:'done'};
+      if(!r.mic)return {...t,to:LISTEN+need+2,fillTo:phase==='sing'?lt:-1};
+      return {...t,to:Math.max(LISTEN+need+.5,lt+Math.max(0,need-h.held)+.3),fillFrom:lt-h.held,fillTo:h.held>0?lt:-1};
+    };
+    const lane=(m=null)=>{r.lane?.set({targets:[bar()]});r.lane?.now(lt,m);};
     const next=()=>{
-      const tags=D.noteTags?.(e,i)||{};
-      out.push(mic()?{midi:notes[i],...tags,...D.holdResult(h)}:{midi:notes[i],...tags});
-      if(i>=notes.length-1)return r.complete(result());
-      i++;h=D.holdStart();tried=0;phase='listen';left=LISTEN;play();
+      const tags=D.noteTags?.(e,i)||{},res=r.mic?{midi:notes[i],...tags,...D.holdResult(h)}:{midi:notes[i],...tags};
+      out.push(res);
+      if(r.mic)takes.push({label:D.noteName(notes[i]),rows:rowsOf(i),targets:[{midi:notes[i],from:LISTEN,to:Math.max(LISTEN+.5,end??lt),kind:'target',state:res.ok?'done':'miss'}],trail:r.lane?.trail()||[]});
+      if(i>=notes.length-1)return finish();
+      i++;h=D.holdStart();tried=0;phase='listen';left=LISTEN;lt=0;end=null;r.lane?.clear().set({rows:rowsOf(i)});play();
     };
     const result=()=>{
       const sung=out.reduce((n,x)=>n+(x.sung||0),0),inside=out.reduce((n,x)=>n+(x.sung||0)*(x.accuracy||0)/100,0);
@@ -192,33 +221,52 @@ const ENGINES={
       return {mode:'hold',...(mic()?{}:{timer:true}),parts:out.length,notes:out.slice(),...(mic()?{holdSeconds:Math.round(out.reduce((n,x)=>n+Math.min(need,x.held||0),0)*10)/10,
         accuracy:sung>0?Math.round(inside/sung*100):null}:{}),...(measures.length?{measures}:{})};
     };
-    const paint=(cents,hint='')=>{
-      setDots(r,i,out.length);text(r.q('[data-run-note]'),D.noteName(notes[i]));
-      if(phase==='listen'){needle(null);meter(0);r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+D.noteName(notes[i])+(e.vowels?' · “'+D.syllableOf(e,i)+'”':''));return;}
-      if(phase==='cheer'){needle(0);meter(1);r.word(mic()?'좋아요!':'다음 음으로 가요','exact');return;}
-      if(!mic()){meter(1-left/(need+2));needle(null);r.word('“'+(D.syllableOf?.(e,i)||e.syllable)+'” 이어요','go');r.sub((i+1)+' / '+notes.length+' · '+Math.max(0,Math.ceil(left))+'초 · 마이크 없이 타이머로 해요');return;}
-      const w=D.word(cents,tol);needle(cents);meter(h.held/need);r.word(w.text,w.key);
+    /** With the mic: the notes held on a result screen with each note's line again; without it the step just ends. */
+    const finish=()=>{
+      if(!mic())return r.complete(result());
+      const res=result(),ok=out.filter(x=>x.ok).length,heard=out.some(x=>x.sung>0),fix=PL?PL.fixHold(out,{need,name:D.noteName}):{lines:[],worst:-1};
+      r.say('한 음을 '+need+'초씩 흔들림 없이 이은 음');
+      r.word(!heard?'소리가 들리지 않았어요':ok===out.length?'모두 이었어요':ok+' / '+out.length+'음 이었어요',heard&&ok/out.length>=.8?'exact':'wait');
+      r.sub(heard?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
+      const shown=takes.map((t,k)=>{const n=out[k],w=PL&&Number.isFinite(n?.sd)&&n.sd>=8?PL.worstPoint(t.trail,n.midi,{from:LISTEN}):null;return {...t,spot:w?{...w,text:'흔들림 ±'+Math.round(n.sd)+' cent'}:null};});
+      r.showResult(resultHtml({big:ok+' / '+out.length,unit:'음',lines:res.accuracy!=null?['맞은 시간 '+res.accuracy+'% · 이은 시간 '+res.holdSeconds+'초']:[],
+        note:'한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요. 소리는 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.'}),{takes:shown,pick:fix.worst>=0?fix.worst:shown.length-1,fix:fix.lines});
+    };
+    const paint=(cents,hint='',m=null)=>{
+      text(r.q('[data-run-note]'),D.noteName(notes[i]));text(r.q('[data-run-of]'),(i+1)+' / '+notes.length);text(r.q('[data-run-syllable]'),sungAs(D.syllableOf(e,i)));
+      lane(m);
+      if(phase==='listen'){r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+D.noteName(notes[i])+(e.vowels?' · “'+D.syllableOf(e,i)+'”':''));return;}
+      if(phase==='cheer'){r.word(r.mic?'좋아요!':'다음 음으로 가요','exact');return;}
+      if(!r.mic){r.word('“'+(D.syllableOf?.(e,i)||e.syllable)+'” 이어요','go');r.sub((i+1)+' / '+notes.length+' · '+Math.max(0,Math.ceil(left))+'초 · 마이크 없이 타이머로 해요');return;}
+      const w=D.word(cents,tol);r.word(w.text,w.key);
       r.sub(hint||(cents==null?'':(cents>0?'+':'')+cents+' cent · ')+h.held.toFixed(1)+' / '+need+'초');
     };
+    const reset=()=>{h=D.holdStart();tried=0;phase='listen';left=LISTEN;lt=0;end=null;r.lane?.clear().set({rows:rowsOf(i)});};
     return {say:()=>e.text,
-      stage:()=>'<div class="dset-tuner"><div class="dset-target"><small>지금 음</small><strong data-run-note>'+esc(D.noteName(notes[0]))+'</strong><button type="button" class="dset-chip" data-run-again><i class="ph ph-speaker-high" aria-hidden="true"></i>음 다시 듣기</button></div>'+
-        '<div class="dset-track" aria-hidden="true"><i class="dset-zone"></i><i class="dset-needle" data-run-needle></i></div><div class="dset-track-labels" aria-hidden="true"><span>낮음</span><span>맞음</span><span>높음</span></div>'+
-        '<div class="dset-holdbar" aria-hidden="true"><i data-run-hold></i></div>'+
+      head:()=>singHead({syllable:sungAs(D.syllableOf(e,0)),note:esc(D.noteName(notes[0])),of:'1 / '+notes.length}),
+      stage:()=>'<div class="dset-pitch"><div data-run-lane></div>'+
         // A stated rule, not a silent one: the reading is folded to the nearest octave (centsFrom).
-        '<p class="dset-rule" data-run-rule'+(['denied','off'].includes(r.ctx.mic())?' hidden':'')+'>한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요</p></div>'+dots(notes.length,0,0),
+        '<p class="dset-rule" data-run-rule'+(['denied','off'].includes(r.ctx.mic())?' hidden':'')+'>한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요</p></div>',
+      micWhy:'음이 맞는지 바로 알려 드리려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){r.word('준비되면 시작해요','wait');r.sub('음 '+notes.length+'개 · 한 음에 '+need+'초씩'+(r.ctx.mic()==='denied'||r.ctx.mic()==='off'?' · 마이크 없이 타이머로 해요':''));},
-      bind(){r.q('[data-run-again]')?.addEventListener('click',()=>{if(r.state==='doing'||r.state==='ready'){r.audio('playback');r.tone(notes[i],.05,LISTEN-.1);}});},
-      start(){i=0;out.length=0;h=D.holdStart();tried=0;phase='listen';left=LISTEN;const rule=r.q('[data-run-rule]');if(rule)rule.hidden=!mic();play();paint(null);},
-      resume(){h=D.holdStart();tried=0;phase='listen';left=LISTEN;play();paint(null);},
+      bind(){
+        r.mountLane({rows:rowsOf(0),targets:[bar()],mode:'follow',span:6,nowAt:.45,tools:againChip});
+        r.q('[data-run-again]')?.addEventListener('click',()=>{if(r.state==='doing'||r.state==='ready'){r.audio('playback');r.tone(notes[i],.05,LISTEN-.1);}});
+        lane();
+      },
+      start(){i=0;out.length=0;takes.length=0;reset();const rule=r.q('[data-run-rule]');if(rule)rule.hidden=!r.mic;play();paint(null);},
+      resume(){reset();play();paint(null);},
       tick(dt){
+        lt+=dt;
         if(phase==='listen'){left-=dt;if(left<=0){phase='sing';left=need+2;r.quietFor=0;}return paint(null);}
         if(phase==='cheer'){left-=dt;if(left<=0)return next();return paint(0);}
-        if(!mic()){left-=dt;if(left<=0){phase='cheer';left=CHEER;r.cue(1);}return paint(null);}
-        const heard=r.mic.read(),cents=centsFrom(heard,notes[i]),hint=r.hush(heard,dt);
+        if(!r.mic){left-=dt;if(left<=0){phase='cheer';end=lt;left=CHEER;r.cue(1);}return paint(null);}
+        const heard=r.mic.read(),cents=centsFrom(heard,notes[i]),hint=r.hush(heard,dt),m=heard&&PL?PL.foldTo(PL.midiOf(heard),notes[i]):null;
+        r.lane?.push(lt,m);
         D.holdTick(h,cents,dt,{tolerance:tol,need,octave:octaveFrom(heard,notes[i])});tried+=dt;
-        if(h.ok){phase='cheer';left=CHEER;r.cue(1);return paint(0);}
-        if(tried>=TRY_SECONDS)return next();
-        paint(cents,hint);
+        if(h.ok){phase='cheer';end=lt;left=CHEER;r.cue(1);return paint(0);}
+        if(tried>=TRY_SECONDS){end=lt;return next();}
+        paint(cents,hint,m);
       },
       result};
   },
@@ -452,37 +500,39 @@ Object.assign(ENGINES,{
       result};
   },
   /* 음정 · 음역 · 스케일 따라 부르기: the app plays the scale (the arpeggio from 음정 4단계), counts in two beats, and
-   * the person sings it back alone while the screen walks the beat. The key rises a semitone a round; it stops at the
-   * first top note not held comfortably above the comfortable range (M.scaleGoOn) or on 여기까지 할게요. */
+   * the person sings it back alone while the lane walks the beat (the notes come in from the right while it plays and
+   * counts in). The key rises a semitone a round; it stops at the first top note not held comfortably above the
+   * comfortable range (M.scaleGoOn) or on 여기까지 할게요. The voice is drawn folded to the note's octave. */
   scale(r){
-    const e=r.e,kind=M?M.scaleKind(areaNow('pitch')?.step||0):'scale5',keys=M?M.scaleKeys(kind,r.comfort):[],out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    const e=r.e,kind=M?M.scaleKind(areaNow('pitch')?.step||0):'scale5',keys=M?M.scaleKeys(kind,r.comfort):[],out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
     const pat=M?.SCALE_PATTERNS?.[kind]||{offsets:[0,2,4,5,7,5,4,2,0],top:4,words:'5음 스케일'},beat=M?.SCALE?.beat||.6,COUNT=2,REVIEW=1.5;
-    let k=0,phase='listen',left=0,plan=[],samples=[],t0=0,clock=0,stopped=false;
+    let k=0,phase='listen',left=0,plan=[],samples=[],t0=0,clock=0,stopped=false,lt=0;
     const total=()=>plan.length?plan.at(-1).at+plan.at(-1).dur:0;
     const now=()=>mic()?r.mic.ctx.currentTime-t0:clock;
     const keyName=()=>D.noteName(keys[k]);
-    const strip=at=>'<ol class="dset-scale" data-run-scale aria-hidden="true">'+plan.map((n,i)=>'<li class="'+(n.top?'is-top ':'')+(i===at?'is-now':i<at?'is-done':'')+'">'+esc(D.noteName(n.midi).replace(/\d+$/,''))+'</li>').join('')+'</ol>';
-    const needle=cents=>{const n=r.q('[data-run-needle]');if(n){n.style.left=(50+Math.max(-45,Math.min(45,(cents||0)*.9)))+'%';n.dataset.on=cents==null?'':'1';}};
-    const setPlan=()=>{plan=M?M.scalePlan(kind,keys[k]):pat.offsets.map((o,i)=>({at:i*beat,dur:beat,midi:keys[k]+o,top:i===pat.top}));const s=r.q('[data-run-scale]');if(s)s.outerHTML=strip(-1);};
+    const rowsOf=()=>PL&&keys.length?PL.rowsFor(keys[k],keys[k]+pat.offsets[pat.top]+2,{key:keys[k],targets:plan.map(n=>n.midi)}):[];
+    const bars=(marks=null)=>plan.map((n,j)=>({midi:n.midi,from:n.at,to:n.at+n.dur,kind:'target',state:marks?(marks[j]?.ok?'done':'miss'):lt>=n.at+n.dur?'done':''}));
+    const setPlan=()=>{plan=M?M.scalePlan(kind,keys[k]):pat.offsets.map((o,i)=>({at:i*beat,dur:beat,midi:keys[k]+o,top:i===pat.top}));r.lane?.clear().set({rows:rowsOf(),targets:bars()});};
     const playPlan=()=>{for(const n of plan)r.tone(n.midi,.05+n.at,n.dur*.92);};
     const at=t=>plan.findIndex(n=>t>=n.at&&t<n.at+n.dur);
-    const mark=i=>r.q('[data-run-scale]')?.querySelectorAll('li').forEach((li,j)=>{li.classList.toggle('is-now',j===i);li.classList.toggle('is-done',i>=0&&j<i);});
-    const startRound=()=>{setPlan();samples=[];clock=0;phase='listen';left=total()+.4;playPlan();r.say(e.text);paint(null);};
-    const paint=cents=>{
-      setDots(r,k,out.length);r.host.dataset.phase=phase;
-      text(r.q('[data-run-note]'),keyName()+' '+(kind==='arpeggio'?'아르페지오':'스케일'));
-      if(phase==='listen'){needle(null);r.word('들어 보세요','wait');r.sub((k+1)+'번째 조 · '+keyName()+'에서 시작해요');return;}
-      if(phase==='count'){needle(null);r.word(left>beat?'하나':'둘','wait');r.sub('다음 박부터 “'+e.syllable+'”로 불러요');return;}
+    const startRound=()=>{setPlan();samples=[];clock=0;phase='listen';left=total()+.4;lt=-(left+COUNT*beat);playPlan();r.say(e.text);paint(null);};
+    const paint=(cents,m=null,hint='')=>{
+      r.host.dataset.phase=phase;
+      text(r.q('[data-run-note]'),keyName()+' 조');text(r.q('[data-run-of]'),(k+1)+' / '+keys.length);
+      if(r.lane){r.lane.set({targets:bars()});r.lane.now(lt,m);}
+      if(phase==='listen'){r.word('들어 보세요','wait');r.sub((k+1)+'번째 조 · '+keyName()+'에서 시작해요');return;}
+      if(phase==='count'){r.word(left>beat?'하나':'둘','wait');r.sub('다음 박부터 “'+e.syllable+'”로 불러요');return;}
       if(phase==='review')return;
-      const i=at(now());mark(i);needle(cents);
+      const i=at(lt);
       const n=plan[i];
       if(!n){r.word('잘했어요','exact');return;}
       r.word(n.top?'맨 위 음, 편하게 이어요':D.noteName(n.midi).replace(/\d+$/,''),n.top?'hold':'go');
-      r.sub((k+1)+'번째 조'+(mic()&&cents!=null?' · '+(cents>0?'+':'')+cents+' cent':'')+(mic()?'':' · 마이크 없이 해요'));
+      r.sub(hint||((k+1)+'번째 조'+(mic()&&cents!=null?' · '+(cents>0?'+':'')+cents+' cent':'')+(mic()?'':' · 마이크 없이 해요')));
     };
     const endRound=()=>{
       const x=mic()?{key:keys[k],...M.scaleRound(samples,plan)}:{key:keys[k],timer:true,sung:false,n:plan.length,right:0};
-      out.push(x);phase='review';left=REVIEW;r.host.dataset.phase=phase;r.cue(1);mark(-1);
+      out.push(x);phase='review';left=REVIEW;r.host.dataset.phase=phase;r.cue(1);
+      if(mic()&&PL){const fix=PL.fixScale(x,plan);takes.push({label:keyName()+' 조',rows:rowsOf(),targets:bars(x.notes),trail:r.lane?.trail()||[],fix:fix.lines,spot:fix.spot});r.lane?.set({targets:bars(x.notes)});}
       if(!mic()){r.word('한 조 했어요','wait');r.sub('');return;}
       r.word(!x.sung?'소리가 들리지 않았어요':x.right===x.n?'모두 맞았어요':x.right+' / '+x.n+'음 맞았어요',x.sung&&x.right/x.n>=.8?'exact':'wait');
       r.sub(x.top?.ok?'맨 위 '+D.noteName(x.top.sung)+'을 편하게 2초 넘게 이었어요':x.sung?'맨 위 음은 편할 만큼만 이어요':'');
@@ -501,53 +551,64 @@ Object.assign(ENGINES,{
         ...(g?['편하게 2초 넘게 이은 맨 위 음 · '+(g.low===g.high?D.noteName(g.high):D.noteName(g.low)+'–'+D.noteName(g.high))]:[]),
         ...(stopped?['여기까지 하기로 했어요']:out.length&&!out.at(-1).top?.ok?['맨 위 음이 힘들어진 곳에서 멈췄어요']:[]),
         ...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
-        note:'음 높이는 박자의 가운데에서 재요. 한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요. 맨 위 음은 2초 넘게 고르게 이었을 때만 음역에 세요. '+stepNote('음정')}));
+        note:'음 높이는 박자의 가운데에서 재요. 한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요. 맨 위 음은 2초 넘게 고르게 이었을 때만 음역에 세요. '+stepNote('음정')}),{takes,pick:takes.length-1});
     };
     const result=()=>{const ms=mic()?M.scaleMeasures(out,kind):[];return {mode:'scale',...(mic()?{}:{timer:true}),parts:out.length,kind,...(ms.length?{measures:ms}:{})};};
     return {fast:true,say:()=>e.text,
-      stage:()=>'<div class="dset-tuner"><div class="dset-target"><small>지금 조</small><strong data-run-note>'+esc(keys.length?D.noteName(keys[0]):'')+'</strong><button type="button" class="dset-chip" data-run-enough><i class="ph ph-hand" aria-hidden="true"></i>여기까지 할게요</button></div>'+
-        strip(-1)+'<div class="dset-track" aria-hidden="true"><i class="dset-zone"></i><i class="dset-needle" data-run-needle></i></div><div class="dset-track-labels" aria-hidden="true"><span>낮음</span><span>맞음</span><span>높음</span></div>'+
-        '<p class="dset-rule">한 조마다 반음씩 올라가요 · 맨 위 음이 힘들면 거기서 멈춰요</p></div>'+dots(keys.length,0,0),
+      head:()=>singHead({syllable:sungAs(e.syllable),note:esc((keys.length?D.noteName(keys[0]):'')+' 조'),of:'1 / '+keys.length}),
+      stage:()=>'<div class="dset-pitch"><div data-run-lane></div><p class="dset-rule">한 조마다 반음씩 올라가요 · 맨 위 음이 힘들면 거기서 멈춰요</p></div>',
       micWhy:'스케일의 음 높이를 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){setPlan();r.word('준비되면 시작해요','wait');r.sub(pat.words+' · 최대 '+keys.length+'개 조 · 한 조에 '+Math.round(total()*2+2)+'초쯤'+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 해요':''));},
-      bind(){r.q('[data-run-enough]')?.addEventListener('click',()=>{if(r.state!=='doing')return;stopped=true;if(phase==='sing'||phase==='count'){if(phase==='sing')endRound();}finish();});},
-      start(){k=0;out.length=0;stopped=false;startRound();},resume(){startRound();},
+      bind(){
+        setPlan();
+        r.mountLane({rows:rowsOf(),targets:bars(),mode:'follow',span:6.5,nowAt:.62,tools:enoughChip});
+        lt=-(total()+.4+COUNT*beat);r.lane?.now(lt);
+        r.q('[data-run-enough]')?.addEventListener('click',()=>{if(r.state!=='doing')return;stopped=true;if(phase==='sing'||phase==='count'){if(phase==='sing')endRound();}finish();});
+      },
+      start(){k=0;out.length=0;takes.length=0;stopped=false;startRound();},resume(){startRound();},
       tick(dt){
-        if(phase==='listen'){left-=dt;if(left<=0){phase='count';left=COUNT*beat;r.cue(0);}return paint(null);}
-        if(phase==='count'){const before=left;left-=dt;if(before>beat&&left<=beat)r.cue(0);if(left<=0){phase='sing';clock=0;if(mic()){r.mic.pitch();t0=r.mic.ctx.currentTime;}}return paint(null);}
+        if(phase==='listen'){left-=dt;lt=-(Math.max(0,left)+COUNT*beat);if(left<=0){phase='count';left=COUNT*beat;r.cue(0);}return paint(null);}
+        if(phase==='count'){const before=left;left-=dt;lt=-Math.max(0,left);if(before>beat&&left<=beat)r.cue(0);if(left<=0){phase='sing';clock=0;lt=0;r.quietFor=0;if(mic()){r.mic.pitch();t0=r.mic.ctx.currentTime;}}return paint(null);}
         if(phase==='review'){left-=dt;if(left<=0){if(goOn()){k++;startRound();}else finish();}return;}
-        clock+=dt;let cents=null;
+        clock+=dt;let cents=null,m=null,hint='';
         if(mic()){
-          const p=r.mic.pitch(),t=p.t-t0,m=midiOf(p.hz);samples.push({t,midi:m});const i=at(t);
+          const p=r.mic.pitch(),t=p.t-t0,raw=midiOf(p.hz);samples.push({t,midi:raw});const i=at(t);
           // The needle forgives a voice a moment late: the nearer of this note and the one before.
-          if(i>=0&&m!=null){const off=j=>Math.round(((m-plan[j].midi)*100%1200+1800)%1200-600),a=off(i),b=i>0?off(i-1):a;cents=Math.abs(b)<Math.abs(a)&&t-plan[i].at<.35?b:a;}
+          if(i>=0&&raw!=null){const off=j=>Math.round(((raw-plan[j].midi)*100%1200+1800)%1200-600),a=off(i),b=i>0?off(i-1):a;cents=Math.abs(b)<Math.abs(a)&&t-plan[i].at<.35?b:a;}
+          const target=plan[i>=0?i:t<0?0:plan.length-1]?.midi;
+          m=raw!=null&&PL?PL.foldTo(raw,target):null;r.lane?.push(t,m);hint=r.hush(p.hz,dt);
         }
-        if(now()>=total()+.2)return endRound();
-        paint(cents);
+        lt=now();
+        if(lt>=total()+.2)return endRound();
+        paint(cents,m,hint);
       },
       result};
   },
   /* 소리 길 · 사이렌: hear the bottom and the top note, then one glide up and back down on “우~” (up to 10 s from the
-   * first sound; over after 0.8 s of silence once it has gone up). Three tries; the best counts (M.sirenMeasure). */
+   * first sound; over after 0.8 s of silence once it has gone up). Three tries; the best counts (M.sirenMeasure).
+   * The lane shows the real pitch (not folded) between the two notes, with a faint up-and-down path to follow. */
   siren(r){
-    const e=r.e,tries=e.tries||M?.SIREN?.tries||3,hold=e.hold||M?.SIREN?.hold||10,c=r.comfort||{low:52,high:64},out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    const e=r.e,tries=e.tries||M?.SIREN?.tries||3,hold=e.hold||M?.SIREN?.hold||10,c=r.comfort||{low:52,high:64},out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
     const lowNote=Math.min(c.high-7,c.low+1),highNote=Math.max(lowNote+7,c.high-1),WAIT=6,REVIEW=1.8,END=M?.SIREN?.end||.8;
-    let k=0,phase='listen',left=0,samples=[],v0=null,wait=0,clock=0,quiet=0,lo=null,hi=null;
-    const dot=m=>{const d=r.q('[data-run-glide]');if(!d)return;if(m==null){d.dataset.on='';return;}const a=lowNote-4,b=highNote+4;d.dataset.on='1';d.style.bottom=Math.round(Math.max(0,Math.min(1,(m-a)/(b-a)))*100)+'%';};
+    let k=0,phase='listen',left=0,samples=[],v0=null,wait=0,clock=0,quiet=0,lo=null,hi=null,lt=0;
+    const rows=PL?PL.rowsFor(lowNote-2,highNote+2,{targets:[lowNote,highNote]}):[];
+    const guide=[{kind:'glide',points:[{t:0,m:lowNote},{t:hold*.45,m:highNote},{t:hold*.9,m:lowNote}]},{kind:'row',midi:lowNote},{kind:'row',midi:highNote}];
     const tryLine=(x,i)=>(i+1)+'번째 · '+(!x.voiced?'소리가 들리지 않았어요':x.value+'반음'+(x.breaks?' · 끊김 '+x.breaks+'번':' · 끊김 없이')+(x.flips?' · 뒤집힘 '+x.flips+'번':'')+(x.both?' · 올라갔다 내려옴':''));
-    const paint=m=>{
-      setDots(r,k,out.length);r.host.dataset.phase=phase;dot(m);
+    const paint=(m,hint='')=>{
+      r.host.dataset.phase=phase;text(r.q('[data-run-of]'),(k+1)+' / '+tries);
+      r.lane?.now(lt,m);
       if(phase==='listen'){r.word('들어 보세요','wait');r.sub(D.noteName(lowNote)+'에서 '+D.noteName(highNote)+'까지');return;}
-      if(phase==='wait'){r.word('“'+e.syllable+'” 시작해요','go');r.sub('낮은 음에서 천천히 올라가요');return;}
+      if(phase==='wait'){r.word('“'+e.syllable+'” 시작해요','go');r.sub(hint||'낮은 음에서 천천히 올라가요');return;}
       if(phase==='review')return;
       const t=mic()?(samples.length?samples.at(-1).t:0):clock;
       if(!mic()){r.word(t<hold/2?'천천히 올라가요':'천천히 내려와요','go');r.sub((k+1)+' / '+tries+'번째 · '+Math.max(0,Math.ceil(hold-t))+'초 · 마이크 없이 해요');return;}
       r.word(m==null?(quiet>.15?'이어서 내요':'…'):hi!=null&&m<hi-2?'내려오고 있어요':'올라가요',m==null?'wait':'go');
-      r.sub((k+1)+' / '+tries+'번째'+(hi!=null&&lo!=null?' · '+Math.round(hi-lo)+'반음':''));
+      r.sub(hint||(k+1)+' / '+tries+'번째'+(hi!=null&&lo!=null?' · '+Math.round(hi-lo)+'반음':''));
     };
-    const startTry=()=>{phase='listen';left=2.8;samples=[];v0=null;wait=0;clock=0;quiet=0;lo=hi=null;r.tone(lowNote,.05,1.1);r.tone(highNote,1.35,1.1);r.say(e.text);paint(null);};
+    const startTry=()=>{phase='listen';left=2.8;samples=[];v0=null;wait=0;clock=0;quiet=0;lo=hi=null;lt=0;r.lane?.clear();r.tone(lowNote,.05,1.1);r.tone(highNote,1.35,1.1);r.say(e.text);paint(null);};
     const endTry=x=>{
-      out.push(x);phase='review';left=REVIEW;r.host.dataset.phase=phase;r.cue(1);dot(null);
+      out.push(x);phase='review';left=REVIEW;r.host.dataset.phase=phase;r.cue(1);r.lane?.now(lt,null);
+      if(mic()&&PL&&x.voiced){const trail=r.lane?.trail()||[],gap=x.breaks?PL.gapSpot(trail):null;takes.push({label:out.length+'번째',rows,targets:guide,trail,spot:gap?{...gap,text:'끊김'}:null});}
       r.word(!mic()?'한 번 했어요':!x.voiced?'소리가 들리지 않았어요':!x.breaks&&!x.flips?'끊김 없이 이었어요':!x.breaks?'끊기지 않았어요':'중간에 끊겼어요',mic()&&x.voiced&&!x.breaks?'exact':'wait');
       r.sub(mic()&&x.voiced?tryLine(x,out.length-1):'');
     };
@@ -557,58 +618,65 @@ Object.assign(ENGINES,{
       r.say('사이렌으로 끊김 없이 이은 폭');
       r.word(!m?'소리가 들리지 않았어요':!m.breaks&&!m.flips&&m.both?'끊김 없이 올라갔다 내려왔어요':!m.breaks?'끊기지 않고 이었어요':'조금씩 이어 가요',m&&!m.breaks?'exact':'wait');
       r.sub(m?'':'휴대폰을 입에서 한 뼘쯤 두고 다시 해 봐요');
+      // The try shown first: the one with a break (to see where), else the widest.
+      const shown=takes.findIndex(t=>t.spot),best=out.reduce((b,x,i)=>x.voiced&&(b<0||x.value>out[b].value)?i:b,-1);
       r.showResult(resultHtml({big:m?String(m.value):'0',unit:'반음',lines:[...out.map(tryLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
-        note:'0.15초 넘게 소리가 끊기면 끊김, 음이 한 번에 크게 튀어 그대로 머물면 뒤집힘으로 세요. 크게 낸 소리나 가장 높은 한 음은 세지 않아요. '+stepNote('소리 길')}));
+        note:'0.15초 넘게 소리가 끊기면 끊김, 음이 한 번에 크게 튀어 그대로 머물면 뒤집힘으로 세요. 크게 낸 소리나 가장 높은 한 음은 세지 않아요. '+stepNote('소리 길')}),
+        {takes,pick:shown>=0?shown:best>=0?best:takes.length-1,fix:PL?PL.fixSiren(out).lines:[]});
     };
     const result=()=>{const m=mic()?M.sirenMeasure(out):null;return {mode:'siren',...(mic()?{}:{timer:true}),parts:out.length,...(m?{measures:[m]}:{})};};
     return {fast:true,say:()=>e.text,
-      stage:()=>'<div class="dset-siren"><span class="dset-glide-end dset-glide-top">'+esc(D.noteName(highNote))+'</span><div class="dset-glide" aria-hidden="true"><i class="dset-glide-dot" data-run-glide></i></div><span class="dset-glide-end dset-glide-low">'+esc(D.noteName(lowNote))+'</span>'+
-        '<p class="dset-rule">끊기지 않게 천천히 · 목이 조이면 거기서 돌아와요</p></div>'+dots(tries,0,0),
+      head:()=>singHead({syllable:sungAs(e.syllable),note:'<span class="dset-glide-low">'+esc(D.noteName(lowNote))+'</span>–<span class="dset-glide-top">'+esc(D.noteName(highNote))+'</span>',of:'1 / '+tries}),
+      stage:()=>'<div class="dset-pitch"><div data-run-lane></div><p class="dset-rule">끊기지 않게 천천히 · 목이 조이면 거기서 돌아와요</p></div>',
       micWhy:'음 높이가 끊김 없이 이어지는지 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){r.word('준비되면 시작해요','wait');r.sub(tries+'번 해요 · 한 번에 '+hold+'초까지'+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 해요':''));},
-      start(){k=0;out.length=0;startTry();},resume(){startTry();},
+      bind(){r.mountLane({rows,targets:guide,mode:'sweep',from:-.3,span:hold+.6});r.lane?.now(0);},
+      start(){k=0;out.length=0;takes.length=0;startTry();},resume(){startTry();},
       tick(dt){
-        if(phase==='listen'){left-=dt;if(left<=0){phase=mic()?'wait':'sing';wait=0;clock=0;r.cue(0);}return paint(null);}
+        if(phase==='listen'){left-=dt;if(left<=0){phase=mic()?'wait':'sing';wait=0;clock=0;r.quietFor=0;r.cue(0);}return paint(null);}
         if(phase==='review'){left-=dt;if(left<=0){k++;if(k>=tries)return finish();startTry();}return;}
-        if(!mic()){clock+=dt;if(clock>=hold)return endTry({value:0,breaks:0,flips:0,both:0,voiced:0,timer:true});return paint(null);}
-        const p=r.mic.pitch(),m=midiOf(p.hz);
-        if(phase==='wait'){wait+=dt;if(m!=null){phase='sing';v0=p.t;samples=[{t:0,midi:m}];lo=hi=m;}else if(wait>=WAIT)return endTry({value:0,breaks:0,flips:0,both:0,voiced:0});return paint(m);}
-        const t=p.t-v0;if(!samples.length||t>samples.at(-1).t)samples.push({t,midi:m});
+        if(!mic()){clock+=dt;lt=clock;if(clock>=hold)return endTry({value:0,breaks:0,flips:0,both:0,voiced:0,timer:true});return paint(null);}
+        const p=r.mic.pitch(),m=midiOf(p.hz),hint=r.hush(p.hz,dt);
+        if(phase==='wait'){wait+=dt;if(m!=null){phase='sing';v0=p.t;samples=[{t:0,midi:m}];lo=hi=m;r.lane?.push(0,m);}else if(wait>=WAIT)return endTry({value:0,breaks:0,flips:0,both:0,voiced:0});return paint(m,hint);}
+        const t=p.t-v0;if(!samples.length||t>samples.at(-1).t){samples.push({t,midi:m});r.lane?.push(t,m);}lt=Math.max(lt,t);
         if(m!=null){quiet=0;lo=Math.min(lo,m);hi=Math.max(hi,m);}else quiet+=dt;
         if(t>=hold||(quiet>=END&&hi-lo>=3&&t>=2))return endTry(M.sirenTry(samples));
-        paint(m);
+        paint(m,hint);
       },
       result};
   },
   /* 비브라토 · 롱톤: hear the note, then 8 seconds from the moment the voice starts — straight, and on the cue at 4 s
-   * the vibrato. Two pitches. The pitch is read every tick from a short window (M.vibratoRound needs ≥ 9 Hz). */
+   * the vibrato. Two pitches. The pitch is read every tick from a short window (M.vibratoRound needs ≥ 9 Hz).
+   * The lane sweeps the 8 seconds once (the cue marked), the voice folded to the note's octave. */
   vibrato(r){
-    const e=r.e,notes=D.notesFor(e,r.comfort,r.ctx.session.date),hold=e.hold||8,cue=e.cue||4,out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    const e=r.e,notes=D.notesFor(e,r.comfort,r.ctx.session.date),hold=e.hold||8,cue=e.cue||4,out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
     const WAIT=6,REVIEW=1.8;
-    let i=0,phase='listen',left=LISTEN,samples=[],v0=null,wait=0,clock=0,cued=false;
+    let i=0,phase='listen',left=LISTEN,samples=[],v0=null,wait=0,clock=0,cued=false,lt=0;
     const play=()=>r.tone(notes[i],.05,LISTEN-.1);
-    const needle=cents=>{const n=r.q('[data-run-needle]');if(n){n.style.left=(50+Math.max(-45,Math.min(45,(cents||0)*.9)))+'%';n.dataset.on=cents==null?'':'1';}};
-    const meter=part=>{const m=r.q('[data-run-hold]');if(m)m.style.width=Math.round(Math.max(0,Math.min(1,part))*100)+'%';};
+    const rowsOf=k=>PL?PL.rowsAround(notes[k]):[];
+    const bars=(state='')=>[{midi:notes[i],from:0,to:hold,kind:'target',state,fillTo:state?-1:lt},{kind:'cue',from:cue,tag:'신호'}];
     const roundWord=x=>!x.voiced?'소리가 들리지 않았어요':x.cued?'신호에 맞춰 떨었어요':x.regular&&x.seconds>=3?'고르게 떨었어요':x.tail?'끝에 비브라토가 나왔어요':x.seconds>0?'떨림이 조금 보였어요':'곧게 이었어요';
     const roundLine=x=>D.noteName(x.midi)+' · '+(!x.voiced?'소리가 들리지 않았어요':x.seconds>0&&x.rate!=null?'비브라토 '+x.seconds+'초 · 1초에 '+x.rate+'번 · 폭 '+x.extent+' cent'+(x.cued?' · 신호에 맞춤':''):'비브라토가 보이지 않았어요');
-    const paint=cents=>{
-      setDots(r,i,out.length);text(r.q('[data-run-note]'),D.noteName(notes[i]));r.host.dataset.phase=phase;
-      if(phase==='listen'){needle(null);meter(0);r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+D.noteName(notes[i]));return;}
-      if(phase==='wait'){needle(null);meter(0);r.word('“'+(D.syllableOf?.(e,i)||e.syllable)+'” 시작해요','go');r.sub('소리가 나면 8초를 세요');return;}
+    const paint=(cents,m=null,hint='')=>{
+      text(r.q('[data-run-note]'),D.noteName(notes[i]));text(r.q('[data-run-of]'),(i+1)+' / '+notes.length);text(r.q('[data-run-syllable]'),sungAs(D.syllableOf(e,i)));r.host.dataset.phase=phase;
+      if(r.lane&&phase!=='review'){r.lane.set({targets:bars()});r.lane.now(lt,m);}
+      if(phase==='listen'){r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+D.noteName(notes[i]));return;}
+      if(phase==='wait'){r.word('“'+(D.syllableOf?.(e,i)||e.syllable)+'” 시작해요','go');r.sub(hint||'소리가 나면 8초를 세요');return;}
       if(phase==='review')return;
       const t=mic()?samples.length?samples.at(-1).t:0:clock,after=t>=cue;
-      meter(t/hold);needle(cents);
       if(!mic()){r.word(after?'이제 떨어요':'곧게 이어요','go');r.sub((i+1)+' / '+notes.length+' · '+Math.max(0,Math.ceil(hold-t))+'초 · 마이크 없이 타이머로 해요');return;}
       const w=M.vibratoWindows(samples,{from:Math.max(0,t-1),to:t}).at(-1)||null,word=t<1?{key:cents==null?'wait':'exact',text:cents==null?'소리를 내 보세요':'곧게 이어요'}:M.vibratoWord(w,{afterCue:after});
       r.word(word.text,word.key);
-      r.sub((after?'떨기':'곧게')+' · '+secText(Math.min(t,hold))+' / '+hold+'초'+(w&&w.voiced&&w.vib?' · 1초에 '+w.hz+'번 · 폭 '+Math.round(w.amp)+' cent':''));
+      r.sub(hint||(after?'떨기':'곧게')+' · '+secText(Math.min(t,hold))+' / '+hold+'초'+(w&&w.voiced&&w.vib?' · 1초에 '+w.hz+'번 · 폭 '+Math.round(w.amp)+' cent':''));
     };
+    const reset=()=>{phase='listen';left=LISTEN;samples=[];v0=null;wait=0;clock=0;cued=false;lt=0;r.lane?.clear().set({rows:rowsOf(i),targets:bars()});};
     const next=()=>{
       if(i>=notes.length-1)return finish();
-      i++;phase='listen';left=LISTEN;samples=[];v0=null;wait=0;clock=0;cued=false;play();paint(null);
+      i++;reset();play();paint(null);
     };
     const endRound=x=>{
-      out.push({midi:notes[i],...(e.vowels?{vowel:String(D.syllableOf(e,i)).replace(/~$/,'')}:{}),...x});phase='review';left=REVIEW;r.cue(1);
+      out.push({midi:notes[i],...(e.vowels?{vowel:String(D.syllableOf(e,i)).replace(/~$/,'')}:{}),...x});phase='review';left=REVIEW;r.cue(1);r.lane?.set({targets:bars('done')}).now(lt,null);
+      if(mic())takes.push({label:D.noteName(notes[i]),rows:rowsOf(i),targets:bars(x.voiced?'done':'miss'),trail:r.lane?.trail()||[]});
       r.word(mic()?roundWord(x):'다음 음으로 가요',mic()&&(x.cued||x.tail||x.seconds>0)?'exact':'wait');r.sub(mic()?roundLine(out.at(-1)):'');
     };
     const finish=()=>{
@@ -619,39 +687,153 @@ Object.assign(ENGINES,{
       r.sub(m&&m.value>0?'':'곧게 낸 소리도 좋은 연습이에요');
       const need=areaNow('vibrato')?.next;
       r.showResult(resultHtml({big:m?String(m.value):'0',unit:'초',lines:[...out.map(roundLine),...(need?['다음 '+need.step+'단계 · '+need.say]:[])],
-        note:'1초에 '+M.VIBRATO.minHz+'~'+M.VIBRATO.maxHz+'번, 폭 '+M.VIBRATO.extent+' cent 넘게 고르게 떨릴 때만 비브라토로 세요. '+stepNote('비브라토')}));
+        note:'1초에 '+M.VIBRATO.minHz+'~'+M.VIBRATO.maxHz+'번, 폭 '+M.VIBRATO.extent+' cent 넘게 고르게 떨릴 때만 비브라토로 세요. '+stepNote('비브라토')}),
+        {takes,pick:takes.length-1,fix:PL?PL.fixVibrato(out,{minHz:M.VIBRATO.minHz,maxHz:M.VIBRATO.maxHz,extent:M.VIBRATO.extent,name:D.noteName}).lines:[]});
     };
     const result=()=>{const m=mic()?M.vibratoMeasure(out):null;return {mode:'vibrato',...(mic()?{}:{timer:true}),parts:out.length,...(m?{measures:[m]}:{})};};
     return {fast:true,say:()=>e.text,
-      stage:()=>'<div class="dset-tuner"><div class="dset-target"><small>지금 음</small><strong data-run-note>'+esc(D.noteName(notes[0]))+'</strong><button type="button" class="dset-chip" data-run-again><i class="ph ph-speaker-high" aria-hidden="true"></i>음 다시 듣기</button></div>'+
-        '<div class="dset-track" aria-hidden="true"><i class="dset-zone"></i><i class="dset-needle" data-run-needle></i></div>'+
-        '<div class="dset-holdbar dset-vibbar" aria-hidden="true"><i data-run-hold></i><b class="dset-cue" style="left:'+(cue/hold*100)+'%"></b></div>'+
-        '<div class="dset-track-labels" aria-hidden="true"><span>곧게 '+cue+'초</span><span>신호 뒤 떨기</span></div></div>'+dots(notes.length,0,0),
+      head:()=>singHead({syllable:sungAs(D.syllableOf(e,0)),note:esc(D.noteName(notes[0])),of:'1 / '+notes.length}),
+      stage:()=>'<div class="dset-pitch"><div data-run-lane></div><p class="dset-rule">곧게 '+cue+'초 · 신호 뒤 떨기</p></div>',
       micWhy:'떨림의 빠르기와 폭을 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){r.word('준비되면 시작해요','wait');r.sub('음 '+notes.length+'개 · 한 음에 '+hold+'초 · '+cue+'초에 신호'+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 타이머로 해요':''));},
-      bind(){r.q('[data-run-again]')?.addEventListener('click',()=>{if(r.state==='doing'||r.state==='ready'){r.audio('playback');r.tone(notes[i],.05,LISTEN-.1);}});},
-      start(){i=0;out.length=0;phase='listen';left=LISTEN;samples=[];v0=null;wait=0;clock=0;cued=false;play();paint(null);},
-      resume(){phase='listen';left=LISTEN;samples=[];v0=null;wait=0;clock=0;cued=false;play();paint(null);},
+      bind(){
+        r.mountLane({rows:rowsOf(0),targets:bars(),mode:'sweep',from:-.4,span:hold+.8,tools:againChip});r.lane?.now(0);
+        r.q('[data-run-again]')?.addEventListener('click',()=>{if(r.state==='doing'||r.state==='ready'){r.audio('playback');r.tone(notes[i],.05,LISTEN-.1);}});
+      },
+      start(){i=0;out.length=0;takes.length=0;reset();play();paint(null);},
+      resume(){reset();play();paint(null);},
       tick(dt){
-        if(phase==='listen'){left-=dt;if(left<=0){phase=mic()?'wait':'sing';wait=0;clock=0;}return paint(null);}
+        if(phase==='listen'){left-=dt;if(left<=0){phase=mic()?'wait':'sing';wait=0;clock=0;r.quietFor=0;}return paint(null);}
         if(phase==='review'){left-=dt;if(left<=0)return next();return;}
         if(!mic()){
-          clock+=dt;if(clock>=cue&&!cued){cued=true;r.cue(1);}
+          clock+=dt;lt=clock;if(clock>=cue&&!cued){cued=true;r.cue(1);}
           if(clock>=hold)return endRound({seconds:0,voiced:0,timer:true});
           return paint(null);
         }
-        const p=r.mic.pitch(),cents=p.hz?centsFrom(p.hz,notes[i]):null;
+        const p=r.mic.pitch(),cents=p.hz?centsFrom(p.hz,notes[i]):null,m=cents!=null?notes[i]+cents/100:null,hint=r.hush(p.hz,dt);
         if(phase==='wait'){
           wait+=dt;
-          if(cents!=null){phase='sing';v0=p.t;samples=[{t:0,cents}];}
+          if(cents!=null){phase='sing';v0=p.t;samples=[{t:0,cents}];r.lane?.push(0,m);}
           else if(wait>=WAIT)return endRound({seconds:0,rate:null,extent:null,regularity:null,regular:0,tail:0,straight:0,cued:0,voiced:0});
-          return paint(cents);
+          return paint(cents,m,hint);
         }
         const t=p.t-v0;
-        if(t>samples.at(-1).t)samples.push({t,cents});
+        if(t>samples.at(-1).t){samples.push({t,cents});r.lane?.push(t,m);}
+        lt=Math.max(lt,t);
         if(t>=cue&&!cued){cued=true;r.cue(1);}
         if(t>=hold)return endRound(M.vibratoRound(samples,{hold,cue}));
-        paint(cents);
+        paint(cents,m,hint);
+      },
+      result};
+  }
+});
+
+/* ---------- 화음 넣어 부르기 (3도 위): a second voice over a short melody — not a 기본기 단계 measurement ---------- */
+Object.assign(ENGINES,{
+  /* A short melody in the comfortable range (scale steps 1-2-3-2-1, the last note longer) and the line a third above
+   * it (3-4-5-4-3, app/pitch-lane.js harmonyPlan). Each round: the app plays the melody, then the harmony line once,
+   * counts in two beats, and the person sings the harmony while the melody plays softly. Each harmony note is judged
+   * like a scale note (the median in the middle of the note, within SCALE.tolerance; an octave apart counts). Three
+   * rounds, a semitone up each. The result: % of the harmony notes right, with each round's line again. No measures. */
+  harmony(r){
+    const keys=PL?PL.harmonyKeys(r.comfort):[],out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    const beat=PL?.HARMONY?.beat||.8,gap=PL?.HARMONY?.gap||.5,COUNT=2,REVIEW=1.6,SOFT=.05;
+    let k=0,phase='listen',left=0,plan={melody:[],harmony:[],total:0},samples=[],t0=0,clock=0,lt=0,told=-1,marks=[],said=null,stopped=false;
+    const keyName=()=>D.noteName(keys[k]);
+    const listen=()=>plan.total*2+gap+.4;
+    const rowsOf=()=>PL&&keys.length?PL.rowsFor(keys[k]-2,keys[k]+8,{key:keys[k],targets:plan.harmony.map(n=>n.midi)}):[];
+    const letter=m=>D.noteName(m).replace(/-?\d+$/,'');
+    const bars=()=>[...plan.melody.map(n=>({midi:n.midi,from:n.at,to:n.at+n.dur,kind:'melody'})),
+      ...plan.harmony.map((n,j)=>({midi:n.midi,from:n.at,to:n.at+n.dur,kind:'target',tag:letter(n.midi),state:marks[j]?(marks[j].ok===false?'miss':'done'):''}))];
+    const at=t=>plan.harmony.findIndex(n=>t>=n.at&&t<n.at+n.dur);
+    const startRound=()=>{
+      plan=PL?PL.harmonyPlan(keys[k]):plan;samples=[];clock=0;phase='listen';left=listen();lt=-(left+COUNT*beat);told=-1;marks=[];said=null;
+      r.lane?.clear().set({rows:rowsOf(),targets:bars()});
+      for(const n of plan.melody)r.tone(n.midi,.05+n.at,n.dur*.92);
+      for(const n of plan.harmony)r.tone(n.midi,.05+plan.total+gap+n.at,n.dur*.92);
+      r.say(r.e.text);paint(null);
+    };
+    /** One harmony note once it has passed: right or not, and by how much (the scale's reading of one note). */
+    const judge=j=>{
+      if(!mic()){marks[j]={ok:null};return;}
+      const x=M.scaleRound(samples,[plan.harmony[j]]).notes[0]||{ok:false,cents:null,voiced:0};
+      marks[j]=x;said={j,x};
+    };
+    const paint=(cents,m=null,hint='')=>{
+      r.host.dataset.phase=phase;
+      if(r.lane){r.lane.set({targets:bars()});r.lane.now(lt,m);}
+      if(phase==='listen'){const second=left<=plan.total+.4;r.word(second?'이제 화음을 들어요':'멜로디를 들어요','wait');r.sub((k+1)+'번째 조 · '+keyName()+' 멜로디 위로 3도');return;}
+      if(phase==='count'){r.word(left>beat?'하나':'둘','wait');r.sub('다음 박부터 화음을 불러요');return;}
+      if(phase==='review')return;
+      const i=at(lt),n=plan.harmony[i];
+      if(said&&mic()){
+        const x=said.x,name=letter(plan.harmony[said.j].midi);
+        r.word(!(x.voiced>0)||x.cents==null?name+', 안 들렸어요':x.ok?name+', 좋아요':name+(Math.abs(x.cents)>100?', 많이':', 조금')+(x.cents<0?' 낮아요':' 높아요'),!(x.voiced>0)||x.cents==null?'wait':x.ok?'exact':x.cents<0?'low':'high');
+        r.sub(hint||(said.j+1)+' / '+plan.harmony.length+'음'+(x.cents!=null?' · '+(x.cents>0?'+':'')+x.cents+' cent':''));return;
+      }
+      if(!n){r.word('잘했어요','exact');return;}
+      r.word(letter(n.midi),'go');
+      r.sub(hint||(i+1)+' / '+plan.harmony.length+'음'+(mic()&&cents!=null?' · '+(cents>0?'+':'')+cents+' cent':'')+(mic()?'':' · 마이크 없이 해요'));
+    };
+    const endRound=()=>{
+      for(let j=told+1;j<plan.harmony.length;j++)if(lt>=plan.harmony[j].at+plan.harmony[j].dur*.6){told=j;judge(j);}
+      const x=mic()?{key:keys[k],...M.scaleRound(samples,plan.harmony)}:{key:keys[k],timer:true,sung:false,n:plan.harmony.length,right:0};
+      out.push(x);phase='review';left=REVIEW;r.host.dataset.phase=phase;r.cue(1);r.tones?.stop();
+      if(mic()){
+        marks=x.notes.slice();r.lane?.set({targets:bars()}).now(lt,null);
+        const fix=PL?PL.fixScale(x,plan.harmony,{word:'화음',melody:plan.harmony.map(n=>n.melody)}):{lines:[],spot:null};
+        takes.push({label:keyName()+' 조',rows:rowsOf(),targets:bars(),trail:r.lane?.trail()||[],fix:fix.lines,spot:fix.spot});
+      }
+      if(!mic()){r.word('한 조 했어요','wait');r.sub('');return;}
+      r.word(!x.sung?'소리가 들리지 않았어요':x.right===x.n?'모두 맞았어요':x.right+' / '+x.n+'음 맞았어요',x.sung&&x.right/x.n>=.8?'exact':'wait');
+      r.sub(x.sung?'멜로디 위로 3도를 불렀어요':'이어폰을 끼거나 휴대폰을 입 가까이 두고 다시 해 봐요');
+    };
+    const pct=()=>{const rs=out.filter(x=>x.sung),n=rs.reduce((a,x)=>a+x.n,0);return n?Math.round(rs.reduce((a,x)=>a+x.right,0)/n*100):null;};
+    const finish=()=>{
+      if(!mic())return r.complete(result());
+      const p=pct();
+      r.say('화음으로 맞게 부른 음');
+      r.word(p==null?'소리가 들리지 않았어요':p>=90?'아주 잘 어울려요':p>=70?'잘 맞췄어요':'조금씩 맞춰 가요',p!=null&&p>=70?'exact':'wait');
+      r.sub(p!=null?'':'이어폰을 끼거나 휴대폰을 입 가까이 두고 다시 해 봐요');
+      r.showResult(resultHtml({big:p!=null?String(p):'0',unit:'%',lines:[...out.map(x=>D.noteName(x.key)+' 조 · '+(x.sung?x.right+' / '+x.n+'음 맞았어요':'소리가 들리지 않았어요')),...(stopped?['여기까지 하기로 했어요']:[])],
+        note:'음 높이는 박자의 가운데에서 재요. 한 옥타브 위나 아래로 불러도 맞은 것으로 쳐요. 이 연습은 기본기 단계에 세지 않고, 소리는 남기지 않아요.'}),{takes,pick:takes.length-1});
+    };
+    // No `measures`: 화음 is practice, not a 기본기 단계 measurement. The % right rides on `accuracy` like a hold's.
+    const result=()=>{const p=mic()?pct():null;return {mode:'harmony',...(mic()?{}:{timer:true}),parts:out.length,...(p!=null?{accuracy:p}:{})};};
+    return {fast:true,say:()=>r.e.text,
+      stage:()=>'<div class="dset-pitch"><p class="dset-legend" aria-hidden="true"><span><i class="is-mine"></i>내 화음</span><span><i class="is-melody"></i>들리는 멜로디</span></p>'+
+        '<div data-run-lane></div><p class="dset-rule" data-run-earphone>이어폰을 끼면 더 정확해요 · 스피커 멜로디가 마이크로 들어갈 수 있어요</p></div>',
+      micWhy:'화음의 음 높이를 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
+      ready(){r.word('준비되면 시작해요','wait');r.sub(keys.length+'개 조 · 멜로디와 화음을 듣고, 화음을 불러요'+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 해요':''));},
+      bind(){
+        plan=PL&&keys.length?PL.harmonyPlan(keys[0]):plan;
+        r.mountLane({rows:rowsOf(),targets:bars(),mode:'follow',span:6,nowAt:.5,tools:enoughChip});
+        r.lane?.now(-(listen()+COUNT*beat));
+        r.q('[data-run-enough]')?.addEventListener('click',()=>{if(r.state!=='doing')return;stopped=true;if(phase==='sing')endRound();finish();});
+      },
+      start(){k=0;out.length=0;takes.length=0;stopped=false;startRound();},resume(){startRound();},
+      tick(dt){
+        if(phase==='listen'){left-=dt;lt=-(Math.max(0,left)+COUNT*beat);if(left<=0){phase='count';left=COUNT*beat;r.cue(0);}return paint(null);}
+        if(phase==='count'){
+          const before=left;left-=dt;lt=-Math.max(0,left);if(before>beat&&left<=beat)r.cue(0);
+          if(left<=0){
+            phase='sing';clock=0;lt=0;r.quietFor=0;if(mic()){r.mic.pitch();t0=r.mic.ctx.currentTime;}
+            // The melody under the singing, softly (the harmony is the person's).
+            for(const n of plan.melody)r.tone(n.midi,n.at,n.dur*.92,SOFT);
+          }
+          return paint(null);
+        }
+        if(phase==='review'){left-=dt;if(left<=0){if(k<keys.length-1&&!stopped){k++;startRound();}else finish();}return;}
+        clock+=dt;let cents=null,m=null,hint='';
+        if(mic()){
+          const p=r.mic.pitch(),t=p.t-t0,raw=midiOf(p.hz),i=at(t),target=plan.harmony[i>=0?i:t<0?0:plan.harmony.length-1]?.midi;
+          samples.push({t,midi:raw});m=raw!=null&&PL?PL.foldTo(raw,target):null;r.lane?.push(t,m);
+          if(i>=0&&m!=null)cents=Math.round((m-plan.harmony[i].midi)*100);
+          hint=r.hush(p.hz,dt);lt=t;
+        }else lt=clock;
+        for(let j=told+1;j<plan.harmony.length&&lt>=plan.harmony[j].at+plan.harmony[j].dur+.05;j++){told=j;judge(j);}
+        if(lt>=plan.total+.25)return endRound();
+        paint(cents,m,hint);
       },
       result};
   }
@@ -896,40 +1078,70 @@ function mount(host,ctx){
   delete host.dataset.phase;delete host.dataset.bar;
   const r={host,ctx,st,mode,e,state:'ready',dead:false,timer:0,last:0,mic:null,tones:null,comfort:null,gate:'',
     reduced:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,q:sel=>host.querySelector(sel)};
-  const needsRange=['hold','follow','vibrato','scale','siren'].includes(mode);
+  const needsRange=['hold','follow','vibrato','scale','siren','harmony'].includes(mode);
   // The exercise as it is done at the step reached (“멈” 롱톤 8초 · 높은 음, 비브라토 “오~”).
   if(r.e&&D.adapt)r.e=D.adapt(r.e,area=>areaNow(area)?.step||0);
   r.comfort=needsRange?ctx.comfort():null;
   r.say=value=>text(r.q('[data-run-say]'),value);
   r.word=(value,key)=>{const el=r.q('[data-run-word]');if(el){text(el,value);el.dataset.tone=key||'';}};
   r.sub=value=>text(r.q('[data-run-sub]'),value);
-  /** 소리 안내 (2026-11-25: a measure that heard nothing just ran out): after 2 s of the singer's turn with no note
-   * heard, say why — nothing reaches the mic, the voice is too quiet, or it is there but not one clear note. '' while
-   * a note is heard. Call with the reading (null = none) every tick of the singing part; r.quietFor=0 when it starts. */
+  /** 소리 안내 (2026-11-25: a measure that heard nothing just ran out) — the ONE hint system of the singer's turn:
+   * after HUSH seconds with no note heard, say why — nothing reaches the mic, the voice is very quiet (then also the
+   * mic pill on the lane says so: 휴대폰을 입에서 한 뼘쯤 가까이), or it is there but not one clear note. '' while a
+   * note is heard. Call with the reading (null = none) every tick of the singing part; r.quietFor=0 when it starts. */
   r.quietFor=0;
   r.hush=(heard,dt)=>{
-    if(heard){r.quietFor=0;return '';}
-    r.quietFor+=dt;if(r.quietFor<2||!r.mic)return '';
-    const level=r.mic.level?.()||0;
-    return level<.0015?'소리가 안 들려요 · 폰 아래쪽 마이크를 막지 않았는지 봐 주세요':level<.004?'소리가 작게 들려요 · 조금 더 크게 불러 보세요':'음이 또렷하게 안 잡혀요 · “음~”처럼 한 음으로 길게 내 보세요';
+    if(heard){r.quietFor=0;r.lane?.hint(false);return '';}
+    r.quietFor+=dt;if(r.quietFor<HUSH||!r.mic)return '';
+    const level=r.mic.level?.()||0;r.lane?.hint(level<.004);
+    return level<.0015?'소리가 안 들려요 · 폰 아래쪽 마이크를 막지 않았는지 봐 주세요':level<.004?'소리가 작게 들려요 · 휴대폰을 입에서 한 뼘쯤 가까이':'음이 또렷하게 안 잡혀요 · “음~”처럼 한 음으로 길게 내 보세요';
   };
+  /** The lane of the step in hand (app/pitch-lane.js), in the stage's [data-run-lane]. */
+  r.mountLane=opts=>{r.lane?.destroy();r.lane=null;const el=r.q('[data-run-lane]');if(el&&V.pitchLane)r.lane=V.pitchLane(el,{reduced:r.reduced,...opts});return r.lane;};
+  const dropLanes=()=>{r.lane?.destroy();r.lane=null;r.replayLane?.destroy();r.replayLane=null;};
   r.audio=audioSession;
-  r.tone=(midi,delay,dur)=>{r.tones||=tones();const t=r.tones;if(!t)return;if(t.ctx.state==='running')t.play(midi,delay,dur);else t.ctx.resume?.().then(()=>{if(r.tones===t&&!r.dead)t.play(midi,delay,dur);}).catch(()=>{});};
+  r.tone=(midi,delay,dur,level)=>{r.tones||=tones();const t=r.tones;if(!t)return;if(t.ctx.state==='running')t.play(midi,delay,dur,level);else t.ctx.resume?.().then(()=>{if(r.tones===t&&!r.dead)t.play(midi,delay,dur,level);}).catch(()=>{});};
   r.cue=(high=0)=>{try{navigator.vibrate?.(60);}catch{}if(r.tones?.ctx.state==='running')r.tones.play(high?84:79,0,.12,.07);};
   r.startLoop=()=>{clearInterval(r.timer);r.last=Date.now();r.timer=setInterval(()=>{
     if(r.dead||!host.isConnected){r.destroy();return;}
     const now=Date.now(),dt=Math.min(.5,Math.max(0,(now-r.last)/1000));r.last=now;
     if(r.state==='doing')r.engine.tick(dt);
+    // The mic pill on the lane: the level of a fresh window, while listening (hidden without the mic).
+    if(r.lane&&r.state==='doing')r.lane.level(r.mic?.level?r.mic.level(true):null);
   },r.engine?.fast?40:100);};
   r.stopLoop=()=>{clearInterval(r.timer);r.timer=0;};
-  const release=()=>{r.stopLoop();r.mic?.close();r.mic=null;r.tones?.close();r.tones=null;r.engine?.cancel?.();audioSession('auto');
+  const release=()=>{r.stopLoop();dropLanes();r.mic?.close();r.mic=null;r.tones?.close();r.tones=null;r.engine?.cancel?.();audioSession('auto');
     document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',hidden);};
   r.complete=result=>{if(r.dead)return;r.dead=true;release();ctx.finish('done',result);};
-  /** A measuring exercise is over: its result on screen (the clock stopped, the mic closed), then 다음으로. */
-  r.showResult=html=>{
-    if(r.dead)return;r.stopLoop();r.tones?.stop();r.wasMic=!!r.mic;r.mic?.close();r.mic=null;ctx.pause();
-    r.state='result';r.q('[data-run-stage]').innerHTML=html;r.paintState();
+  /** A measuring exercise is over: its result on screen (the clock stopped, the mic closed), then 다음으로.
+   * replay {takes:[{label, rows, targets, trail, spot?, fix?}], pick, fix}: 결과 다시 보기 — what was just sung on a
+   * frozen lane (chips switch between notes / rounds) with "여기를 고쳐 봐요". Held in memory here only: never in the
+   * step's result, its measures or anything saved. */
+  r.showResult=(html,replay=null)=>{
+    if(r.dead)return;r.stopLoop();r.tones?.stop();r.wasMic=!!r.mic;r.mic?.close();r.mic=null;ctx.pause();dropLanes();
+    r.state='result';r.q('[data-run-stage]').innerHTML=html;
+    if(replay?.takes?.length)showReplay(replay);
+    r.paintState();
   };
+  function showReplay({takes,pick,fix=[]}){
+    const big=r.q('[data-result-big]');if(!big)return;
+    let sel=Math.max(0,Math.min(takes.length-1,Number.isInteger(pick)?pick:takes.length-1));
+    big.insertAdjacentHTML('afterend','<div class="dset-replay" data-run-replay>'+(takes.length>1?'<div class="dset-replay-chips" role="group" aria-label="다시 볼 곳">'+
+      takes.map((t,k)=>'<button type="button" class="dset-rchip" data-replay="'+k+'" aria-pressed="'+(k===sel)+'">'+esc(t.label)+'</button>').join('')+'</div>':'')+
+      '<div data-replay-lane></div><section class="dset-fix" data-run-fix aria-label="여기를 고쳐 봐요"><h3>여기를 고쳐 봐요</h3><ul data-fix-lines></ul></section></div>');
+    const el=r.q('[data-replay-lane]');
+    r.replayLane=V.pitchLane?V.pitchLane(el,{reduced:r.reduced,mode:'fit',rows:takes[sel].rows,targets:takes[sel].targets}):null;
+    const show=k=>{
+      sel=k;const t=takes[k],lines=t.fix||fix,box=r.q('[data-run-replay]');
+      r.replayLane?.set({rows:t.rows,targets:t.targets}).load(t.trail).mark(t.spot||null).freeze();
+      const ul=r.q('[data-fix-lines]');if(ul)ul.innerHTML=lines.map(l=>'<li>'+esc(l)+'</li>').join('');
+      const card=r.q('[data-run-fix]');if(card)card.hidden=!lines.length;
+      r.host.querySelectorAll('[data-replay]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.replay)===k)));
+      if(box)box.dataset.pick=String(k);
+    };
+    r.host.querySelectorAll('[data-replay]').forEach(b=>b.onclick=()=>show(Number(b.dataset.replay)));
+    show(sel);
+  }
 
   const tl=D.timeline(s.steps,s),label=D.labelOf(st),last=ctx.lastLine?.()||'',lastSkipped=!!s.steps[s.index-1]?.skipped,task=D.applyInfo?.(st)||null;
   // Before the comfortable range is known a note exercise only says what it is; the range is asked at 시작하기.
@@ -941,6 +1153,7 @@ function mount(host,ctx){
     '<p class="dset-name" data-run-name><b>'+esc(label)+'</b>'+((mode==='free'&&!task)||mode==='guide'||mode==='voice'?'':'<span>'+esc(D.shortTitle(st))+'</span>')+(st.optional?'<span>선택</span>':'')+
       (st.mic?'<span class="dset-badge"><i class="ph ph-microphone" aria-hidden="true"></i>마이크</span>':'')+'<span class="dset-badge">'+(mode==='voice'?'30초 · 시간은 따로':'약 '+st.minutes+'분')+'</span></p>'+
     '<h2 class="dset-say" id="pset-step-title" data-run-say></h2>'+
+    '<div class="dset-singbox" data-run-singbox></div>'+
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
     (task?'<p class="dset-task-why" data-run-task="'+esc(task.key)+'">'+esc(task.why)+'</p>':'')+
     '<div class="dset-stage" data-run-stage></div>'+
@@ -949,7 +1162,12 @@ function mount(host,ctx){
     '<div class="dset-actions"><button type="button" class="dset-primary" data-run-primary></button>'+
       '<div class="dset-second"><button type="button" data-run-redo>다시</button><button type="button" data-run-pause hidden>잠깐 멈춤</button><button type="button" data-run-skip>건너뛰기</button></div>'+
       '<button type="button" class="dset-quiet" data-run-stop>여기까지 하고 마치기</button></div>';
-  const drawStage=()=>{r.q('[data-run-stage]').innerHTML=r.engine.stage();r.say(r.engine.say());r.engine.bind?.();r.engine.ready?.();};
+  const drawStage=()=>{
+    dropLanes();
+    const head=r.engine.head?.()||'';r.q('[data-run-singbox]').innerHTML=head;host.dataset.sing=head?'1':'';
+    r.q('[data-run-stage]').innerHTML=r.engine.stage();host.dataset.lane=r.q('[data-run-lane]')?'1':'';
+    r.say(r.engine.say());r.engine.bind?.();r.engine.ready?.();
+  };
 
   r.paintState=()=>{
     host.dataset.state=r.state;host.dataset.mode=mode;
@@ -996,7 +1214,7 @@ function mount(host,ctx){
       begin();
     };
   }
-  const noMicText=()=>mode==='hold'?'마이크를 쓸 수 없어서 타이머로 진행해요. 기기 설정에서 마이크를 허용하면 음정을 바로 알려 드려요.':
+  const noMicText=()=>mode==='hold'||mode==='harmony'?'마이크를 쓸 수 없어서 타이머로 진행해요. 기기 설정에서 마이크를 허용하면 음정을 바로 알려 드려요.':
     '마이크를 쓸 수 없어서 타이머로 진행해요. 이번에는 재지 않아요. 기기 설정에서 마이크를 허용하면 기본기 단계를 잴 수 있어요.';
   const notice=r.notice=message=>{const el=r.q('[data-run-notice]')||Object.assign(document.createElement('p'),{className:'dset-notice'});el.dataset.runNotice='';el.setAttribute('role','status');el.textContent=message;r.q('[data-run-stage]').after(el);};
   async function connectMic(){
@@ -1014,7 +1232,7 @@ function mount(host,ctx){
       if(known==='granted'&&!r.mic){
         r.primary.disabled=true;const ok=await connectMic();if(r.dead)return;r.primary.disabled=false;
         if(!ok)notice(noMicText());
-      }else if(known!=='granted'&&!r.q('[data-run-notice]'))notice(mode==='hold'?'마이크 없이 타이머로 진행해요.':'마이크 없이 타이머로 진행해요. 이번에는 재지 않아요.');
+      }else if(known!=='granted'&&!r.q('[data-run-notice]'))notice(mode==='hold'||mode==='harmony'?'마이크 없이 타이머로 진행해요.':'마이크 없이 타이머로 진행해요. 이번에는 재지 않아요.');
     }
     if(!r.mic)audioSession('playback');
     // The cue and reference sounds are unlocked inside this tap.
@@ -1027,7 +1245,7 @@ function mount(host,ctx){
   }
   function pauseRun(){
     if(r.state!=='doing')return;
-    r.state='paused';r.engine.pause?.();ctx.pause();r.stopLoop();r.tones?.stop();r.mic?.close();r.mic=null;
+    r.state='paused';r.engine.pause?.();ctx.pause();r.stopLoop();r.tones?.stop();r.mic?.close();r.mic=null;r.lane?.level(null);
     r.engine.paint?.();r.paintState();r.word('잠깐 멈췄어요','wait');
   }
   r.destroy=()=>{

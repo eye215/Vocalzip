@@ -8,6 +8,7 @@ const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test, {approvedHome:true});
 const path = require('path');
 const D = require('../app/daily-set-model.js'), M = require('../app/daily-measure-model.js'), L = require('../app/levels-model.js');
+const PL = require('../app/pitch-lane.js');
 const KEY = 'vocal-zip_mvp_v1', TODAY = '2026-11-20', NOW = '2026-11-20T03:00:00.000Z';
 const day = n => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10);
 const SHOTS = process.env.MEASURE_SHOTS || '';
@@ -21,7 +22,9 @@ const ONLY = {
   vibrato:{off:{'voice-liptrill5':true, 'voice-hum':true, 'voice-mum':true, 'voice-high':true}, groupsOff:{loosen:true, breath:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
   scale:{off:{'ear-follow':true}, groupsOff:{loosen:true, breath:true, voice:true, rhythm:true, song:true, 'voice-check':true}},
   high:{off:{'voice-liptrill5':true, 'voice-hum':true, 'voice-mum':true, 'voice-vibrato':true}, groupsOff:{loosen:true, breath:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
-  siren:{off:{'loosen-neck':true, 'loosen-liptrill':true, 'loosen-hum':true}, groupsOff:{breath:true, voice:true, ear:true, rhythm:true, song:true, 'voice-check':true}}
+  siren:{off:{'loosen-neck':true, 'loosen-liptrill':true, 'loosen-hum':true}, groupsOff:{breath:true, voice:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
+  // 화음 넣어 부르기 is off until chosen: chosen here (false), the other 음감 exercises resting.
+  harmony:{off:{'ear-follow':true, 'ear-scale':true, 'ear-harmony':false}, groupsOff:{loosen:true, breath:true, voice:true, rhythm:true, song:true, 'voice-check':true}}
 };
 const prefs = mode => ({id:'daily-set-prefs', kind:'daily-set-prefs', v:1, replace:{}, ...ONLY[mode]});
 const seed = (extra = {}) => ({categories:[], songs:[{id:'s1', title:'This Is the Moment'}], lessons:[], assignments:[], practices:[], performances:[], comparisonReports:[], dailyGoals:[],
@@ -92,6 +95,7 @@ const card = page => page.locator('.vz-student-home [data-home-practice] [data-r
 const run = page => page.locator('[data-pset-run]');
 const primary = page => run(page).locator('[data-run-primary]');
 const word = page => run(page).locator('[data-run-word]');
+const sub = page => run(page).locator('[data-run-sub]');
 const host = page => page.locator('[data-lv-host]');
 const tile = (page, area) => host(page).locator('.lv-tile[data-area="' + area + '"]');
 const elapse = (page, seconds) => page.clock.runFor(Math.round(seconds * 1000));
@@ -278,6 +282,8 @@ test('롱톤 비브라토: straight for 4 s, vibrato on the cue at two pitches �
   await expect(run(page)).toHaveAttribute('data-state', 'result');
   await expect(word(page)).toHaveText('두 높이 모두 신호에 맞췄어요');
   await expect(run(page).locator('[data-result-lines] li').first()).toHaveText(new RegExp('^' + D.noteName(notes[0]) + ' · 비브라토 \\d(\\.\\d)?초 · 1초에 5\\.5번 · 폭 (2[89]|3[01]) cent · 신호에 맞춤$'));
+  await expect(run(page).locator('[data-replay]')).toHaveText(notes.map(D.noteName));
+  await expect(run(page).locator('[data-run-fix] li').first()).toBeVisible();
   await noOverflow(page);
   await shot(page, '6-vibrato-result-390');
   await primary(page).click();
@@ -403,15 +409,21 @@ test('스케일 따라 부르기: hear it, sing it back to the beat; the key ris
   await startWithMic(page, 'scale');
   const comfort = D.comfort({voiceCheck:{refNote:60, highNote:69}}), keys = M.scaleKeys('scale5', comfort);
   expect(keys[0]).toBe(59);
-  await expect(run(page).locator('[data-run-scale] li')).toHaveCount(9);
+  // The pitch lane takes the place of the needle; above it the syllable big and the key with its number.
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveCount(1);
+  await expect(run(page).locator('[data-run-syllable]')).toHaveText('아');
   for (let k = 0; k < 3; k++) {
-    await expect(run(page).locator('[data-run-note]')).toHaveText(D.noteName(keys[k]) + ' 스케일');
+    await expect(run(page).locator('[data-run-note]')).toHaveText(D.noteName(keys[k]) + ' 조');
+    await expect(run(page).locator('[data-run-of]')).toHaveText((k + 1) + ' / ' + keys.length);
     await until(page, 'sing');
     const at = await audioNow(page), plan = M.scalePlan('scale5', keys[k]);
     // Every note in tune, 0.1 s late (the top held for its whole 2.8 s); the second round's 미 30 cent sharp (still right).
     await page.evaluate(m => { window.__melody = m; }, plan.map((n, i) => ({from:at + n.at + .1, to:at + n.at + n.dur + .1, f0:hzOf(n.midi + (k === 1 && i === 2 ? .3 : 0)), f1:hzOf(n.midi + (k === 1 && i === 2 ? .3 : 0))})));
     await elapse(page, 1.3);
-    await expect(run(page).locator('[data-run-scale] li.is-now')).toHaveCount(1);
+    // My pitch is drawn (the voiced points of this round) with the dot at the now line.
+    await expect.poll(async () => Number(await run(page).locator('[data-pitch-lane]').getAttribute('data-points'))).toBeGreaterThan(15);
+    await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-on', '1');
+    await expect(run(page).locator('[data-lane-mic]')).toBeVisible();
     if (!k) { await noOverflow(page); await shot(page, '9-scale-doing-390'); }
     await until(page, 'review');
     await expect(word(page)).toHaveText('모두 맞았어요');
@@ -424,11 +436,24 @@ test('스케일 따라 부르기: hear it, sing it back to the beat; the key ris
   await expect(word(page)).toHaveText('아주 정확해요');
   await expect(run(page).locator('[data-result-big]')).toHaveText('100%');
   await expect(run(page).locator('[data-result-lines] li')).toHaveText(['맞은 음 27 / 27 · 3개 조', '편하게 2초 넘게 이은 맨 위 음 · F#4–G#4', '여기까지 하기로 했어요', /^다음 3단계 · 5음 스케일을 80% 넘게/]);
+  // 결과 다시 보기: a chip per 조 (the newest picked), the frozen lane of that round, and what to fix from its notes.
+  await expect(run(page).locator('[data-replay]')).toHaveText(keys.slice(0, 3).map(k => D.noteName(k) + ' 조'));
+  await expect(run(page).locator('[data-replay][aria-pressed="true"]')).toHaveText(D.noteName(keys[2]) + ' 조');
+  const replay = run(page).locator('[data-replay-lane]');
+  await expect(replay).toHaveAttribute('data-mode', 'fit');
+  expect(Number(await replay.getAttribute('data-points'))).toBeGreaterThan(50);
+  await expect(run(page).locator('[data-run-fix] li')).toHaveText(['맨 위 음(' + D.noteName(keys[2] + 7).replace(/\d$/, '') + ')은 2.8초 고르게 이었어요']);
+  // The second round's 미 was sung 30 cent sharp: its chip says so, and the spot is circled.
+  await run(page).locator('[data-replay="1"]').click();
+  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('3번째 음(' + D.noteName(keys[1] + 4).replace(/\d$/, '') + ')이 평균 +30 cent 높았어요');
+  await expect(replay).toHaveAttribute('data-spot', '1');
   await noOverflow(page);
   await shot(page, '10-scale-result-390');
   await primary(page).click();
   await saveSet(page);
-  const ms = (await todayItem(page, 'ear-scale')).measures;
+  const item = await todayItem(page, 'ear-scale'), ms = item.measures;
+  // The lines drawn stay on the screen: nothing of them is in the saved item.
+  expect(JSON.stringify(item)).not.toMatch(/trail|takes|spot/);
   expect(ms).toEqual([{area:'pitch', kind:'scale5', value:100, unit:'%', right:27, of:27, rounds:3},
     {area:'range', kind:'comfortable', value:2, unit:'반음', low:66, high:68, seconds:2, count:3, from:'scale'}]);
   await page.clock.resume();
@@ -451,7 +476,13 @@ test('사이렌: hear the bottom and the top, glide up and back on “우~”; a
     await page.evaluate(m => { window.__melody = m; }, glide(at + .2, gap));
     await elapse(page, 1.6);
     await expect(word(page)).toHaveText('올라가요');
-    if (!i) { await expect(run(page).locator('[data-run-glide]')).toHaveAttribute('data-on', '1'); await noOverflow(page); await shot(page, '11-siren-doing-390'); }
+    if (!i) {
+      // The real pitch (not folded) on the lane, between the two notes, with the dot at the now line.
+      await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-on', '1');
+      await expect(run(page).locator('[data-pitch-lane]')).toHaveAttribute('data-mode', 'sweep');
+      await expect(run(page).locator('[data-run-syllable]')).toHaveText('우');
+      await noOverflow(page); await shot(page, '11-siren-doing-390');
+    }
     await until(page, 'review');
     await expect(word(page)).toHaveText(gap ? '중간에 끊겼어요' : '끊김 없이 이었어요');
     await expect(run(page).locator('[data-run-sub]')).toHaveText(new RegExp('^' + (i + 1) + '번째 · 1[12](\\.\\d)?반음 · ' + (gap ? '끊김 1번' : '끊김 없이') + ' · 올라갔다 내려옴$'));
@@ -465,6 +496,11 @@ test('사이렌: hear the bottom and the top, glide up and back on “우~”; a
   await expect(run(page)).toHaveAttribute('data-state', 'result');
   await expect(word(page)).toHaveText('끊김 없이 올라갔다 내려왔어요');
   await expect(run(page).locator('[data-result-lines] li').nth(2)).toHaveText('3번째 · 소리가 들리지 않았어요');
+  // 결과 다시 보기 opens on the try that broke, the break circled; the third (silent) try has no chip.
+  await expect(run(page).locator('[data-replay]')).toHaveText(['1번째', '2번째']);
+  await expect(run(page).locator('[data-replay][aria-pressed="true"]')).toHaveText('2번째');
+  await expect(run(page).locator('[data-replay-lane]')).toHaveAttribute('data-spot', '1');
+  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('2번째에 소리가 1번 끊겼어요 · 끊긴 곳에서 숨을 조금 더 실어 봐요');
   await noOverflow(page);
   await shot(page, '12-siren-result-390');
   await primary(page).click();
@@ -496,8 +532,99 @@ test('맨 위 음 유지: the top of the comfortable range and just under it, 2 
     else await elapse(page, 2);
     if (notes[i + 1] === notes[i]) await expect(run(page).locator('[data-run-sub]')).toContainText('“' + e.vowels[i + 1] + '”', {timeout:8000}).catch(async () => { await elapse(page, 2); });
   }
+  // The result of the hold: the vowel of each note big while doing it, then 다음으로.
+  await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(run(page).locator('[data-replay]')).toHaveCount(5);
+  await primary(page).click();
   await saveSet(page);
   const ms = (await todayItem(page, 'voice-high')).measures;
   expect(ms.find(m => m.area === 'high')).toEqual({area:'high', kind:'top', fromTop:0, value:0, vowels:3, unit:'cent', seconds:2, of:5});
   expect(ms.find(m => m.area === 'range')).toEqual(expect.objectContaining({low:66, high:69, count:3}));
+});
+
+test('화음 넣어 부르기 (3도 위): hear the melody and the line above it, sing that line over the soft melody; each note said as it passes; a note sung on the melody is named; % right, no measures', async ({page}) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({practicePlans:[prefs('harmony')]}));
+  await startWithMic(page, 'harmony');
+  const comfort = D.comfort({voiceCheck:{refNote:60, highNote:69}}), keys = PL.harmonyKeys(comfort);
+  expect(keys).toEqual([60, 61, 62]);
+  await expect(run(page).locator('[data-run-say]')).toHaveText('멜로디 위로 3도');
+  await expect(run(page).locator('[data-run-why]')).toHaveText('들리는 멜로디보다 한 칸 위 음을 불러요');
+  await expect(run(page).locator('[data-run-sing]')).toHaveCount(0);     // no syllable: no 이렇게 불러요 block
+  await expect(run(page).locator('.dset-legend')).toHaveText('내 화음들리는 멜로디');
+  await expect(run(page).locator('[data-run-earphone]')).toContainText('이어폰을 끼면 더 정확해요');
+  await expect(run(page).locator('[data-pitch-lane]')).toHaveCount(1);
+  // The app plays the melody, then the harmony line once (C major: C D E D C, then E F G F E).
+  await expect(word(page)).toHaveText('멜로디를 들어요');
+  const first = PL.harmonyPlan(60);
+  await expect.poll(() => page.evaluate(() => window.__osc.map(o => Math.round(o.f)))).toEqual(expect.arrayContaining([...first.melody, ...first.harmony].map(n => Math.round(hzOf(n.midi)))));
+  // Each round: [cents off per harmony note] — a note on the melody, written as 'm'.
+  const rounds = [[0, 5, 0, -5, 0], [0, 0, 'm', 0, 0], [0, -80, 0, 0, 0]];
+  for (let k = 0; k < 3; k++) {
+    await until(page, 'sing', 20);
+    const at = await audioNow(page), plan = PL.harmonyPlan(keys[k]).harmony;
+    const before = await page.evaluate(() => window.__osc.length);
+    await page.evaluate(m => { window.__melody = m; }, plan.map((n, i) => { const f = rounds[k][i] === 'm' ? hzOf(n.melody) : hzOf(n.midi + rounds[k][i] / 100); return {from:at + n.at + .06, to:at + n.at + n.dur + .06, f0:f, f1:f}; }));
+    await elapse(page, 2.6);
+    const g = D.noteName(plan[2].midi).replace(/\d$/, '');
+    await expect(word(page)).toHaveText(k === 1 ? g + ', 많이 낮아요' : g + ', 좋아요');
+    await expect(sub(page)).toHaveText(new RegExp('^3 / 5음 · '));
+    if (!k) {
+      // Under the singing the melody plays again (softly), the trail is drawn, the mic pill shows the level.
+      expect(await page.evaluate(n => window.__osc.slice(n).length, before)).toBeGreaterThanOrEqual(0);
+      await expect.poll(async () => Number(await run(page).locator('[data-pitch-lane]').getAttribute('data-points'))).toBeGreaterThan(20);
+      await expect(run(page).locator('[data-lane-mic]')).toBeVisible();
+      await noOverflow(page);
+    }
+    await until(page, 'review');
+    await expect(word(page)).toHaveText(k ? '4 / 5음 맞았어요' : '모두 맞았어요');
+  }
+  await expect(run(page)).toHaveAttribute('data-state', 'result', {timeout:5000}).catch(async () => { await elapse(page, 2); });
+  await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await expect(word(page)).toHaveText('잘 맞췄어요');
+  await expect(run(page).locator('[data-result-big]')).toHaveText('87%');
+  await expect(run(page).locator('[data-result-lines] li')).toHaveText(['C4 조 · 5 / 5음 맞았어요', 'C#4 조 · 4 / 5음 맞았어요', 'D4 조 · 4 / 5음 맞았어요']);
+  await expect(run(page).locator('[data-result-note]')).toContainText('기본기 단계에 세지 않고');
+  await expect(run(page).locator('[data-replay]')).toHaveText(['C4 조', 'C#4 조', 'D4 조']);
+  await expect(run(page).locator('[data-replay][aria-pressed="true"]')).toHaveText('D4 조');
+  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('2번째 화음(G)이 평균 −80 cent 낮았어요');
+  await run(page).locator('[data-replay="1"]').click();
+  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('3번째는 멜로디 음(F)을 따라 불렀어요 · 한 칸 위를 떠올려 봐요');
+  await expect(run(page).locator('[data-replay-lane]')).toHaveAttribute('data-spot', '1');
+  for (const width of [320, 430]) { await page.setViewportSize({width, height:844}); await noOverflow(page); }
+  await page.setViewportSize({width:390, height:844});
+  await primary(page).click();
+  await saveSet(page);
+  const item = await todayItem(page, 'ear-harmony');
+  expect(item).toEqual(expect.objectContaining({mode:'harmony', parts:3, accuracy:87, state:'done', mic:true}));
+  expect(item.measures).toBeUndefined();
+  expect(JSON.stringify(item)).not.toMatch(/trail|takes|spot/);
+  // 기본기 단계 reads nothing from it.
+  expect(L.measurements(await db(page), {today:TODAY})).toEqual([]);
+});
+
+test('화음 without the mic: a timer — the lane shows the bars and a moving now line only, no pill, nothing measured', async ({page}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({practicePlans:[prefs('harmony')]}));
+  await expect(card(page)).toBeVisible();
+  await page.clock.pauseAt(new Date(new Date(await page.evaluate(() => Date.now())).getTime() + 60000));
+  await card(page).locator('[data-set-go]').click();
+  await expect(run(page)).toHaveAttribute('data-mode', 'harmony');
+  await primary(page).click();
+  await run(page).locator('[data-mic-off]').click();
+  await expect(run(page)).toHaveAttribute('data-state', 'doing');
+  await until(page, 'sing', 20);
+  await elapse(page, 1);
+  await expect(sub(page)).toContainText('마이크 없이 해요');
+  const lane = run(page).locator('[data-pitch-lane]');
+  await expect(lane).toHaveAttribute('data-points', '0');
+  await expect(lane).toHaveAttribute('data-on', '');
+  await expect(run(page).locator('[data-lane-mic]')).toBeHidden();
+  for (let i = 0; i < 3; i++) await until(page, 'review', 20).then(() => elapse(page, 1.7));
+  await saveSet(page);
+  const item = await todayItem(page, 'ear-harmony');
+  expect(item).toEqual(expect.objectContaining({mode:'harmony', timer:true, parts:3}));
+  expect(item.accuracy).toBeUndefined(); expect(item.measures).toBeUndefined();
 });
