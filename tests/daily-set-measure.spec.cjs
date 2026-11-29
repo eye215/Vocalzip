@@ -445,7 +445,7 @@ test('스케일 따라 부르기: hear it, sing it back to the beat; the key ris
   await expect(run(page).locator('[data-run-fix] li')).toHaveText(['맨 위 음(' + D.noteName(keys[2] + 7).replace(/\d$/, '') + ')은 2.8초 고르게 이었어요']);
   // The second round's 미 was sung 30 cent sharp: its chip says so, and the spot is circled.
   await run(page).locator('[data-replay="1"]').click();
-  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('3번째 음(' + D.noteName(keys[1] + 4).replace(/\d$/, '') + ')이 평균 +30 cent 높았어요');
+  await expect(run(page).locator('[data-run-fix] li').first()).toHaveText('맞았지만 3번째 음(' + D.noteName(keys[1] + 4).replace(/\d$/, '') + ')이 조금 높은 편이었어요 (+30 cent)');
   await expect(replay).toHaveAttribute('data-spot', '1');
   await noOverflow(page);
   await shot(page, '10-scale-result-390');

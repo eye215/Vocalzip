@@ -118,8 +118,11 @@ function fixScale(round,plan,{word='음',melody=null}={}){
     lines.push(off.i+1+'번째는 멜로디 음('+letter(melody[off.i])+')을 따라 불렀어요 · 한 칸 위를 떠올려 봐요');
     const p=at(off.i);if(p)spot={i:off.i,t:p.at+p.dur/2,m:melody[off.i],text:off.i+1+'번째 멜로디 따라감'};
   }else if(off&&(Math.abs(off.cents)>=15||!off.ok)){
-    lines.push(off.i+1+'번째 '+word+'('+letter(off.midi)+')이 평균 '+signed(off.cents)+' cent '+(off.cents<0?'낮았어요':'높았어요'));
-    const p=at(off.i);if(p)spot={i:off.i,t:p.at+p.dur/2,m:off.midi+off.cents/100,text:off.i+1+'번째 '+word+' '+(off.cents<0?'낮음':'높음')};
+    // Inside the tolerance it still counted as right: say it as a lean, not a miss, so a 100% round never reads as wrong.
+    const low=off.cents<0;
+    lines.push(off.ok?'맞았지만 '+(off.i+1)+'번째 '+word+'('+letter(off.midi)+')이 조금 '+(low?'낮은':'높은')+' 편이었어요 ('+signed(off.cents)+' cent)'
+      :off.i+1+'번째 '+word+'('+letter(off.midi)+')이 평균 '+signed(off.cents)+' cent '+(low?'낮았어요':'높았어요'));
+    const p=at(off.i);if(p)spot={i:off.i,t:p.at+p.dur/2,m:off.midi+off.cents/100,text:off.i+1+'번째 '+word+' '+(off.ok?'조금 ':'')+(low?'낮음':'높음')};
   }else if(silent){
     lines.push(silent.i+1+'번째 '+word+'('+letter(silent.midi)+')이 잘 안 들렸어요');
     const p=at(silent.i);if(p)spot={i:silent.i,t:p.at+p.dur/2,m:silent.midi,text:'안 들림'};

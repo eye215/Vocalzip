@@ -58,8 +58,11 @@ test('여기를 고쳐 봐요 · 스케일: the note most off said with its numb
   const plan = M.scalePlan('scale5', 60);
   const r = M.scaleRound(track(plan, [0, 5, -32, 0, 0, 0, 0, 0, 0]), plan);
   const f = PL.fixScale(r, plan);
-  assert.deepEqual(f.lines, ['3번째 음(E)이 평균 −32 cent 낮았어요', '맨 위 음(G)은 2.8초 고르게 이었어요']);
-  assert.equal(f.spot.i, 2); assert.equal(f.spot.text, '3번째 음 낮음');
+  // −32 cent is still inside the tolerance (counted right): said as a lean, never as a miss.
+  assert.deepEqual(f.lines, ['맞았지만 3번째 음(E)이 조금 낮은 편이었어요 (−32 cent)', '맨 위 음(G)은 2.8초 고르게 이었어요']);
+  assert.equal(f.spot.i, 2); assert.equal(f.spot.text, '3번째 음 조금 낮음');
+  const miss = PL.fixScale(M.scaleRound(track(plan, [0, 5, -80, 0, 0, 0, 0, 0, 0]), plan), plan);
+  assert.equal(miss.lines[0], '3번째 음(E)이 평균 −80 cent 낮았어요'); assert.equal(miss.spot.text, '3번째 음 낮음');
   assert.ok(Math.abs(f.spot.m - (64 - .32)) < .02); assert.equal(f.spot.t, plan[2].at + plan[2].dur / 2);
   const quiet = PL.fixScale(M.scaleRound(track(plan, [0, 0, 0, null, 0, 0, 0, 0, 0]), plan), plan);
   assert.equal(quiet.lines[0], '4번째 음(F)이 잘 안 들렸어요');
