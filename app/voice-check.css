@@ -78,7 +78,16 @@
 .vc-scale{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}.vc-scale[hidden]{display:none}
 .vc-scale span{display:grid;place-items:center;min-width:28px;height:32px;border-radius:10px;background:var(--vc-input);color:var(--vc-ink-2);font-size:13px;font-weight:600}
 .vc-scale span.on{background:var(--vc-accent);color:#fff}
-.vc-level{width:min(220px,80%);height:6px;border-radius:99px;background:var(--vc-input);overflow:hidden;margin-top:8px}.vc-level i{display:block;height:100%;width:0;background:#B79BEA;transition:width .08s linear}
+/* 목표 A4 · 7 초 남음 · 소리 크기 (2026-11-30): what the screen shows during a part, said in words. */
+.vc-goal{display:inline-flex;align-items:baseline;gap:6px;min-height:32px;padding:4px 14px;border-radius:99px;background:#EFE8FC;color:#5B1FC2!important;font-size:14px!important;line-height:24px!important;font-weight:700}
+.vc-goal[hidden]{display:none}.vc-goal b{font-size:18px;font-variant-numeric:tabular-nums}
+.vc-left{display:flex;align-items:baseline;justify-content:center;gap:4px;margin-top:2px!important}
+.vc-stage .vc-left small{font-size:14px;line-height:20px;color:var(--vc-muted);font-weight:600}
+.vc-level-row{width:min(240px,86%);display:grid;gap:6px;justify-items:center;margin-top:10px}
+.vc-level-label{display:inline-flex;align-items:center;gap:4px;font-size:12px!important;line-height:18px!important;font-weight:600;color:var(--vc-muted)!important}
+.vc-level-label i{font-size:16px;color:var(--vc-accent)}
+.vc-level-row[data-quiet] .vc-level-label{color:#5B1FC2!important;font-size:13px!important}
+.vc-level{width:100%;height:6px;border-radius:99px;background:var(--vc-input);overflow:hidden}.vc-level i{display:block;height:100%;width:0;background:#B79BEA;transition:width .08s linear}
 .vc-rating{border:0;padding:0;margin:0 0 16px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .vc-rating button{display:grid;gap:2px;justify-items:center;align-content:center;min-height:64px;padding:6px 2px;border:0;border-radius:14px;background:#fff;color:var(--vc-ink-2);font:inherit;cursor:pointer}
 .vc-rating b{font-size:18px;line-height:22px}.vc-rating span{font-size:11px;line-height:14px;font-weight:600;word-break:keep-all}

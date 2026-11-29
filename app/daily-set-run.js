@@ -473,6 +473,9 @@ Object.assign(ENGINES,{
    * frames come from the mic context: both are read at the same moment when a round starts. */
   rhythm(r){
     const plan=M?M.rhythmPlan(areaNow('rhythm')?.step||0):[{level:1,bpm:80}],out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    // 잘 맞췄어요 means what the next 리듬 step asks (nextNeed, as the result screen's 다음 단계 line): 1·2단계 0.12 / 0.09초
+    // and 70 % of the “타”; 80 ms · 80 % when no step is ahead or 기본기 is not loaded.
+    const need={value:nextNeed('rhythm','value')?.max??80,hit:nextNeed('rhythm','hit')?.min??80},good=x=>x.value!=null&&x.value<=need.value&&x.hit>=need.hit;
     let k=0,phase='round',left=0,tl=null,t0=0,clock=0,frames=[],pair=-2,told=-1,feedback=null;
     const timeline=x=>M?M.roundTimeline(x):{level:x.level,bpm:x.bpm,beat:.75,bar:3,clicks:[],tas:[],expect:[],bars:[],end:27};
     const pos=()=>mic()?r.mic.ctx.currentTime-t0:clock;
@@ -509,7 +512,7 @@ Object.assign(ENGINES,{
       if(!mic())return;
       const part={...tl,expect:tl.expect.filter(t=>t<b.to),bars:tl.bars.filter(x=>x.to<=b.to+1e-9)},x=M.rhythmRound(frames,part);
       feedback=x.value==null?{word:'“타”가 잘 안 들려요',key:'wait',sub:'조금 더 또렷하게 “타”'}:
-        {word:x.value<=40?'딱 맞아요':x.value<=80?'잘 맞아요':'조금 흔들려요',key:x.value<=80?'exact':'go',sub:'박자와 '+x.value+' ms · '+x.matched+' / '+x.n+'개'};
+        {word:x.value<=Math.min(40,need.value)?'딱 맞아요':x.value<=need.value?'잘 맞아요':'조금 흔들려요',key:x.value<=need.value?'exact':'go',sub:'박자와 '+x.value+' ms · '+x.matched+' / '+x.n+'개'};
     };
     const methodNote=()=>{
       const ok=out.filter(x=>x&&x.value!=null),echo=ok.find(x=>x.method==='echo'),med=ok.find(x=>x.method==='median');
@@ -519,7 +522,7 @@ Object.assign(ENGINES,{
     };
     const finish=()=>{
       if(!mic())return r.complete(result());
-      const ok=out.filter(x=>x&&x.value!=null),passed=ok.some(x=>x.value<=80&&x.hit>=80),hard=ok.slice().sort((a,b)=>b.level-a.level||a.value-b.value)[0];
+      const ok=out.filter(x=>x&&x.value!=null),passed=ok.some(good),hard=ok.slice().sort((a,b)=>b.level-a.level||a.value-b.value)[0];
       r.say(hard?M.LEVEL_WORDS[hard.level]+'에서 “타”가 박자와 떨어진 정도':'“타”가 박자와 떨어진 정도');
       const v=ok.length?verdict('rhythm',result().measures):null;
       if(v)sayVerdict(r,v);
@@ -547,7 +550,7 @@ Object.assign(ENGINES,{
         if(t>=tl.end+.4){
           const x=mic()?M.rhythmRound(frames,tl):{level:tl.level,bpm:tl.bpm,value:null,timer:true};
           out.push(x);phase='gap';left=1.6;r.cue(1);
-          r.word(x.value==null?(mic()?'“타”가 잘 안 들렸어요':'한 라운드 했어요'):x.value<=80&&x.hit>=80?'잘 맞췄어요':'조금씩 맞춰 가요',x.value!=null&&x.value<=80?'exact':'wait');
+          r.word(x.value==null?(mic()?'“타”가 잘 안 들렸어요':'한 라운드 했어요'):good(x)?'잘 맞췄어요':'조금씩 맞춰 가요',x.value!=null&&x.value<=need.value?'exact':'wait');
           r.sub(x.value!=null?'박자와 '+x.value+' ms · '+x.matched+' / '+x.n+'개':'');setDots(r,k+1,out.length);return;
         }
         paint();
@@ -1206,7 +1209,8 @@ function mount(host,ctx){
 
   const tl=D.timeline(s.steps,s),label=D.labelOf(st),last=ctx.lastLine?.()||'',lastSkipped=!!s.steps[s.index-1]?.skipped,task=D.applyInfo?.(st)||null;
   // Before the comfortable range is known a note exercise only says what it is; the range is asked at 시작하기.
-  const waiting=()=>({say:()=>e.text,stage:()=>'',ready(){r.word('준비되면 시작해요','wait');r.sub('처음 한 번만, 편한 음 높이를 물어봐요');},result:()=>({})});
+  // Its line is the exercise as it is done at the step reached (r.e: 음 따라 부르기 3초 under 음정 2단계), not the catalogue's.
+  const waiting=()=>({say:()=>r.e.text,stage:()=>'',ready(){r.word('준비되면 시작해요','wait');r.sub('처음 한 번만, 편한 음 높이를 물어봐요');},result:()=>({})});
   const build=()=>{r.engine=needsRange&&!r.comfort?waiting():ENGINES[mode](r);};
   const html=()=>'<header class="dset-top"><button type="button" class="dset-x" data-run-exit aria-label="나가기 · 오늘 안에 이어서 할 수 있어요"><i class="ph ph-x" aria-hidden="true"></i></button>'+
     '<ol class="dset-bar" aria-hidden="true">'+tl.map(x=>'<li class="is-'+x.state+'"></li>').join('')+'</ol><span class="dset-count"><span data-run-count-all>'+(s.index+1)+' / '+s.steps.length+'</span></span></header>'+

@@ -179,9 +179,15 @@ function recHtml(){
  const scale=P.parts.find(p=>p.kind==='scale');
  return '<div class="vc-run vc-recording" aria-live="off"><p class="vc-eyebrow">녹음 중 · <span data-vc-clock>0</span> / '+P.seconds+'초</p>'+
   '<div class="vc-meter" aria-hidden="true"><i data-vc-progress></i></div>'+
-  '<section class="vc-stage"><small data-vc-part-n></small><h2 data-vc-part role="status"></h2><p data-vc-target></p><strong class="vc-count" data-vc-count></strong>'+
+  '<section class="vc-stage"><small data-vc-part-n></small><h2 data-vc-part role="status"></h2><p data-vc-target></p>'+
+  // 지속음 · 고음: the note to sing, as a line of its own.
+  '<p class="vc-goal" data-vc-goal hidden>목표 <b data-vc-goal-note></b></p>'+
+  // The big number is the part's seconds left, and says so.
+  '<p class="vc-left"><strong class="vc-count" data-vc-count></strong><small>초 남음</small></p>'+
   '<div class="vc-scale" data-vc-scale hidden>'+scale.syllables.map((t,i)=>'<span data-i="'+i+'">'+esc(t)+'</span>').join('')+'</div>'+
-  '<div class="vc-level" aria-hidden="true"><i data-vc-level></i></div></section>'+
+  // The mic's loudness; after QUIET_SECONDS of almost nothing while a part is sung it turns into a hint.
+  '<div class="vc-level-row" data-vc-level-row><p class="vc-level-label"><i class="ph ph-microphone" aria-hidden="true"></i><span data-vc-level-label>소리 크기</span></p>'+
+  '<div class="vc-level" aria-hidden="true"><i data-vc-level></i></div></div></section>'+
   '<div class="vc-actions"><button type="button" class="vc-secondary vc-block" data-vc-cancel>그만두기</button></div></div>';
 }
 function rateHtml(s){
@@ -248,9 +254,9 @@ async function start(s){
  audioSession('play-and-record');
  try{
   if(t)await t.ctx.resume().catch(()=>{});
-  const capture=await M.capture({onLevel:v=>{const el=s.host.querySelector('[data-vc-level]');if(el)el.style.width=Math.round(Math.min(1,v*1.6)*100)+'%';}});
+  const capture=await M.capture({onLevel:v=>{s.level=v;const el=s.host.querySelector('[data-vc-level]');if(el)el.style.width=Math.round(Math.min(1,v*1.6)*100)+'%';}});
   if(live!==s||!s.host.isConnected){capture.cancel();t?.close();audioSession('auto');return;}
-  s.capture=capture;s.tones=t;s.step='rec';s.setupUsed=setup;paint(s);
+  s.capture=capture;s.tones=t;s.step='rec';s.setupUsed=setup;s.level=null;s.quiet=0;s.quietAt=0;paint(s);
   capture.start();
   const k=speed();
   if(t&&t.ctx.state==='running'){const base=t.ctx.currentTime;for(const p of P.parts.filter(x=>x.kind==='cue'))t.play(p.note==='high'?setup.highNote:setup.refNote,base+(p.start+.15)/k,1/k);}
@@ -272,12 +278,27 @@ function tick(s){
   s.partKey=p.key;
   q('[data-vc-part-n]').textContent=n>=0?(n+1)+' / 3':p.kind==='cue'&&next?'준비 · 다음 '+(SING.indexOf(next)+1)+' / 3':'';
   q('[data-vc-part]').textContent=p.kind==='cue'&&next?(setup.tones?'소리를 들어 보세요':'숨 고르기')+' · 다음: '+next.label:p.kind==='end'?'편하게 숨을 쉬세요':p.label;
-  q('[data-vc-target]').textContent=p.kind==='end'?'곧 끝나요':highish?'고음 '+note(setup.highNote)+' · 힘들면 바로 멈춰도 괜찮아요':p.kind==='scale'||p.key==='cue2'?note(setup.refNote)+'에서 시작 · 한 칸씩 따라가요':'기준음 '+note(setup.refNote);
+  // 지속음 · 고음 name their note on the 목표 line below; the cues before them name it here.
+  q('[data-vc-target]').textContent=p.kind==='end'?'곧 끝나요':p.kind==='high'?'힘들면 바로 멈춰도 괜찮아요':p.kind==='sustain'?'편안한 크기로 길게 이어요':highish?'고음 '+note(setup.highNote)+' · 힘들면 바로 멈춰도 괜찮아요':p.kind==='scale'||p.key==='cue2'?note(setup.refNote)+'에서 시작 · 한 칸씩 따라가요':'기준음 '+note(setup.refNote);
   q('[data-vc-scale]').hidden=!(p.kind==='scale'||p.key==='cue2');
+  const goal=p.kind==='sustain'?setup.refNote:p.kind==='high'?setup.highNote:null;
+  q('[data-vc-goal]').hidden=goal==null;q('[data-vc-goal-note]').textContent=goal==null?'':note(goal);
  }
  q('[data-vc-count]').textContent=Math.max(0,Math.ceil(p.end-t))+'';
+ quietHint(s,SING.includes(p));
  if(p.kind==='scale'){const i=Math.min(p.offsets.length-1,Math.floor((t-p.start)/p.step));s.host.querySelectorAll('[data-vc-scale] span').forEach(x=>x.classList.toggle('on',Number(x.dataset.i)===i));}
  if(t>=P.seconds)finish(s);
+}
+/** 소리 크기 → 휴대폰을 조금 더 가까이: the mic's level stayed almost silent for QUIET_SECONDS (real time) while a part is
+ * sung. Only the words under the bar change; nothing is stored and the recording goes on as it is. */
+const QUIET_LEVEL=.04,QUIET_SECONDS=1.5;
+function quietHint(s,sung){
+ const now=performance.now(),dt=s.quietAt?Math.min(.5,(now-s.quietAt)/1000):0;s.quietAt=now;
+ s.quiet=sung&&s.level!=null&&s.level<QUIET_LEVEL?(s.quiet||0)+dt:0;
+ const on=s.quiet>=QUIET_SECONDS,row=s.host.querySelector('[data-vc-level-row]');
+ if(!row||row.hasAttribute('data-quiet')===on)return;
+ row.toggleAttribute('data-quiet',on);
+ s.host.querySelector('[data-vc-level-label]').textContent=on?'휴대폰을 조금 더 가까이':'소리 크기';
 }
 function stopRun(s){clearInterval(s.timer);s.timer=0;s.tones?.close();s.tones=null;audioSession('auto');V.setGuard(null);}
 function abort(s,message){

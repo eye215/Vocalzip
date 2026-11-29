@@ -52,7 +52,9 @@ test('account partition, append-only results, charts and null gaps work at 320/3
  }
  await page.evaluate(()=>{window.VZIP_PRECISION_COACH_ENABLED=true;window.vzipCloudAccessToken=async()=> 'fixture-token';});
  await page.route('**/functions/v1/vzip-precision-coach',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({sections:[{section:'overview',text:'성대 접촉률 90%',evidence:['hnr']}]})}));
- await page.locator('[data-pr-ai]').click();await expect(page.locator('[data-pr-ai-status]')).toContainText('unsafe AI claim');await expect(page.locator('[data-pr-ai-output]')).toBeEmpty();
+ const sheet=page.locator('.sheet');
+ await page.locator('[data-pr-ai]').click();await expect(sheet).toContainText('측정 수치로 AI 해석 받기');await expect(sheet).toContainText('음원·파일명은 보내지 않아요');await sheet.locator('[data-ok]').click();
+ await expect(page.locator('[data-pr-ai-status]')).toContainText('unsafe AI claim');await expect(page.locator('[data-pr-ai-output]')).toBeEmpty();
  expect(await page.evaluate(()=>JSON.stringify(VZ.db))).toBe(before);expect(page.__errors).toEqual([]);
 });
 test('manual interval links remain visible with an existing report and never substitute a missing recording',async({page})=>{

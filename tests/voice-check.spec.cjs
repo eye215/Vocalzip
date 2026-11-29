@@ -155,3 +155,44 @@ test('voice check page: baseline, gentle flag and 30-day trend fit a 320px scree
  await page.screenshot({path:test.info().outputPath('voice-check-320.png'),fullPage:true});
  expect(page.__errors).toEqual([]);
 });
+
+test('recording screen says itself: 초 남음, 목표 note for 지속음·고음, 소리 크기 that turns into a hint when almost nothing is heard; recording unchanged',async({page})=>{
+ await boot(page);
+ // A held clock (window.__t, the check's seconds) and a level the test sets through the recorder's own onLevel.
+ await page.evaluate(()=>{window.__t=0;window.__stops=0;window.VZ.media.capture=async({onLevel}={})=>{window.__level=onLevel;
+  return {start(){},seconds:()=>window.__t,state:'recording',async stop(){window.__stops++;return new Promise(()=>{});},cancel(){}};};
+  window.VZ.change(d=>{d.settings||={};d.settings.voiceCheck={voiceType:'alto',refNote:60,highNote:69,tones:false};},{silent:true});window.VZ.voiceCheck.open();});
+ await page.getByRole('button',{name:'30초 체크 시작'}).click();
+ const stage=page.locator('.vc-recording .vc-stage'),goal=stage.locator('[data-vc-goal]'),label=stage.locator('[data-vc-level-label]'),row=stage.locator('[data-vc-level-row]');
+ const at=async(t,level)=>page.evaluate(([t,level])=>{window.__t=t;window.__level(level);},[t,level]);
+ const before=await page.evaluate(()=>window.VZ.db.practices.length);
+ // 지속음 (1.5–7.5초): the target note on its own line, the big number with 초 남음, the bar named with a mic icon.
+ await at(3,.3);
+ await expect(stage.locator('[data-vc-part]')).toHaveText('기준음에서 편안하게 “아—”');
+ await expect(goal).toBeVisible();await expect(goal).toHaveText('목표 C4');
+ await expect(stage.locator('[data-vc-count]')).toHaveText('5');await expect(stage.locator('.vc-left small')).toHaveText('초 남음');
+ await expect(row.locator('.ph-microphone')).toHaveCount(1);await expect(label).toHaveText('소리 크기');
+ // Almost silent while singing is expected: not at once, then after about 1.5 s the hint.
+ await at(3.5,.01);
+ await page.waitForTimeout(700);await expect(label).toHaveText('소리 크기');
+ await expect(label).toHaveText('휴대폰을 조금 더 가까이',{timeout:3000});await expect(row).toHaveAttribute('data-quiet','');
+ // Heard again: back to 소리 크기.
+ await at(4,.3);await expect(label).toHaveText('소리 크기');await expect(row).not.toHaveAttribute('data-quiet','');
+ // A cue (listening, nothing to sing): silence is no reason for the hint; no 목표 line.
+ await at(8,.01);await expect(stage.locator('[data-vc-part]')).toContainText('다음:');await expect(goal).toBeHidden();
+ await page.waitForTimeout(2200);await expect(label).toHaveText('소리 크기');
+ // 음계: no 목표 line (its start note is said above); 고음: 목표 A4.
+ await at(10,.3);await expect(stage.locator('[data-vc-scale]')).toBeVisible();await expect(goal).toBeHidden();
+ await at(22,.3);await expect(goal).toHaveText('목표 A4');await expect(stage.locator('[data-vc-target]')).toHaveText('힘들면 바로 멈춰도 괜찮아요');
+ await expect(stage.locator('[data-vc-count]')).toHaveText('7');
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  const box=await stage.boundingBox();expect(box.x+box.width).toBeLessThanOrEqual(width);
+ }
+ // The recording is untouched: still running (not stopped early), nothing stored while it runs.
+ expect(await page.evaluate(()=>window.__stops)).toBe(0);
+ expect(await page.evaluate(()=>window.VZ.db.practices.length)).toBe(before);
+ await expect(page.locator('.vc-recording')).toBeVisible();
+ expect(page.__errors||[]).toEqual([]);
+});
