@@ -242,12 +242,16 @@ function linkRecording(db,goalId,mediaId,now=Date.now()){
  * goes too, so the goal is exactly as it was. false when the recording is not linked to that goal (any more). */
 function unlinkRecording(db,goalId,mediaId,{now=Date.now(),drop=false}={}){
   const goal=(db.dailyGoals||[]).find(g=>g?.id===goalId),id=String(mediaId??'');
-  const prev=goal?.performance,had=Array.isArray(prev?.mediaIds)?prev.mediaIds.map(String):[];
-  if(!id||!had.includes(id))return false;
-  const ids=had.filter(x=>x!==id),row=(db.practices||[]).find(p=>p?.id===practiceId(goal));
-  if(drop&&!ids.length&&prev.minutes==null&&!row)delete goal.performance;
-  else goal.performance={minutes:prev.minutes??null,mediaIds:ids,at:now};
-  if(row)Object.assign(row,{mediaIds:(Array.isArray(row.mediaIds)?row.mediaIds:[]).filter(x=>String(x)!==id),performedAt:now,updatedAt:now});
+  if(!goal||!id)return false;
+  const prev=goal.performance,had=Array.isArray(prev?.mediaIds)?prev.mediaIds.map(String):[];
+  const row=(db.practices||[]).find(p=>p?.id===practiceId(goal)),inRow=Array.isArray(row?.mediaIds)&&row.mediaIds.map(String).includes(id);
+  if(!had.includes(id)&&!inRow)return false;
+  const ids=had.filter(x=>x!==id);
+  if(prev){
+    if(drop&&!ids.length&&prev.minutes==null&&!row)delete goal.performance;
+    else goal.performance={minutes:prev.minutes??null,mediaIds:ids,at:now};
+  }
+  if(row)Object.assign(row,{mediaIds:row.mediaIds.filter(x=>String(x)!==id),performedAt:now,updatedAt:now});
   return true;
 }
 /* 녹음 자동으로 묶기 (2026-11-29). A take of a song saved today joins today's goal for that song (linkRecording: no
@@ -282,6 +286,19 @@ function autoLinkGoal(db,{mediaId,songId,date,today,held=[]}={}){
   const open=all.filter(x=>x.g.completed!==true).sort((a,b)=>(Number(a.g.order)||0)-(Number(b.g.order)||0)||a.i-b.i);
   if(open.length)return open[0].g;
   return all.sort((a,b)=>(Number(b.g.created)||0)-(Number(a.g.created)||0)||b.i-a.i)[0].g;
+}
+/** Where a recording is linked, for the recording screen (#/take, app/recording-detail.js): {kind:'goal', goal} when a
+ * live goal holds it (its 수행 기록 or its practice row 'goal:<id>'); else {kind:'practice-set'|'practice', record} for
+ * the 오늘의 연습 row or another practice row that lists it (not the automatic 곡 녹음 → 연습 시간 row); else null. */
+function recordingLink(db,mediaId){
+  const id=String(mediaId??'');if(!id)return null;
+  const goneGoals=new Set(strs(db?.deleted?.dailyGoals)),gonePractices=new Set(strs(db?.deleted?.practices));
+  const goals=(db?.dailyGoals||[]).filter(g=>g&&typeof g.id==='string'&&g.deleted!==true&&!goneGoals.has(g.id));
+  const rows=(db?.practices||[]).filter(p=>p&&!gonePractices.has(String(p.id))&&!autoTimeRow(p)&&strs(p.mediaIds).includes(id));
+  const goal=goals.find(g=>strs(g.performance?.mediaIds).includes(id))||goals.find(g=>rows.some(p=>p.id===practiceId(g)));
+  if(goal)return {kind:'goal',goal};
+  const record=rows.find(p=>p.practiceSetId)||rows.find(p=>!String(p.id).startsWith('goal:'));
+  return record?{kind:record.practiceSetId?'practice-set':'practice',record}:null;
 }
 /** Recordings the 시간·녹음 sheet ticks by itself: today's takes of the goal's song (not lesson or 공연 recordings) that
  * no record holds and that were made after the goal's record was last saved (a take left unticked then stays so).
@@ -326,7 +343,7 @@ function suggestMinutes(db,goal){
   }
   return last?{minutes:last.minutes,from:'last'}:{minutes:null,from:''};
 }
-return {MAX_DAYS,shift,span,routines,routineOf,goalsOf,active,view,create,rename,resize,remainingRange,end,reconcile,progress,perform,otherMinutes,practiceId,savedMinutes,titleMinutes,suggestMinutes,linkRecording,unlinkRecording,linkedRecordings,autoLinkGoal,preselectRecordings,recordingMinutes};
+return {MAX_DAYS,shift,span,routines,routineOf,goalsOf,active,view,create,rename,resize,remainingRange,end,reconcile,progress,perform,otherMinutes,practiceId,savedMinutes,titleMinutes,suggestMinutes,linkRecording,unlinkRecording,linkedRecordings,autoLinkGoal,preselectRecordings,recordingLink,recordingMinutes};
 });
 
 /* UI: routine section inside 오늘의 목표 sheet + optional 수행 기록 sheet after a goal is checked. */

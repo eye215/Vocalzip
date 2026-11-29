@@ -222,3 +222,20 @@ test('preselectRecordings: today\'s unlinked takes of the goal\'s song made afte
   assert.deepEqual(R.preselectRecordings(db,{...goal,songId:''},files,{today:T}),[],'a goal without a song ticks nothing');
   assert.deepEqual(R.preselectRecordings(db,goal,files,{today:'2026-11-30'}),[],'only for today\'s goal');
 });
+test('recordingLink names the goal or practice that holds a recording; unlinkRecording also clears a row-only link',()=>{
+  const db=autoDb();
+  db.dailyGoals.push({id:'g1',date:T,title:'후렴',songId:'s1',completed:false,performance:{minutes:null,mediaIds:['m1'],at:1}},
+    {id:'g2',date:T,title:'완료',completed:true});
+  db.practices.push({id:'goal:g2',date:T,goalId:'g2',manualMinutes:5,mediaIds:['m2']},{id:'practice-set:r:s',date:T,practiceSetId:'r',mediaIds:['m3']},
+    {id:'p1',date:T,practiceTimeSource:'manual',manualMinutes:10,mediaIds:['m4']},{id:'rec-time:'+T+':s1',date:T,songId:'s1',practiceTimeSource:'recording',minutes:1,mediaIds:['m5']});
+  assert.equal(R.recordingLink(db,'m1').goal.id,'g1');
+  assert.equal(R.recordingLink(db,'m2').goal.id,'g2','through the goal\'s practice row');
+  assert.deepEqual([R.recordingLink(db,'m3').kind,R.recordingLink(db,'m3').record.id],['practice-set','practice-set:r:s']);
+  assert.equal(R.recordingLink(db,'m4').kind,'practice');
+  assert.equal(R.recordingLink(db,'m5'),null,'the automatic time row is not a link');
+  assert.equal(R.recordingLink(db,'none'),null);assert.equal(R.recordingLink(db,''),null);
+  db.deleted={dailyGoals:['g1']};assert.equal(R.recordingLink(db,'m1'),null,'a deleted goal holds nothing');
+  // Only on the goal's row (its record lost the id): 빼기 clears the row; the time stays.
+  assert.equal(R.unlinkRecording(db,'g2','m2',{now:9}),true);
+  assert.deepEqual(db.practices[0].mediaIds,[]);assert.equal(db.practices[0].manualMinutes,5);assert.equal(db.dailyGoals[1].performance,undefined);
+});
