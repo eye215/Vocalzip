@@ -53,6 +53,7 @@ function start({mode, songId, clip, list}) {
     : S.queue(list, {songId}).map(q => ({take:q.take}));
   if (!steps.length) return false;
   session = {mode, clip, songId, steps, index:0, answered:new Map(), missed:[], extra:null, failed:0};
+  claim();
   unlock();
   load(true);
   return true;
@@ -100,13 +101,13 @@ function prev() {
 function done() {
   audio.pause();
   if (session) { session.index = session.steps.length; session.over = true; }
-  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'none';
+  if (navigator.mediaSession && mine()) navigator.mediaSession.playbackState = 'none';
   changed();
 }
 function stop(paintNow = true) {
   audio.pause(); audio.removeAttribute('src'); audio.load?.();
   release(new Set()); session = null;
-  if (navigator.mediaSession) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; }
+  if (navigator.mediaSession && mine()) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; }
   if (paintNow) changed();
 }
 /** Hear one take of a waiting pair again; the session waits where it was (▶︎ 이어 듣기 goes back to it). */
@@ -127,7 +128,9 @@ audio.addEventListener('timeupdate', () => {
 });
 audio.addEventListener('ended', () => { if (!session || audio.getAttribute('src') === SILENCE) return; if (session.extra) { session.extra = null; changed(); } else next(); });
 audio.addEventListener('error', () => { const src = audio.getAttribute('src'); if (session && !session.extra && src && src !== SILENCE) { session.failed++; next(); } });
-for (const name of ['play', 'pause']) audio.addEventListener(name, () => { if (navigator.mediaSession) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; changed(); });
+// Playing takes the lock screen back (the 녹음 화면 may have held it meanwhile); a pause only shows while it is ours.
+audio.addEventListener('play', () => { claim(); changed(); });
+audio.addEventListener('pause', () => { if (navigator.mediaSession && mine()) navigator.mediaSession.playbackState = 'paused'; changed(); });
 
 /* ---------- choosing ---------- */
 function choose(pair, side) {
@@ -209,8 +212,23 @@ const reveal = pair => 'A ' + dotted(pair.a.date) + ' · B ' + dotted(pair.b.dat
 const saidOf = side => side === 'same' ? '비슷해요' : side + '가 나아요';
 
 /* ---------- lock screen ---------- */
+// Shared with the 녹음 화면 (#/take, app/recording-detail.js): V.mediaSessionOwner says whose title and buttons the lock
+// screen shows. This session writes them only while they are its own, and takes them again when it starts or plays.
+const mine = () => V.mediaSessionOwner === 'listen';
+function claim() {
+  if (!navigator.mediaSession) return;
+  V.mediaSessionOwner = 'listen';
+  const on = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
+  on('play', () => audio.play());
+  on('pause', () => audio.pause());
+  on('nexttrack', () => next());
+  on('previoustrack', () => prev());
+  for (const action of ['seekbackward', 'seekforward', 'seekto']) on(action, null);
+  meta();
+  if (session && !session.over) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+}
 function meta() {
-  if (!navigator.mediaSession || !session) return;
+  if (!navigator.mediaSession || !session || !mine()) return;
   const x = session.extra || step(); if (!x) return;
   const pick = session.mode === 'pick', n = pick ? Math.floor(session.index / 2) + 1 : session.index + 1, of = pick ? session.steps.length / 2 : session.steps.length;
   try {
@@ -221,13 +239,7 @@ function meta() {
       artwork:[{src:'apple-touch-icon.png', sizes:'180x180', type:'image/png'}]});
   } catch {}
 }
-if (navigator.mediaSession) {
-  const on = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
-  on('play', () => audio.play());
-  on('pause', () => audio.pause());
-  on('nexttrack', () => next());
-  on('previoustrack', () => prev());
-}
+claim();
 
 /* ---------- the screen ---------- */
 let host = null, setup = {mode:'pick', clip:true, songId:''}, cached = [];
@@ -388,5 +400,5 @@ V.route('listen', {title:'듣고 고르기', back:true, tab:'growth', noAutoRefr
   }});
 // 귀와 숫자 (#/growth-ear) is part of this screen now: its address leads here, the table open.
 V.route('growth-ear', {title:'듣고 고르기', tab:'growth', render:() => '', mount() { location.replace('#/listen?ear=1'); }});
-V.listenSession = {start, next, prev, stop, choose, undo, advance, fixSong, state:() => session, audio};
+V.listenSession = {start, next, prev, stop, choose, undo, advance, fixSong, claim, state:() => session, audio};
 })();

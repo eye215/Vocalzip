@@ -363,3 +363,154 @@ for (const width of [320, 390, 430, 834]) test('자세히 › 전체 보기 at '
   }
   expect(await page.evaluate(() => window.__analyzed)).toBe(1);
 });
+
+/* ---------- 잠금화면 · 제어 센터 · Apple Watch (Media Session) ----------
+ * navigator.mediaSession is replaced by a recorder: what the screen sets (title, buttons, state, position) is read back,
+ * and a lock-screen button is "pressed" by calling the handler the screen gave it. A real iPhone / Watch is not used. */
+async function stubMediaSession(page) {
+  await page.addInitScript(() => {
+    const log = window.__ms = {handlers:{}, states:[], positions:[]};
+    let meta = null, state = 'none';
+    const ms = {
+      get metadata() { return meta; }, set metadata(v) { meta = v; },
+      get playbackState() { return state; }, set playbackState(v) { state = v; log.states.push(v); },
+      setActionHandler(action, fn) { log.handlers[action] = fn || null; },
+      setPositionState(p) { log.positions.push(p || null); }};
+    Object.defineProperty(Navigator.prototype, 'mediaSession', {configurable:true, get:() => ms});
+  });
+}
+const lock = page => page.evaluate(() => {
+  const s = navigator.mediaSession, m = s.metadata;
+  return {title:m?.title ?? null, artist:m?.artist ?? null, album:m?.album ?? null, art:m ? [...m.artwork].map(a => a.src.split('/').pop()) : null,
+    state:s.playbackState, on:Object.keys(window.__ms.handlers).filter(k => window.__ms.handlers[k]).sort()};
+});
+const press = (page, action, details) => page.evaluate(([a, d]) => window.__ms.handlers[a]({action:a, ...(d || {})}), [action, details || null]);
+const ALL = ['nexttrack', 'pause', 'play', 'previoustrack', 'seekbackward', 'seekforward', 'seekto'];
+
+test('잠금화면: the take\'s title, kind and icon; ▶/❚❚, 10초, 위치 follow the audio; ‹ › go to the older / newer take (none: greyed)', async ({page}) => {
+  await stubMediaSession(page);
+  await open(page);
+  await openTake(page, 'm0');
+  // m0 is the newest take of the song: no › handler (greyed out on the lock screen).
+  expect(await lock(page)).toEqual({title:'This Is the Moment · 11월 10일', artist:'VOCAL.zip · 곡 녹음', album:'VOCAL.zip', art:['apple-touch-icon.png'],
+    state:'paused', on:ALL.filter(a => a !== 'nexttrack')});
+  // ▶ and ❚❚ from the lock screen play and pause this screen's audio (its ▶ follows); the position is told.
+  await press(page, 'play');
+  await expect(page.locator('[data-recd-play]')).toHaveAttribute('aria-label', '일시정지');
+  await expect.poll(async () => (await lock(page)).state).toBe('playing');
+  await press(page, 'pause');
+  await expect(page.locator('[data-recd-play]')).toHaveAttribute('aria-label', '재생');
+  await expect.poll(async () => (await lock(page)).state).toBe('paused');
+  const pos = await page.evaluate(() => window.__ms.positions.filter(Boolean).at(-1));
+  expect(pos.duration).toBeGreaterThan(1.5);
+  expect(pos.playbackRate).toBe(1);
+  expect(pos.position).toBeGreaterThanOrEqual(0);
+  expect(pos.position).toBeLessThanOrEqual(pos.duration);
+  // 위치 이동 and 10초 앞으로 / 뒤로 (the take is 2 seconds long: clamped to its ends).
+  await press(page, 'seekto', {seekTime:1});
+  expect(await page.evaluate(() => window.__ms.positions.filter(Boolean).at(-1).position)).toBeCloseTo(1, 1);
+  await press(page, 'seekbackward', {seekOffset:10});
+  await expect(page.locator('[data-recd-now]')).toHaveText('0:00');
+  await press(page, 'seekforward');
+  await expect.poll(() => page.evaluate(() => window.__ms.positions.filter(Boolean).at(-1).position)).toBeGreaterThan(1.5);
+  // ‹ from the lock screen = the screen's ‹ : the older take, whose screen then shows its own title and both buttons.
+  await press(page, 'previoustrack');
+  await expect(page).toHaveURL(/#\/take\/m1$/);
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 9일');
+  expect((await lock(page)).on).toEqual(ALL);
+  // › back to m0; then ‹ ‹ ‹ to the oldest (m3), which has no ‹.
+  await press(page, 'nexttrack');
+  await expect(page).toHaveURL(/#\/take\/m0$/);
+  await expect.poll(async () => (await lock(page)).on).toEqual(ALL.filter(a => a !== 'nexttrack'));
+  for (const id of ['m1', 'm2', 'm3']) {
+    await expect.poll(async () => (await lock(page)).on.includes('previoustrack')).toBe(true);
+    await press(page, 'previoustrack');
+    await expect(page).toHaveURL(new RegExp('#/take/' + id + '$'));
+  }
+  await expect.poll(async () => (await lock(page)).on).toEqual(ALL.filter(a => a !== 'previoustrack'));
+  await expect(page.locator('[data-recd-prev]')).toBeDisabled();
+  // 공연 m2 has its own name: the title is still the song's (with the day).
+  await press(page, 'nexttrack');
+  await expect(page).toHaveURL(/#\/take\/m2$/);
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 8일');
+});
+
+test('잠금화면: › while playing goes on playing the next take; ?from=growth is kept like the screen\'s ‹ ›', async ({page}) => {
+  await stubMediaSession(page);
+  await open(page);
+  await openTake(page, 'm1');
+  await page.evaluate(() => { location.hash = '#/take/m1?from=growth'; });
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 9일');
+  await page.locator('[data-recd-play]').click();
+  await expect(page.locator('[data-recd-play]')).toHaveAttribute('aria-label', '일시정지');
+  await press(page, 'nexttrack');
+  await expect(page).toHaveURL(/#\/take\/m0\?from=growth$/);
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 10일');
+  await expect(page.locator('[data-recd-play]')).toHaveAttribute('aria-label', '일시정지');
+  await expect.poll(async () => (await lock(page)).state).toBe('playing');
+  // Paused, › only moves (nothing starts by itself).
+  await press(page, 'pause');
+  await press(page, 'previoustrack');
+  await expect(page).toHaveURL(/#\/take\/m1\?from=growth$/);
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 9일');
+  await page.waitForTimeout(300);
+  await expect(page.locator('[data-recd-play]')).toHaveAttribute('aria-label', '재생');
+  expect((await lock(page)).state).toBe('paused');
+});
+
+test('잠금화면: leaving the screen clears what it set; a running 듣고 고르기 session is not taken over and gets its buttons back', async ({page}) => {
+  await stubMediaSession(page);
+  await open(page);
+  await openTake(page, 'm0');
+  expect((await lock(page)).title).toBe('This Is the Moment · 11월 10일');
+  // Back to the song: nothing of this take stays on the lock screen.
+  await page.locator('#top [data-back]').click();
+  await expect(page).toHaveURL(/#\/song\/s1$/);
+  expect(await lock(page)).toEqual({title:null, artist:null, album:null, art:null, state:'none', on:[]});
+  expect(await page.evaluate(() => VZ.mediaSessionOwner ?? null)).toBe(null);
+
+  // A 그냥 이어 듣기 session (its element does not really play here) holds the lock screen.
+  await page.evaluate(async () => {
+    const a = VZ.listenSession.audio; a.play = () => Promise.resolve();
+    const list = (await VZ.media.list()).map(m => ({id:m.id, songId:m.songId, date:VZ.media.dateOf(m), created:Number(m.created) || 0, seconds:2, item:m}));
+    VZ.listenSession.start({mode:'play', songId:null, clip:false, list});
+    window.__listen = {...window.__ms.handlers};
+  });
+  const listen = await lock(page);
+  expect(listen.title).toBe('This Is the Moment');
+  expect(listen.on).toEqual(['nexttrack', 'pause', 'play', 'previoustrack']);
+  const same = () => page.evaluate(() => ['play', 'pause', 'nexttrack', 'previoustrack'].every(a => window.__ms.handlers[a] === window.__listen[a]));
+  // Opening a take does not take it over, and leaving again leaves it as it was.
+  await openTake(page, 'm1');
+  await page.waitForTimeout(200);
+  expect(await lock(page)).toEqual(listen);
+  expect(await same()).toBe(true);
+  await page.locator('#top [data-back]').click();
+  await expect(page).toHaveURL(/#\/song\/s1$/);
+  expect(await lock(page)).toEqual(listen);
+  expect(await same()).toBe(true);
+  // Playing the take here does take it over …
+  await page.locator('[data-song-media] > [data-media="m1"] [data-toggle]').click();
+  await expect(page).toHaveURL(/#\/take\/m1$/);
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 9일');
+  expect((await lock(page)).on).toEqual(ALL);
+  // … and leaving hands it back to the session: its title and its own buttons, no 10초 / 위치.
+  await page.locator('#top [data-back]').click();
+  await expect(page).toHaveURL(/#\/song\/s1$/);
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment');
+  expect((await lock(page)).on).toEqual(['nexttrack', 'pause', 'play', 'previoustrack']);
+  expect(await page.evaluate(() => VZ.mediaSessionOwner)).toBe('listen');
+  // The session's own ▶ takes it back too while a take screen holds it.
+  await page.locator('[data-song-media] > [data-media="m0"] [data-toggle]').click();
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(async () => (await lock(page)).title).toBe('This Is the Moment · 11월 10일');
+  await page.evaluate(() => VZ.listenSession.audio.dispatchEvent(new Event('play')));
+  await expect.poll(async () => (await lock(page)).on).toEqual(['nexttrack', 'pause', 'play', 'previoustrack']);
+  expect((await lock(page)).title).toBe('This Is the Moment');
+  // The take screen, no longer the owner, leaves it alone on the way out.
+  await page.locator('#top [data-back]').click();
+  await expect(page).toHaveURL(/#\/song\/s1$/);
+  expect((await lock(page)).title).toBe('This Is the Moment');
+  await page.evaluate(() => VZ.listenSession.stop(false));
+});
