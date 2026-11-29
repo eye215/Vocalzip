@@ -67,9 +67,9 @@ test('the catalogue is data: every exercise has what the runner and later versio
     // 화음 넣어 부르기 measures nothing (not a 기본기 단계 measurement) and is off until chosen.
     if(e.mode==='harmony')assert.ok(e.mic&&e.optIn===true&&!e.measure,e.id);
     // The measuring exercises listen (a timer without the mic) and say which 기본기 area they measure.
-    if(['rhythm','vibrato','siren'].includes(e.mode))assert.ok(e.mic&&Array.isArray(e.measure)&&e.measure.length===1,e.id);
-    // “스~” 길게 is a stopwatch the person stops: no mic, still a measure of 호흡.
-    if(e.mode==='hiss')assert.ok(!e.mic&&e.measure.join()==='breath',e.id);
+    if(['hiss','rhythm','vibrato','siren'].includes(e.mode))assert.ok(e.mic&&Array.isArray(e.measure)&&e.measure.length===1,e.id);
+    // “스~” 길게 is a stopwatch the person stops; the mic (asked like the others) only adds its evenness.
+    if(e.mode==='hiss')assert.ok(e.measure.join()==='breath',e.id);
     if(e.mode==='scale')assert.ok(e.mic&&e.measure.join()==='pitch,range',e.id);
     if(e.mode==='timed'){assert.ok(e.steps.length>=2);assert.ok(Math.abs(e.steps.reduce((n,s)=>n+s.seconds,0)-e.minutes*60)<=30,e.id);}
     if(e.mode==='hold')assert.ok(e.hold>0&&e.tolerance===25&&e.mic,e.id);

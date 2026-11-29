@@ -3,9 +3,10 @@
  * the mic live on the device and hands this model plain numbers; no audio is kept or sent anywhere. The step table
  * these numbers are compared with is app/levels-model.js (SKILLS · breath / rhythm / vibrato).
  *
- *   “스~” 길게 (hiss)      (since 2026-11-29 the doing screen times it on a stopwatch the person stops, with no mic, and
- *                         builds its measure with breathMeasure of the tries {seconds}; the frame reader below is kept
- *                         for the tests and the stored measures it made)
+ *   “스~” 길게 (hiss)      the time of a try is a stopwatch the person stops (cue → the press; the mic never ends a try,
+ *                         and no mic never stops it). When the mic is open it also hears the try (2026-11-30, owner:
+ *                         "측정은 하되 수음 안 되도 그냥 타이머 작동되게"): hissTimed puts the stopwatch time with `even`
+ *                         of the frames heard inside it — the reader below — only when the hiss heard covers enough of it.
  *                         level frames {t, rms[, d]} → the longest continuous hiss: the noise floor is taken from the
  *                         first HISS.calibrate seconds; a frame counts when its level is HISS.ratio × the floor or more;
  *                         a gap longer than HISS.gap ends the hiss. `even` = how much the loudness moves over the
@@ -63,7 +64,8 @@ const HISS={
   cap:90,         // s: one hiss is never longer than this
   evenWindow:.5,  // s: `even` = SD (dB) of the mean level of these windows …
   evenFrom:.2,evenTo:.8, // … over the middle of the hiss
-  evenMinSeconds:6 // a hiss shorter than this has no `even`
+  evenMinSeconds:6, // a hiss shorter than this has no `even`
+  heardPart:.5    // a stopwatch try has `even` only when the hiss heard inside it is at least this part of its time
 };
 /** A fresh tracker for one try; t0 = the time (s) the try started (its first HISS.calibrate seconds set the floor). */
 const hissStart=(t0=0)=>({t0,cal:[],floor:null,thr:null,seg:null,lastT:null,runs:[],ended:false});
@@ -107,6 +109,17 @@ function hissResult(tr){
 }
 /** A whole stretch of frames at once (the tests): the tracker fed and closed. */
 const hissMeasure=(frames,{t0=list(frames)[0]?.t??0}={})=>hissResult(hissFeed(hissStart(t0),frames));
+/** One try on the stopwatch: `seconds` = the stopwatch time (cue → the press: it is always the try's time), `tr` = the
+ * tracker fed with the level frames the mic heard inside that time (null without the mic). `even` is hissResult's —
+ * the longest hiss heard, over its middle — and only when that hiss is HISS.heardPart of the stopwatch time or more
+ * (and long enough for evenOf); otherwise null: the time still counts. `heard` = the seconds of that hiss (null
+ * without the mic), for the screen to say why there is no 세기. → {seconds, even, heard} (breathMeasure takes these). */
+function hissTimed(seconds,tr){
+  const s=fin(seconds)&&seconds>0?round1(Math.min(HISS.cap,seconds)):0;
+  if(!tr)return {seconds:s,even:null,heard:null};
+  const h=hissResult(tr),ok=s>0&&h.seconds>=HISS.heardPart*s&&fin(h.even);
+  return {seconds:s,even:ok?h.even:null,heard:h.seconds};
+}
 /** The 기본기 measure of the tries of one exercise: [{seconds, even}] → {area:'breath', …} | null (nothing heard). */
 function breathMeasure(tries){
   const ok=list(tries).filter(x=>x&&fin(x.seconds)&&x.seconds>0);
@@ -494,7 +507,7 @@ function resultWords(r){
 }
 
 return {HISS,RHYTHM,PATTERNS,LEVEL_WORDS,VIBRATO,VIB,
-  hissStart,hissFeed,hissNow,hissResult,hissMeasure,breathMeasure,
+  hissStart,hissFeed,hissNow,hissResult,hissMeasure,hissTimed,breathMeasure,
   rhythmPlan,roundTimeline,floorOf,onsets,echoOf,clickGuard,rhythmScore,rhythmRound,rhythmMeasures,
   vibratoWindows,vibratoRound,vibratoMeasure,vibratoWord,
   SCALE,SCALE_PATTERNS,scaleKind,scalePlan,scaleKeys,scaleRound,scaleGoOn,scaleMeasures,

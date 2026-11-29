@@ -178,7 +178,7 @@ const RULES={
 };
 const SKILLS=[
   {id:'breath',title:'호흡',unit:'초',line:'숨을 고르게, 길게 내쉬는 힘',by:['breath-hiss'],
-    how:'“스~” 길게: 크게 들이쉰 뒤 신호가 울리면 소리 없는 “스~”를 한 번에 최대한 길게 내쉬고, 다 내쉬면 버튼을 눌러요. 마이크 없이 그 시간을 타이머로 재요.',
+    how:'“스~” 길게: 크게 들이쉰 뒤 신호가 울리면 소리 없는 “스~”를 한 번에 최대한 길게 내쉬고, 다 내쉬면 버튼을 눌러요. 시간은 타이머로, 세기는 마이크가 “스~”를 들을 수 있을 때 재요.',
     // value: seconds of one continuous hiss (the longest try); even: how much its loudness moved over the middle (dB SD,
     // smaller = steadier). Being louder never helps: no step reads the level itself.
     steps:[
