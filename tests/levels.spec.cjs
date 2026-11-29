@@ -299,6 +299,8 @@ test('a finished set that completes the third day of a step: the step is kept, t
   for (let i = 0; i < 21; i++) { await sing(page, -1200 + (i % 2 ? 8 : -8)); await elapse(page, .2); }
   await sing(page, null); await elapse(page, 1);
   for (let i = 2; i < 5; i++) await holdNote(page, 6);
+  await expect(run(page)).toHaveAttribute('data-state', 'result');
+  await primary(page).click();                                   // 다음으로
   const summary = page.locator('.pset-summary');
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('음 5개 중 5개');

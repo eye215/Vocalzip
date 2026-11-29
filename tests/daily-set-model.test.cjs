@@ -63,7 +63,9 @@ test('곡: the set ends with 곡에 적용하기 for the plan song or the latest
 test('the catalogue is data: every exercise has what the runner and later versions need',()=>{
   for(const e of D.CATALOG){
     assert.ok(D.groupOf(e.group),e.id);assert.ok(e.title&&e.why&&e.minutes>0,e.id);assert.equal(typeof e.mic,'boolean');
-    assert.ok(['timed','breath','follow','hold','hiss','rhythm','vibrato','scale','siren'].includes(e.mode),e.id);
+    assert.ok(['timed','breath','follow','hold','hiss','rhythm','vibrato','scale','siren','harmony'].includes(e.mode),e.id);
+    // 화음 넣어 부르기 measures nothing (not a 기본기 단계 measurement) and is off until chosen.
+    if(e.mode==='harmony')assert.ok(e.mic&&e.optIn===true&&!e.measure,e.id);
     // The measuring exercises listen (a timer without the mic) and say which 기본기 area they measure.
     if(['hiss','rhythm','vibrato','siren'].includes(e.mode))assert.ok(e.mic&&Array.isArray(e.measure)&&e.measure.length===1,e.id);
     if(e.mode==='scale')assert.ok(e.mic&&e.measure.join()==='pitch,range',e.id);
@@ -166,7 +168,8 @@ test('inside a group the exercises left on rotate by the date: same day same one
 
 test('고르기: one exercise per group stays on, a whole group can rest, 처음대로 turns everything on; kept as ONE practicePlans row',()=>{
   const db=empty();let pf=D.prefs(db);
-  assert.deepEqual([pf.off,pf.groupsOff,pf.recording],[{},{},false]);
+  // Everything on, except an exercise that is off until chosen (화음 넣어 부르기): off in memory, never written as a default.
+  assert.deepEqual([pf.off,pf.groupsOff,pf.recording],[{'ear-harmony':true},{},false]);
   for(const e of D.exercisesOf('breath').slice(1))pf=D.setExercise(pf,e.id,false);
   assert.throws(()=>D.setExercise(pf,D.exercisesOf('breath')[0].id,false),/하나는 켜 두어야/);
   for(const e of D.exercisesOf('ear').slice(1))pf=D.setExercise(pf,e.id,false);
@@ -578,4 +581,44 @@ test('① 보이스 체크 30초: first in the full set when none is saved today
   assert.equal(run.technique.some(t=>/보이스/.test(t.name)),false);
   assert.deepEqual(db.practices.find(p=>p.id==='voice-check:m1'),vc); // the check's row as it was
   assert.equal(D.summary(s)[0].seconds,0);
+});
+
+test('화음 넣어 부르기 (2026-11-29): in the catalogue (음감) but in NO set until chosen in 고르기; chosen, it takes turns in 음감; kept as off[id] === false; no measures, so 기본기 단계 ignores it',()=>{
+  const L=require('../app/levels-model.js');
+  const before=D.CATALOG.filter(e=>e.id!=='ear-harmony').map(e=>e.id);
+  // Every default and every 고르기 of the existing tests gives the same exercises as before it was added.
+  for(let i=0;i<40;i++){
+    for(const db of [empty(),four(),seed()])assert.ok(D.build(db,{today:day(i)}).steps.every(s=>s.exercise!=='ear-harmony'),'day '+i);
+  }
+  assert.deepEqual(D.rotation(D.prefs(empty()),'ear').map(e=>e.id),['ear-follow','ear-scale']);
+  assert.equal(before.length,D.CATALOG.length-1);
+  // Saving 고르기 without choosing it writes nothing about it (the row is the same as before).
+  const db=empty();D.savePrefs(db,D.prefs(db));
+  assert.deepEqual(db.practicePlans[0].off,{});
+  // Chosen (the group sheet's checkbox → offWith): kept on as false, read back on, and it takes its turn in 음감.
+  const on=D.offWith(D.prefs(db).off,'ear-harmony',true);assert.equal(on['ear-harmony'],false);
+  D.savePrefs(db,{...D.prefs(db),off:on});
+  assert.deepEqual(db.practicePlans[0].off,{'ear-harmony':false});
+  assert.equal(D.prefs(db).off['ear-harmony'],false);
+  assert.deepEqual(D.rotation(D.prefs(db),'ear').map(e=>e.id),['ear-follow','ear-scale','ear-harmony']);
+  const days=Array.from({length:6},(_,i)=>D.build(db,{today:day(i)}).steps.find(s=>s.group==='ear').exercise);
+  assert.ok(days.includes('ear-harmony'));
+  const st=D.build(db,{today:day(days.indexOf('ear-harmony'))}).steps.find(s=>s.exercise==='ear-harmony');
+  assert.deepEqual([D.modeOf(st),st.mic,D.labelOf(st),st.title],['harmony',true,'음감','화음 넣어 부르기']);
+  // Off again: back to its default, nothing written about it.
+  D.savePrefs(db,{...D.prefs(db),off:D.offWith(D.prefs(db).off,'ear-harmony',false)});
+  assert.deepEqual(db.practicePlans[0].off,{});
+  // setExercise knows it too (and the one-per-group rule still holds).
+  let pf=D.setExercise(D.prefs(empty()),'ear-harmony',true);assert.equal(pf.off['ear-harmony'],false);
+  pf=D.setExercise(pf,'ear-follow',false);pf=D.setExercise(pf,'ear-scale',false);
+  assert.throws(()=>D.setExercise(pf,'ear-harmony',false),/하나는 켜 두어야/);
+  // Its run-row item has the shape of any exercise's (mode / parts / timer / accuracy), no measures: 기본기 단계 reads nothing.
+  const s=P.start(P.normalize([st]),{id:'h1',date:TODAY,now:0});P.play(s,0);
+  D.finishItem(s,{result:{mode:'harmony',parts:3,accuracy:87},now:180000});
+  const run=empty();D.save(run,s,[],{now:180000});
+  const item=run.practices[0].dailySet.items[0];
+  assert.deepEqual(Object.keys(item).sort(),['accuracy','exercise','group','id','kind','mic','minutes','mode','parts','seconds','state','title'].sort());
+  assert.equal(item.measures,undefined);
+  assert.deepEqual(L.measurements(run,{today:TODAY}),[]);
+  for(const area of ['pitch','range','sustain','vibrato','path','high'])assert.equal(L.skill(run,area,{today:TODAY}).state!=='step',true,area);
 });

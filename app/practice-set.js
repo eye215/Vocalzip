@@ -285,7 +285,8 @@ function groupSheet(st){
       form.onsubmit=e=>{
         e.preventDefault();const boxes=[...form.querySelectorAll('[name=ex]')];
         if(!boxes.some(b=>b.checked)){error.textContent='하나는 켜 두세요. 다 쉬려면 ‘'+g.title+' 쉬기’를 눌러요.';return;}
-        const off={...pf.off};for(const b of boxes){if(b.checked)delete off[b.value];else off[b.value]=true;}
+        // D.offWith: an exercise that is off until chosen (화음 넣어 부르기) is kept on as false.
+        let off={...pf.off};for(const b of boxes)off=D.offWith(off,b.value,b.checked);
         if(keepPrefs({...pf,off}))close();
       };
     }});
@@ -425,6 +426,8 @@ function micKnown(){
   if(session?.mic)return session.mic;
   try{return store().getItem(MIC_KEY())==='ok'?'granted':'';}catch{return '';}
 }
+/** 화음 넣어 부르기 (not a 기본기 measurement): the % of the harmony notes right, kept as `accuracy`. */
+const harmonyWords=r=>r.timer?'타이머로 했어요':r.accuracy!=null?'화음 '+r.accuracy+'% 맞춤':'소리가 들리지 않았어요';
 /** What the last step left, said on the next step's screen. */
 function resultLine(st){
   const r=st.result||{},name=shortTitle(st);
@@ -432,6 +435,7 @@ function resultLine(st){
   if(st.kind==='voice-check')return name+' · 기록했어요';
   if(r.mode==='hold'&&!r.timer&&Array.isArray(r.notes))return name+' · 음 '+r.notes.length+'개 중 '+r.notes.filter(n=>n.ok).length+'개 맞췄어요';
   if(r.mode==='take')return name+' · 저장했어요';
+  if(r.mode==='harmony')return name+' · '+harmonyWords(r);
   const measured=window.VzipDailyMeasure?.resultWords?.(r);if(measured)return name+' · '+measured;
   return name+' · 끝';
 }
@@ -668,6 +672,7 @@ function resultText(r){
   if(x.mode==='hold'&&x.timer)return '타이머로 했어요';
   if(x.mode==='guide')return x.timer?'타이머로 했어요':'영상과 함께 했어요';
   if(x.mode==='breath'&&x.longestOut)return '가장 길게 '+x.longestOut+'초';
+  if(x.mode==='harmony')return harmonyWords(x);
   return window.VzipDailyMeasure?.resultWords?.(x)||'';
 }
 function summaryHtml(){

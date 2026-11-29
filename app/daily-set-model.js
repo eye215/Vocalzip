@@ -88,6 +88,12 @@ const GROUPS=[
  *      'scale'   syllable                                       a scale (or the arpeggio from 음정 4단계) sung back to the
  *                                                              beat, the key rising a semitone a round (음정 · 음역)
  *      'siren'   tries, hold, syllable                          a glide up and back down (소리 길)
+ *      'harmony' (keys and notes: app/pitch-lane.js harmonyPlan)  화음 넣어 부르기: hear a short melody and the line a
+ *                                                              third above it, then sing that line while the melody plays
+ *                                                              softly. Judged note by note like the scale; NO measures
+ *                                                              (not a 기본기 단계 measurement).
+ * optIn: true — an exercise that is OFF until the person turns it on in 고르기 (so adding it changes no existing set).
+ *   고르기 keeps it on as off[id] === false (the same map of booleans; an absent entry means the default, off).
  * 'hold' with tops:[semitones from the top of the comfortable range…] and vowels:[…] is 고음 (맨 위 음 유지).
  * adapt: 'sustain' | 'vibrato' — the exercise grows with the area's step (adapt() below). */
 const CATALOG=[
@@ -120,7 +126,9 @@ const CATALOG=[
   {id:'ear-scale',group:'ear',title:'스케일 따라 부르기',why:'음을 차례로 정확히 짚는 힘이 멜로디를 바르게 만들어요',minutes:3,mic:true,mode:'scale',
     syllable:'아',text:'들은 스케일을 화면의 박자에 맞춰 “아”로 따라 불러요',measure:['pitch','range']},
   {id:'rhythm-ta',group:'rhythm',title:'“타” 따라 하기',why:'박자를 듣고 제때 소리 내는 힘이 노래의 리듬을 살려요',minutes:3,mic:true,mode:'rhythm',
-    text:'한 마디를 듣고, 다음 마디에 같은 리듬을 “타”로 따라 해요',measure:['rhythm']}
+    text:'한 마디를 듣고, 다음 마디에 같은 리듬을 “타”로 따라 해요',measure:['rhythm']},
+  {id:'ear-harmony',group:'ear',title:'화음 넣어 부르기',why:'들리는 멜로디보다 한 칸 위 음을 불러요',minutes:3,mic:true,mode:'harmony',optIn:true,
+    text:'멜로디 위로 3도'}
 ];
 /** 곡: not a rotation of exercises but the automatic end of a set (곡에 적용하기, then the optional 녹음). */
 const SONG={id:'song',title:'곡',line:'오늘 연습을 곡에 적용하고, 원하면 녹음해요'};
@@ -192,7 +200,7 @@ const exercisesOf=group=>CATALOG.filter(e=>e.group===group);
 const validComfort=c=>c&&Number.isInteger(c.low)&&Number.isInteger(c.high)&&c.low>=36&&c.high<=88&&c.high-c.low>=4?{low:c.low,high:c.high}:null;
 function cleanPrefs(raw){
   const row=raw&&typeof raw==='object'?raw:{},off={},groupsOff={},replace={};
-  for(const e of CATALOG)if(row.off?.[e.id]===true)off[e.id]=true;
+  for(const e of CATALOG){if(e.optIn)off[e.id]=row.off?.[e.id]!==false;else if(row.off?.[e.id]===true)off[e.id]=true;}
   for(const g of [...GROUPS,SONG,VOICE])if(row.groupsOff?.[g.id]===true)groupsOff[g.id]=true;
   // A group always keeps one exercise on (a whole group is turned off with groupsOff).
   for(const g of GROUPS){const ex=exercisesOf(g.id);if(ex.length&&ex.every(e=>off[e.id]))delete off[ex[0].id];}
@@ -201,11 +209,19 @@ function cleanPrefs(raw){
 }
 /** What 고르기 holds (defaults: everything on, no recording). */
 const prefs=db=>cleanPrefs(live(db,'practicePlans').find(p=>p.id===PREFS_ID&&p.kind===PREFS_KIND));
+/** `off` with one exercise turned on or off (an optIn exercise is kept on as false; any other is on when absent). */
+function offWith(off,id,on){
+  const next={...off},e=exercise(id);
+  if(on){if(e?.optIn)next[id]=false;else delete next[id];}else next[id]=true;
+  return next;
+}
+/** `off` as it is written: an optIn exercise at its default (off) is left out, so 고르기's row only grows by a choice. */
+const storedOff=off=>Object.fromEntries(Object.entries(off||{}).filter(([id,v])=>!(exercise(id)?.optIn&&v===true)));
 /** Turn one exercise on or off. Throws when it would leave its group (still on) with none. */
 function setExercise(pf,id,on){
   const e=exercise(id);if(!e)throw Error('연습을 찾지 못했어요.');
-  const off={...pf.off};
-  if(on)delete off[id];else{
+  let off={...pf.off};
+  if(on)off=offWith(off,id,true);else{
     if(exercisesOf(e.group).every(x=>x.id===id||off[x.id]))throw Error('그룹마다 하나는 켜 두어야 해요. 그룹을 통째로 쉬려면 그룹 스위치를 꺼 주세요.');
     off[id]=true;
   }
@@ -220,7 +236,7 @@ function setGroup(pf,group,on){
 function savePrefs(db,next){
   const clean=cleanPrefs(next);
   db.practicePlans||=[];
-  const at=db.practicePlans.findIndex(p=>p&&p.id===PREFS_ID),row={...(at<0?{}:db.practicePlans[at]),id:PREFS_ID,kind:PREFS_KIND,v:1,...clean};
+  const at=db.practicePlans.findIndex(p=>p&&p.id===PREFS_ID),row={...(at<0?{}:db.practicePlans[at]),id:PREFS_ID,kind:PREFS_KIND,v:1,...clean,off:storedOff(clean.off)};
   if(at<0)db.practicePlans.push(row);else db.practicePlans[at]=row;
   return clean;
 }
@@ -582,7 +598,7 @@ function save(db,s,rows,{now=Date.now(),category=null}={}){
 const runsOn=(db,date)=>live(db,'practices').filter(p=>p.dailySet&&p.date===date).sort((a,b)=>(Number(a.created)||0)-(Number(b.created)||0));
 
 return {GROUPS,SONG,VOICE,voiceDone,CATALOG,APPLY_TASKS,ROTATION,PERFORMANCE_DAYS,applyTask,applyInfo,restToday,nextPerformance,NEXT_MAX,NEXT_MINUTES,TAKE_SECONDS,MAX_STEPS,PREFS_ID,PREFS_KIND,groupOf,exercise,exercisesOf,
-  prefs,cleanPrefs,setExercise,setGroup,savePrefs,resetPrefs,rotation,pick,dayNumber,
+  prefs,cleanPrefs,offWith,storedOff,setExercise,setGroup,savePrefs,resetPrefs,rotation,pick,dayNumber,
   ownKey,nextItems,focusOf,ownSteps,build,isOwn,totalMinutes,modeOf,isGuideRun,labelOf,shortTitle,timeline,progress,finishItem,stop,
   word,holdStart,holdTick,holdResult,comfort,baseNote,notesFor,noteTags,syllableOf,adapt,noteName,
   rowId,measuresOf,summary,save,runsOn,COACH_MAX,setCoach,coachNotes};

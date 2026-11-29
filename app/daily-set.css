@@ -52,9 +52,6 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-breath-bar i{display:block;width:0;height:100%;border-radius:99px;background:#ae7aff;}
 /* 음 맞추기 */
 .dset-tuner{display:grid;gap:10px;width:100%;}
-.dset-target{display:flex;align-items:center;gap:10px;min-height:44px;}
-.dset-target small{color:#aaa3b7;font-size:13px;line-height:18px;}
-.dset-target strong{flex:1;color:#fff;font-size:30px;line-height:38px;font-weight:700;}
 .dset-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid rgba(202,183,227,.22);border-radius:99px;background:rgba(255,255,255,.06);color:#e9e2f5;font:inherit;font-size:14px;line-height:20px;font-weight:600;text-decoration:none;}
 .dset-chip i{font-size:17px;}
 .dset-track{position:relative;height:48px;border-radius:14px;background:rgba(255,255,255,.07);overflow:hidden;}
@@ -66,6 +63,51 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-holdbar i{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#7A32F5 0%,#ae7aff 60%,#d9c4ff 100%);transition:width .1s linear;}
 .dset-rule{margin:0;color:#aaa3b7;font-size:12px;line-height:17px;text-align:center;}
 .dset-rule[hidden]{display:none;}
+/* 음높이 선 (app/pitch-lane.js): 롱톤 · 음 따라 부르기 · 스케일 · 사이렌 · 비브라토 · 화음 — and 결과 다시 보기 */
+.dset-singbox:empty{display:none;}
+.dset-run[data-sing="1"] .dset-say{min-height:0;color:#cfc8dc;font-size:15px;line-height:22px;font-weight:600;letter-spacing:-.01em;}
+.dset-sing{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:12px 0 0;}
+.dset-sing p{display:grid;min-width:0;margin:0;}
+.dset-sing-say small,.dset-sing-note small{color:#cfc8dc;font-size:14px;line-height:20px;font-weight:600;font-variant-numeric:tabular-nums;}
+.dset-sing-say strong{color:#d9c4ff;font-size:56px;line-height:64px;font-weight:800;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere;}
+.dset-sing-note{justify-items:end;text-align:right;}
+.dset-sing-note strong{color:#fff;font-size:30px;line-height:38px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.dset-sing-note small{color:#aaa3b7;font-weight:700;}
+.dset-run[data-lane="1"] .dset-say{min-height:0;}
+.dset-run[data-lane="1"] .dset-why{margin-top:6px;color:#c9b2f7;font-weight:600;}
+.dset-run[data-gate] .dset-singbox,.dset-run[data-state=result] .dset-singbox{display:none;}
+.dset-run[data-lane="1"] .dset-stage{flex:none;justify-content:flex-start;gap:10px;min-height:0;padding:14px 0 8px;}
+.dset-pitch{display:grid;gap:8px;width:100%;}
+.dset-lane{position:relative;width:100%;height:clamp(200px,31vh,300px);border-radius:22px;background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));box-shadow:inset 0 0 0 1px rgba(202,183,227,.08);overflow:hidden;}
+.dset-lane canvas{position:absolute;inset:0;display:block;width:100%;height:100%;}
+.dset-lane-tools{position:absolute;top:6px;left:8px;display:flex;gap:6px;max-width:calc(100% - 120px);}
+.dset-lane-chip{min-height:44px;padding:0 12px;background:rgba(20,12,32,.6);font-size:13px;white-space:nowrap;}
+.dset-lane-mic{position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:99px;background:rgba(20,12,32,.6);box-shadow:inset 0 0 0 1px rgba(202,183,227,.28);color:#d9c4ff;font-size:14px;}
+.dset-lane-mic[hidden]{display:none;}
+.dset-lane-mic b{display:block;width:46px;height:4px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;}
+.dset-lane-mic b i{display:block;width:0;height:100%;border-radius:99px;background:#d9c4ff;}
+.dset-lane-mic[data-low="1"]{box-shadow:inset 0 0 0 1px #ffc27a;color:#ffc27a;}
+.dset-lane-mic[data-low="1"] b i{background:#ffc27a;}
+.dset-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin:0;color:#cfc8dc;font-size:13px;line-height:18px;font-weight:600;}
+.dset-legend span{display:inline-flex;align-items:center;gap:6px;}
+.dset-legend i{display:inline-block;width:24px;height:12px;border-radius:99px;}
+.dset-legend .is-mine{box-shadow:inset 0 0 0 2px #ae7aff;}
+.dset-legend .is-melody{background:rgba(255,255,255,.16);}
+.dset-replay{display:grid;gap:12px;width:100%;}
+.dset-replay-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.dset-rchip{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:rgba(255,255,255,.08);color:#e9e2f5;font:inherit;font-size:14px;line-height:20px;font-weight:700;}
+.dset-rchip[aria-pressed="true"]{background:#7A32F5;color:#fff;}
+.dset-replay .dset-lane{height:clamp(180px,30vh,280px);}
+.dset-fix{padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.07);}
+.dset-fix[hidden]{display:none;}
+.dset-fix h3{margin:0 0 6px;color:#fff;font-size:15px;line-height:22px;font-weight:800;}
+.dset-fix ul{display:grid;gap:2px;margin:0;padding:0;list-style:none;}
+.dset-fix li{position:relative;padding-left:12px;color:#e9e2f5;font-size:14px;line-height:21px;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.dset-fix li::before{content:'·';position:absolute;left:0;color:#c9b2f7;}
+/* A result: the word first, then the number, the lane again and the lines (the stage and what follows it move down). */
+.dset-run[data-state=result] .dset-stage,.dset-run[data-state=result] .dset-stage~*:not(.dset-word):not(.dset-sub){order:1;}
+.dset-run[data-state=result] .dset-sub{margin-bottom:6px;}
+.dset-run[data-state=result][data-lane="1"] .dset-stage{padding-top:0;}
 .dset-take{display:grid;justify-items:center;gap:16px;width:100%;}
 .dset-take-time{color:#fff;font-size:64px;line-height:72px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;}
 .dset-take .dset-holdbar{width:min(260px,80%);}
@@ -80,21 +122,8 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-head{position:absolute;top:6px;bottom:6px;left:0;width:3px;margin-left:12px;border-radius:99px;background:#fff;opacity:.8;}
 .dset-run[data-bar=say] .dset-grid{box-shadow:inset 0 0 0 2px rgba(174,122,255,.55);}
 .dset-run[data-bar=say] .dset-rhythm-bar{color:#fff;}
-.dset-vibbar{position:relative;overflow:visible;}
-.dset-cue{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1.5px;border-radius:99px;background:#e3d4ff;}
 /* 스케일: the notes of one round, the one to sing now lit; the top note wider (it is held). 사이렌: a tall lane from the
  * bottom note to the top one with a dot at the pitch sung now. */
-.dset-scale{display:flex;justify-content:center;gap:4px;width:100%;margin:0;padding:0;list-style:none;}
-.dset-scale li{flex:1 1 0;min-width:0;max-width:40px;padding:6px 0;border-radius:10px;background:rgba(255,255,255,.07);color:#aaa3b7;font-size:13px;line-height:18px;font-weight:700;text-align:center;}
-.dset-scale li.is-top{flex-grow:2;max-width:76px;}
-.dset-scale li.is-done{color:#e3d4ff;}
-.dset-scale li.is-now{background:#7A32F5;color:#fff;box-shadow:0 0 12px rgba(174,122,255,.55);}
-.dset-siren{display:grid;justify-items:center;gap:8px;width:100%;}
-.dset-glide-end{color:#c9b2f7;font-size:13px;line-height:18px;font-weight:700;}
-.dset-glide{position:relative;box-sizing:border-box;width:72px;height:180px;margin:13px 0;border-radius:36px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 2px rgba(174,122,255,.35);}
-.dset-glide-dot{position:absolute;left:50%;bottom:0;width:26px;height:26px;margin:0 0 -13px -13px;border-radius:50%;background:#fff;opacity:.25;transition:bottom .08s linear;}
-.dset-glide-dot[data-on="1"]{opacity:1;background:#d9c4ff;box-shadow:0 0 14px rgba(174,122,255,.7);}
-@media (prefers-reduced-motion:reduce){.dset-glide-dot{transition:none;}}
 .dset-result{display:grid;justify-items:center;gap:12px;width:100%;}
 .dset-result-big{color:#fff;font-size:64px;line-height:72px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;}
 .dset-result-big small{margin-left:4px;color:#c9b2f7;font-size:24px;line-height:32px;font-weight:700;}
@@ -142,7 +171,7 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-run .pset-over-note{margin:0 0 4px;}
 .pset-links{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;}
 .dset-run .pset-mr{padding:8px;border-radius:16px;background:#fff;color:#101828;color-scheme:light;}
-@media(max-height:700px){.dset-stage{min-height:168px;padding:8px 0;}.dset-ring{width:136px;height:136px;}.dset-ring strong{font-size:44px;}.dset-orb-box{width:144px;height:144px;}.dset-say{min-height:0;font-size:23px;line-height:31px;}.dset-name{margin-top:10px;}}
+@media(max-height:700px){.dset-stage{min-height:168px;padding:8px 0;}.dset-lane{height:180px;}.dset-sing-say strong{font-size:44px;line-height:52px;}.dset-ring{width:136px;height:136px;}.dset-ring strong{font-size:44px;}.dset-orb-box{width:144px;height:144px;}.dset-say{min-height:0;font-size:23px;line-height:31px;}.dset-name{margin-top:10px;}}
 @media(min-width:768px){
   body.vz-set-run .v-app{max-width:640px;}
   .dset-say{font-size:32px;line-height:42px;}
