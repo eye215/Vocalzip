@@ -50,8 +50,15 @@ async function boot(page, db = seed(), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-const report = async page => { await page.evaluate(() => { location.hash = '#/growth-changes?period=all'; });   // 곡마다 자세히 (전체), where 무엇이 달라졌나 is now
- await expect(page.locator('[data-growth-changes-card]')).toBeVisible(); };
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
+const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
+ // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
+ await expect(async () => { const fold = page.locator('[data-gm-where-more]');
+  if (await fold.getAttribute('open') === null) await fold.locator('> summary').click();
+  await expect(page.locator('[data-growth-changes-card]')).toBeVisible({timeout:3000}); }).toPass({timeout:20000}); };
+const listen = async page => { await page.evaluate(() => { location.hash = '#/home'; }); await page.evaluate(() => { location.hash = '#/listen'; });
+ await expect(page.locator('[data-ls-verdicts]')).toBeVisible(); };
 const data = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 const verdicts = async page => (await data(page)).comparisonReports.filter(x => x.kind === 'listen-verdict');
 const sheet = page => page.locator('.sheet-page [data-lc]');
@@ -143,7 +150,8 @@ test.describe('phone 375', () => {
       overall:'second', tags:{path:'second', pitch:'same'}, memo:'A의 첫 소리가 더 편해요', judge:'me', teacher:'', lessonId:'', blind:true, judgedDate:'2026-11-18'});
     expect(v.id).toMatch(/^listen:/);
     expect(v.updatedAt).toBeGreaterThan(0);                                          // stamped by VZ.change: synced like every record
-    // 무엇이 달라졌나 quotes it, with both takes playable.
+    // 듣고 고르기 › 들어 본 평가 quotes it, with both takes playable.
+    await listen(page);
     const quoted = page.locator('[data-gc-verdict="' + v.id + '"]');
     await expect(quoted.locator('.gc-quote')).toHaveText('나11월 녹음이 9월 녹음보다 낫다고 들었어요');
     await expect(quoted.locator('.gc-tags')).toHaveText('소리 길은 11월이 나아요 · 음정은 비슷해요');
@@ -157,11 +165,11 @@ test.describe('phone 375', () => {
     await boot(page, seed({comparisonReports:[VERDICT]}));
     await report(page);
     const card = page.locator('[data-growth-changes-card]');
-    // The card is 곡마다 자세히 itself (성장 구조 정리): its own page, the 전체 리포트 is not under it.
-    await expect(page.locator('#top h1')).toHaveText('곡마다 자세히');
+    // The card is folded under 지표 › 어느 곡에서 변했나 (성장 하위 화면 합치기 2번); 들어 본 평가 are on 듣고 고르기.
+    await expect(page.locator('#top h1')).toHaveText('성장');
     await expect(page.locator('[data-overall-body]')).toHaveCount(0);
-    await expect(card.locator('[data-gc-group]')).toHaveCount(3);
-    await expect(card.locator('[data-gc-verdict="listen:seeded"] .gc-quote')).toHaveText('나2026년 11월 녹음이 2025년 8월 녹음보다 낫다고 들었어요');
+    await expect(card.locator('[data-gc-group]')).toHaveCount(2);
+    await expect(card.locator('[data-gc-verdict]')).toHaveCount(0);
     // Same song, same method: s1 by its two MR 빼고 takes; the 2025 take measured as recorded is not paired with them.
     const s1 = card.locator('[data-gc-song="s1"]');
     await expect(s1).toHaveAttribute('data-gc-method', 'mrRemoved');
@@ -184,6 +192,11 @@ test.describe('phone 375', () => {
     await page.setViewportSize({width:320, height:640});
     await noOverflow(page);
     await page.setViewportSize({width:375, height:812});
+    await listen(page);
+    await expect(page.locator('[data-ls-verdicts] [data-gc-verdict="listen:seeded"] .gc-quote')).toHaveText('나2026년 11월 녹음이 2025년 8월 녹음보다 낫다고 들었어요');
+    await expect(page.locator('[data-ls-verdicts] [data-gc-group]')).toHaveCount(1);
+    await page.setViewportSize({width:320, height:640});
+    await noOverflow(page);
     expect(page.__errors).toEqual([]);
   });
 
@@ -221,8 +234,7 @@ test.describe('phone 375', () => {
     });
     await report(page);
     const card = page.locator('[data-growth-changes-card]');
-    await expect(card.locator('[data-gc-group]')).toHaveCount(4);
-    await expect(card.locator('[data-gc-verdict]')).toHaveCount(1);
+    await expect(card.locator('[data-gc-group]')).toHaveCount(3);                 // the verdict is on 듣고 고르기 (below)
     await expect(card.locator('[data-gc-song]')).toHaveCount(2);
     await expect(card.locator('[data-gc-song="s3"] .gc-basis')).toHaveText('같은 곡 Memory · 녹음 그대로 잰 녹음 6개 중 처음·최근 · 2025년 8월 → 2026년 11월');
     await expect(card.locator('[data-gc-task]')).toHaveCount(1);
@@ -231,12 +243,14 @@ test.describe('phone 375', () => {
     expect(await card.innerText()).not.toMatch(BANNED);
     await noOverflow(page);
     await shot(card, 'phone-375-card-all-four.png');
+    await listen(page);
+    await expect(page.locator('[data-ls-verdicts] [data-gc-verdict]')).toHaveCount(1);
     expect(page.__errors).toEqual([]);
   });
 
   test('editing and deleting a verdict', async ({page}) => {
     await boot(page, seed({comparisonReports:[VERDICT]}));
-    await report(page);
+    await listen(page);
     await page.locator('[data-gc-verdict="listen:seeded"] [data-listen-edit]').click();
     await expect(sheet(page)).toBeVisible();
     // The judged pair stays; dates are shown (already revealed); the saved choices are on their sides.
@@ -260,7 +274,7 @@ test.describe('phone 375', () => {
     await expect(page.locator('.sheet-page')).toHaveCount(0);
     expect(await verdicts(page)).toEqual([]);
     expect((await data(page)).deleted.comparisonReports).toContain('listen:seeded');
-    await expect(page.locator('[data-gc-empty="verdicts"]')).toBeVisible();
+    await expect(page.locator('[data-ls-verdicts-empty]')).toBeVisible();          // the empty-state card of 듣고 고르기
     expect(page.__errors).toEqual([]);
   });
 
@@ -283,7 +297,7 @@ test.describe('phone 375', () => {
     const [v] = await verdicts(page);
     expect([v.judge, v.teacher, v.lessonId, v.overall, v.firstId, v.secondId]).toEqual(['teacher', '김지은', 'l1', 'second', 's1-aug', 's1-nov']);
     await expect(page.locator('[data-lc-lesson-verdict] p')).toHaveText('Defying Gravity · 선생님 김지은: 2026년 11월 녹음이 2025년 8월 녹음보다 낫다고 들었어요 · 소리 길은 2026년 11월이 나아요');
-    await report(page);
+    await listen(page);
     await expect(page.locator('[data-gc-verdict] .gc-who')).toHaveText('선생님 김지은');
     expect(page.__errors).toEqual([]);
   });
@@ -314,7 +328,7 @@ test.describe('phone 375', () => {
 
 test.describe('tablet', () => {
 test.use({deviceScaleFactor:2});
-test('tablet 1024: the card lays its groups in two columns without overflow', async ({page}, info) => {
+test('tablet 1024: the card sits in 지표\'s right column (groups one under another) without overflow', async ({page}, info) => {
   test.skip(info.project.name !== 'chromium-desktop', 'sizes are set explicitly');
   await page.setViewportSize({width:1024, height:1366});
   await boot(page, seed({comparisonReports:[VERDICT]}));
@@ -322,8 +336,8 @@ test('tablet 1024: the card lays its groups in two columns without overflow', as
   const card = page.locator('[data-growth-changes-card]');
   await expect(card.locator('[data-gc-invite]')).toBeVisible();                // the 발성 정밀 측정 store has been read
   const [a, b] = await Promise.all(['songs', 'tasks'].map(k => card.locator('[data-gc-group="' + k + '"]').boundingBox()));
-  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-  expect(b.x).toBeGreaterThan(a.x + a.width);
+  expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+  expect(Math.abs(a.x - b.x)).toBeLessThan(2);
   await noOverflow(page);
   await shot(card, 'tablet-1024-card.png');
   expect(page.__errors).toEqual([]);

@@ -318,3 +318,113 @@
   .gm>:is(.gm-foot,.gm-done,.gm-report,.growth-flow-note,.gme-line,.gm-changes){grid-column:1/-1}
 }
 .gm-mx-state{color:#5B1FC2;font-size:13px}
+/* 성장 하위 화면 합치기 (2026-11-29). 지표 › 어느 곡에서 변했나: the 연습 녹음 포함 switch and 곡별로 달라진 것 (what
+ * 곡마다 자세히 was), folded. 기간 리포트: 주 · 월 · 전체 pill tabs (no track) with ‹ ›, the period's report on light
+ * white cards (purple-only chips, no near-black card). 분석 기준: shorter, 자세히 folds. */
+.gm-where-switch{display:grid;gap:2px;margin:-4px 0 0;padding-top:8px;border-top:1px solid #F3EEFC}
+.gm-where-switch .gm-switch{justify-self:start;padding:0;color:#344054;font-size:14px;font-weight:700}
+.gm-wfold{min-width:0;border-top:1px solid #F3EEFC}
+.gm-wfold-sum{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;margin-bottom:-6px;list-style:none;cursor:pointer}
+.gm-wfold-sum::-webkit-details-marker{display:none}
+.gm-wfold-sum>span{display:grid;gap:1px;min-width:0}
+.gm-wfold-sum strong{color:#101828;font-size:15px;line-height:21px;font-weight:800}
+.gm-wfold-sum small{color:#667085;font-size:13px;line-height:18px}
+.gm-wfold-sum .gm-chev{flex:none;color:#7A32F5;transition:transform .15s}
+.gm-wfold[open]>.gm-wfold-sum .gm-chev{transform:rotate(180deg)}
+.gm-wfold-sum:focus-visible{outline:2px solid #7A32F5;outline-offset:2px;border-radius:10px}
+.gm-wfold-body{display:grid;gap:10px;min-width:0;padding:12px 0 2px}
+.gm-wfold-body:empty{display:none}
+.gm-wfold-body .gme-line{padding:12px 14px;border-radius:16px;background:#F7F5FB}
+.gm-wfold-body .gme-line .gm-pill-line{background:#EFE8FC;box-shadow:none}
+.gm-wfold-body>.gm-basis{margin:0}
+.gm-wfold-tools{display:flex;flex-wrap:wrap;gap:6px}
+.gm-chip-btn{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.gm-chip-btn:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.gm-wfold-body .gc-card{padding:0;border:0;box-shadow:none;background:transparent}
+.gm-wfold-body .gc-groups{grid-template-columns:minmax(0,1fr)}
+.gm-wfold-body .gc-empty,.gm-detail-body .growth-section{background:#F7F5FB;border:0;border-radius:14px;color:#667085}
+.gm-detail{border-top:0}
+.gm-detail>.gm-wfold-sum{padding:0 12px;border-radius:14px;background:#F7F5FB;margin:0}
+.gm-detail[open]>.gm-wfold-sum{margin-bottom:10px}
+/* 기간 리포트: the tabs and ‹ › */
+.gm-rp-bar{display:grid;gap:4px;min-width:0;padding:6px 8px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm-rp-tabs{display:flex;gap:4px;min-width:0}
+.gm-rp-tab{flex:1 1 0;min-width:0;min-height:44px;padding:0 10px;border:0;border-radius:99px;background:none;color:#667085;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.gm-rp-tab.active{background:#EFE8FC;color:#5B1FC2;font-weight:800}
+.gm-rp-tab:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.gm-rp-step{justify-content:space-between;padding:0 2px}
+.gm-rp-step .gm-label{flex:1;text-align:center;color:#101828;font-size:15px;line-height:20px;font-weight:800}
+.gm-rp-step .gm-step-btn{border:0;background:none;color:#5B1FC2}
+.gm-rp-step .gm-step-btn:disabled{color:#D0D5DD;opacity:1}
+.gm-rp-step:not(:has(.gm-step-btn)){min-height:44px;align-items:center}
+.gm[data-gm-page="report"]>.gm-link{justify-self:center;margin:0;color:#667085;font-weight:600}
+.gm[data-gm-page="report"] .growth-flow-note{margin:0;padding:12px 14px;border-radius:16px;background:#fff;color:#667085;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm[data-gm-page="report"] .growth-flow-note i{color:#7A32F5}
+/* 기간 리포트: the period's report (월별 · 주간 요약 · 전체) on white cards */
+.gm-report{display:grid;gap:14px}
+.gm-report :is(.card.growth-section,.growth-panel,.ws-card,.growth-secondary){margin:0;padding:16px;border:0;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm-report :is(.growth-section,.growth-panel,.ws-card)>h2,.gm-report .growth-panel-head h2{margin:0 0 10px;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.gm-report .growth-eyebrow{display:none}
+.gm-report .growth-month-group{display:grid;gap:14px}
+.gm-report .growth-month-overview>div{border:0;border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm-report .growth-month-overview span{color:#667085;font-size:12px}
+.gm-report .growth-month-overview strong{color:#101828}
+.gm-report .growth-metrics{gap:10px}
+.gm-report .growth-metric{border:0;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm-report .growth-state{background:#F2EFF7;color:#667085;font-weight:700}
+.gm-report .growth-state:is(.good,.better){background:#EFE8FC;color:#5B1FC2}
+.gm-report .growth-state:is(.bad,.warn,.worse){background:#F2F4F7;color:#344054}
+.gm-report .growth-state.ref{background:#F6F1FE;color:#5B1FC2}
+.gm-report .growth-stat-hold{color:#667085}
+.gm-report .growth-ref-note{background:#F6F1FE;color:#5B1FC2}
+.gm-report .ws-state.good{background:#EFE8FC;color:#5B1FC2}
+.gm-report .ws-state.warn{background:#F2F4F7;color:#344054}
+.gm-report .growth-jumps button,.gm-report .growth-song-scope button{color:#667085;background:none;box-shadow:none;border:0}
+.gm-report .growth-jumps button[aria-pressed="true"],.gm-report .growth-song-scope button[aria-pressed="true"]{background:#EFE8FC;color:#5B1FC2}
+.gm-report .growth-secondary>summary{min-height:48px;padding:0;border:0}
+.gm-report .growth-secondary>summary>span i{color:#7A32F5}
+.gm-report .growth-secondary[open]>summary{border-bottom:1px solid #F3EEFC}
+.gm-report .growth-secondary>.growth-section{box-shadow:none;background:#F7F5FB;border-radius:16px}
+.gm-report .growth-month-section-title h3{font-size:17px;font-weight:800;color:#101828}
+.gm-report .btn.ghost,.gm-report .btn.secondary{background:#EFE8FC;color:#5B1FC2;border:0;border-radius:99px;box-shadow:none}
+/* 전체 리포트's "지금까지의 목소리": a light card (it was near-black) */
+.gm-report .growth-hero{border:0;border-radius:22px;background:#fff;color:#101828;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gm-report .growth-hero h2{margin:0 0 6px;color:#101828;font-size:20px;font-weight:800}
+.gm-report .growth-hero-lead{color:#667085}
+.gm-report .growth-kpi-grid{background:#F7F5FB;border:0}
+.gm-report .growth-kpi-grid span,.gm-report .growth-kpi-grid small{color:#667085}
+.gm-report .growth-kpi-grid strong{color:#5B1FC2}
+.gm-report .growth-period-label,.gm-report .growth-method-line{color:#667085}
+.gm-report .growth-coverage>span{color:#667085}
+.gm-report .growth-coverage strong{color:#101828}
+.gm-report .growth-coverage-track{background:#F3EEFC}
+.gm-report .growth-coverage-track i{background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%)}
+.gm-report .growth-highlight{border:0;background:#F7F5FB}
+.gm-report .growth-highlight>span,.gm-report .growth-highlight>small{color:#667085}
+.gm-report .growth-highlight>strong{color:#5B1FC2}
+/* 분석 기준 (#/growth-basis) */
+.gl-basis{display:grid;gap:14px}
+.gl-lead{display:grid;gap:6px}
+.gl-lead .growth-lab-lead{margin:0;color:#344054;font-size:14px;line-height:21px}
+.gl-lead .growth-lab-rule{margin:0;padding:0;background:none;color:#667085;font-size:13px;line-height:19px}
+.gl-basis .growth-panel{margin:0;border:0;border-radius:22px;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gl-basis .growth-eyebrow{display:none}
+.gl-basis .growth-panel h2{font-size:17px;font-weight:800}
+.gl-basis .growth-evidence-grid p{border:0;border-radius:14px;background:#F7F5FB;line-height:1.45}
+.gl-basis .growth-evidence-grid small{color:#667085;font-size:12px}
+.gl-more{margin-top:4px}
+.gl-more>summary{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#667085;font-size:13px;font-weight:700;list-style:none;cursor:pointer}
+.gl-more>summary::-webkit-details-marker{display:none}
+.gl-more[open]>summary i{transform:rotate(180deg)}
+.gl-more>p{margin:0}
+.gl-link{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:0 16px;border-radius:22px;background:#fff;color:#101828;font-size:15px;font-weight:700;text-decoration:none;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.gl-link i{color:#98A2B3}
+@media (prefers-reduced-motion:reduce){.gm-wfold-sum .gm-chev{transition:none}}
+@media (min-width:768px){.gm[data-gm-page="report"]>:is(.gm-rp-bar,.gm-link){grid-column:1/-1}}
+.gm-report :is(.card,.growth-stat-v2){border:0;border-radius:22px;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.ls-verdicts .gc-group h3+.gc-line{padding-top:0}
+/* 연습 시간 (#/practice-stats): 레슨 · 레슨 지적 체크 · 보이스 체크 of the period (what the report's 한 것 had) */
+.stats-mini[data-ps-done]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.stats-mini[data-ps-done] .stat{padding:12px 10px}
+.stats-mini[data-ps-done] .stat span{font-size:12px;line-height:17px;word-break:keep-all}
+.stats-mini[data-ps-done] .stat small{display:block;color:#667085;font-size:11px;line-height:15px}

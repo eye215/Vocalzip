@@ -438,3 +438,28 @@ html body[data-vz-route="growth-song"]:not(.vz-media-selecting):not(.vz-record-m
 @media (max-width:360px){.sa-card{padding:14px}.sa-tab{padding:0 10px}.sa-tile{padding:8px}.sa-tile span,.sa-mini span{font-size:12px}.vl-controls{gap:6px}.sa-pair-state{min-width:0}}
 @media (min-width:768px){.sa-tiles,.sa-mini-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.vl *{transition-duration:.01ms!important;animation-duration:.01ms!important}.vl-dates{scroll-behavior:auto}}
+/* 보관함 (#/lab-reports, 성장 하위 화면 합치기 5번): chips 전체 · 월간 · 비교, white cards of rows, an empty-state card. */
+.lr{display:grid;gap:14px;min-width:0}
+.lr-chips{display:flex;gap:6px;min-width:0}
+.lr-filter{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;color:#667085;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.lr-filter[aria-pressed="true"]{background:#EFE8FC;color:#5B1FC2;font-weight:800}
+.lr-filter:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.lr-card{display:grid;min-width:0;padding:6px 16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.lr-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:10px 0 4px}
+.lr-head h2{margin:0;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.lr-head span{color:#667085;font-size:13px}
+.lr .lr-row,.lr .lr-row.vl-report{display:flex;align-items:center;gap:12px;min-width:0;min-height:60px;margin:0;padding:10px 0;border:0;border-bottom:1px solid #F3EEFC;border-radius:0;background:none;box-shadow:none;color:#101828;text-decoration:none}
+.lr-card>.lr-row:last-child{border-bottom:0}
+.lr-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;background:#EFE8FC;color:#7A32F5;font-size:18px}
+.lr .lr-main{display:grid;gap:2px;flex:1;min-width:0;margin:0;text-align:left}
+.lr .lr-main strong{max-width:none;overflow:hidden;color:#101828;font-size:15px;line-height:21px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.lr .lr-main small{color:#667085;font-size:13px;line-height:18px}
+.lr .lr-chip{flex:none;margin:0;padding:2px 9px;border-radius:99px;background:#F2EFF7;color:#667085;font-size:12px;line-height:16px;font-weight:700}
+.lr .lr-chev{flex:none;color:#98A2B3}
+.lr .lr-row:focus-visible{outline:2px solid #7A32F5;outline-offset:-2px;border-radius:12px}
+.lr-empty{display:grid;justify-items:center;gap:4px;padding:20px 8px 16px;text-align:center}
+.lr-empty-icon{display:grid;place-items:center;width:44px;height:44px;margin-bottom:4px;border-radius:14px;background:#EFE8FC;color:#7A32F5;font-size:22px}
+.lr-empty strong{color:#101828;font-size:15px;line-height:22px;font-weight:800}
+.lr-empty p{margin:0;color:#667085;font-size:13px;line-height:19px}
+.lr-empty-act{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0 16px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:14px;font-weight:800;text-decoration:none}
+.lr .lr-icon i{color:#7A32F5;font-size:18px}

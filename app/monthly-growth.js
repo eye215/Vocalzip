@@ -273,7 +273,7 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
    renderSerial++;
    const visibleSerial=renderSerial;
    if(mode==='overall'&&overall&&overallUi){
-    // 무엇이 달라졌나 for 전체 is 나's 달라진 것 › 곡마다 자세히, above this report.
+    // 무엇이 달라졌나 for 전체 is 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것.
     host.innerHTML='<div data-overall-body>'+overallUi.render(overall,undefined,{range:rangeUi?.html(items)||''})+'</div>'+
       '<p class="small muted growth-disclaimer">표시되는 수치는 음성 측정에 기반한 참고 정보이며 발성 건강, 감정 표현 또는 악보 대비 정확성을 평가하지 않아요. 전·후 비교는 서로 다른 날 부른 동일 곡을 사용합니다.</p>';
     overallUi.bind(host.querySelector('[data-overall-body]'),overall,{rerender:render});
@@ -414,8 +414,8 @@ V.route('growth-flow',{title:'성장',tab:'growth',noAutoRefresh:true,
  mount(main,r){
   const q=r?.query,period=q?.get('period');
   const kind=period==='week'||period==='month'?period:'all';
-  // ?gc= (무엇이 달라졌나 of a song) is 곡마다 자세히, at that song's line.
-  if(kind==='all'&&q?.get('gc')){location.replace('#/growth-changes?period=all&gc='+encodeURIComponent(q.get('gc')));return;}
+  // ?gc= (무엇이 달라졌나 of a song) is 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것, at that song's line.
+  if(kind==='all'&&q?.get('gc')){location.replace('#/growth-metrics?period=all&gc='+encodeURIComponent(q.get('gc')));return;}
   const at=kind==='week'&&/^\d{4}-\d{2}-\d{2}$/.test(q?.get('week')||'')?'/'+q.get('week'):kind==='month'&&/^\d{4}-\d{2}$/.test(q?.get('month')||'')?'/'+q.get('month'):'';
   location.replace('#/growth-report/'+kind+at);
  }

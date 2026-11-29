@@ -7,14 +7,18 @@
  *                           and two that got worse, before → after) · 다음 연습 (the first three of VZ.nextPractice) ·
  *                           연습량 · 목 상태 · 단계 (Lv and the eight 기본기, VZ.levels)
  *   지표  #/growth-metrics   지표 6가지 (tiles, the chosen measure's flow as period averages, 처음 · 평균 · 최고) · 어느 곡에서
- *                           변했나 (that measure per song, before → after, each row → its 곡 분석) · 음역 · 분석 기준
- *   리포트 of a period  #/growth-report/<week|month|all>[/<at>] (the 리포트 screen, app/growth-lab.js, lists them):
- *                           한 것 and the period's report — 주 → 주간 요약 (app/weekly-summary.js); 월 → 월별 리포트
- *                           (app/monthly-growth.js); 전체 → 전체 리포트 (app/overall-growth-ui.js). ?ai=1 presses its
- *                           AI 종합 button (which asks what it sends first).
- *   곡마다 자세히  #/growth-changes?period=…   무엇이 달라졌나 for the period (전체 · 곡별, 연습 녹음 포함), one line on top.
+ *                           변했나 (the chosen measure per song, before → after, each row → its 곡 분석; the 연습 녹음 포함
+ *                           switch; folded under it 곡별로 달라진 것 — the one line with 두 녹음 듣기, every song's one-line
+ *                           changes with ▶ 듣기 and 그 사이에 한 것, 같은 과제, 음역, 뺀 것: what 곡마다 자세히 was) · 음역 ·
+ *                           분석 기준. &gc=<songId> opens that fold at the song's line.
+ *   기간 리포트  #/growth-report/<week|month|all>[/<at>] (the 리포트 screen, app/growth-lab.js, links to it): 주 · 월 · 전체
+ *                           pill tabs with ‹ ›, and the period's report — 주 → 주간 요약 (app/weekly-summary.js); 월 → 월별
+ *                           리포트 (app/monthly-growth.js); 전체 → 전체 리포트 (app/overall-growth-ui.js). ?ai=1 presses its
+ *                           AI 종합 button (which asks what it sends first). 한 것 (연습 시간 · 녹음 · 레슨 …) lives on
+ *                           연습 시간 (#/practice-stats, app/views-more.js).
  * 요약 and 지표 say the period in their address: ?period=week|month|all (&week=YYYY-MM-DD | &month=YYYY-MM). The old
- * addresses (#/growth-flow?period=…, #/weekly-summary, #/vocal-growth?changes=1 | &gc=, ?mode=monthly) lead here.
+ * addresses (#/growth-flow?period=…, #/weekly-summary, #/growth-changes, #/vocal-growth?changes=1 | &gc=, ?mode=monthly)
+ * lead here.
  * Read-only apart from 목표에 담기 (VZ.nextPractice.addGoal — today's goal as every screen makes it) and the reports' own
  * saving (월별 리포트's monthly archive, AI 종합 after 보내기). The period, the switch and the chosen song / measure are
  * per-device conveniences (localStorage or memory), not part of the library. */
@@ -51,7 +55,7 @@ function firstDay(items) {
   for (const l of V.db.lessons || []) take(String(l?.date || '').slice(0, 10));
   return first;
 }
-const ROUTE = {summary:'vocal-growth', metrics:'growth-metrics', changes:'growth-changes'};
+const ROUTE = {summary:'vocal-growth', metrics:'growth-metrics'};
 const ROUTE_TABS = ['summary', 'metrics'];
 const query = p => 'period=' + p.kind + (p.kind === 'week' && !p.current ? '&week=' + p.from : p.kind === 'month' && !p.current ? '&month=' + p.from.slice(0, 7) : '');
 /** The report of a period: #/growth-report/week/<monday> · /month/<YYYY-MM> · /all. */
@@ -70,24 +74,7 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><pat
 /** A plain link with a chevron (the design's "… ›"). */
 const moreLink = (href, label, attr = '') => '<a class="gm-link" href="' + e(href) + '"' + attr + '><span>' + e(label) + '</span>' + chevS + '</a>';
 
-/* ---------- 한 것 (the period's report page) ---------- */
-const tile = (key, label, value, sub = '') => '<li data-gm-tile="' + key + '"><span>' + e(label) + '</span><strong>' + e(value) + '</strong>' + (sub ? '<small>' + e(sub) + '</small>' : '') + '</li>';
-function doneHtml(v) {
-  const p = v.period;
-  let d;
-  try { d = GM.done(V.db, v.items, {from:p.from, to:p.to, prev:p.prev, today:todayOf()}); } catch (error) { console.error(error); return ''; }
-  const pts = d.points;
-  return '<section class="gm-card gm-done" data-gm-section="done" aria-labelledby="gm-done-title"><header class="gm-card-head"><h2 id="gm-done-title">' + (p.current ? WORDS[p.kind].done : WORDS[p.kind].then) + '</h2></header>' +
-    '<p class="gm-basis" data-gm-basis="done">' + e(GM.compareText(p, d)) + '</p><ul class="gm-tiles">' +
-    tile('minutes', '연습 시간', GM.minutesText(d.minutes), '직접 적은 시간') + tile('days', '연습한 날', d.days + '일') +
-    tile('recordings', '녹음', d.recordings + '개') + tile('voice-check', '보이스 체크', d.voiceCheckDays + '일') +
-    tile('lessons', '레슨', d.lessons + '번') +
-    tile('points', '레슨 지적 체크', pts.runs + '번', pts.runs ? '지켰어요 ' + pts.kept + ' · 놓쳤어요 ' + pts.missed : '부르면서 체크한 기록') + '</ul>' +
-    // 연습 시간 자세히 (#/practice-stats, app/views-more.js): 연습 구성, 날짜별 막대와 곡별 연습량.
-    moreLink('#/practice-stats', '연습 시간 자세히', ' data-gm-practice-stats') + '</section>';
-}
-
-/* ---------- 곡마다 자세히 (#/growth-changes) ---------- */
+/* ---------- 곡별로 달라진 것 (지표 › 어느 곡에서 변했나, folded; it was the 곡마다 자세히 page) ---------- */
 /** A song's own screen (곡 하나, #/growth-song/<id>) at the period's month when the period is a month. */
 const songHref = (id, p) => '#/growth-song/' + encodeURIComponent(id) + (p?.kind === 'month' && p.from ? '?month=' + p.from.slice(0, 7) : '');
 const changeOpts = v => ({period:v.period.from ? {from:v.period.from, to:v.period.to} : null, practice:v.practice});
@@ -113,62 +100,64 @@ function detailHtml(v, song) {
   } catch (error) { console.error(error); }
   return '';
 }
-function changesHtml(v) {
-  const k = v.period.kind, C = window.VzipGrowthChangesUI;
-  const scope = '<div class="growth-song-scope" role="group" aria-label="달라진 것 범위">' +
-    '<button type="button" data-gm-scope="all" aria-pressed="true">전체</button>' +
-    '<button type="button" data-gm-scope="song" aria-pressed="false" aria-haspopup="dialog"><span>곡별</span><i class="ph ph-caret-down" aria-hidden="true"></i></button></div>';
-  const toggle = '<label class="gm-switch"><input type="checkbox" role="switch" data-gm-practice' + (v.practice ? ' checked' : '') + '><span>연습 녹음 포함</span></label>';
-  const note = v.practice ? '노래 연습실·트레이닝 연습 녹음도 넣어 견줘요. 끄면 결과 리포트와 같은 기준이에요.' : '곡 녹음만 견줘요. 노래 연습실·트레이닝 연습 녹음은 빼요.';
-  const detail = v.practice ? detailHtml(v, '') : '';
-  return '<section class="gm-card gm-changes" data-gm-section="changes" aria-label="곡마다 자세히"><header class="gm-head">' +
-    '<p class="gm-basis" data-gm-basis="changes">' + e(WORDS[k].changes + ' · 같은 곡을 같은 방법·같은 분석 버전으로 잰 녹음끼리') + '</p></header>' +
-    '<div class="gm-tools">' + scope + toggle + '</div><p class="gm-note" data-gm-practice-note>' + e(note) + '</p>' +
+/** The fold's body: the one line with 두 녹음 듣기, 곡 골라 보기, every song's one-line changes (무엇이 달라졌나 without
+ * 들어 본 평가 — those are on 듣고 고르기) and, with the switch on, the period's measures counted with 연습 takes. */
+function whereMoreHtml(v) {
+  const k = v.period.kind, detail = v.practice ? detailHtml(v, '') : '', C = window.VzipGrowthChangesUI;
+  return lineHtml(v) + '<p class="gm-basis" data-gm-basis="changes">' + e(WORDS[k].changes + ' · 같은 곡을 같은 방법·같은 분석 버전으로 잰 녹음끼리') + '</p>' +
+    '<div class="gm-wfold-tools"><button type="button" class="gm-chip-btn" data-gm-scope="song" aria-haspopup="dialog"><span>곡 골라 보기</span>' + chevD + '</button></div>' +
     (C ? '<div class="gc-host" data-growth-changes></div>' : '') +
-    (detail ? '<details class="growth-secondary gm-detail" data-gm-detail><summary><span><i class="ph ph-chart-bar" aria-hidden="true"></i> 지표 자세히 · 연습 녹음 포함</span><small>' +
-      (k === 'month' ? '이달의 변화 · 6가지 지표' : k === 'all' ? '6가지 지표' : '이번 주 성장') + ' · 리포트는 곡 녹음만 세요</small></summary><div class="gm-detail-body">' + detail + '</div></details>' : '') + '</section>';
+    (detail ? '<details class="gm-wfold gm-detail" data-gm-detail><summary class="gm-wfold-sum"><span><strong>지표 자세히 · 연습 녹음 포함</strong><small>' +
+      (k === 'month' ? '이달의 변화 · 6가지 지표' : k === 'all' ? '6가지 지표' : '이번 주 성장') + ' · 리포트는 곡 녹음만 세요</small></span>' + chevD + '</summary><div class="gm-detail-body">' + detail + '</div></details>' : '');
 }
-function mountChanges(v, section) {
-  const host = section.querySelector('[data-growth-changes]'), C = window.VzipGrowthChangesUI;
-  if (!host || !C) return;
-  const list = C.songChoices(v.items, changeOpts(v));
-  const empty = v.period.from ? {verdicts:'이 기간에 남긴 들어 본 평가가 없어요. 곡 줄의 들어 보고 평가로 남길 수 있어요.',
-    songs:'이 기간에 ' + WORDS[v.period.kind].last + ' 녹음과 견줄 같은 곡 녹음이 없어요. 같은 곡을 다시 녹음하고 분석하면 여기에 보여 드려요.'} : null;
-  const done = C.mount(host, v.items, {...changeOpts(v), songId:'', head:false, ...(empty ? {empty} : {})});
-  // &gc=<songId> (the old 무엇이 달라졌나 link of a song): scroll to that song's line, once.
-  if (v.focus) { const id = v.focus; v.focus = ''; Promise.resolve(done).then(() => focusLine(v, id)); }
-  // 곡별: the chosen song opens on its own screen — at this month's chip for 월별 (the same 지난달 대비 and measures).
-  section.querySelector('[data-gm-scope="song"]').onclick = () => {
+/** Drawn the first time the fold opens (it reads every song's pairs): the card, the 곡 골라 보기 menu. */
+function fillWhereMore(v, section) {
+  const body = section.querySelector('[data-gm-where-body]');
+  if (!body || body.dataset.filled) return null;
+  body.dataset.filled = '1';
+  body.innerHTML = whereMoreHtml(v);
+  const host = body.querySelector('[data-growth-changes]'), C = window.VzipGrowthChangesUI;
+  const list = C ? C.songChoices(v.items, changeOpts(v)) : [];
+  body.querySelector('[data-gm-scope="song"]').onclick = () => {
     if (!list.length) { V.toast('이 기간에는 곡 녹음이 없어요.'); return; }
     V.growthSongMenu(list.map(s => ({songId:s.songId, title:s.title, line:'<span data-gm-song-state="' + s.state + '">' + e(STATE_LINE[s.state](v.period.kind)) + '</span>'})), v.song,
       id => { v.song = id; save(SONG_KEY, id); V.nav(songHref(id, v.period)); });
   };
-  section.querySelector('[data-gm-practice]').onchange = ev => { v.practice = ev.target.checked; save(PRACTICE_KEY, v.practice ? '1' : ''); paintChanges(v); };
+  if (!host || !C) return null;
+  const empty = v.period.from ? {songs:'이 기간에 ' + WORDS[v.period.kind].last + ' 녹음과 견줄 같은 곡 녹음이 없어요. 같은 곡을 다시 녹음하고 분석하면 여기에 보여 드려요.'} : null;
+  return C.mount(host, v.items, {...changeOpts(v), songId:'', head:false, part:'measures', ...(empty ? {empty} : {})});
 }
+/** &gc=<songId> (the old 무엇이 달라졌나 link of a song): the fold opened at that song's line, once. */
 function focusLine(v, id) {
-  if (/[?&]gc=/.test(location.hash)) try { history.replaceState(null, '', hashOf(v.period, 'changes')); } catch {}
+  if (/[?&]gc=/.test(location.hash)) try { history.replaceState(null, '', hashOf(v.period, 'metrics')); } catch {}
   const line = [...v.host.querySelectorAll('[data-gc-song]')].find(x => x.dataset.gcSong === id);
   if (!line) return;
-  const more = line.closest('details'); if (more) more.open = true;
+  const more = line.closest('details:not([data-gm-where-more])'); if (more) more.open = true;
   line.scrollIntoView({behavior:reduced() ? 'auto' : 'smooth', block:'start'});
 }
-function paintChanges(v) {
-  const old = v.host.querySelector('[data-gm-section="changes"]');
+function bindWhere(v, section) {
+  const fold = section.querySelector('[data-gm-where-more]');
+  const open = () => { v.whereOpen = fold.open; if (fold.open) { const done = fillWhereMore(v, section); if (v.focus) { const id = v.focus; v.focus = ''; Promise.resolve(done).then(() => focusLine(v, id)); } } };
+  if (fold) { fold.addEventListener('toggle', open); if (fold.open) open(); }
+  section.querySelector('[data-gm-practice]')?.addEventListener('change', ev => { v.practice = ev.target.checked; save(PRACTICE_KEY, v.practice ? '1' : ''); paintWhere(v); });
+}
+function paintWhere(v) {
+  const old = v.host.querySelector('[data-gm-section="where"]');
   if (!old) return;
-  const wrap = document.createElement('div'); wrap.innerHTML = changesHtml(v);
-  const next = wrap.firstElementChild; old.replaceWith(next); mountChanges(v, next);
+  const wrap = document.createElement('div'); wrap.innerHTML = whereHtml(v);
+  const next = wrap.firstElementChild; old.replaceWith(next); bindWhere(v, next);
 }
 const ME = window.VzipGrowthMe, G = window.VzipGrowthMetrics;
-/** ONE line of what changed (the latest song pair, else a listening verdict, else 음역) — on top of 곡마다 자세히. */
+/** ONE line of what changed (the latest song pair, else a listening verdict, else 음역) — on top of 곡별로 달라진 것. */
 function changeLine(v) {
   if (!ME) return null;
   try { return ME.changeLine(window.VzipGrowthChangesUI?.model?.(v.items, changeOpts(v)), v.period.kind); } catch (error) { console.error(error); return null; }
 }
 function lineHtml(v) {
   const line = changeLine(v);
-  return '<div class="gm-card gme-line" data-gm-section="line">' + (line ? '<p class="gme-line-text" data-gme-line>' + e(line.text) + '</p><p class="gm-basis">' + e(line.basis) + '</p>' +
+  return '<div class="gme-line" data-gm-section="line">' + (line ? '<p class="gme-line-text" data-gme-line>' + e(line.text) + '</p><p class="gm-basis">' + e(line.basis) + '</p>' +
       (line.songId ? '<a class="gm-pill gm-pill-line" href="' + e(songHref(line.songId, v.period)) + '" data-gme-listen><i class="ph ph-play" aria-hidden="true"></i>두 녹음 듣기</a>' : '')
-    : '<p class="gm-empty" data-gme-line-empty>' + e(WORDS[v.period.kind].changes) + ' 견줄 같은 곡 녹음이 아직 없어요. 같은 곡을 다시 녹음하고 분석하면 여기에 한 줄로 알려 드려요.</p>') + '</div>';
+    : '<p class="gm-empty" data-gme-line-empty>' + e(WORDS[v.period.kind].changes) + ' 견줄 같은 곡 녹음이 아직 없어요. 같은 곡을 다시 녹음하고 분석하면 한 줄로 알려 드려요.</p>') + '</div>';
 }
 
 /* ---------- 다음 연습 (요약): the first three of the ONE list ---------- */
@@ -460,18 +449,37 @@ function metricsHtml(v) {
 }
 /* 어느 곡에서 변했나: the chosen measure per song in the period's comparison (the report's own per-song rows) */
 const WHERE_ORDER = ['better', 'worse', 'mixed', 'changed', 'similar'];
+/** The chosen measure's per-song rows: the report's (song takes only) — with the 연습 녹음 포함 switch on, the same
+ * comparison with 연습실 · 트레이닝 takes in (V.monthlyGrowthDetail / V.growthOverallFor with practice, read-only). */
+function whereRows(v, m) {
+  if (!v.practice || m.id === 'passaggio') return m.rows || [];
+  const o = v.o, key = v.period.kind + ':' + v.period.from + ':' + (o.mp?.from || '');
+  if (v.pracRows?.key !== key) {
+    let list = [];
+    try {
+      if (o.mp) list = (V.monthlyGrowthDetail?.(v.items, {month:o.mp.from.slice(0, 7), practice:true})?.rows || []).map(r => ({id:r.d.id, rows:r.agg?.rows || []}));
+      else list = (V.growthOverallFor?.(v.items, {practice:true})?.metrics || []).map(x => ({id:x.id, rows:x.rows || []}));
+    } catch (error) { console.error(error); }
+    v.pracRows = {key, list};
+  }
+  return v.pracRows.list.find(x => x.id === m.id)?.rows || [];
+}
 function whereHtml(v) {
-  const o = v.o, m = selected(v), p = v.period, month = o.mp || null;
-  const rows = (m.rows || []).filter(x => WHERE_ORDER.includes(x.state) && x.songId && x.before != null && x.after != null)
+  const o = v.o, m = selected(v), month = o.mp || null, all = whereRows(v, m);
+  const rows = all.filter(x => WHERE_ORDER.includes(x.state) && x.songId && x.before != null && x.after != null)
     .sort((a, b) => WHERE_ORDER.indexOf(a.state) - WHERE_ORDER.indexOf(b.state) || String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
-  const held = (m.rows || []).filter(x => x.state === 'hold').length;
+  const held = all.filter(x => x.state === 'hold').length;
   const body = m.id === 'passaggio' ? '<p class="gm-empty" data-gm-where-empty>파사지오는 곡끼리 견주지 않고 참고로만 봐요.</p>'
     : rows.length ? '<ul class="gm-where">' + rows.map(x => '<li><a href="' + e(songHref(x.songId, month)) + '" data-gm-where="' + e(x.songId) + '" data-state="' + x.state + '"><span class="gm-where-name">' + e(x.title || V.songTitle(x.songId) || '곡') + '</span>' +
         '<span class="gm-where-vals"><span>' + e(shortText(m.id, x.before)) + '</span><i aria-hidden="true">→</i><b>' + e(shortText(m.id, x.after)) + '</b></span><span class="gm-where-word">' + e(STATE_WORD[x.state] || '') + '</span>' + chevS + '</a></li>').join('') + '</ul>'
     : '<p class="gm-empty" data-gm-where-empty>' + (month ? '이 기간에 지난달 녹음과 견줄 수 있는 같은 곡이 없어요.' : '처음과 최근을 견줄 수 있는 곡이 아직 없어요.') + '</p>';
+  const note = v.practice ? '연습실·트레이닝 연습 녹음도 넣어 견줘요. 끄면 리포트와 같은 기준이에요.' : '곡 녹음만 견줘요. 켜면 연습실·트레이닝 연습 녹음도 넣어요.';
   return '<section class="gm-card gm-where-card" data-gm-section="where" aria-labelledby="gm-where-title"><header class="gm-card-head"><h2 id="gm-where-title">어느 곡에서 변했나</h2><span data-gm-where-metric>' + e(m.title) + '</span></header>' + body +
     (held && m.id !== 'passaggio' ? '<p class="gm-note" data-gm-where-held>판정 보류 ' + held + '곡 · 녹음 방법이나 분석 버전이 달라 견주지 않았어요.</p>' : '') +
-    moreLink(hashOf(p, 'changes'), '곡마다 자세히', ' data-gm-to-changes') + '</section>';
+    '<div class="gm-where-switch"><label class="gm-switch"><input type="checkbox" role="switch" data-gm-practice' + (v.practice ? ' checked' : '') + '><span>연습 녹음 포함</span></label>' +
+    '<p class="gm-note" data-gm-practice-note>' + e(note) + '</p></div>' +
+    '<details class="gm-wfold" data-gm-where-more' + (v.whereOpen ? ' open' : '') + '><summary class="gm-wfold-sum"><span><strong>곡별로 달라진 것</strong><small>곡마다 한 줄 · 두 녹음 듣기</small></span>' + chevD + '</summary>' +
+    '<div class="gm-wfold-body" data-gm-where-body></div></details></section>';
 }
 /* 음역: this month's (a week's month) and last month's observed range from the 음역 model (app/growth-range-model.js) */
 function rangeHtml(v) {
@@ -514,11 +522,14 @@ const PILL = (p, today) => {
   const m = Number(p.from.slice(5, 7)) + '월';
   return p.current ? '이번 달 · ' + m : (p.from.slice(0, 4) !== today.slice(0, 4) ? p.from.slice(0, 4) + '년 ' : '') + m;
 };
-/** 주 · 월 · 전체 and ‹ ›: behind the header pill on 요약 · 지표, always shown on a report page and on 곡마다 자세히. */
+/** 주 · 월 · 전체 and ‹ ›: behind the header pill on 요약 · 지표; on 기간 리포트 always shown, as pill tabs (no track). */
 function barHtml(v) {
   const p = v.period, k = p.kind, first = v.first || '', open = v.periodOpen || !ROUTE_TABS.includes(v.page);
   const prev = k !== 'all' && !!first && first < p.from, next = k !== 'all' && !p.current;
   const arrow = (dir, on) => '<button type="button" class="gm-step-btn" data-gm-move="' + dir + '" aria-label="' + (dir < 0 ? '이전 ' : '다음 ') + WORDS[k].step + '"' + (on ? '' : ' disabled') + '><i class="ph ph-caret-' + (dir < 0 ? 'left' : 'right') + '" aria-hidden="true"></i></button>';
+  if (v.page === 'report') return '<div class="gm-rp-bar" id="gm-period-panel" data-gm-period-panel><div class="gm-rp-tabs" role="group" aria-label="리포트 기간">' +
+    PERIODS.map(([key, label]) => '<button type="button" class="gm-rp-tab' + (key === k ? ' active' : '') + '" data-gm-period="' + key + '" aria-pressed="' + (key === k) + '">' + label + '</button>').join('') + '</div>' +
+    '<div class="gm-step gm-rp-step" data-gm-step>' + (k === 'all' ? '' : arrow(-1, prev)) + '<p class="gm-label" data-gm-label>' + e(k === 'all' ? '처음부터 지금까지' : p.label) + (k !== 'all' && p.current ? ' <small>' + (k === 'week' ? '이번 주' : '이번 달') + '</small>' : '') + '</p>' + (k === 'all' ? '' : arrow(1, next)) + '</div></div>';
   return '<div class="gm-period-panel" id="gm-period-panel" data-gm-period-panel' + (open ? '' : ' hidden') + '><div class="gm-bar"><div class="growth-view-tabs growth-range gm-period" role="group" aria-label="성장 기간"><span class="growth-range-label" aria-hidden="true">기간</span>' +
     PERIODS.map(([key, label]) => '<button type="button" data-gm-period="' + key + '" aria-pressed="' + (key === k) + '" class="' + (key === k ? 'active' : '') + '">' + label + '</button>').join('') + '</div>' +
     '<div class="gm-step" data-gm-step>' + (k === 'all' ? '' : arrow(-1, prev)) + '<p class="gm-label" data-gm-label>' + e(p.label) + (k !== 'all' && p.current ? ' <small>' + (k === 'week' ? '이번 주' : '이번 달') + '</small>' : '') + '</p>' + (k === 'all' ? '' : arrow(1, next)) + '</div></div></div>';
@@ -542,12 +553,8 @@ function paintTabs(v) {
   if (!ROUTE_TABS.includes(v.page)) return;
   for (const page of ROUTE_TABS) { const a = document.querySelector('.growth-top-tabs a[data-growth-tab="' + page + '"]'); if (a) a.setAttribute('href', tabHref(v.period, page)); }
 }
-/** The title of a period's report page (the header). */
-function reportTitle(p) {
-  if (p.kind === 'all') return '전체 리포트';
-  if (p.kind === 'week') return '주간 요약';
-  return (p.from.slice(0, 4) !== todayOf().slice(0, 4) ? p.from.slice(0, 4) + '년 ' : '') + monthWord(p) + ' 리포트';
-}
+/** The title of the report page (the header): ONE 기간 리포트 for 주 · 월 · 전체 — the tabs and ‹ › say which. */
+const reportTitle = () => '기간 리포트';
 /** The report of the period (what #/growth-flow showed), mounted by its own renderer. */
 function mountReport(v) {
   const box = v.host.querySelector('[data-gm-report]'), p = v.period;
@@ -571,7 +578,6 @@ function go(v, p) {
   v.period = p;
   if (ROUTE_TABS.includes(v.page)) V.growthPeriod?.set(p.kind);
   try { history.replaceState(null, '', hashOf(p, v.page)); } catch {}
-  if (v.page === 'report') { const h = document.querySelector('#top h1'); if (h) h.textContent = reportTitle(p); }
   paint(v);
 }
 function paintWord(v) {
@@ -595,10 +601,10 @@ function paint(v) {
     // The report of the same period, already mounted (it reads the list itself): kept as it is, so a redraw (the list
     // loaded, a record added) never drops what is open or running in it.
     kept = v.reportKey === key ? v.host.querySelector('[data-gm-report]') : null;
-    html += doneHtml(v) + (k === 'week' ? '<p class="growth-flow-note" data-gm-week-ai><i class="ph ph-info" aria-hidden="true"></i><span>주간 AI 종합은 아직 없어요. AI 종합은 월·전체 리포트에서 받을 수 있어요.</span></p>' : '') +
-      '<div class="gm-report ' + (k === 'week' ? 'ws-page' : 'growth-page') + '" data-gm-report="' + k + '"' + (k === 'week' ? ' data-weekly-summary' : ' data-growth') + '></div>';
-  } else if (v.page === 'changes') {
-    html += lineHtml(v) + changesHtml(v);
+    // 한 것 (이번 달에 한 것 …) is on 연습 시간 (#/practice-stats): one quiet link instead of the tiles.
+    html += (k === 'week' ? '<p class="growth-flow-note" data-gm-week-ai><i class="ph ph-info" aria-hidden="true"></i><span>주간 AI 종합은 아직 없어요. 월·전체 탭에서 받을 수 있어요.</span></p>' : '') +
+      '<div class="gm-report ' + (k === 'week' ? 'ws-page' : 'growth-page') + '" data-gm-report="' + k + '"' + (k === 'week' ? ' data-weekly-summary' : ' data-growth') + '></div>' +
+      moreLink('#/practice-stats', '이 기간에 한 것 · 연습 시간', ' data-gm-practice-stats');
   } else {
     try { v.o = ME ? overview(v) : null; } catch (error) { console.error(error); v.o = null; }
     if (v.page === 'summary') {
@@ -629,13 +635,12 @@ function paint(v) {
   v.host.querySelectorAll('[data-gm-metric]').forEach(b => b.onclick = () => {
     chosenMetric = b.dataset.gmMetric;
     v.host.querySelectorAll('[data-gm-metric]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    for (const [sel, draw] of [['[data-gm-mx-flow]', flowHtml], ['[data-gm-section="where"]', whereHtml]]) {
-      const old = v.host.querySelector(sel), wrap = document.createElement('div');
-      wrap.innerHTML = draw(v); old?.replaceWith(wrap.firstElementChild);
-    }
+    const old = v.host.querySelector('[data-gm-mx-flow]'), wrap = document.createElement('div');
+    wrap.innerHTML = flowHtml(v); old?.replaceWith(wrap.firstElementChild);
+    paintWhere(v);   // 어느 곡에서 변했나 follows the chosen tile
   });
-  const changes = v.host.querySelector('[data-gm-section="changes"]');
-  if (changes) mountChanges(v, changes);
+  const where = v.host.querySelector('[data-gm-section="where"]');
+  if (where) bindWhere(v, where);
   if (v.page === 'report') {
     if (kept) v.host.querySelector('[data-gm-report]')?.replaceWith(kept);
     else { v.reportKey = key; mountReport(v); }
@@ -647,7 +652,7 @@ async function readPrecision() {
   const owner = window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local';
   try { return (await window.VzipPrecisionStore.list(owner)).map(r => r.result).filter(Boolean); } catch { return null; }
 }
-/** page: summary | metrics | report | changes; ask: {kind, at, focus, ai} from the address; without it, this device's period, now. */
+/** page: summary | metrics | report; ask: {kind, at, focus, ai} from the address; without it, this device's period, now. */
 async function mount(host, page, ask = null) {
   const my = ++request;
   const kept = view?.page === page ? view : null;
@@ -656,7 +661,7 @@ async function mount(host, page, ask = null) {
   if (song && !V.song(song)) song = '';
   const cached = M.cached?.() || [];
   view = {host, page, items:cached, period, practice:load(PRACTICE_KEY) === '1', song, results:null, next:undefined, ready:false,
-    periodOpen:!!kept?.periodOpen && ROUTE_TABS.includes(page), focus:ask?.focus || '', askAi:!!ask?.ai, first:firstDay(cached)};
+    periodOpen:!!kept?.periodOpen && ROUTE_TABS.includes(page), focus:ask?.focus || '', whereOpen:!!ask?.focus || !!kept?.whereOpen, askAi:!!ask?.ai, first:firstDay(cached)};
   if (ask?.ai) try { history.replaceState(null, '', hashOf(period, page)); } catch {}
   if (cached.length) paint(view); else host.innerHTML = (window.VZ.loadingRows?.() ?? '<p class="muted" role="status">불러오는 중…</p>');
   let items;
@@ -691,27 +696,26 @@ for (const page of ROUTE_TABS) V.route(ROUTE[page], {title:'성장', tab:'growth
       const q = r?.query, gc = q?.get('gc') || '';
       // ?mode=monthly (결과 리포트 월별) is the month of 요약.
       if (q?.get('mode') === 'monthly') { location.replace('#/vocal-growth?period=month'); return; }
-      // ?changes=1 and ?gc= (무엇이 달라졌나 of a song) are 곡마다 자세히 now.
-      if (gc || q?.get('changes') === '1') {
-        const a = askOf(q) || {kind:V.growthPeriod?.get() || 'month', at:''}, p = periodAt(gc ? 'all' : a.kind, gc ? '' : a.at);
-        location.replace(hashOf(p, 'changes') + (gc ? '&gc=' + encodeURIComponent(gc) : '')); return;
-      }
+      // ?changes=1 and ?gc= (무엇이 달라졌나 of a song) were 곡마다 자세히: it is 지표 › 어느 곡에서 변했나 now.
+      if (gc || q?.get('changes') === '1') { location.replace(metricsHash(q, gc)); return; }
     }
-    const ask = askOf(r?.query);
+    let ask = askOf(r?.query);
+    // 지표 &gc=<songId>: 곡별로 달라진 것 opened at that song (전체 when the address names no period).
+    const gc = page === 'metrics' ? r?.query?.get('gc') || '' : '';
+    if (gc) ask = {...(ask || {kind:'all', at:''}), focus:gc};
     if (ask) V.growthPeriod?.set(ask.kind);
     mount(main.querySelector('[data-growth-month]'), page, ask);
   },
   leave() { request++; }
 });
-/** 곡마다 자세히 (무엇이 달라졌나 for a period): its own page, reached from 지표 › 어느 곡에서 변했나. */
-V.route('growth-changes', {title:'곡마다 자세히', back:true, tab:'growth', noAutoRefresh:true,
-  render:() => '<div class="gm gm-sub" data-growth-month data-gm-page="changes"></div>',
-  mount(main, r) {
-    const q = r?.query, gc = q?.get('gc') || '';
-    const ask = askOf(q) || {kind:gc ? 'all' : V.growthPeriod?.get() || 'month', at:''};
-    mount(main.querySelector('[data-growth-month]'), 'changes', {...ask, focus:gc});
-  },
-  leave() { request++; }
+/** 지표 at the period an old 곡마다 자세히 address named (gc: that song's line, 전체 when no period was named). */
+function metricsHash(q, gc = '') {
+  const a = askOf(q) || {kind:gc ? 'all' : V.growthPeriod?.get() || 'month', at:''};
+  return hashOf(periodAt(a.kind, a.at), 'metrics') + (gc ? '&gc=' + encodeURIComponent(gc) : '');
+}
+/** 곡마다 자세히 (#/growth-changes) went into 지표 › 어느 곡에서 변했나 (성장 하위 화면 합치기 2번): its address leads there. */
+V.route('growth-changes', {title:'지표', tab:'growth', noAutoRefresh:true, render:() => '',
+  mount(main, r) { location.replace(metricsHash(r?.query, r?.query?.get('gc') || '')); }
 });
 /** A period's report page (#/growth-report/<kind>[/<at>]): the route is the 리포트 screen's (app/growth-lab.js), which
  * hands an address with a period here. */
@@ -721,7 +725,7 @@ V.growthPeriodPage = {
     if (!KINDS.includes(kind)) return null;
     return {kind, at:kind === 'week' && isDay(at) ? at : kind === 'month' && /^\d{4}-\d{2}$/.test(at) ? at + '-01' : '', ai:r?.query?.get('ai') === '1'};
   },
-  title(r) { const a = V.growthPeriodPage.ask(r); return a ? reportTitle(periodAt(a.kind, a.at)) : '리포트'; },
+  title(r) { return V.growthPeriodPage.ask(r) ? reportTitle() : '리포트'; },
   render:() => '<div class="gm gm-sub" data-growth-month data-gm-page="report"></div>',
   mount(main, r) { mount(main.querySelector('[data-growth-month]'), 'report', V.growthPeriodPage.ask(r)); },
   leave() { request++; V.growthReport?.leave?.(); V.weeklySummary?.leave?.(); }
@@ -748,8 +752,7 @@ window.addEventListener('vzip:data-changed', () => {
   const v = here();
   if (!v) return;
   const swap = (sel, html) => { const old = v.host.querySelector(sel); if (!old || !html) return; const wrap = document.createElement('div'); wrap.innerHTML = html; if (wrap.firstElementChild) old.replaceWith(wrap.firstElementChild); };
-  // 한 것 · 연습량 · 목 상태 · 다음 연습 · 단계 read the records: drawn again in place (the report stays as it is).
-  if (v.page === 'report') swap('[data-gm-section="done"]', doneHtml(v));
+  // 연습량 · 목 상태 · 다음 연습 · 단계 read the records: drawn again in place (a report stays as it is).
   if (v.page !== 'summary') return;
   try { if (ME) v.o = overview(v); } catch (error) { console.error(error); }
   if (v.o) swap('[data-gm-section="tiles"]', tilesHtml(v));

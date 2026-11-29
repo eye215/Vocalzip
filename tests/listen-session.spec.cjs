@@ -219,3 +219,50 @@ test('320px: the setup and the player fit, every control at least 44px', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   for (const b of await page.locator('[data-listen] button').all()) if (await b.isVisible()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
 });
+
+// 성장 하위 화면 합치기 3번 (2026-11-29): 듣고 고르기 is ONE screen — the start (pill tabs without a track, the purple
+// gradient 시작), then 들어 본 평가 (every verdict kept) with 귀와 숫자 under them; #/growth-ear leads here.
+test('one screen: pill tabs, gradient 시작, 들어 본 평가 (empty card, then the choice made here) with 귀와 숫자; #/growth-ear leads here', async ({page}) => {
+  await boot(page);
+  await page.evaluate(() => { location.hash = '#/listen'; });
+  await expect(page.locator('[data-ls-count]')).toHaveText('비교 3개');
+  // Pill tabs without a track: only the chosen one has a background.
+  expect(await page.locator('.ls-tabs').first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await page.locator('[data-ls-mode="play"]').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await page.locator('[data-ls-mode="pick"]').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(239, 232, 252)');
+  expect(await page.locator('[data-ls-start]').evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
+  // No verdict yet: one empty-state card with its action, and no 귀와 숫자.
+  const empty = page.locator('[data-ls-verdicts-empty]');
+  await expect(empty.locator('strong')).toHaveText('아직 남긴 평가가 없어요');
+  await expect(empty.locator('[data-lab-ear-songs]')).toHaveAttribute('href', '#/vocal-analysis');
+  await expect(page.locator('[data-growth-ear]')).toHaveCount(0);
+  // A choice made here is listed under 들어 본 평가 at once.
+  await page.locator('[data-ls-start]').click();
+  await expect(now(page).locator('[data-ls-side]')).toHaveText('A');
+  await page.locator('[data-ls-pick="B"]').click();
+  await expect(page.locator('[data-ls-verdicts] [data-gc-verdict]')).toHaveCount(1);
+  await expect(page.locator('[data-ls-verdict-n]')).toHaveText('1개');
+  await expect(page.locator('[data-ls-verdicts] [data-growth-ear] [data-gc-ear-summary]')).toBeVisible();
+  // The old 귀와 숫자 address: here, its table open (the session goes on).
+  await page.evaluate(() => { location.hash = '#/growth-ear'; });
+  await expect(page).toHaveURL(/#\/listen\?ear=1$/);
+  await expect(page.locator('#top h1')).toHaveText('듣고 고르기');
+  await expect(page.locator('[data-growth-ear] [data-gc-ear]')).toHaveAttribute('open', '');
+  await expect(now(page)).toBeVisible();
+  // The session (one audio element, the lock screen's controls) was not touched by the move.
+  expect(await page.evaluate(() => !!VZ.listenSession.state() && document.querySelectorAll('audio[data-listen-audio]').length)).toBe(1);
+});
+
+for (const width of [320, 390, 430]) test('듣고 고르기 at ' + width + 'px: nothing wider than the screen, with and without verdicts', async ({page}) => {
+  await page.setViewportSize({width, height:800});
+  await boot(page);
+  await page.evaluate(() => { location.hash = '#/listen'; });
+  await expect(page.locator('[data-ls-verdicts-empty]')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.locator('[data-ls-start]').click();
+  await page.locator('[data-ls-pick="same"]').click();
+  await expect(page.locator('[data-ls-verdicts] [data-gc-verdict]')).toHaveCount(1);
+  await page.locator('[data-growth-ear] [data-gc-ear] > summary').click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  for (const b of await page.locator('[data-listen] button').all()) if (await b.isVisible()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
