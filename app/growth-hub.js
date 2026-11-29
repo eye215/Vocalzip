@@ -54,7 +54,7 @@ document.addEventListener('click', ev => {
 // (a pasted link, a fresh window): the 성장 place it belongs to instead of 오늘 — a song's screens → 곡, the deep tools →
 // 리포트, a period's report → 리포트, 곡마다 자세히 → 지표, anything else → 요약. With a history it is the ordinary 뒤로
 // (app/core.js). The practice screens (보이스 체크, 노래 연습실, 연습 세트, 따라 하기) belong to 오늘.
-const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-report', 'voice-path':'#/growth-report',
+const HOME_OF = {'vocal-lab':'#/vocal-analysis', 'growth-song':'#/vocal-analysis', analysis:'#/vocal-analysis', 'lab-reports':'#/growth-report', 'voice-path':'#/levels/path',
   'precision-measurement':'#/growth-report', 'precision-report':'#/growth-report', 'growth-ear':'#/growth-report', 'growth-basis':'#/growth-report', 'practice-stats':'#/growth-report',
   'growth-changes':'#/growth-metrics'};
 const homeOf = name => name === 'growth-report' ? (/^#\/growth-report\/./.test(location.hash) ? '#/growth-report' : '#/vocal-growth') : HOME_OF[name] || '#/vocal-growth';

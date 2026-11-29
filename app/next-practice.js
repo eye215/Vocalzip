@@ -266,7 +266,7 @@ async function mount(host) {
   if (my !== request || !host.isConnected) return;
   view.media = media; paint(view);
 }
-V.route('next-practice', {title:'다음 연습', back:true, tab:'home', noAutoRefresh:true,
+V.route('next-practice', {title:'다음 연습', back:true, tab:'growth', tabFrom:['home'], noAutoRefresh:true,
   render:() => '<div class="np" data-next-practice>' + (V.loadingRows?.() || '') + '</div>',
   mount(main) { mount(main.querySelector('[data-next-practice]')); },
   leave() { request++; view = null; }

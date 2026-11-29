@@ -223,7 +223,8 @@ test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit o
   await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#view [data-gm-report="month"] [data-month-section="practice"] [data-np-all]').click();
   await expect(page).toHaveURL(/#\/next-practice$/);
-  await expect(page.locator('.v-nav a[data-nav="home"]')).toHaveAttribute('aria-current', 'page');   // a practice screen: 오늘's (phase 4)
+  // 다음 연습 is a 성장 screen (성장 합치기, 2026-11-29): opened from 성장 it keeps 성장 lit (오늘 only when opened from 오늘).
+  await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
   await back(/#\/growth-report\/month\/\d{4}-\d{2}$/);
   await expect(dock(page)).toHaveAttribute('aria-current', 'page');
   await back(/#\/vocal-growth$/);

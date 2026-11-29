@@ -1,97 +1,160 @@
-/* 단계 (app/levels.js): a viewing screen — light. White cards on the page background (R20, as 성장 › 이번 달), purple
- * accents, every control a 44px target, nothing wider than the screen. Phones: one column. From 768px: the level card
- * and the 기본기 tiles side by side. The notice at the end (.lv-news) sits on the completion summary of 오늘의 연습. */
-.lv{display:grid;gap:12px;min-width:0;padding:0 0 46px;overflow-wrap:anywhere;color:var(--vz-color-ink,#101828)}
-.lv-card{min-width:0;padding:18px 16px;border-radius:20px;background:var(--vz-color-surface,#fff);border:1px solid var(--vz-color-border,#eae3f1);box-shadow:0 4px 18px rgba(66,39,99,.035)}
-.lv-card h2{margin:0;font-size:18px;line-height:24px;letter-spacing:-.03em;color:var(--vz-color-ink,#282033)}
-.lv-card h2 small{margin-left:6px;color:var(--vz-color-ink-muted,#667085);font-size:13px;font-weight:600}
-.lv-card h3{margin:0 0 8px;font-size:14px;line-height:20px;color:var(--vz-color-ink,#282033)}
-.lv-eyebrow{margin:0 0 4px;color:var(--vz-color-accent,#7A32F5);font-size:12px;line-height:16px;font-weight:700}
-.lv-basis{margin:4px 0 0;color:var(--vz-color-ink-muted,#667085);font-size:13px;line-height:19px;word-break:keep-all}
-.lv-note{margin:8px 0 0;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:18px;word-break:keep-all}
-.lv-empty{margin:8px 0 0;padding:12px 14px;border-radius:14px;background:var(--surface-2,#f6f2fb);color:var(--ink-2,#475467);font-size:13px;line-height:20px;word-break:keep-all}
-/* 큰 단계 */
-.lv-now{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
-.lv-num{color:var(--vz-color-accent,#7A32F5);font-size:32px;line-height:40px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.lv-name{font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.03em}
-.lv-bar{height:8px;margin:12px 0 0;border-radius:99px;background:var(--vz-color-accent-soft,#F3ECFF);overflow:hidden}
-.lv-bar i{display:block;height:100%;min-width:0;border-radius:99px;background:var(--vz-color-accent,#7A32F5)}
-.lv-sub{margin:8px 0 0;color:var(--ink-2,#475467);font-size:13px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.lv-today,.lv-how{margin-top:16px;padding-top:14px;border-top:1px solid var(--vz-color-border,#eae3f1)}
-.lv-today h3 b{margin-left:6px;color:var(--vz-color-accent,#7A32F5);font-variant-numeric:tabular-nums}
-.lv-parts{display:grid;gap:2px;margin:0;padding:0;list-style:none}
-.lv-parts li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:28px;font-size:13px;line-height:20px;color:var(--ink-2,#475467)}
+/* 단계 (app/levels.js): a 성장 screen — light. Since the 성장 merge (합치기 1 · 7, 2026-11-29) it also carries 내 로드맵
+ * (지금 손볼 곳, each area's word from the recordings) and, on 소리 길, the row into 소리 길 흔적. New light design (as
+ * 요약, app/growth-month.css): white R22 cards with the soft purple shadow, 17/800 titles, purple-only chips (#EFE8FC /
+ * #5B1FC2, neutral #F2EFF7 / #667085), the gradient only on the Lv pill and the one main button, rows with a chevron,
+ * every control a 44px target, nothing wider than the screen. Phones: one column. From 768px: two columns.
+ * The notice at the end (.lv-news) sits on the completion summary of 오늘의 연습. */
+.lv{display:grid;gap:14px;min-width:0;padding:0 0 46px;overflow-wrap:anywhere;color:#101828}
+.lv-card{display:grid;gap:10px;align-content:start;min-width:0;padding:16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.lv-card>*{margin-top:0;margin-bottom:0}
+.lv-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;min-width:0}
+.lv-head>span{color:#667085;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.lv-card h2{margin:0;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.lv-card h2 small{margin-left:6px;color:#667085;font-size:13px;font-weight:600}
+.lv-card h3{margin:0;color:#101828;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-.02em}
+.lv-eyebrow{margin:0;color:#5B1FC2;font-size:12px;line-height:16px;font-weight:700}
+.lv-basis{margin:0;color:#667085;font-size:13px;line-height:19px;word-break:keep-all}
+.lv-note{margin:0;color:#667085;font-size:12px;line-height:18px;word-break:keep-all}
+.lv-quiet{margin:0;color:#667085;font-size:13px;line-height:19px;word-break:keep-all}
+.lv-empty{margin:0;padding:12px 14px;border-radius:14px;background:#F7F5FB;color:#667085;font-size:13px;line-height:20px;word-break:keep-all}
+.lv-chev{flex:none;color:#98A2B3;font-size:16px}
+/* buttons: the one main action (gradient pill) and the secondary one (#EFE8FC) */
+.lv-btn1,.lv-btn2{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border:0;border-radius:99px;font:inherit;font-size:14px;line-height:20px;font-weight:800;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lv-btn1{width:100%;min-height:48px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;box-shadow:0 6px 16px rgba(122,50,245,.22)}
+.lv-btn2{justify-self:start;background:#EFE8FC;color:#5B1FC2}
+.lv-btn2 .lv-chev{color:#5B1FC2;margin-right:-6px}
+.lv-btn2.block{width:100%}
+.lv-btn1:focus-visible,.lv-btn2:focus-visible,.lv-row:focus-visible,.lv-fold>summary:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+/* rows (a link or a button) with a chevron */
+.lv-row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 0;border:0;border-top:1px solid #F3EEFC;background:none;color:#101828;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.lv-more .lv-row:first-child{border-top:0}
+.lv-more{gap:0;padding-top:6px;padding-bottom:6px}
+.lv-row-main{display:grid;gap:2px;flex:1;min-width:0}
+.lv-row-main strong{font-size:15px;line-height:22px;font-weight:800}
+.lv-row-main small{color:#667085;font-size:13px;line-height:18px;word-break:keep-all}
+.lv-trial{display:inline-block;margin-left:4px;padding:0 8px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:11px;line-height:18px;font-weight:700;vertical-align:2px}
+/* 큰 단계: the Lv pill (the gradient of 요약's 단계 card) */
+.lv-now{display:flex;min-width:0}
+.lv-pill{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;max-width:100%;padding:7px 16px;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;box-shadow:0 6px 16px rgba(122,50,245,.22)}
+.lv-num{font-size:20px;line-height:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lv-dot{opacity:.7;font-size:16px}
+.lv-name{min-width:0;font-size:16px;line-height:22px;font-weight:800;letter-spacing:-.02em}
+.lv-bar{height:8px;border-radius:99px;background:#EFE8FC;overflow:hidden}
+.lv-bar i{display:block;height:100%;min-width:0;border-radius:99px;background:linear-gradient(90deg,#9A5BFF,#7A32F5 60%,#5B1FC2)}
+.lv-sub{margin:0;color:#475467;font-size:13px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.lv-today{display:grid;gap:6px;padding-top:12px;border-top:1px solid #F3EEFC}
+.lv-today h3{font-size:14px;line-height:20px}
+.lv-today h3 b{margin-left:6px;color:#5B1FC2;font-variant-numeric:tabular-nums}
+.lv-parts{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.lv-parts li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:28px;font-size:13px;line-height:20px;color:#475467}
 .lv-parts li span{flex:1 0 38%;min-width:0;word-break:keep-all}
-.lv-parts li b{flex:0 1 auto;color:var(--vz-color-ink,#282033);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-.lv-today .lv-parts li b{color:var(--vz-color-accent,#7A32F5)}
-/* 기본기 */
-.lv-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.lv-parts li b{flex:0 1 auto;color:#101828;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.lv-today .lv-parts li b{color:#5B1FC2}
+/* a "자세히"-style fold */
+.lv-fold{display:grid;gap:6px;border-top:1px solid #F3EEFC}
+.lv-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;color:#475467;font-size:14px;line-height:20px;font-weight:700;cursor:pointer;list-style:none}
+.lv-fold>summary::-webkit-details-marker{display:none}
+.lv-fold>summary i{color:#98A2B3;font-size:16px;transition:transform .15s}
+.lv-fold[open]>summary i{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.lv-fold>summary i{transition:none}}
+/* 지금 손볼 곳 (내 로드맵) */
+.rm-focus-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.rm-focus{display:grid;gap:6px;padding:12px 0;border-top:1px solid #F3EEFC}
+.rm-focus:first-child{border-top:0;padding-top:4px}
+.rm-focus-head{display:flex;align-items:center;gap:8px;min-width:0}
+.rm-focus-head strong{min-width:0;font-size:16px;line-height:22px;font-weight:800}
+.rm-num{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#EFE8FC;color:#5B1FC2;font-size:13px;font-weight:800}
+.rm-from{margin-left:auto;flex:none;padding:2px 9px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:12px;line-height:18px;font-weight:700}
+.rm-why{margin:0;color:#344054;font-size:14px;line-height:20px;word-break:keep-all}
+.rm-goal{margin:0;color:#475467;font-size:13px;line-height:19px;word-break:keep-all}
+.rm-goal b{margin-right:4px;color:#5B1FC2}
+.rm-ex{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 8px;align-items:center;margin:0;padding:8px 12px;border-radius:14px;background:#F7F5FB}
+.rm-ex i{grid-row:span 2;color:#7A32F5;font-size:20px}
+.rm-ex span{font-size:14px;line-height:20px;font-weight:700}
+.rm-ex small{color:#667085;font-size:12px;line-height:18px}
+.lv-focus .lv-btn1{margin-top:2px}
+.lv-focus .lv-row{margin-top:2px}
+/* an empty state: a small purple icon, one bold line, one gray line, the one useful action */
+.lv-emptycard{display:grid;justify-items:center;gap:6px;padding:12px 8px 4px;text-align:center}
+.lv-emptycard strong{font-size:15px;line-height:22px;font-weight:800}
+.lv-emptycard p{margin:0;color:#667085;font-size:13px;line-height:19px;word-break:keep-all}
+.lv-emptycard .lv-btn2{justify-self:center;margin-top:4px}
+.lv-empty-ico{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#EFE8FC;color:#7A32F5;font-size:20px}
+/* 내 로드맵's word for an area: 손볼 곳 purple, the others neutral */
+.lv-rm-chip{justify-self:start;align-self:flex-start;flex:none;padding:1px 8px;border-radius:99px;background:#F2EFF7;color:#667085;font-size:11px;line-height:18px;font-weight:700;white-space:nowrap}
+.lv-rm-chip[data-rm-chip=fix]{background:#EFE8FC;color:#5B1FC2}
+.lv-rec{display:flex;align-items:flex-start;gap:8px;min-width:0;padding-top:10px;border-top:1px solid #F3EEFC;color:#475467;font-size:13px;line-height:19px;word-break:keep-all}
+.lv-rec .lv-rm-chip{margin-top:1px}
+.lv-area-focus{display:grid;gap:6px}
+/* 기본기: tiles with 5 segments */
+.lv-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .lv-tiles li{display:flex;min-width:0}
-.lv-tile{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0;min-height:112px;padding:12px;border-radius:14px;background:var(--surface-2,#f6f2fb);color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
-.lv-tile:focus-visible,.lv-news-link:focus-visible{outline:2px solid var(--vz-color-accent,#7A32F5);outline-offset:2px}
-.lv-tile-name{display:flex;align-items:center;gap:4px;min-width:0;font-size:13px;line-height:18px;font-weight:700;color:var(--ink-2,#475467)}
-.lv-tile-name small{font-size:11px;font-weight:600;color:var(--vz-color-ink-muted,#667085)}
-.lv-keep{margin-left:auto;color:#23855C;font-size:16px}
-.lv-tile strong{font-size:22px;line-height:28px;letter-spacing:-.03em;color:var(--vz-color-ink,#282033);font-variant-numeric:tabular-nums}
-.lv-tile strong small{margin-left:3px;font-size:12px;font-weight:600;color:var(--vz-color-ink-muted,#667085)}
-.lv-tile strong.is-word{font-size:15px;line-height:28px}
-.lv-tile[data-state=soon] strong,.lv-tile[data-state=ready] strong{color:var(--vz-color-ink-muted,#667085)}
-.lv-tile[data-state=calibrating] strong{color:var(--vz-color-accent,#7A32F5)}
-.lv-tile-sub{margin-top:auto;font-size:11px;line-height:15px;color:var(--vz-color-ink-muted,#667085);word-break:keep-all}
-.lv-tile[data-keeping] .lv-tile-sub{color:#147D56;font-weight:650}
-.lv-pips{display:flex;gap:4px}
-.lv-pips i{flex:1;max-width:28px;height:5px;border-radius:99px;background:#e3dbee}
-.lv-pips i.is-on{background:var(--vz-color-accent,#7A32F5)}
-.lv-pips i.is-ghost{background:repeating-linear-gradient(90deg,#c9b2f7 0 4px,#e3dbee 4px 7px)}
+.lv-tile{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:108px;padding:12px;border-radius:16px;background:#F7F5FB;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.lv-tile[data-keeping]{background:#F6F1FE}
+.lv-tile:focus-visible,.lv-news-link:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.lv-tile-name{display:flex;align-items:center;gap:4px;min-width:0;font-size:13px;line-height:18px;font-weight:800;color:#344054}
+.lv-tile-name small{font-size:11px;font-weight:600;color:#667085}
+.lv-keep{margin-left:auto;color:#7A32F5;font-size:16px}
+.lv-tile strong{font-size:20px;line-height:26px;font-weight:800;letter-spacing:-.03em;color:#101828;font-variant-numeric:tabular-nums}
+.lv-tile strong small{margin-left:3px;font-size:12px;font-weight:600;color:#667085}
+.lv-tile strong.is-word{font-size:15px;line-height:26px}
+.lv-tile[data-state=soon] strong,.lv-tile[data-state=ready] strong{color:#98A2B3}
+.lv-tile[data-state=calibrating] strong{color:#5B1FC2}
+.lv-tile-sub{font-size:11px;line-height:15px;color:#667085;word-break:keep-all}
+.lv-tile[data-keeping] .lv-tile-sub{color:#5B1FC2;font-weight:700}
+.lv-tile .lv-rm-chip{margin-top:auto}
+.lv-pips{display:flex;gap:3px}
+.lv-pips i{flex:1;max-width:28px;height:5px;border-radius:3px;background:#E6DDF6}
+.lv-pips i.is-on{background:#7A32F5}
+.lv-pips i.is-ghost{background:repeating-linear-gradient(90deg,#C9B2F7 0 4px,#E6DDF6 4px 7px)}
 /* 배지 */
-.lv-badges{display:grid;gap:8px;margin:12px 0 0;padding:0;list-style:none}
-.lv-badge{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:14px;background:var(--surface-2,#f6f2fb)}
-.lv-badge-mark{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#fff;color:var(--vz-color-accent,#7A32F5);font-size:20px}
+.lv-badges{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.lv-badge{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-radius:16px;background:#F7F5FB}
+.lv-badge-mark{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#EFE8FC;color:#7A32F5;font-size:20px}
 .lv-badge-copy{display:grid;gap:2px;min-width:0}
 .lv-badge-copy strong{font-size:14px;line-height:20px}
-.lv-badge-copy small{font-size:12px;line-height:17px;color:var(--vz-color-ink-muted,#667085)}
-.lv-sheet-card .btn{margin-top:12px}
-.lv .btn.block,.lv-sheet+.btn{width:100%}
+.lv-badge-copy small{font-size:12px;line-height:17px;color:#667085}
 /* 영역 */
-.lv-area-head .lv-pips{margin:12px 0 0}
-.lv-area-head .lv-pips i{max-width:none;height:6px}
-.lv-state{margin:12px 0 0;font-size:17px;line-height:24px;letter-spacing:-.02em}
-.lv-state strong{color:var(--vz-color-accent,#7A32F5)}
-.lv-estimate{margin:4px 0 0;font-size:14px;line-height:20px;font-weight:650}
-.lv-keepline{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px;line-height:19px;color:var(--ink-2,#475467);word-break:keep-all}
-.lv-keepline[data-lv-keeping=yes]{color:#147D56;font-weight:650}
+.lv-area-head h2{font-size:22px;line-height:30px}
+.lv-area-head .lv-pips i{max-width:none;height:7px}
+.lv-state{margin:0;font-size:17px;line-height:24px;font-weight:700;letter-spacing:-.02em}
+.lv-state strong{color:#5B1FC2}
+.lv-estimate{margin:0;font-size:14px;line-height:20px;font-weight:650}
+.lv-keepline{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;line-height:19px;color:#475467;word-break:keep-all}
+.lv-keepline[data-lv-keeping=yes]{color:#5B1FC2;font-weight:700}
 .lv-keepline i{flex:none;font-size:17px}
-.lv-limit{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#f6f2fb);color:var(--ink-2,#475467);font-size:13px;line-height:19px;word-break:keep-all}
-.lv-limit i{flex:none;margin-top:1px;color:var(--vz-color-accent,#7A32F5);font-size:17px}
-.lv-say{margin:0;font-size:16px;line-height:24px;font-weight:650;letter-spacing:-.02em;word-break:keep-all}
-.lv-progress{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:14px;line-height:20px;font-weight:700;color:var(--vz-color-accent,#7A32F5)}
+.lv-limit{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:14px;background:#F7F5FB;color:#475467;font-size:13px;line-height:19px;word-break:keep-all}
+.lv-limit i{flex:none;margin-top:1px;color:#7A32F5;font-size:17px}
+.lv-say{margin:0;font-size:16px;line-height:24px;font-weight:700;letter-spacing:-.02em;word-break:keep-all}
+.lv-progress{display:flex;align-items:center;gap:10px;margin:0;font-size:14px;line-height:20px;font-weight:800;color:#5B1FC2}
 .lv-dots{display:flex;gap:6px}
-.lv-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #c9b2f7;box-sizing:border-box}
-.lv-dots i.is-on{border-color:var(--vz-color-accent,#7A32F5);background:var(--vz-color-accent,#7A32F5)}
+.lv-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #C9B2F7;box-sizing:border-box}
+.lv-dots i.is-on{border-color:#7A32F5;background:#7A32F5}
 .lv-recent{display:grid;margin:0;padding:0;list-style:none}
-/* 최근 기록's tiny line of the last measured days (it was on the 기본기 tiles of 성장 › 나): values only, no axis. */
-.lv-spark-row{display:flex;align-items:center;gap:10px;margin:0 0 8px}
-.lv-spark{flex:none;width:72px;height:22px;fill:none;stroke:var(--vz-color-accent,#7A32F5);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.lv-spark circle{fill:var(--vz-color-accent,#7A32F5);stroke:none}
-.lv-spark-row small{color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:16px;word-break:keep-all}
-.lv-recent li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:32px;padding:4px 0;border-top:1px solid var(--vz-color-border,#eae3f1);font-size:13px;line-height:20px}
+/* 최근 기록's tiny line of the last measured days: values only, no axis. */
+.lv-spark-row{display:flex;align-items:center;gap:10px;margin:0}
+.lv-spark{flex:none;width:72px;height:22px;fill:none;stroke:#7A32F5;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lv-spark circle{fill:#7A32F5;stroke:none}
+.lv-spark-row small{color:#667085;font-size:12px;line-height:16px;word-break:keep-all}
+.lv-recent li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:32px;padding:6px 0;border-top:1px solid #F3EEFC;font-size:13px;line-height:20px}
 .lv-recent li:first-child{border-top:0}
-.lv-recent span{flex:none;color:var(--vz-color-ink-muted,#667085);font-variant-numeric:tabular-nums}
-.lv-recent b{min-width:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.lv-recent span{flex:none;color:#667085;font-variant-numeric:tabular-nums}
+.lv-recent b{min-width:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.lv-vp .lv-row{border-top:0;padding:4px 0}
 .lv-steps{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .lv-steps li{display:flex;align-items:flex-start;gap:10px;min-width:0}
-.lv-step-n{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface-2,#f6f2fb);color:var(--vz-color-ink-muted,#667085);font-size:13px;font-weight:700}
-.lv-steps li[data-state=earned] .lv-step-n{background:var(--vz-color-accent,#7A32F5);color:#fff}
-.lv-steps li[data-state=next] .lv-step-n{background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-accent,#7A32F5);box-shadow:inset 0 0 0 1.5px var(--vz-color-accent,#7A32F5)}
-.lv-step-copy{display:grid;gap:1px;min-width:0;font-size:13px;line-height:19px;color:var(--ink-2,#475467);word-break:keep-all}
-.lv-step-copy strong{font-size:13px;color:var(--vz-color-ink,#282033)}
-.lv-step-copy small{font-size:11px;line-height:16px;color:var(--vz-color-ink-muted,#667085)}
-.lv-ex{display:grid;gap:8px;margin:0 0 12px;padding:0;list-style:none}
+.lv-step-n{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#F2EFF7;color:#667085;font-size:13px;font-weight:800}
+.lv-steps li[data-state=earned] .lv-step-n{background:#7A32F5;color:#fff}
+.lv-steps li[data-state=next] .lv-step-n{background:#EFE8FC;color:#5B1FC2;box-shadow:inset 0 0 0 1.5px #7A32F5}
+.lv-step-copy{display:grid;gap:1px;min-width:0;font-size:13px;line-height:19px;color:#475467;word-break:keep-all}
+.lv-step-copy strong{font-size:13px;color:#101828}
+.lv-step-copy small{font-size:11px;line-height:16px;color:#667085}
+.lv-ex{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .lv-ex li{display:flex;align-items:center;gap:10px;min-width:0}
-.lv-ex i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-accent,#7A32F5);font-size:18px}
+.lv-ex i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#EFE8FC;color:#7A32F5;font-size:18px}
 .lv-ex span{display:grid;gap:1px;min-width:0}
 .lv-ex strong{font-size:14px;line-height:20px}
-.lv-ex small{font-size:12px;line-height:17px;color:var(--vz-color-ink-muted,#667085)}
+.lv-ex small{font-size:12px;line-height:17px;color:#667085}
 /* 기준표 */
 .lv-sheet{display:grid;gap:10px;min-width:0}
 .lv-sheet-text{margin:0;padding:14px;border-radius:14px;background:var(--surface-2,#f6f2fb);color:var(--vz-color-ink,#282033);font:inherit;font-size:12.5px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;-webkit-user-select:text;user-select:text}
@@ -104,11 +167,13 @@
 .lv-news-link{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:#fff;color:var(--vz-color-accent,#7A32F5);font-size:14px;font-weight:700;text-decoration:none}
 @media (min-width:768px){
   .lv[data-lv-view=main]{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start}
-  .lv[data-lv-view=main]>.lv-level{grid-row:span 3}
+  .lv[data-lv-view=main]>.lv-level{grid-column:1;grid-row:1}
+  .lv[data-lv-view=main]>.lv-focus{grid-column:1;grid-row:2}
+  .lv[data-lv-view=main]>[data-lv-skills]{grid-column:2;grid-row:1/span 2}
   .lv[data-lv-view=area]{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .lv[data-lv-view=area]>.lv-area-head{grid-column:1/-1}
   .lv-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width:1100px){.lv[data-lv-view=main] .lv-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.lv-how-to{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--vz-color-surface-subtle,#F4F0FD);color:var(--vz-color-ink,#101828);font-size:14px;line-height:21px;word-break:keep-all}
+.lv-how-to{margin:0;padding:12px 14px;border-radius:14px;background:#F7F5FB;color:#101828;font-size:14px;line-height:21px;word-break:keep-all}
 .lv-tile-sub:empty{display:none}

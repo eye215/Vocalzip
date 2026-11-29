@@ -3,7 +3,8 @@
  *   #/voice-path                 pick a song
  *   #/voice-path/<songId>        pick 기준 · 비교, measure, read the rows (optional ?a=<id>&b=<id>)
  *
- * Entered from 성장 › 보컬 분석 (app/growth-hub.js) and from a recording in 보컬 연구소 (VZ.voicePathLink).
+ * Entered from 단계 › 소리 길 (app/levels.js, 성장 합치기 7), from 성장 › 곡 (app/growth-hub.js) and from a recording in
+ * 곡 분석 (VZ.voicePathLink). A 성장 screen: 성장 lit, 오늘 when it was reached from 오늘 (app/core.js tabFrom).
  * Model: app/voice-path-model.js, run in app/voice-path-worker.js. Existing vocal analyses are never changed.
  * An unreadable mix can request a separate server pitch report from its existing cloud original (no audio upload).
  *
@@ -570,8 +571,9 @@ async function songList(host, my) {
   if (ds) for (const r of ds.pick('songList')) count.set(r.songId, (count.get(r.songId) || 0) + 1); else for (const m of all) if (m.songId) count.set(m.songId, (count.get(m.songId) || 0) + 1);
   const withTakes = songs.filter(x => (count.get(x.id) || 0) >= 1);
   host.innerHTML = noteBanner() + '<div class="vp-song"><strong>곡 고르기</strong>' + trial + '</div>' +
-    (withTakes.length ? '<div class="list icons vp-songs" data-vp-songs>' + withTakes.map(x => '<a class="item" href="#/voice-path/' + encodeURIComponent(x.id) + '" data-vp-song="' + esc(x.id) + '"><i class="ph ph-path" aria-hidden="true"></i><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">녹음 ' + count.get(x.id) + '개' + (count.get(x.id) < 2 ? ' · 두 개가 있어야 나란히 볼 수 있어요' : '') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a>').join('') + '</div>'
-      : '<div class="vp-card"><p class="vp-muted">곡에 연결된 녹음이 아직 없어요. 곡을 지정해 녹음하면 여기에서 고를 수 있어요.</p></div>') +
+    // Light rows (성장 합치기 7): no picture in a song list, a chevron; an empty list is an empty-state card.
+    (withTakes.length ? '<div class="vp-card vp-songs" data-vp-songs>' + withTakes.map(x => '<a class="vp-song-row" href="#/voice-path/' + encodeURIComponent(x.id) + '" data-vp-song="' + esc(x.id) + '"><span class="vp-song-main"><strong>' + esc(x.title) + '</strong><small>녹음 ' + count.get(x.id) + '개' + (count.get(x.id) < 2 ? ' · 두 개가 있어야 나란히 볼 수 있어요' : '') + '</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a>').join('') + '</div>'
+      : '<div class="vp-card vp-empty" data-vp-empty><span class="vp-empty-ico" aria-hidden="true"><i class="ph ph-path"></i></span><strong>곡에 연결된 녹음이 아직 없어요</strong><p class="vp-muted">곡을 지정해 녹음하면 여기에서 고를 수 있어요.</p><a class="vp-empty-go" href="#/record"><i class="ph ph-microphone" aria-hidden="true"></i>곡 녹음하기</a></div>') +
     '<p class="vp-muted vp-foot">같은 곡을 다른 때 부른 두 녹음을 골라, 귀로 들리는 흔적을 나란히 봐요. 먼저 이 기기에서 재고, 필요한 클라우드 녹음만 서버에서 분리해 음높이를 다시 재요.</p>';
 }
 let loaded = null;
@@ -588,7 +590,7 @@ async function refreshServer(s,force=false){
   if(!s.running&&s.serverDirty&&![...s.players.values()].some(p=>p.el&&!p.el.paused)){s.serverDirty=false;M.invalidate();s.status='서버 분리 결과를 확인했어요.';draw(s);}
  }catch{}finally{s.refreshing=false;}
 }
-V.route('voice-path', {title:'소리 길 흔적', back:true, tab:'growth', noAutoRefresh:true,
+V.route('voice-path', {title:'소리 길 흔적', back:true, tab:'growth', tabFrom:['home'], noAutoRefresh:true,
   render:() => '<div class="vp" data-vp><p class="vp-muted" role="status">녹음을 불러오는 중…</p></div>',
   async mount(main, r) {
     leave(); const my = ++serial, host = main.querySelector('[data-vp]'), song = V.song(r.params[0]);
