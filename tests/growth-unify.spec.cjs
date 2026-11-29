@@ -123,11 +123,11 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
   }
   // 리포트 (no tab of its own) survives a reload too.
   await page.goto('/#/growth-report');
-  await expect(page.locator('[data-lab-tool="take"]')).toBeVisible();
+  await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
   await page.reload();
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect(page).toHaveURL(/#\/growth-report$/);
-  await expect(page.locator('[data-lab-tool="take"]')).toBeVisible();
+  await expect(page.locator('[data-lab-tool="reports"]')).toBeVisible();
   // 요약's period is kept on the device: 주간 survives a reload.
   await page.goto('/#/vocal-growth');
   await period(page, 'week');
@@ -206,10 +206,10 @@ test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit o
   await back(/#\/lab-reports$/);
   await back(/#\/vocal-analysis$/);
   await expect(page.locator('[data-hub-song]').first()).toBeVisible();
-  // 리포트 → a deep tool (리포트 보관함, 귀와 숫자, 분석 기준, 연습 시간 자세히) → 뒤로
+  // 리포트 → a row (보관함, 분석 기준, 연습 시간) → 뒤로
   await page.locator('#top [data-growth-report-link]').click();
   await expect(page).toHaveURL(/#\/growth-report$/);
-  for (const [key, url] of [['reports', /#\/lab-reports$/], ['ear', /#\/growth-ear$/], ['basis', /#\/growth-basis$/], ['practice-stats', /#\/practice-stats$/]]) {
+  for (const [key, url] of [['reports', /#\/lab-reports$/], ['basis', /#\/growth-basis$/], ['practice-stats', /#\/practice-stats$/]]) {
     await page.locator('[data-lab-tool="' + key + '"]').click();
     await expect(page).toHaveURL(url);
     await expect(dock(page)).toHaveAttribute('aria-current', 'page');
@@ -246,21 +246,20 @@ test('a 성장 screen opened with nothing behind it: 뒤로 goes to its 성장 t
   await page.addInitScript(() => Object.defineProperty(History.prototype, 'length', {configurable:true, get:() => 1}));
   await page.goto('/#/lab-reports');
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
-  await expect(page.locator('#top h1')).toHaveText('리포트 보관함');
+  await expect(page.locator('#top h1')).toHaveText('보관함');
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-report$/);               // 리포트 보관함 belongs to 리포트
+  await expect(page).toHaveURL(/#\/growth-report$/);               // 보관함 belongs to 리포트
   await page.locator('[data-back]').click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);                // 리포트 belongs to 성장 (요약)
   await expect(current(page)).toHaveText('요약');
-  // A period's report → 리포트; 곡마다 자세히 → 지표.
+  // A period's report → 리포트; 곡마다 자세히 is 지표 itself now (its address leads there).
   await page.evaluate(() => { location.hash = '#/growth-report/month'; });
   await expect(page.locator('[data-gm-report="month"]')).toBeAttached();
   await page.locator('[data-back]').click();
   await expect(page).toHaveURL(/#\/growth-report$/);
   await page.evaluate(() => { location.hash = '#/growth-changes'; });
-  await expect(page.locator('[data-gm-section="changes"]')).toBeVisible();
-  await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-metrics$/);
+  await expect(page).toHaveURL(/#\/growth-metrics\?period=month$/);
+  await expect(page.locator('[data-gm-section="where"] [data-gm-where-more]')).toBeVisible();
   await page.evaluate(() => { location.hash = '#/vocal-lab/s1'; });
   await expect(page.locator('#top h1')).toHaveText('곡 분석');
   await expect(page).toHaveURL(/#\/growth-song\/s1$/);
@@ -269,7 +268,8 @@ test('a 성장 screen opened with nothing behind it: 뒤로 goes to its 성장 t
   // The old 지난 흐름 address is the 전체 report now (replaced), whose 뒤로 leads to 리포트.
   await page.evaluate(() => { location.hash = '#/growth-flow?period=all'; });
   await expect(page).toHaveURL(/#\/growth-report\/all$/);
-  await expect(page.locator('#top h1')).toHaveText('전체 리포트');
+  await expect(page.locator('#top h1')).toHaveText('기간 리포트');
+  await expect(page.locator('[data-gm-period="all"]')).toHaveAttribute('aria-pressed', 'true');
   // Screens of the other menus keep their own fallback (오늘).
   await page.evaluate(() => { location.hash = '#/lessons'; });
   await expect(page.locator('#top h1')).toHaveText('레슨 목록');
@@ -293,7 +293,7 @@ test('older deep links land where they did', async ({page}) => {
   // #/lab-reports, #/practice-room (also with a result), #/vocal-growth and its ?mode=monthly / ?gc=, #/weekly-summary,
   // #/growth and #/vocal-training: the last ones lead into the new places (replaced, not added to the history).
   await page.goto('/#/home'); await page.goto('/#/lab-reports');
-  await expect(page.locator('#top h1')).toHaveText('리포트 보관함');
+  await expect(page.locator('#top h1')).toHaveText('보관함');
   await expect(page.locator('.vl-reports .vl-report')).toHaveCount(1);
   await expect(page.locator('.growth-top-tabs')).toHaveCount(0);
   await page.goto('/#/home'); await page.goto('/#/practice-room?result=roomaaaa1111');
@@ -306,7 +306,7 @@ test('older deep links land where they did', async ({page}) => {
   await expect(page.locator('[data-gm-period="month"]')).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/#/home'); await page.goto('/#/vocal-growth?gc=s1');
   await expect(page.locator('[data-gc-song="s1"]').first()).toBeInViewport();
-  await expect(page).toHaveURL(/#\/growth-changes\?period=all$/);
+  await expect(page).toHaveURL(/#\/growth-metrics\?period=all$/);
   await page.goto('/#/home'); await page.goto('/#/weekly-summary');
   await expect(page).toHaveURL(/#\/growth-report\/week$/);
   await expect(page.locator('[data-gm-report="week"]')).toBeVisible();
@@ -357,7 +357,7 @@ test('요약: 주 · 월 · 전체 as a period control smaller than the tabs, wi
   await period(page, 'week');
   await expect(page.locator('[data-gm-report="week"] [data-ws-minutes]')).toBeVisible();
   await expect(page.locator('[data-growth-mode], [data-growth-select], [data-ws-tab], .growth-weekly-tab, .ws-week')).toHaveCount(0);
-  await expect(page.locator('.growth-view-tabs')).toHaveCount(1);
+  await expect(page.locator('.gm-rp-tabs')).toHaveCount(1);                    // the page's own 주 · 월 · 전체
 });
 
 test('곡: songs with their one word from the shared verdict (one list read, one model pass), recent takes, 보관함', async ({page}) => {
@@ -452,10 +452,10 @@ test('recordings added or analysed after the first open show up without a reload
   await to(page, REPORT_ALL);
   await expect(page.locator('[data-overall-body]')).toBeVisible();
   expect((await kpi()).slice(0, 3)).toEqual(['12', '10', '4']);
-  // 연구소 counts what is there now for its state words as well (nothing kept from an earlier draw).
+  // 리포트 counts what is there now for its state words as well (nothing kept from an earlier draw).
   await to(page, '#/growth-lab');
-  const analysed = await page.evaluate(async () => VZ.growthDataset(await VZ.media.list()).rows.filter(r => !r.deleted && r.analysed).length);
-  await expect(page.locator('[data-lab-state="take"]')).toHaveText('분석한 녹음 ' + analysed + '개');
+  const left = await page.evaluate(async () => { const c = window.VzipGrowthChangesUI.lab.counts(await VZ.media.list(), [], {practice:!!VZ.growthSong?.practice?.()}); return c.excluded + c.earExcluded; });
+  await expect(page.locator('[data-lab-state="basis"]')).toHaveText(left ? '뺀 것 ' + left + '개' : '뺀 것 없음');
 });
 
 test('리포트 holds no practice entries; the practice screens open from 성장 with 오늘 lit and 뒤로 returns', async ({page}) => {
@@ -497,7 +497,7 @@ test('empty states say what is missing and offer one way forward', async ({page}
   await expect(page.locator('[data-growth-analysis] .empty a.btn')).toHaveAttribute('href', '#/songs');
   await expect(page.locator('[data-hub-reports]')).toContainText('저장한 리포트가 아직 없어요');
   await page.locator('#top [data-growth-report-link]').click();
-  for (const key of ['take', 'reports', 'ear']) await expect(page.locator('[data-lab-state="' + key + '"]')).toHaveText('아직 없음');
+  for (const key of ['reports', 'precision']) await expect(page.locator('[data-lab-state="' + key + '"]')).toHaveText('아직 없음');
   await expect(page.locator('[data-lab-state][data-state="ok"]')).toHaveCount(0);                 // nothing made up
   await page.locator('[data-back]').click();
   await tabs(page).nth(0).click();
@@ -505,7 +505,11 @@ test('empty states say what is missing and offer one way forward', async ({page}
   await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
   await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
   await to(page, '#/growth-report/month');
-  await expect(page.locator('[data-gm-tile="recordings"] strong')).toHaveText('0개');
+  await expect(page.locator('[data-gm-report="month"]')).toBeAttached();
+  await expect(page.locator('[data-gm-section="done"]')).toHaveCount(0);       // 한 것 is on 연습 시간
+  await to(page, '#/practice-stats');
+  await expect(page.locator('[data-ps-done-item="lessons"] b')).toHaveText('0번');
+  await expect(page.locator('.stats-mini .stat').first().locator('b')).toHaveText('0개');
   await to(page, REPORT_ALL);
   await expect(page.locator('[data-overall-body]')).toContainText('아직 측정된 곡 녹음이 없어요');
   // Songs, but nothing recorded for them yet: one action.
@@ -541,8 +545,8 @@ for (const [width, height] of [[820, 1180], [1180, 820]]) test('tablet ' + width
   await page.setViewportSize({width, height});
   await boot(page, {extra:{...REPORT, practices:ROOM}});
   const column = Math.min(width, 1040) - 48;
-  // 곡: its two columns. 리포트: its groups side by side (깊이 보기 | 기준).
-  for (const [hash, mark, cols] of [['#/vocal-analysis', '[data-hub-song]', '.growth-hub-col'], ['#/growth-report', '[data-lab-tool="reports"]', '[data-lab-group]']]) {
+  // 곡: its two columns. 리포트: its first two cards side by side (기간 리포트 | AI 종합).
+  for (const [hash, mark, cols] of [['#/vocal-analysis', '[data-hub-song]', '.growth-hub-col'], ['#/growth-report', '[data-lab-tool="reports"]', '[data-gr-card]']]) {
     await page.goto('/#/home'); await page.goto('/' + hash);
     await expect(page.locator(mark).first()).toBeVisible();
     const box = await page.evaluate(sel => { const [a, b] = [...document.querySelectorAll(sel)].map(e => e.getBoundingClientRect()); return {a:{l:a.left, r:a.right, t:a.top}, b:{l:b.left, r:b.right, t:b.top}, view:document.getElementById('view').getBoundingClientRect().width}; }, cols);

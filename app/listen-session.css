@@ -1,12 +1,47 @@
 /* 듣고 고르기 (app/listen-session.js) */
-.ls{display:grid;gap:14px;padding-bottom:24px}
-.ls-setup,.ls-now,.ls-missed{display:grid;gap:12px;padding:16px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px #EFE9F8}
-.ls-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2,#F2F4F7)}
-.ls-seg button{flex:1 1 0;min-height:44px;border:0;border-radius:10px;background:none;color:var(--ink-2,#475467);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.ls-seg button[aria-pressed=true]{background:var(--vz-color-selected-bg,#EDE1FF);color:var(--vz-color-accent,#7A32F5)}
-.ls-lead{margin:0;color:#344054;font-size:14px;line-height:21px}
-.ls-count{margin:0;color:#6E3FD1;font-size:14px;font-weight:700}
-.ls-note{margin:0;color:#98A2B3;font-size:12px;line-height:18px}
+.ls{display:grid;gap:14px;padding-bottom:24px;min-width:0}
+.ls-main,.ls-below{display:grid;gap:14px;min-width:0}
+.ls-below:empty{display:none}
+.ls-setup,.ls-now,.ls-missed,.ls-card{display:grid;gap:12px;min-width:0;padding:16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+/* pill tabs, no track: only the chosen one is a pill */
+.ls-seg{display:flex;gap:4px;min-width:0}
+.ls-seg button{flex:0 1 auto;min-width:0;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;color:#667085;font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ls-seg button[aria-pressed=true]{background:#EFE8FC;color:#5B1FC2;font-weight:800}
+.ls-seg button:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.ls-lead{margin:0;color:#475467;font-size:14px;line-height:21px}
+.ls-field{display:grid;gap:6px;min-width:0}
+.ls-field-label{color:#667085;font-size:13px;line-height:18px;font-weight:700}
+.ls-select{position:relative;display:block;min-width:0}
+.ls-select select{display:block;width:100%;min-height:48px;padding:0 40px 0 14px;border:0;border-radius:14px;background:#F7F5FB;color:#101828;font:inherit;font-size:15px;font-weight:600;appearance:none;-webkit-appearance:none;cursor:pointer}
+.ls-select select:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.ls-select i{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#7A32F5;font-size:16px;pointer-events:none}
+.ls-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.ls-row .ls-seg{flex:none}
+.ls-start{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:0 18px;border:0;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font:inherit;font-size:16px;font-weight:800;box-shadow:0 8px 20px rgba(91,31,194,.24);cursor:pointer}
+.ls-start i{font-size:18px}
+.ls-start .ls-count{margin:0;padding:2px 9px;border-radius:99px;background:rgba(255,255,255,.18);color:#fff;font-size:13px;font-weight:700}
+.ls-start[disabled]{background:#EFE8FC;color:#98A2B3;box-shadow:none;cursor:default}
+.ls-start[disabled] .ls-count{background:#fff;color:#98A2B3}
+.ls-start:focus-visible{outline:2px solid #5B1FC2;outline-offset:3px}
+.ls-count{margin:0;color:#5B1FC2;font-size:14px;font-weight:700}
+.ls-none{margin:0;color:#667085;font-size:13px;line-height:19px}
+.ls-note{display:flex;gap:6px;align-items:flex-start;margin:0;color:#98A2B3;font-size:12px;line-height:18px}
+.ls-note i{flex:none;margin-top:2px;font-size:13px}
+/* 들어 본 평가 · 귀와 숫자 */
+.ls-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.ls-card-head h2{margin:0;color:#101828;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.ls-card-head span{color:#667085;font-size:13px}
+.ls-verdicts .gc-card{padding:0;border:0;box-shadow:none;background:transparent}
+.ls-verdicts .gc-groups{grid-template-columns:minmax(0,1fr)}
+.ls-verdicts .gc-group>h3{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ls-empty{display:grid;justify-items:center;gap:4px;padding:8px 8px 4px;text-align:center}
+.ls-empty>i{display:grid;place-items:center;width:44px;height:44px;margin-bottom:4px;border-radius:14px;background:#EFE8FC;color:#7A32F5;font-size:22px}
+.ls-empty strong{color:#101828;font-size:15px;line-height:22px;font-weight:800}
+.ls-empty p{margin:0;color:#667085;font-size:13px;line-height:19px}
+.ls-empty-act{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0 16px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:14px;font-weight:800;text-decoration:none}
+.ls-verdicts .gc-ear{margin:4px 0 0;padding:4px 0 0;border:0;border-top:1px solid #F3EEFC;border-radius:0;background:none;box-shadow:none}
+.ls-verdicts .gc-ear-box>summary{min-height:52px}
+.ls-verdicts .gc-ear-title{color:#101828;font-size:15px;font-weight:800}
 .ls-now{justify-items:center;text-align:center;padding:24px 16px}
 .ls-step{margin:0;color:#667085;font-size:13px;font-weight:600}
 .ls-song{margin:0;font-size:20px;line-height:28px;font-weight:700}
@@ -14,12 +49,12 @@
 .ls-take{margin:0;color:#475467;font-size:14px}
 .ls-controls{display:flex;align-items:center;gap:18px}
 .ls-controls button{display:grid;place-items:center;width:52px;height:52px;border:0;border-radius:50%;background:#F3ECFF;color:#6E3FD1;font-size:22px;cursor:pointer}
-.ls-controls .ls-play{width:68px;height:68px;background:#7A32F5;color:#fff;font-size:28px}
+.ls-controls .ls-play{width:68px;height:68px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font-size:28px}
 .ls-choice{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
 .ls-choice button{min-height:48px;border:1px solid #E4D8FB;border-radius:14px;background:#fff;color:#4A2C8F;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .ls-choice button:active{background:#F3ECFF}
-.ls-said{margin:0;padding:10px 12px;border-radius:12px;background:#ECFDF3;color:#067647;font-size:14px;font-weight:600}
-.ls-missed h2{margin:0;font-size:16px}
+.ls-said{margin:0;padding:10px 12px;border-radius:12px;background:#EFE8FC;color:#5B1FC2;font-size:14px;font-weight:700}
+.ls-missed h2{margin:0;font-size:17px;font-weight:800}
 .ls-missed-row{display:grid;gap:8px;padding-top:12px;border-top:1px solid #F2EFF7}
 .ls-missed-row p{margin:0}
 .ls-again{display:flex;gap:8px}

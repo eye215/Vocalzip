@@ -13,6 +13,9 @@
  *   practice true      the 연습 녹음 포함 switch: the takes of VzipGrowthDataset.verdictRule({practice:true});
  *   songId             전체 · 곡별: that song's lines and verdicts only (같은 과제 and 음역 are not per song: left out);
  *   head false         no card heading (the screen has its own); empty: {verdicts, songs} words for an empty group.
+ *   part               'verdicts': only 들어 본 평가 and 귀와 숫자 under it (성장 › 곡 › 듣고 고르기, app/listen-session.js);
+ *                      'measures': everything but those two (성장 › 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것,
+ *                      app/growth-month.js). Left out: the whole card, as it always was. earOpen: 귀와 숫자 starts open.
  * 성장 › 곡 › 곡 하나 (app/vocal-lab.js) mounts it with songId and no period: that song's 처음·최근. */
 (() => {
 'use strict';
@@ -160,14 +163,14 @@ function html(m, precision, ear = null, ctx = null, opts = {}) {
   else if (precision === undefined && hasPrecision()) tasks = '<p class="gc-empty" data-gc-loading>발성 정밀 측정 결과를 읽는 중…</p>';
   else if (m.invite && V.precisionMeasurement && !opts.songId) tasks = '<p class="gc-empty" data-gc-invite>아직 발성 정밀 측정이 없어요. 표준 과제 8가지를 녹음해 두면 같은 과제·모음·음량끼리 비교해 드려요.</p>' +
     '<a class="gc-chip" href="#/precision-measurement" data-gc-precision-entry><i class="ph ph-microphone" aria-hidden="true"></i><span>표준 과제 녹음하기</span></a>';
-  const ex = m.excluded;
-  return '<section class="growth-panel gc-card" data-growth-changes-card aria-label="무엇이 달라졌나">' +
+  const ex = opts.part === 'verdicts' ? [] : m.excluded, only = opts.part === 'verdicts', noVerdicts = opts.part === 'measures';
+  return '<section class="growth-panel gc-card" data-growth-changes-card' + (opts.part ? ' data-gc-part="' + e(opts.part) + '"' : '') + ' aria-label="' + (only ? '들어 본 평가' : '무엇이 달라졌나') + '">' +
     (opts.head === false ? '' : '<header class="gc-head"><h2>무엇이 달라졌나</h2><p>같은 조건으로 잰 것끼리만 비교했어요. 숫자는 관찰이고, 더 나아졌는지는 들어 본 사람의 판단으로만 적어요.</p></header>') +
-    '<div class="gc-groups">' + group('verdicts', 'ear', '들어 본 평가', verdicts) + group('songs', 'music-notes', '같은 곡 같은 방법', songs) +
+    '<div class="gc-groups">' + (noVerdicts ? '' : group('verdicts', 'ear', '들어 본 평가', verdicts)) + (only ? '' : group('songs', 'music-notes', '같은 곡 같은 방법', songs) +
     (tasks ? group('tasks', 'waveform', '같은 과제', tasks) : '') +
-    (m.range ? group('range', 'arrows-vertical', '음역', '<article class="gc-line" data-gc-range><p class="gc-basis">' + e(m.range.basis) + '</p><ul class="gc-obs"><li><span>' + e(m.range.text) + '</span></li></ul></article>') : '') + '</div>' +
+    (m.range ? group('range', 'arrows-vertical', '음역', '<article class="gc-line" data-gc-range><p class="gc-basis">' + e(m.range.basis) + '</p><ul class="gc-obs"><li><span>' + e(m.range.text) + '</span></li></ul></article>') : '')) + '</div>' +
     (ex.length ? '<details class="gc-excluded" data-gc-excluded><summary>비교할 수 없어 뺀 것 ' + ex.length + '개 · 왜</summary>' + excludedList(ex) + '</details>' : '') +
-    '</section>' + earHtml(ear);
+    '</section>' + (opts.part === 'measures' ? '' : earHtml(ear));
 }
 function stopPlayer() { state?.player?.destroy(); if (state) state.player = null; }
 function bindRemeasure(host) {
@@ -216,7 +219,7 @@ window.VzipGrowthChangesUI = {
     if (!host) return;
     const serial = (state?.serial || 0) + 1;
     stopPlayer();
-    state = {host, items:items || [], opts:opts || {}, precision:hasPrecision() ? undefined : null, player:null, serial};
+    state = {host, items:items || [], opts:opts || {}, precision:hasPrecision() ? undefined : null, player:null, serial, earOpen:!!opts?.earOpen};
     const read = readPrecision();
     const first = await Promise.race([read, new Promise(r => setTimeout(() => r(undefined), 600))]);
     if (state?.serial !== serial) return;

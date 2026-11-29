@@ -69,7 +69,7 @@ test('곡 목록: 분석한 곡만, 최근에 부른 순으로, 곡마다 한마
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   // One analysed take: 녹음 하나. Recordings but no analysis: folded as 분석 전, still a way into the song.
   await setMedia(page, MEDIA.filter(m => !['c1', 'dv', 'dc'].includes(m.id)));
-  await go(page, '#/growth-changes', '[data-gm-section="changes"]');
+  await go(page, '#/growth-metrics', '[data-gm-section="where"]');
   await go(page, '#/vocal-analysis', '[data-hub-song="s3"][data-hub-state="one"]');
   expect((await rows(page)).filter(r => ['s3', 's4'].includes(r[0]))).toEqual([['s3', 'one', '녹음 하나']]);
   await expect(page.locator('[data-hub-waiting] summary')).toHaveText('아직 분석 전인 곡 1');
@@ -107,7 +107,7 @@ test('곡 목록이 길면 제목으로 찾는다', async ({page}) => {
   await expect(page.locator('[data-hub-search-empty]')).toBeHidden();
   // Five songs: no field.
   await setMedia(page, MEDIA);
-  await go(page, '#/growth-changes', '[data-gm-section="changes"]');
+  await go(page, '#/growth-metrics', '[data-gm-section="where"]');
   await go(page, '#/vocal-analysis', '[data-hub-song="s5"]');
   await expect(page.locator('[data-hub-songs] [data-hub-song]')).toHaveCount(5);
   await expect(page.locator('[data-hub-q]')).toHaveCount(0);
@@ -184,9 +184,10 @@ test('곡 분석: 흐름 (처음 vs 최근 · 지표 흐름 · 자세히) → �
 
 test('판정은 이번 달과 같다: 같은 곡의 처음·최근 줄과 지난달 대비, 목록의 한마디까지', async ({page}) => {
   await boot(page);
-  // 달라진 것 자세히 › 전체 › 곡별 Home: the song screen, its 처음·최근 line.
+  // 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체) › 곡 골라 보기 Home: the song screen, its 처음·최근 line.
   await page.evaluate(() => { localStorage.setItem('vzip:growth-period', 'all'); });
-  await go(page, '#/growth-changes', '[data-gm-section="changes"] [data-gm-scope="song"]');
+  await go(page, '#/growth-metrics', '[data-gm-where-more]');
+  await page.locator('[data-gm-where-more] > summary').click();
   await page.locator('[data-gm-scope="song"]').click();
   await page.locator('[data-mbs-song="s5"]').click();
   await expect(page).toHaveURL(/#\/growth-song\/s5$/);
@@ -199,13 +200,13 @@ test('판정은 이번 달과 같다: 같은 곡의 처음·최근 줄과 지난
   await expect(page.locator('[data-song-month] strong')).toHaveText('지난달 대비');
   await expect(page.locator('[data-song-month] span')).toHaveText(month.word + ' · ' + month.text);
   await expect(page.locator('[data-song-month] small')).toHaveText(month.basis);
-  // 뒤로 returns to 곡마다 자세히 (#/growth-changes, the old 달라진 것 자세히), where it was opened from.
+  // 뒤로 returns to 지표, where it was opened from, the fold still open.
   await page.locator('[data-back]').click();
-  await expect(page).toHaveURL(/#\/growth-changes$/);
-  // 월별 › 곡별 Home: the song screen at this month's chip, with that month's line (지난 기간 vs 이번 기간).
+  await expect(page).toHaveURL(/#\/growth-metrics$/);
+  // 월별 › 곡 골라 보기 Home: the song screen at this month's chip, with that month's line (지난 기간 vs 이번 기간).
   await period(page, 'month');
-  await expect(page.locator('[data-gm-section="changes"] [data-gc-song="s5"] .gc-basis')).toContainText('지난 기간 마지막 녹음과 이번 기간');
-  const monthLine = await line(page, '[data-gm-section="changes"]', 's5');
+  await expect(page.locator('[data-gm-section="where"] [data-gc-song="s5"] .gc-basis')).toContainText('지난 기간 마지막 녹음과 이번 기간');
+  const monthLine = await line(page, '[data-gm-section="where"]', 's5');
   await page.locator('[data-gm-scope="song"]').click();
   await page.locator('[data-mbs-song="s5"]').click();
   await expect(page).toHaveURL(/#\/growth-song\/s5\?month=2026-11$/);
@@ -242,10 +243,10 @@ test('연습 녹음 포함은 설정 하나: 이번 달에서 켜면 여기도 �
   await expect(page.locator('[data-song-practice-note]')).toHaveText('곡 녹음만 견줘요. 노래 연습실·트레이닝 연습 녹음은 빼요.');
   await expect(page.locator('[data-song-practice-effect]')).toHaveText(expected.effect);
   await expect(page.locator('[data-song-fold="detail"] [data-gc-song="s5"]')).toHaveCount(0);
-  // Flip it in 이번 달…
-  await go(page, '#/growth-changes', '[data-gm-practice]');
+  // Flip it in 지표 › 어느 곡에서 변했나…
+  await go(page, '#/growth-metrics', '[data-gm-practice]');
   await page.locator('[data-gm-practice]').check();
-  await expect(page.locator('[data-gm-practice-note]')).toContainText('노래 연습실·트레이닝 연습 녹음도 넣어 견줘요');
+  await expect(page.locator('[data-gm-practice-note]')).toContainText('연습실·트레이닝 연습 녹음도 넣어 견줘요');
   // …and it is on here: the 연습 takes are counted, the word moved, and the line says so.
   await song(page, 's5');
   await expect(page.locator('[data-song-practice]')).toBeChecked();
@@ -263,7 +264,7 @@ test('연습 녹음 포함은 설정 하나: 이번 달에서 켜면 여기도 �
   await page.locator('[data-song-practice]').uncheck();
   await expect(page.locator('[data-song-verdict]')).toHaveText('녹음 하나');
   await expect(page.locator('[data-song-practice]')).toBeFocused();
-  await go(page, '#/growth-changes', '[data-gm-practice]');
+  await go(page, '#/growth-metrics', '[data-gm-practice]');
   await expect(page.locator('[data-gm-practice]')).not.toBeChecked();
   // A song the switch does not change says nothing about it.
   await song(page, 's2');
