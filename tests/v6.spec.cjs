@@ -902,7 +902,7 @@ test('곡별 보컬 측정 변화: the recordings of a song are analyzed on the 
   await page.goto('/#/song/s1');
   await mount();
   await page.locator('[data-song-vocal] .vg-chart').first().locator('a').last().click();
-  await expect(page).toHaveURL(/#\/analysis\/t3$/);
+  await expect(page).toHaveURL(/#\/take\/t3\?detail=1/);   // 녹음 분석 lives in the recording screen now (merge 6)
 });
 
 test('자동 보컬 분석: unmeasured recordings are analyzed in the background, never during a busy screen, and it can be switched off', async ({page}) => {

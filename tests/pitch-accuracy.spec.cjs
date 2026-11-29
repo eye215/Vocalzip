@@ -20,7 +20,8 @@ async function open(page){
 }
 test('real audio decoder and Worker render distinct range metrics and retain prior analysis on reload',async({page})=>{
  await open(page);
- await page.evaluate(()=>{const host=document.querySelector('#test-host');host.innerHTML=analysisRoute.render();return analysisRoute.mount(host,{params:['synthetic-recording'],query:new URLSearchParams()});});
+ // 녹음 분석 is the recording screen's 자세히 now (merge 6): the same analysis body, mounted directly.
+ await page.evaluate(()=>{const host=document.querySelector('#test-host');const player=VZ.media.player(host,item);return VZ.recordingAnalysisDetail(host,item,{player});});
  await expect(page.locator('#test-host')).toContainText('유효 최고 C5');
  await expect(page.locator('#test-host')).toContainText('안정 최고 C5');
  await expect(page.locator('#test-host')).toContainText('순간 검출 최고');
