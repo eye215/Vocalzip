@@ -312,11 +312,13 @@ function attach(c) {
         '<button type="button" class="vz-choice" data-sync-loop' + (known ? '' : ' disabled') + '><i class="ph ph-repeat" aria-hidden="true"></i> 이 마디 반복</button></div>'
       : '<p class="small muted score-sync-menu-text" data-sync-need>' + (stale ? AGAIN + '. ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + '</p>' +
         '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-open><i class="ph ph-hand-tap" aria-hidden="true"></i> ' + (stale ? '다시 맞추기' : 'MR과 맞추기') + '</button></div>') +
-      (points ? '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-point><i class="ph ph-chat-circle-text" aria-hidden="true"></i> 이 마디에 지적 추가</button></div>' : '');
+      (points ? '<div class="vz-choice-list">' + (points.at?.(seq[ord]) || []).map(p => '<button type="button" class="vz-choice" data-sync-point-edit="' + esc(p.id) + '"><i class="ph ph-pencil-simple" aria-hidden="true"></i> <span class="score-sync-point-text">' + esc(p.text) + '</span> <small class="muted">' + esc(p.label) + ' · 고치기</small></button>').join('') +
+        '<button type="button" class="vz-choice" data-sync-point><i class="ph ph-plus" aria-hidden="true"></i> 이 마디에 지적 추가</button></div>' : '');
     VZ.menu({title:name, label:name + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
       host.classList.add('score-sync-menu');
       const on = (what, fn) => { const b = host.querySelector('[data-sync-' + what + ']'); if (b) b.onclick = () => { close(); fn(); }; };
       on('here', () => playHere(ord)); on('loop', () => startLoop(ord, ord)); on('open', () => openSheet()); on('point', () => points?.add(seq[ord]));
+      host.querySelectorAll('[data-sync-point-edit]').forEach(b => { b.onclick = () => { close(); points?.edit?.(b.dataset.syncPointEdit); }; });
     }});
   }
   // A held pointer that cannot draw (이동, or a finger with 펜만 필기) and has not moved: no existing gesture uses it.
