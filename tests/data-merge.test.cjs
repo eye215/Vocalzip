@@ -183,7 +183,8 @@ test('T1-08: registering changes nothing for the old 15 collections and keeps un
 test('T1-08: no app screen writes the planner collections yet (registration only)', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
   const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root)].filter(f => /\.m?js$/.test(f));
-  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js']);
+  // app/storage-budget-model.js (1C, T1-07) only measures their size for #/storage (pure, reads; 0 until written).
+  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
   for (const f of files) {
     if (allowed.has(f)) continue;
     const src = fs.readFileSync(path.join(root, f), 'utf8');
