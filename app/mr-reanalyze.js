@@ -71,7 +71,7 @@ function decide(before, result, mr = {}) {
   // Trusted as recorded, before and now: the saved result stays; the MR-removed measurement is kept next to it.
   if (good && mr.also && savedGood && !ai && !before.confidence?.mrRemoved) return result.mrAlt
     ? {kind:'alt', save:true, alt:altOf(result.mrAlt), text:'MR 빼고 잰 결과를 따로 저장했어요 · 원래 결과는 그대로예요'}
-    : {kind:'noalt', save:false, text:'MR을 빼고 재도 믿을 만큼 읽히지 않아 견줄 수 없어요 · 원래 결과는 그대로예요'};
+    : {kind:'noalt', save:false, text:(V.mrWhyText?.(result.mrWhy) || 'MR을 빼고 재도 믿을 만큼 읽히지 않아 견줄 수 없어요') + ' · 원래 결과는 그대로예요'};
   if (good) return savedGood || ai
     ? {kind:'fine', save:false, text:'녹음 그대로도 믿을 수 있게 재져서 MR을 빼지 않았어요 · 저장된 결과 그대로'}
     : {kind:'plain', save:true, text:'녹음 그대로 재도 믿을 수 있어요 · ' + (none ? '그 결과를 저장했어요' : '판정 보류였던 결과를 바꿨어요') + ' (MR 안 뺌)'};
@@ -82,7 +82,8 @@ function decide(before, result, mr = {}) {
   if (used) return {kind:'held', save, text:'MR을 빼도 판정 보류예요' + tail};
   if (!mr.tried) return {kind:'failed', save:false, text:'곡에 쓸 수 있는 MR 파일이 없어요'};
   if (!mr.loaded) return {kind:'failed', save:false, text:'MR 파일을 불러오지 못했어요'};
-  return {kind:'nomatch', save, text:'MR과 맞지 않아요' + tail};
+  // Why the MR was not taken out (mralign1: not found · another version · too short · too quiet), when the run says.
+  return {kind:'nomatch', save, text:(V.mrWhyText?.(result.mrWhy) || 'MR과 맞지 않아요') + tail};
 }
 
 /* ---------- time ---------- */

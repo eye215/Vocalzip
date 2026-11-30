@@ -1,9 +1,14 @@
 /* VOCAL.zip 알고 있는 MR 빼기 (시험판): a recording sung over one of the song's own MR files → the voice alone.
  * The MR the singer heard is known (songs[].mrTracks), so instead of guessing what is voice (AI source separation)
  * the MR itself is lined up with the recording and subtracted:
- *  1. coarse alignment: onset envelopes (log spectral flux, 100 per second) of both, cross-correlated over every lag
- *     (the take may start anywhere in the MR, or before it). If those candidates do not verify, waveform anchors
- *     search the whole MR independently; an onset miss alone is not proof that the reference differs.
+ *  1. coarse alignment (mralign1, 2026-11-30): band-energy onsets and chroma from the STFT of both (they survive a
+ *     loud voice and a phone speaker better than broadband onset flux), cross-correlated over every lag and a few
+ *     speed ratios; the best distinct lags are verified by drift-compensated GCC-PHAT in 2 s windows across the take
+ *     (the matches must lie on one line, a waveform property another version of the song does not share), and the
+ *     verified one that explains the most of the take is used. Only when none verifies, the earlier search runs:
+ *     onset envelopes (log spectral flux, 100 per second) cross-correlated over every lag, waveform anchors over the
+ *     whole MR, local tracking for a delay that wanders. A failure says why (why: not-found · other-version ·
+ *     too-short · mr-too-quiet).
  *  2. fine alignment: GCC-PHAT in a few windows spread over the overlap gives the lag to a fraction of a sample and
  *     the speed ratio (a YouTube copy and the uploaded file can differ by a few tenths of a percent).
  *  3. subtraction: per frequency bin, the way the MR reached the microphone (speaker, room, level) is estimated as a
@@ -33,7 +38,20 @@ const RULES = {
   searchFactor:16, searchSeconds:128, searchAnchorSeconds:2, searchAnchors:5,
   win:512, hop:128,                // STFT 64 ms / 16 ms
   block:96,                        // frames per transfer estimate (~1.5 s)
-  residual:0.12, floor:0.08        // leftover MR power assumed after subtraction, and the lowest gain
+  residual:0.12, floor:0.08,       // leftover MR power assumed after subtraction, and the lowest gain
+  // mralign1: harmonic coarse search + line verification
+  featWin:512, featHop:256, featBands:20, featLo:250, featHi:3500, chromaHi:2000,
+  ratioSpan:0.006, ratioStep:0.0015,   // speeds tried by the coarse search (a copy can differ by a few tenths of a percent)
+  harmonicMinOverlap:8,               // seconds of the take inside the MR
+  harmonicCandidates:8, harmonicApart:0.5,
+  verifyWin:16384, verifyMax:12, verifyLo:300, verifyHi:3600,
+  verifyZ:4.5, verifyTol:2, verifyWideTol:4, verifyMinInliers:4, verifyFraction:0.3, verifySpan:0.35,
+  nonlinearZ:6,                       // strong waveform matches off any one line: the delay wanders (local tracking)
+  quietShare:0.004,                   // MR explaining less than this share of the take: too quiet to need removing
+  shortSeconds:12,                    // a take shorter than this that cannot be placed is called too short
+  otherBeat:0.1, otherHarmony:0.3,    // beat / harmony correlation without a waveform match: another version of the song
+  sameSongScore:0.235,                // …unless the whole match is as close as the MR's own (then it is only not placed)
+  legacyBelow:0.2                     // the earlier search runs after a miss only when the harmonic match was this weak
 };
 
 /* ---------- small numerics ---------- */
@@ -480,8 +498,9 @@ function subtract(rec, mrAligned, onProgress = () => {}, {sharedTransfer = false
   return {voice, removedDb:after > 0 ? Math.round(10 * Math.log10(before / after) * 10) / 10 : null, mrShareDb:mrPow > 0 && after > 0 ? Math.round(10 * Math.log10(mrPow / after) * 10) / 10 : null};
 }
 
-/** Whole pipeline. rec and mr are 8 kHz mono Float32Arrays. {ok:false, reason} when the MR is not in the take. */
-function cancel(rec, mr, {onProgress = () => {}} = {}) {
+/** The earlier pipeline (onset candidates, waveform anchors, local tracking). Used when the harmonic search below finds
+ * nothing that verifies; unchanged. */
+function legacyCancel(rec, mr, {onProgress = () => {}} = {}) {
   onProgress(0);
   if (rec.length < SR * 3 || mr.length < SR * 3) return {ok:false, reason:'short'};
   const c = coarse(rec, mr);
@@ -532,7 +551,310 @@ function cancel(rec, mr, {onProgress = () => {}} = {}) {
 }
 const round = (x, d = 0) => Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null;
 
-const api = {SR, RULES, cancel, coarse, fine, subtract, alignedMr, envelope, fft, localTrack, waveformCandidates};
+/* ---------- 1b. harmonic coarse search (mralign1) ---------- */
+/** Per 32 ms frame: positive change of log energy in 20 bands (250–3500 Hz, the phone speaker's range) and the
+ * 12 pitch classes (shape per frame), each row standardised over time. A loud voice adds its own notes, but the
+ * MR's drum hits and chord changes still line up over the whole take. */
+function harmonicFeatures(x) {
+  const N = RULES.featWin, hop = RULES.featHop, w = hann(N), frames = Math.max(0, Math.floor((x.length - N) / hop) + 1);
+  const nb = RULES.featBands, bin = SR / N, edges = Array.from({length:nb + 1}, (_, i) => Math.round(RULES.featLo * (RULES.featHi / RULES.featLo) ** (i / nb) / bin));
+  const pcOf = new Int8Array(N / 2).fill(-1);
+  for (let k = Math.ceil(RULES.featLo / bin); k < Math.min(N / 2, RULES.chromaHi / bin); k++) pcOf[k] = ((Math.round(12 * Math.log2(k * bin / 440)) % 12) + 12) % 12;
+  const rows = Array.from({length:nb + 12}, () => new Float32Array(frames)), prev = new Float64Array(nb), band = new Float64Array(nb), pc = new Float64Array(12);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let f = 0; f < frames; f++) {
+    for (let i = 0; i < N; i++) { re[i] = x[f * hop + i] * w[i]; im[i] = 0; }
+    fft(re, im);
+    pc.fill(0);
+    for (let b = 0; b < nb; b++) { let e = 0; for (let k = edges[b]; k < edges[b + 1]; k++) e += re[k] * re[k] + im[k] * im[k]; band[b] = Math.log(1e-9 + e); }
+    for (let k = 0; k < N / 2; k++) if (pcOf[k] >= 0) pc[pcOf[k]] += re[k] * re[k] + im[k] * im[k];
+    for (let b = 0; b < nb; b++) { rows[b][f] = f ? Math.max(0, band[b] - prev[b]) : 0; prev[b] = band[b]; }
+    let m = 0; for (let p = 0; p < 12; p++) { pc[p] = Math.log(1e-9 + pc[p]); m += pc[p]; }
+    m /= 12; let v = 0; for (let p = 0; p < 12; p++) v += (pc[p] - m) ** 2; v = Math.sqrt(v / 12) || 1;
+    for (let p = 0; p < 12; p++) rows[nb + p][f] = (pc[p] - m) / v;
+  }
+  for (const r of rows) {
+    let m = 0; for (const v of r) m += v; m /= r.length || 1;
+    let s2 = 0; for (const v of r) s2 += (v - m) ** 2; const sd = Math.sqrt(s2 / (r.length || 1)) || 1;
+    for (let i = 0; i < r.length; i++) r[i] = (r[i] - m) / sd;
+  }
+  return {rows, frames};
+}
+/** Candidate (lag, ratio) pairs: every lag and speed scored by the normalised correlation of the feature rows.
+ * Returns the best distinct lags and how clearly the best stands out (z against all lags). */
+function harmonicSearch(rec, mr, onProgress = () => {}) {
+  const A = harmonicFeatures(rec); onProgress(.2);
+  const M = harmonicFeatures(mr); onProgress(.5);
+  const hop = RULES.featHop, rows = A.rows.length, T = A.frames, MF = M.frames;
+  const ratios = []; for (let r = 1 - RULES.ratioSpan; r <= 1 + RULES.ratioSpan + 1e-9; r += RULES.ratioStep) ratios.push(Math.round(r * 1e5) / 1e5);
+  const minOv = Math.round(RULES.harmonicMinOverlap * SR / hop);
+  if (T < 2 || MF < minOv) return {candidates:[], z:0, score:0};
+  const maxTr = Math.floor((T - 1) * ratios.at(-1)) + 1, size = pow2(maxTr + MF + 2);
+  // Energy prefix sums for the per-lag normalisation (rows are standardised, but silence and partial overlaps vary).
+  const prefix = (F, n) => { const p = new Float64Array(n + 1); for (let t = 0; t < n; t++) { let e = 0; for (const r of F.rows) e += r[t] * r[t]; p[t + 1] = p[t] + e; } return p; };
+  const pm = prefix(M, MF);
+  const accR = ratios.map(() => new Float64Array(size)), accI = ratios.map(() => new Float64Array(size));
+  const ar = new Float64Array(size), ai = new Float64Array(size), br = new Float64Array(size), bi = new Float64Array(size);
+  const resampled = ratios.map(r => { const Tr = Math.floor((T - 1) * r) + 1, idx = new Float64Array(Tr); for (let u = 0; u < Tr; u++) idx[u] = u / r; return idx; });
+  // Two real rows per complex FFT (row j in re, row j+1 in im), separated by symmetry.
+  for (let j = 0; j < rows; j += 2) {
+    const m0 = M.rows[j], m1 = M.rows[j + 1];
+    br.fill(0); bi.fill(0); br.set(m0); if (m1) bi.set(m1); fft(br, bi);
+    for (const [ri, idx] of resampled.entries()) {
+      const a0 = A.rows[j], a1 = A.rows[j + 1];
+      ar.fill(0); ai.fill(0);
+      for (let u = 0; u < idx.length; u++) { const p = idx[u], i = Math.floor(p), f = p - i, i1 = Math.min(T - 1, i + 1); ar[u] = a0[i] * (1 - f) + a0[i1] * f; if (a1) ai[u] = a1[i] * (1 - f) + a1[i1] * f; }
+      fft(ar, ai);
+      const sr = accR[ri], si = accI[ri];
+      for (let k = 0; k < size; k++) {
+        const n = (size - k) % size;
+        // X0 = (Z[k] + conj Z[n]) / 2, X1 = (Z[k] - conj Z[n]) / 2i, the same for the MR; accumulate conj(A)·M per row.
+        const x0r = (ar[k] + ar[n]) / 2, x0i = (ai[k] - ai[n]) / 2, x1r = (ai[k] + ai[n]) / 2, x1i = -(ar[k] - ar[n]) / 2;
+        const y0r = (br[k] + br[n]) / 2, y0i = (bi[k] - bi[n]) / 2, y1r = (bi[k] + bi[n]) / 2, y1i = -(br[k] - br[n]) / 2;
+        sr[k] += x0r * y0r + x0i * y0i + (a1 ? x1r * y1r + x1i * y1i : 0);
+        si[k] += x0r * y0i - x0i * y0r + (a1 ? x1r * y1i - x1i * y1r : 0);
+      }
+    }
+    onProgress(.5 + .4 * (j + 2) / rows);
+  }
+  const best = new Map();
+  for (const [ri, ratio] of ratios.entries()) {
+    const sr = accR[ri], si = accI[ri]; fft(sr, si, true);
+    const idx = resampled[ri], Tr = idx.length, pa = new Float64Array(Tr + 1);
+    for (let u = 0; u < Tr; u++) { const p = idx[u], i = Math.floor(p), f = p - i, i1 = Math.min(T - 1, i + 1); let e = 0; for (const r of A.rows) { const v = r[i] * (1 - f) + r[i1] * f; e += v * v; } pa[u + 1] = pa[u] + e; }
+    const ov = Math.min(minOv, Tr);
+    for (let lag = ov - Tr; lag <= MF - ov; lag++) {
+      const u0 = Math.max(0, -lag), u1 = Math.min(Tr, MF - lag);
+      if (u1 - u0 < ov) continue;
+      const ea = pa[u1] - pa[u0], em = pm[u1 + lag] - pm[u0 + lag];
+      if (ea <= 0 || em <= 0) continue;
+      const score = sr[(lag + size) % size] / Math.sqrt(ea * em), prior = best.get(lag);
+      if (!prior || score > prior.score) best.set(lag, {lag, ratio, score});
+    }
+  }
+  const all = [...best.values()];
+  if (!all.length) return {candidates:[], z:0, score:0};
+  const values = all.map(c => c.score).sort((a, b) => a - b), med = values[values.length >> 1];
+  const mad = values.map(v => Math.abs(v - med)).sort((a, b) => a - b)[values.length >> 1] * 1.4826 || 1e-9;
+  all.sort((a, b) => b.score - a.score);
+  const apart = Math.round(RULES.harmonicApart * SR / hop), picked = [];
+  for (const c of all) { if (picked.every(p => Math.abs(p.lag - c.lag) > apart)) picked.push(c); if (picked.length >= RULES.harmonicCandidates) break; }
+  // At the best lag, the beat (band onsets) and the harmony (pitch classes, in any key) on their own: another version
+  // of the song shares both without sharing the waveform.
+  const top = picked[0], nb = RULES.featBands, part = (from, to, shift = 0) => {
+    let sab = 0, saa = 0, sbb = 0;
+    for (let u = Math.max(0, -top.lag); u < Math.min(Math.floor((T - 1) * top.ratio) + 1, MF - top.lag); u++) {
+      const p = u / top.ratio, i = Math.floor(p), f = p - i, i1 = Math.min(T - 1, i + 1);
+      for (let r = from; r < to; r++) {
+        const a = A.rows[r][i] * (1 - f) + A.rows[r][i1] * f, b = M.rows[r < nb ? r : nb + (r - nb + shift) % 12][u + top.lag];
+        sab += a * b; saa += a * a; sbb += b * b;
+      }
+    }
+    return saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
+  };
+  const beat = part(0, nb), harmony = Math.max(...Array.from({length:12}, (_, k) => part(nb, nb + 12, k)));
+  onProgress(1);
+  return {candidates:picked.map(c => ({lag:c.lag * hop, ratio:c.ratio, score:c.score, search:'harmonic'})), z:(top.score - med) / mad, score:top.score, beat, harmony};
+}
+
+/* ---------- 1c. line verification ---------- */
+/** Drift-compensated GCC-PHAT reader for windows of the take: the MR is resampled at the candidate's speed, so a
+ * speed difference does not smear the peak inside a window. Rec spectra are cached per window start. */
+function phatReader() {
+  const W = RULES.verifyWin, N = 2 * pow2(W), w = hann(W), kLo = Math.ceil(RULES.verifyLo / SR * N), kHi = Math.floor(RULES.verifyHi / SR * N);
+  const xr = new Float64Array(N), xi = new Float64Array(N), yr = new Float64Array(N), yi = new Float64Array(N), cache = new Map();
+  return {W, read(rec, mr, s, lag, ratio, D, peakRange = D) {
+    let X = cache.get(s);
+    if (!X) {
+      xr.fill(0); xi.fill(0); let e = 0;
+      for (let i = 0; i < W; i++) { xr[i] = (rec[s + i] || 0) * w[i]; e += xr[i] * xr[i]; }
+      if (e < 1e-10) X = null; else { fft(xr, xi); X = {re:Float32Array.from(xr), im:Float32Array.from(xi)}; }
+      cache.set(s, X);
+    }
+    if (!X) return null;
+    yr.fill(0); yi.fill(0); let e = 0;
+    for (let j = 0; j < W + 2 * D; j++) { const q = lag + (s + j - D) * ratio, k = Math.floor(q), f = q - k; const v = k >= 0 && k + 1 < mr.length ? mr[k] * (1 - f) + mr[k + 1] * f : 0; yr[j] = v; e += v * v; }
+    if (e < 1e-10) return null;
+    fft(yr, yi);
+    for (let k = 0; k < N; k++) {
+      const kk = k <= N / 2 ? k : N - k;
+      if (kk < kLo || kk > kHi) { yr[k] = yi[k] = 0; continue; }
+      const r = X.re[k] * yr[k] + X.im[k] * yi[k], i = X.re[k] * yi[k] - X.im[k] * yr[k], m = Math.hypot(r, i) || 1;
+      yr[k] = r / m; yi[k] = i / m;
+    }
+    fft(yr, yi, true);
+    // yr[m] = Σ x[i]·y[i + m]; m = D is the candidate's own position.
+    let best = D, bv = -Infinity;
+    for (let m = D - peakRange; m <= D + peakRange; m++) if (yr[m] > bv) { bv = yr[m]; best = m; }
+    // Noise level of the correlation away from the peak (mean |c| of a Gaussian is 0.80 σ).
+    let sum = 0, n = 0;
+    for (let m = 0; m <= 2 * D; m++) if (Math.abs(m - best) > 8) { sum += Math.abs(yr[m]); n++; }
+    const sigma = (sum / (n || 1)) / 0.7979 || 1e-12, l = best > 0 ? yr[best - 1] : bv, r = yr[best + 1], den = l - 2 * bv + r;
+    return {d:best - D + (den ? Math.max(-.5, Math.min(.5, .5 * (l - r) / den)) : 0), z:bv / sigma, peak:bv};
+  }};
+}
+/** The line most window matches agree with, within tol samples. Points are [n, lag at n (mr index − n), z, peak], the
+ * convention of fit(): lag(n) = lag + (ratio − 1)·n. */
+function bestLine(pts, tol, zMin) {
+  let best = [];
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    if (pts[i][2] < zMin || pts[j][2] < zMin) continue;
+    const b = (pts[j][1] - pts[i][1]) / (pts[j][0] - pts[i][0]), a = pts[i][1] - b * pts[i][0];
+    if (Math.abs(b) > RULES.ratioSpan + 0.002) continue;
+    const kept = pts.filter(p => p[2] >= zMin && Math.abs(p[1] - a - b * p[0]) <= tol);
+    if (kept.length > best.length) best = kept;
+  }
+  if (best.length < 2) return null;
+  const line = fit(best);
+  return {...line, inliers:best.length, meanZ:best.reduce((s, p) => s + p[2], 0) / best.length, span:best.at(-1)[0] - best[0][0],
+    phasePeak:best.reduce((s, p) => s + p[3], 0) / best.length,
+    errorSamples:Math.sqrt(best.reduce((s, [x, y]) => s + (line.lag + (line.ratio - 1) * x - y) ** 2, 0) / best.length)};
+}
+function overlapOf(n, mr, lag, ratio) { return [Math.max(0, Math.ceil(-lag / ratio)), Math.min(n, Math.floor((mr.length - lag) / ratio))]; }
+/** Waveform evidence for one candidate: a wide pass (±D around the coarse guess) and a narrow pass around the line it
+ * found. ok: enough windows on one line, spread over the take. nonlinear: strong matches that no line explains. */
+function verifyCandidate(rec, mr, cand, reader, {wide = 0} = {}) {
+  const W = reader.W, [from, end] = overlapOf(rec.length, mr, cand.lag, cand.ratio), to = end - W;
+  if (to - from < 0) return {ok:false, windows:0, inliers:0};
+  const count = Math.max(1, Math.min(RULES.verifyMax, Math.floor((to - from) / (W * 0.75)) + 1));
+  const starts = Array.from({length:count}, (_, k) => Math.round(count === 1 ? from : from + (to - from) * k / (count - 1)));
+  const D = wide || Math.min(6144, 768 + Math.ceil((RULES.ratioStep / 2 + 0.0002) * (end - from)));
+  const pass = (lag, ratio, d, range) => starts.map(s => { const g = reader.read(rec, mr, s, lag, ratio, d, range); const n = s + W / 2; return g ? [n, lag + (ratio - 1) * n + g.d, g.z, g.peak] : [n, 0, 0, 0]; });
+  const p1 = pass(cand.lag, cand.ratio, D, D), l1 = bestLine(p1, RULES.verifyWideTol, 4);
+  const strong = p1.filter(p => p[2] >= RULES.nonlinearZ).length;
+  const nonlinear = strong >= RULES.verifyMinInliers + 1 && (!l1 || l1.inliers < strong * 0.6);
+  if (!l1 || l1.inliers < 3) return {ok:false, windows:count, inliers:l1?.inliers || 0, nonlinear, strong};
+  const p2 = pass(l1.lag, l1.ratio, 256, 48), l2 = bestLine(p2, RULES.verifyTol, RULES.verifyZ);
+  const inliers = l2?.inliers || 0;
+  const ok = !!l2 && inliers >= Math.max(RULES.verifyMinInliers, Math.ceil(RULES.verifyFraction * count)) &&
+    l2.span >= RULES.verifySpan * (to - from) && Math.abs(l2.ratio - 1) <= RULES.ratioSpan + 0.002;
+  return {ok, windows:count, inliers, nonlinear, strong, ...(l2 ? {lag:l2.lag, ratio:l2.ratio, meanZ:l2.meanZ, phasePeak:l2.phasePeak, errorSamples:l2.errorSamples} : {})};
+}
+/** How much of the take one fixed response per frequency (speaker and room) can explain from the MR on this line (moved
+ * by shift samples): the share of the take's energy a whole-take least-squares fit removes. The same a few hundred ms
+ * off the line (not on a beat) is what chance and sustained notes explain; the difference is the MR's share. */
+function explainedAt(rec, mr, lag, ratio, shift = 0) {
+  // Frames side by side (no overlap): independent, and half the work.
+  const N = RULES.featWin, hop = N, half = N / 2 + 1, w = hann(N), [from, end] = overlapOf(rec.length, mr, lag, ratio);
+  const xr = new Float64Array(N), xi = new Float64Array(N), yr = new Float64Array(N), yi = new Float64Array(N);
+  {
+    const a = new Float64Array(half), c = new Float64Array(half), d = new Float64Array(half); let total = 0;
+    for (let s = from; s + N <= end; s += hop) {
+      for (let i = 0; i < N; i++) { const n = s + i, q = lag + shift + n * ratio, k = Math.floor(q), f = q - k; xr[i] = rec[n] * w[i]; xi[i] = 0; yr[i] = (k >= 0 && k + 1 < mr.length ? mr[k] * (1 - f) + mr[k + 1] * f : 0) * w[i]; yi[i] = 0; }
+      fft(xr, xi); fft(yr, yi);
+      for (let k = 1; k < half - 1; k++) { a[k] += xr[k] * yr[k] + xi[k] * yi[k]; c[k] += xi[k] * yr[k] - xr[k] * yi[k]; d[k] += yr[k] * yr[k] + yi[k] * yi[k]; total += xr[k] * xr[k] + xi[k] * xi[k]; }
+    }
+    let e = 0; for (let k = 1; k < half - 1; k++) if (d[k] > 1e-12) e += (a[k] * a[k] + c[k] * c[k]) / d[k];
+    return {e, total};
+  }
+}
+/** Why a take could not be placed, in one word the screens turn into a sentence. */
+function whyFailed(rec, h, stats) {
+  if (rec.length < RULES.shortSeconds * SR) return 'too-short';
+  // Some waveform agreement on a line, too little to trust: the MR is there but faint.
+  if (stats.bestInliers >= 3) return 'mr-too-quiet';
+  // The beat and the harmony line up as closely as the MR itself would: the MR is very likely there, only not placed.
+  if (h.score >= RULES.sameSongScore) return 'not-found';
+  // The beat and the harmony line up, more loosely, without any waveform agreement: another recording or key of the song.
+  if (h.beat >= RULES.otherBeat || (h.beat >= RULES.otherBeat * .6 && h.harmony >= RULES.otherHarmony * .7) || h.harmony >= RULES.otherHarmony) return 'other-version';
+  return 'not-found';
+}
+
+/** Whole pipeline. rec and mr are 8 kHz mono Float32Arrays. {ok:false, reason, why} when the MR is not removed.
+ * hint {offsetSeconds}: where the person says the MR starts in the take (MR 시작 위치 직접 맞추기); searched ±0.5 s
+ * and used even if the waveform evidence is thin (the person asked for it). Nothing is kept between calls. */
+function cancel(rec, mr, {onProgress = () => {}, hint = null} = {}) {
+  onProgress(0);
+  if (rec.length < SR * 3 || mr.length < SR * 3) return {ok:false, reason:'short', why:'too-short'};
+  const reader = phatReader();
+  if (hint && Number.isFinite(hint.offsetSeconds)) return manual(rec, mr, hint.offsetSeconds, reader, onProgress);
+  if (Math.min(rec.length, mr.length) < RULES.harmonicMinOverlap * SR) return {ok:false, reason:'short', why:'too-short'};
+  const h = harmonicSearch(rec, mr, p => onProgress(.15 * p));
+  const verified = [], stats = {candidates:0, nonlinear:0, bestInliers:0, windows:0}, cands = [];
+  const check = (list, begin, finish) => {
+    for (const [i, q] of list.entries()) {
+      if (cands.some(p => Math.abs(p.lag - q.lag) <= .3 * SR)) continue;
+      cands.push(q);
+      const v = verifyCandidate(rec, mr, q, reader);
+      stats.windows = Math.max(stats.windows, v.windows); stats.bestInliers = Math.max(stats.bestInliers, v.inliers);
+      if (v.nonlinear) { stats.nonlinear++; stats.nonlinearStrong = Math.max(stats.nonlinearStrong || 0, v.strong); }
+      if (v.ok && verified.every(p => Math.abs(p.lag - v.lag) > 8)) verified.push({...v, score:q.score, search:q.search});
+      onProgress(begin + (finish - begin) * (i + 1) / list.length);
+    }
+  };
+  check(h.candidates, .15, .55);
+  // The earlier onset search is cheap and sometimes places a take the harmonic one ranks lower.
+  if (!verified.length) check(coarse(rec, mr).candidates.map(x => ({...x, ratio:1, search:'onset'})), .55, .65);
+  stats.candidates = cands.length;
+  if (verified.length) {
+    // Repeated passages (a chorus, a loop, the same drum bar) verify at several places: the one that explains the
+    // most of the take wins.
+    // Compared as energy of the take, not as a share of each one's overlap (a short overlap at the MR's quiet intro must
+    // not beat the whole take), and net of what the same MR explains a little off the line (sustained chords, chance).
+    for (const v of verified) {
+      const at = explainedAt(rec, mr, v.lag, v.ratio, 0), off = (explainedAt(rec, mr, v.lag, v.ratio, 1777).e + explainedAt(rec, mr, v.lag, v.ratio, -2903).e) / 2;
+      Object.assign(v, {net:at.e - off, share:at.total > 0 ? Math.max(0, at.e - off) / at.total : 0});
+    }
+    verified.sort((a, b) => b.net - a.net || b.inliers - a.inliers);
+    const best = verified[0];
+    onProgress(.7);
+    // Elsewhere the waveform matched more strongly but its delay wandered (a copy whose clock drifts): follow that one
+    // locally first; a straight line through a few windows must not win over it.
+    let begin = .7;
+    if (stats.nonlinearStrong > best.inliers) {
+      const old = legacyCancel(rec, mr, {onProgress:p => onProgress(.7 + .15 * p)});
+      if (old.ok) { onProgress(1); return old; }
+      begin = .85;
+    }
+    if (best.share < RULES.quietShare) {
+      onProgress(1);
+      return {ok:false, reason:'no-match', why:'mr-too-quiet', score:round(h.score, 3), removedDb:null,
+        alignment:{stage:'quiet', score:round(h.score, 3), offsetSeconds:round(best.lag / SR, 3), speed:round(best.ratio, 5), windows:best.inliers, phasePeak:round(best.phasePeak, 3), errorSamples:round(best.errorSamples, 3)}};
+    }
+    return subtractLine(rec, mr, best, {tried:cands.length, onProgress:p => onProgress(begin + (1 - begin) * p)});
+  }
+  // Nothing verified on one line. The earlier search (waveform anchors over the whole MR, local tracking of a delay
+  // that wanders) gets its turn when strong matches wandered off the line, or when the beat and harmony gave the
+  // search above little to go on (an MR without clear beats or chords); its own rules decide.
+  const diag = {z:round(h.z, 1), beat:round(h.beat, 3), harmony:round(h.harmony, 3), candidates:cands.length, bestInliers:stats.bestInliers, windows:stats.windows};
+  let old = null;
+  if (stats.nonlinear || h.score < RULES.legacyBelow) {
+    old = legacyCancel(rec, mr, {onProgress:p => onProgress(.65 + .35 * p)});
+    if (old.ok) { onProgress(1); return old; }
+  }
+  onProgress(1);
+  const top = h.candidates[0];
+  return {ok:false, reason:old?.reason === 'short' ? 'short' : 'no-match', why:whyFailed(rec, h, stats), score:round(h.score, 3), removedDb:old?.removedDb ?? null,
+    alignment:old?.alignment || {stage:'harmonic', score:round(h.score, 3), offsetSeconds:top ? round(top.lag / SR, 3) : null, speed:top ? round(top.ratio, 5) : null,
+      windows:stats.bestInliers, phasePeak:null, errorSamples:null}, ...(old?.search ? {search:old.search} : {}), harmonic:diag};
+}
+/** Subtract the MR on a verified line (one shared response when the MR is quiet, as before). */
+function subtractLine(rec, mr, line, {tried = 0, onProgress = () => {}, manual = false} = {}) {
+  const [from, to] = overlapOf(rec.length, mr, line.lag, line.ratio), len = Math.min(to - from, RULES.trySeconds * SR);
+  const start = from + Math.max(0, Math.floor((to - from - len) / 2));
+  const removedTry = len >= SR * 2 ? subtract(rec.subarray(start, start + len), alignedMr(mr, len, line.lag + start * line.ratio, line.ratio)).removedDb || 0 : 0;
+  onProgress(.1);
+  const s = subtract(rec, alignedMr(mr, rec.length, line.lag, line.ratio), p => onProgress(.1 + .9 * p), {sharedTransfer:removedTry < RULES.minRemoved});
+  onProgress(1);
+  return {ok:true, voice:s.voice, report:{offsetSeconds:round(line.lag / SR, 3), speed:round(line.ratio, 5), score:round(line.score, 3), windows:line.inliers || 0,
+    tried, removedDb:s.removedDb, alignmentVerified:!manual, search:manual ? 'manual' : line.search || 'harmonic', ...(Number.isFinite(line.share) ? {mrShare:round(line.share, 4)} : {})}};
+}
+/** MR 시작 위치 직접 맞추기: the person's start position, refined within ±0.5 s by the same window matches. */
+function manual(rec, mr, offsetSeconds, reader, onProgress) {
+  const guess = {lag:Math.round(offsetSeconds * SR), ratio:1};
+  const [from, to] = overlapOf(rec.length, mr, guess.lag, 1);
+  if (to - from < SR * 3) return {ok:false, reason:'short', why:'too-short'};
+  const v = verifyCandidate(rec, mr, guess, reader, {wide:Math.round(0.5 * SR)});
+  onProgress(.4);
+  // The person's position is the evidence here: two windows agreeing near it are enough to refine it; with less, it is
+  // used as given.
+  const line = v.ok || (v.inliers >= 2 && Number.isFinite(v.lag)) ? v : {...guess, inliers:v.inliers};
+  const out = subtractLine(rec, mr, {...line, score:null}, {onProgress:p => onProgress(.4 + .6 * p), manual:true});
+  out.report.alignmentVerified = !!v.ok;
+  return out;
+}
+
+const api = {SR, RULES, cancel, legacyCancel, coarse, fine, subtract, alignedMr, envelope, fft, localTrack, waveformCandidates, harmonicSearch, verifyCandidate, phatReader, explainedAt};
 if (typeof module === 'object' && module.exports) module.exports = api;
 else root.VzipMrCancel = api;
 })(typeof self !== 'undefined' ? self : globalThis);

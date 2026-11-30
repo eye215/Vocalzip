@@ -520,19 +520,22 @@ function analyze(samples, sampleRate, {onProgress, voiceOnly = false} = {}) {
 /** The same analysis on the voice alone: each of the song's own MR files (mrs: [{id, samples, sampleRate}]) is lined up
  * with the take and subtracted (app/mr-cancel.js); the one that removes the most is used. null with the reasons when
  * none of them is in the take. The cleaned voice is returned for listening only (never saved). */
-function analyzeWithoutMr(samples, sampleRate, mrs, {onProgress} = {}) {
+/* why (mralign1): when no MR file could be removed, the one plain reason to show — the most telling of the files' own
+ * (a faint MR outranks a short take, which outranks another version, which outranks not found). */
+const WHY_ORDER = ['mr-too-quiet', 'too-short', 'other-version', 'not-found'];
+function analyzeWithoutMr(samples, sampleRate, mrs, {onProgress, hint} = {}) {
   const C = root.VzipMrCancel || (typeof require === 'function' ? require('./mr-cancel.js') : null);
   if (!C || !Array.isArray(mrs) || !mrs.length) return {result:null, reasons:['unavailable']};
-  const rec = resample(samples, sampleRate), reasons = [];
+  const rec = resample(samples, sampleRate), reasons = [], whys = [];
   let best = null;
   const tracks = mrs.slice(0, 3);
   for (const [i, mr] of tracks.entries()) {
-    const out = C.cancel(rec, resample(mr.samples, mr.sampleRate), {onProgress:p => onProgress?.(0.7 * (i + p) / tracks.length)});
-    if (!out.ok) { reasons.push(out.reason); continue; }
+    const out = C.cancel(rec, resample(mr.samples, mr.sampleRate), {onProgress:p => onProgress?.(0.7 * (i + p) / tracks.length), ...(hint ? {hint} : {})});
+    if (!out.ok) { reasons.push(out.reason); whys.push(out.why || 'not-found'); continue; }
     if (!best || out.report.removedDb > best.report.removedDb) best = {...out, id:mr.id};
   }
   onProgress?.(0.7);
-  if (!best) return {result:null, reasons};
+  if (!best) return {result:null, reasons, why:WHY_ORDER.find(w => whys.includes(w)) || 'not-found'};
   const result = analyze(best.voice, SR, {onProgress:p => onProgress?.(0.7 + p * 0.3)});
   result.confidence.mrRemoved = {trackId:String(best.id || ''), offsetSeconds:best.report.offsetSeconds, speed:best.report.speed, removedDb:best.report.removedDb};
   result.voice = best.voice; result.voiceRate = SR;
@@ -547,9 +550,9 @@ if (typeof window === 'undefined' && typeof self === 'object' && typeof importSc
     try {
       const {samples, sampleRate, voiceOnly, mrs} = e.data, onProgress = p => self.postMessage({progress:p});
       if (Array.isArray(mrs)) {
-        if (!self.VzipMrCancel) importScripts('mr-cancel.js?v=7');
-        const out = analyzeWithoutMr(samples, sampleRate, mrs, {onProgress});
-        self.postMessage({result:out.result, reasons:out.reasons}, out.result?.voice ? [out.result.voice.buffer] : []);
+        if (!self.VzipMrCancel) importScripts('mr-cancel.js?v=8');
+        const out = analyzeWithoutMr(samples, sampleRate, mrs, {onProgress, hint:e.data.hint || null});
+        self.postMessage({result:out.result, reasons:out.reasons, why:out.why || null}, out.result?.voice ? [out.result.voice.buffer] : []);
         return;
       }
       self.postMessage({result:analyze(samples, sampleRate, {voiceOnly:voiceOnly===true,onProgress})});

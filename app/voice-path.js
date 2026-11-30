@@ -28,7 +28,7 @@
 const V = window.VZ, M = V?.media, P = window.VzipVoicePath;
 if (!V || !M || !P) return;
 const esc = V.esc, T = P.THRESHOLDS, L = window.VzipAudioFile;
-const PAGE_REVISION = 11, WORKER = 'app/voice-path-worker.js?v=10';
+const PAGE_REVISION = 11, WORKER = 'app/voice-path-worker.js?v=11';
 const S = window.VzipVoicePathSeparation;
 const MAX_BYTES = 250 * 1024 * 1024;     // the same limit as the app's analysis; a larger file is refused, never cut
 const BLOCK_SECONDS = 30;                // decoded sound handed to the worker at a time
