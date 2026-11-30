@@ -104,3 +104,33 @@ test('연습한 날 · 연속 · day dots (D2): a day with only a 30-second 보�
   assert.ok(!Time.practiceDays(Time.live(db)).includes('2026-11-22'));
   assert.ok(Time.live(db).some(p => p.id === 'p-vc-1122'));                                    // the record itself stays
 });
+
+test('hotfix rows (2026-11-30): retired 0-minute recording-time rows change no number on any screen; a restored rec-time-r: row counts like any row', () => {
+  const RT = require('../app/recording-time-model.js');
+  const numbers = (db, media) => {
+    const span = {from:W.from, to:W.to, today:W.today};
+    const home = Home.build(db, {today:W.today, weekStart:W.from, timeEntries:entries(db)}).week;
+    const weekly = Weekly.build(db, media, {today:W.today, weekStart:W.from, growth:false});
+    const done = GM.done(db, media, {...GM.period('week', W.today), today:W.today});
+    const me = ME.practice(db, span), month = Cal.summarize(db, media, '2026-11', m => Weekly.mediaDate(m), W.today);
+    const card = TodayCard.build(db, {today:'2026-11-27'});
+    return {period:Time.period(db, span), home:[home.actualMinutes, home.streak, home.days.map(d => d.state).join()],
+      weekly:[weekly.practice.minutes, weekly.practice.count, weekly.practice.days, weekly.practice.topSongs.map(x => x.id + ':' + x.sessions).join()],
+      done:[done.minutes, done.count, done.days], me:[me.total, me.practised], month:[month.minutes, month.count, month.songMinutes, JSON.stringify(month.rows)],
+      card:[card.plan.length, card.extra.length, card.extra.reduce((n, x) => n + x.minutes, 0)]};
+  };
+  const {db, media} = F.build(), plain = numbers(db, media);
+  const auto = d => ({id:'rec-time:' + d + ':song-oom', date:d, songId:'song-oom', minutes:4, manualMinutes:4, practiceTimeSource:'recording', practiceMode:'song', mediaIds:['m-x-' + d], technique:[], memo:'', categoryLabel:'곡 녹음', created:1, updatedAt:1});
+  // retired (the engine's 0-minute kept row) and an undone restore, on a day with practice and on an empty day of the week
+  const hidden = structuredClone(db);
+  hidden.practices.push(RT.retire(auto('2026-11-27'), 2), RT.retire(auto('2026-11-28'), 2),
+    {...RT.retire({...auto('2026-11-27'), id:RT.restoreId('2026-11-27', 'song-oom')}, 2), restoreUndone:true, restored:true, restoredRun:'r1'});
+  assert.deepEqual(numbers(hidden, media), plain);
+  // A restored row (source 'recording', >= 1 minute) is a practice session: +4 minutes and +1 session everywhere.
+  const restored = structuredClone(db);
+  restored.practices.push({...auto('2026-11-27'), id:RT.restoreId('2026-11-27', 'song-oom'), restored:true, restoredRun:'r1'});
+  const r = numbers(restored, media);
+  assert.deepEqual([r.period.minutes, r.period.count], [plain.period.minutes + 4, plain.period.count + 1]);
+  assert.deepEqual([r.weekly[0], r.weekly[1], r.done[0], r.done[1], r.me[0]], [plain.weekly[0] + 4, plain.weekly[1] + 1, plain.done[0] + 4, plain.done[1] + 1, plain.me[0] + 4]);
+  assert.equal(r.home[0], plain.home[0] + 4);
+});
