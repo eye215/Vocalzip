@@ -257,7 +257,8 @@ function unlinkRecording(db,goalId,mediaId,{now=Date.now(),drop=false}={}){
 /* 녹음 자동으로 묶기 (2026-11-29). A take of a song saved today joins today's goal for that song (linkRecording: no
  * check, no time), unless it is already linked to a record. Pure: the app passes what it knows. */
 const strs=v=>(Array.isArray(v)?v:[]).map(String);
-const autoTimeRow=p=>String(p?.id||'').startsWith('rec-time:')&&p.practiceTimeSource==='recording';
+// Also the restored rows of 지난 녹음 복구 ('rec-time-r:', app/recording-time-model.js): they count a take's length too.
+const autoTimeRow=p=>/^rec-time(-r)?:/.test(String(p?.id||''))&&p.practiceTimeSource==='recording';
 /** Recording ids already linked to a record: a goal's 수행 기록 (performance.mediaIds) or a practice row (연습 기록,
  * 오늘의 연습, a goal's row, an import's row). The automatic 곡 녹음 → 연습 시간 rows ('rec-time:…') only count a take's
  * length and are not a link. except: a goal id whose own record and row are left out. held: ids linked outside the data

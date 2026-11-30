@@ -148,8 +148,10 @@ VZ.recPracticeBlock = (card, {songId, date, mediaId}) => {
       // The take's automatic row (app/recording-time-model.js) gives way in the same change: time entered for the song
       // that day is the only time that counts. Left to recording-time.js alone, it stayed until the recordings list was
       // read in full (never, while the cloud list failed) and the song showed both (1.0 walkthrough, 2026-11-24).
-      const auto = (window.VzipRecordingTime?.PREFIX || 'rec-time:') + date + ':' + songId;
-      d.practices = d.practices.filter(p => !(p?.id === auto && p.practiceTimeSource === 'recording'));
+      // Kept as a 0-minute retired row, never removed: a removal is a tombstone and reads as the person's own deletion,
+      // so the row could not come back (hotfix 2026-11-30, app/recording-time-model.js).
+      const RT = window.VzipRecordingTime, autos = [RT?.autoId?.(date, songId) || 'rec-time:' + date + ':' + songId, RT?.restoreId?.(date, songId)].filter(Boolean);
+      d.practices = d.practices.map(p => p && autos.includes(p.id) && p.practiceTimeSource === 'recording' && RT?.retire ? RT.retire(p) : p);
     }, {silent:true});   // silent: a render would replace this saved-take card
     if (!ok) return;
     VZ.recordingTime?.run?.();   // the take's automatic row gives way to the time written now
@@ -420,7 +422,9 @@ VZ.practiceSource = p => {
 };
 /** A step of 오늘의 연습 whose time moved into its goal's record when the goal was ticked: it holds nothing of its own
  * (0 minutes, no recording) and only repeats a row shown elsewhere. Lists leave it out; the stored row stays. */
-VZ.practiceHidden = p => !!p?.practiceSetId && !(VZ.practiceMinutes(p) > 0) && !(p.mediaIds || []).length &&
+VZ.practiceHidden = p => window.VzipRecordingTime?.retired?.(p) && !(VZ.practiceMinutes(p) > 0) ||
+  // An automatic recording-time row with nothing to count (retired, app/recording-time-model.js): machine bookkeeping.
+  !!p?.practiceSetId && !(VZ.practiceMinutes(p) > 0) && !(p.mediaIds || []).length &&
   // A set's run row that keeps an AI 청취 코멘트 is shown: the comment is read in its detail.
   !(Array.isArray(p.dailySet?.items) && p.dailySet.items.some(x => x && typeof x.aiCoach === 'string' && x.aiCoach.trim()));
 VZ.practiceRow = (p, opts) => {
@@ -893,7 +897,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
     const signature = (list, n) => [(VZ.song(s.id) || s).title, list.length, ...list.slice(0, n).map(m => { const record = linked(m); return VZ.mediaRow(m) + (record ? record.kind + record.date : ''); })].join(SEP);
     const draw = () => {
       const db = VZ.db;
-      practices = db.practices.filter(p => p.songId === s.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      practices = db.practices.filter(p => p.songId === s.id && !VZ.practiceHidden?.(p)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       lessons = db.lessons.filter(l => VZ.lessonSongIds(l).includes(s.id) || l.songFeedback?.[s.id]).sort((a, b) => VZ.lessonSort(b, a));
       const tasks = db.assignments.filter(t => VZ.taskSongId(t) === s.id);
       const minutes = VZ.sumMinutes(VZ.timeEntries(media).filter(e => e.songId === s.id && !e.training));
