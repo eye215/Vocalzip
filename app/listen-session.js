@@ -38,7 +38,7 @@ document.body.appendChild(audio);
 const SILENCE = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 function unlock() { if (audio.getAttribute('src')) return; audio.src = SILENCE; audio.play().catch(() => {}); }
 const sources = new Map();   // take id → Promise<{url, revoke}>
-const srcOf = item => { if (!sources.has(item.id)) sources.set(item.id, M.src(item).catch(error => { sources.delete(item.id); throw error; })); return sources.get(item.id); };
+const srcOf = item => { if (!sources.has(item.id)) sources.set(item.id, (M.playSrc || M.src)(item).catch(error => { sources.delete(item.id); throw error; })); return sources.get(item.id); };
 function release(keep) {
   for (const [id, p] of sources) if (!keep.has(id)) { sources.delete(id); p.then(s => { if (s.revoke) URL.revokeObjectURL(s.url); }, () => {}); }
 }

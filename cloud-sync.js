@@ -866,16 +866,21 @@ async function unlinkCloudMedia(owner,id){
  }
  throw Error('기록이 다른 기기에서 수정 중이에요. 삭제를 다시 시도해 주세요.');
 }
-function mediaDeleteTargets(row,owner){
+function mediaDeleteTargets(row,owner,id=row?.metadata?.id){
  const current=row?.metadata||{},old=current.storageProvider==='r2'?(current.legacyStorage||{}):current;
  const paths=old.storageVersion===2?VzipChunks.validate(old).parts.map(x=>x.path):(old.path?[old.path]:[]);
  if(paths.some(path=>!path.startsWith(owner+'/')||path.includes('..')))throw Error('다른 계정의 파일은 삭제할 수 없어요.');
  const r2Key=current.storageProvider==='r2'?current.r2Key:'';
  if(r2Key&&(!r2Key.startsWith('u/'+owner+'/')||r2Key.includes('..')))throw Error('다른 계정의 파일은 삭제할 수 없어요.');
- return {paths,r2Key};
+ // 양쪽 귀로 고친 파일 (app/one-side.js): the copy lives under its own id (<id>-both) and goes with its recording.
+ const copy=current.playback&&typeof current.playback==='object'?String(current.playback.r2Key||''):'';
+ const copyKey=copy&&copy.startsWith('u/'+owner+'/'+id+'-both/')&&!copy.includes('..')&&copy!==r2Key?copy:'';
+ return {paths,r2Key,copyKey};
 }
 async function cleanupCloudMedia(row,owner,id,guard,unlink=null){
- const {paths,r2Key}=mediaDeleteTargets(row,owner);guard();
+ const {paths,r2Key,copyKey}=mediaDeleteTargets(row,owner,id);guard();
+ // The copy first: if it cannot be removed, nothing of the original is touched and the delete can be tried again.
+ if(copyKey){await window.VzipR2.remove(copyKey);guard();}
  if(r2Key){await window.VzipR2.remove(r2Key);guard();}
  if(paths.length){const {error}=await client.storage.from('vocal-recordings').remove(paths);if(error)throw error;guard();}
  if(unlink){await unlink();guard();}

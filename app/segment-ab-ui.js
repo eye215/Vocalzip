@@ -19,7 +19,7 @@ async function play(m,host,start,end){
  const token=serial;
  host.textContent='파일을 여는 중…';
  try{
-  const source=await M.src(m);
+  const source=await (M.playSrc||M.src)(m);
   if(token!==serial||!host.isConnected){
    if(source.revoke)URL.revokeObjectURL(source.url);
    return;

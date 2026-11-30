@@ -24,7 +24,11 @@
  *            player is M.player's plain <audio> element, so it keeps playing with the screen off. The lock screen is
  *            shared with 듣고 고르기 (app/listen-session.js) through VZ.mediaSessionOwner: a running session there is
  *            not taken over by just opening this screen (only by playing here), and leaving clears only what is ours.
- * No data shape is new: every change goes through VZ.editMedia, VZ.recordingMenu, VZ.saveRecordingSong, M.remove. */
+ *   양쪽 귀  (2026-11-30, app/one-side.js) a take known to play in one ear only shows "한쪽 귀로만 들려요 · 양쪽으로
+ *            고치기" under the player; a fixed one "양쪽 귀로 고친 파일로 들어요 · 원본으로 듣기". Not known yet: a quiet
+ *            "한쪽 귀로만 들리면 · 확인하기" under 자세히 (reads the file only).
+ * Every change goes through VZ.editMedia, VZ.recordingMenu, VZ.saveRecordingSong, M.remove, and (양쪽 귀) the take's own
+ * `playback` reference through M.savePlayback; the original file is never changed. */
 (() => {
 'use strict';
 const VZ = window.VZ, M = VZ?.media;
@@ -108,6 +112,7 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
           '<button type="button" class="vz-recd-skip" data-recd-next aria-label="다음 녹음"><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
         '</div>' +
         '<div class="vz-recd-engine" data-recd-engine></div>' +
+        '<div class="vz-oneside" data-recd-side hidden></div>' +
         '<button type="button" class="vz-recd-rating" data-recd-rating></button>' +
         '<p class="vz-recd-review" data-recd-review hidden></p>' +
         '<div class="vz-recd-goal" data-recd-goal hidden></div>' +
@@ -115,6 +120,7 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
       '<section class="vz-recd-card" data-recd-analysis aria-labelledby="vz-recd-analysis-title"><div data-recd-analysis-body></div>' +
         '<details class="vz-recd-more" data-recd-ana-more hidden><summary class="vz-recd-more-row"><span><strong>자세히</strong><small>음높이 곡선 · 측정값 · 방식별 비교</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary>' +
           '<div class="vz-recd-ana" data-recd-ana></div></details>' +
+        '<div class="vz-oneside-quiet" data-recd-sidecheck hidden></div>' +
       '</section>' +
       '<nav class="vz-recd-card vz-recd-rows" data-recd-rows aria-label="이 녹음과 연결된 곳"></nav>';
     const $ = s => host.querySelector(s);
@@ -307,14 +313,20 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
       box.querySelector('[data-recd-practice]')?.addEventListener('click', e => VZ.practiceDetail(e.currentTarget.dataset.recdPractice));
       box.querySelector('[data-recd-move]')?.addEventListener('click', move);
     };
-    const paint = () => { if (!host.isConnected) return; paintMain(); paintGoal(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); if (ours()) { lockMeta(); lockHandlers(); } };
-    /** After an edit made here or elsewhere: read the recording again and redraw (the player keeps playing). */
+    let side = null;   // 한쪽 귀로만 들려요 · 양쪽으로 고치기 (app/one-side.js)
+    const paint = () => { if (!host.isConnected) return; paintMain(); paintGoal(); paintAnalysis(); paintRows(); paintTime(); paintPlay(); side?.paint(); if (ours()) { lockMeta(); lockHandlers(); } };
+    /** After an edit made here or elsewhere: read the recording again and redraw (the player keeps playing; when the
+     * take's both-ears copy was switched on or off, it goes on from the same point with the other file). */
     const reread = async () => {
       list = await M.list().catch(() => list);
       if (!host.isConnected) return;
-      const fresh = list.find(m => String(m.id) === String(item.id));
-      if (fresh) item = fresh; paint();
+      const fresh = list.find(m => String(m.id) === String(item.id)), was = JSON.stringify(item.playback || null);
+      if (fresh) item = fresh;
+      if (JSON.stringify(item.playback || null) !== was) player?.reload?.(item);
+      paint();
     };
+    side = VZ.oneSide?.wireTake({row:$('[data-recd-side]'), quiet:$('[data-recd-sidecheck]'), get:() => item, reread}) || null;
+    cleanup.push(() => side?.stop());
 
     /* ----- actions (all existing) ----- */
     async function analyze() {

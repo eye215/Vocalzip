@@ -669,7 +669,7 @@ function paintPhrases(s){
       const seg=found[Number(b.dataset.weakPlay)],box=out.querySelector('[data-weak-player]');
       stopWeak(s);const token=s.weakToken;box.textContent='파일을 여는 중…';
       try{
-        const src=await M.src(item);
+        const src=await (M.playSrc||M.src)(item);
         if(token!==s.weakToken||s.dead||!box.isConnected){if(src.revoke)URL.revokeObjectURL(src.url);return;}
         const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.src=src.url;audio.setAttribute('aria-label','확인 구간 듣기');
         s.weakAudio={audio,revoke:src.revoke?()=>URL.revokeObjectURL(src.url):null};box.replaceChildren(audio);
