@@ -1,5 +1,8 @@
 const {test,expect}=require('@playwright/test');
 require('./legacy-session-mode.cjs')(test);
+// T1-23: legacy.html is read only by default. This suite tests the old v5 screen's own save code, so it opts back in
+// (nothing shipped sets VZIP_LEGACY_WRITABLE). tests/legacy-readonly.spec.cjs checks the read-only default.
+test.beforeEach(async ({context}) => { await context.addInitScript(() => { window.VZIP_LEGACY_WRITABLE = true; }); });
 // Let context.route answer the worker's own requests too (Chromium), as tests/offline-shell.spec.cjs does. Without it
 // the worker's part requests leave the test and fail ("Failed to fetch") wherever the variable is not set outside.
 process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS='1';

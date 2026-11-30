@@ -56,10 +56,14 @@ const scope=window.VzipAccountScope={
   const cloudIds=new Set(baseline.mediaIds);
   if(data){
    const legacy=JSON.parse(data), current=JSON.parse(storage.getItem('vocal-zip_mvp_v1')||'{}');
-   for(const k of ['categories','songs','lessons','assignments','practices','comparisonReports','performances','journals','conditions','discoveries','skillRatings','issues']){
+   // Every synced list (data-merge.js COLLECTIONS). Until T1-09 only the first seven were copied, so goals, plans,
+   // score marks and reports made before the account split stayed behind. Ids that already exist here, in the cloud or
+   // as a tombstone are never copied over; the source is never changed.
+   for(const k of ['categories','songs','lessons','assignments','practices','comparisonReports','performances','dailyGoals','practicePlans','videoFeedback','scoreAnnotations','monthlyGrowthReports','monthlyAiReports','overallAiReports','vocalPlanReports','journals','conditions','discoveries','skillRatings','issues']){
     current[k] ||= [];const ids=new Set(current[k].map(x=>String(x.id))),remoteIds=new Set((baseline.payload[k]||[]).map(x=>String(x.id)));
     const deleted=new Set([...(current.deleted?.[k]||[]),...(legacy.deleted?.[k]||[]),...(baseline.payload.deleted?.[k]||[])].map(String));
-    for(const row of legacy[k]||[]){
+    for(const row of Array.isArray(legacy[k])?legacy[k]:[]){
+     if(!row||row.id==null)continue;
      if(row.ownerId&&row.ownerId!==owner){summary.conflicts++;continue;}
      if(deleted.has(String(row.id)))continue;
      if(remoteIds.has(String(row.id))){summary.conflicts++;continue;}

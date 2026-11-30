@@ -253,6 +253,31 @@ test('legacy import skips IDs already in cloud and cloud tombstones even without
  expect(result.summary.records).toBe(0);expect(result.summary.files).toBe(0);expect(result.summary.conflicts).toBe(2);expect(result.songs).toEqual([]);expect(result.files).toEqual([]);expect(result.source).toBe(true);
 });
 
+test('T1-09: legacy copy covers all 20 synced lists, copies only new ids, never overwrites and never changes the source',async({page})=>{
+ await setup(page);await expect(page.locator('#vzip-auth-screen')).toBeHidden();
+ const result=await page.evaluate(async()=>{
+  const kinds=['categories','songs','lessons','assignments','practices','comparisonReports','performances','dailyGoals','practicePlans','videoFeedback','scoreAnnotations','monthlyGrowthReports','monthlyAiReports','overallAiReports','vocalPlanReports','journals','conditions','discoveries','skillRatings','issues'];
+  const legacy={deleted:{}};
+  for(const k of kinds)legacy[k]=[{id:k+'-new',note:'이전 '+k},{id:k+'-here',note:'이전 판'},{id:k+'-cloud',note:'이전 판'},{id:k+'-gone',note:'지워진 것'}];
+  // The current account already has the -here rows (edited here), the cloud has -cloud, and -gone is a cloud tombstone.
+  const current={songs:[],lessons:[],practices:[],assignments:[],categories:[]};
+  for(const k of kinds)current[k]=[{id:k+'-here',note:'현재 계정 판'}];
+  const cloud={deleted:{}};for(const k of kinds){cloud[k]=[{id:k+'-cloud',note:'서버 판'}];cloud.deleted[k]=[k+'-gone'];}
+  VzipAccountScope.storage.setItem('vocal-zip_mvp_v1',JSON.stringify(current));
+  localStorage.setItem('vocal-zip_mvp_v1',JSON.stringify(legacy));
+  window.vzipAccountImportBaseline=async()=>({payload:cloud,mediaIds:[]});
+  const before=localStorage.getItem('vocal-zip_mvp_v1');
+  const first=await VzipAccountScope.importLegacy(),second=await VzipAccountScope.importLegacy();
+  const after=JSON.parse(VzipAccountScope.storage.getItem('vocal-zip_mvp_v1'));
+  const per={};for(const k of kinds)per[k]=after[k].map(x=>x.id+':'+x.note);
+  return{first,second,per,source:localStorage.getItem('vocal-zip_mvp_v1')===before,kinds};
+ });
+ expect(result.source).toBe(true);
+ for(const k of result.kinds)expect(result.per[k],k).toEqual([k+'-here:현재 계정 판',k+'-new:이전 '+k]);
+ expect(result.first.records).toBe(20);
+ expect(result.second.records).toBe(0);
+});
+
 test('revoked JWT stays locked; fresh authentication waits for pending recording protection',async({page})=>{
  await setup(page);await expect(page.locator('#vzip-auth-screen')).toBeHidden();
  await page.evaluate(()=>{
