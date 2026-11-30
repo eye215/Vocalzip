@@ -452,6 +452,18 @@ test('the comfortable range is asked once when nothing is known, and kept', asyn
   await expect(run(page)).toHaveAttribute('data-state', 'doing');
 });
 
+test('before the comfortable range is known, 음 따라 부르기 already says the seconds of the step reached (3초 under 음정 2단계)', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({settings:{}, practicePlans:[{id:'daily-set-prefs', kind:'daily-set-prefs', v:1, replace:{}, off:{'ear-scale':true},
+    groupsOff:{loosen:true, breath:true, voice:true, rhythm:true, song:true, 'voice-check':true}}]}));
+  await start(page);
+  await skipTo(page, 'hold');
+  await expect(sub(page)).toHaveText('처음 한 번만, 편한 음 높이를 물어봐요');
+  // The run's own line (D.adapt with L.EASE), not the catalogue's 4초.
+  await expect(say(page)).toHaveText('들린 음을 “아~”로 3초 동안 이어요');
+  expect(D.exercise('ear-follow').text).toBe('들린 음을 “아~”로 4초 동안 이어요');
+});
+
 test('편집: ONE screen — a built-in row says which exercises take turns or rests its group, 연습 추가 puts it back; kept as the one 고르기 row', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   // (A goal on the next day keeps that day's once-a-day goal prompt closed.)

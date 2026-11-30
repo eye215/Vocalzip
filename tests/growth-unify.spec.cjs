@@ -356,7 +356,8 @@ test('요약: 주 · 월 · 전체 as a period control smaller than the tabs, wi
   await period(page, 'month');
   await expect(page.locator('[data-gm-report="month"] .growth-metrics [data-growth-metric]')).toHaveCount(6);
   await period(page, 'week');
-  await expect(page.locator('[data-gm-report="week"] [data-ws-minutes]')).toBeVisible();
+  // This week's report: its summary, or the empty-week card on a Monday with nothing yet (the test runs on the real date).
+  await expect(page.locator('[data-gm-report="week"] [data-ws-minutes], [data-gm-report="week"] [data-ws-empty]').first()).toBeVisible();
   await expect(page.locator('[data-growth-mode], [data-growth-select], [data-ws-tab], .growth-weekly-tab, .ws-week')).toHaveCount(0);
   await expect(page.locator('.gm-rp-tabs')).toHaveCount(1);                    // the page's own 주 · 월 · 전체
 });

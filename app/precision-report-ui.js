@@ -4,6 +4,15 @@ const SECTIONS=[['overview','종합'],['transition','전환 징후'],['resonance
 const TASKS={song:'일반 녹음',sustain:'지속음',vowel:'모음',steady:'일정 음높이',dynamic:'점층·점감',vibrato:'비브라토',level:'음량별 발성','siren-up':'상행 사이렌','siren-down':'하행 사이렌'};
 const explain=key=>({'source-not-clean':'반주 없는 목소리인지 확인되지 않았어요','clipping':'클리핑된 구간이 있어요','too-short':'측정 구간이 짧아요','few-voiced-frames':'유효한 유성음이 부족해요','low-pitch-confidence':'음높이 검출 신뢰도가 부족해요','h1h2-not-formant-corrected':'H1-H2는 포먼트 보정 전이에요','cpp-not-praat-cpps':'케프스트럼 값은 Praat CPPS와 단위가 달라요','no-physiological-inference':'접촉률·근육·후두 위치를 직접 측정하지 않아요','separation-artifacts-unquantified':'분리 과정의 음향 왜곡을 정량 검증하지 못했어요','limited-spectral-bandwidth':'원본의 분석 주파수 범위가 좁아요','uncalibrated-research-algorithms':'실제 음성 데이터에서 추가 검증이 필요한 연구용 계산이에요','version-mismatch':'분석 버전이 달라요','parameters-mismatch':'분석 설정이 달라요','scope-mismatch':'분석 구간이 달라요','pitch-mismatch-or-missing':'음높이가 다르거나 측정되지 않았어요','level-mismatch-or-missing':'상대 음량이 다르거나 측정되지 않았어요','owner-mismatch-or-missing':'서로 다른 계정이에요','task-mismatch-or-missing':'과제가 다르거나 지정되지 않았어요','vowel-mismatch-or-missing':'모음이 다르거나 지정되지 않았어요','environment-mismatch-or-missing':'마이크·녹음 환경이 다르거나 지정되지 않았어요','loudness-mismatch-or-missing':'발성 음량 조건이 달라요'})[key]||'이 측정값은 추가 검증과 조건 확인이 필요해요';
 let request=0,controller=null,aiController=null;
+/** What 측정 수치로 AI 해석 sends (R.evidence's payload), said before anything goes. */
+function sendText(p){
+ const names=[...new Set(p.measurements.map(m=>R.LABELS[m.key]||m.key))].join('·'),ch=p.comparison;
+ return '보내기를 눌렀을 때만 아래 내용을 AI 서버로 보내요.\n'+
+  '· 이 측정의 수치 '+p.measurements.length+'개 — '+names+' (값·단위·신뢰도)\n'+
+  '· 이전 측정과 비교: '+(ch.state==='comparable'&&ch.changes.length?'변화 '+ch.changes.length+'개 (이전·현재 값과 차이)':'비교 보류')+'\n'+
+  '· 측정 조건(과제·모음·녹음 출처)과 측정 한계'+(p.transitionCandidates.length?'\n· 전환 징후 후보 '+p.transitionCandidates.length+'곳 (시각·음높이·변화량)':'')+'\n'+
+  '음원·파일명은 보내지 않아요. 계정 권한과 API 사용량 조건이 적용돼요.';
+}
 const caret='<i class="ph ph-caret-down" aria-hidden="true"></i>',sel=html=>'<span class="pr-select">'+html+caret+'</span>';
 const panel=(title,body)=>'<section class="pr-card"><h2>'+e(title)+'</h2>'+body+'</section>';
 function metrics(result,keys){return '<dl class="pr-grid">'+keys.map(k=>'<div><dt>'+e(R.LABELS[k])+'</dt><dd><strong>'+value(result.metrics?.[k])+'</strong><p class="pr-meta">'+e(({high:'높음',medium:'보통',low:'낮음',withheld:'측정 보류'})[result.metrics?.[k]?.confidence]||'측정 보류')+'</p></dd></div>').join('')+'</dl>';}
@@ -66,6 +75,8 @@ async function mount(host,query){
     if(window.VZIP_PRECISION_COACH_ENABLED===false)throw Error('이 기기에서 AI 해석이 꺼져 있어요. 측정 결과는 계속 볼 수 있어요.');
     const payload=R.evidence(r,previous);if(!payload.measurements.length)throw Error('해석할 유효한 측정값이 없어요.');
     const token=await window.vzipCloudAccessToken?.();if(!token)throw Error('로그인을 확인해 주세요.');
+    // Anything sent to AI asks first (as 월간·전체 AI 종합 do): 취소 sends nothing.
+    status.textContent='';if(!await V.confirm('측정 수치로 AI 해석 받기',sendText(payload),{ok:'보내기'})||!alive())return;
     status.textContent='측정값을 바탕으로 해석하고 있어요.';
     aiController=new AbortController();const res=await fetch('https://chxnbtiyuyhiywzeshis.supabase.co/functions/v1/vzip-precision-coach',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(payload),signal:aiController.signal});const data=await res.json();if(!res.ok)throw Error(data.error||'AI 해석 실패');
     const checked=R.validateAI(data,payload);if(!alive())return;host.querySelector('[data-pr-ai-output]').textContent=checked.sections.map(s=>s.text).join('\n');status.textContent='측정 근거를 인용한 AI 해석이에요. 수치는 위의 원래 측정값을 확인해 주세요.';

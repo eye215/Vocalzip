@@ -423,6 +423,44 @@ test('“타” 따라 하기: listen a bar, say it back; onsets ±20 ms around 
   await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 3단계쯤');
 });
 
+test('“타” 따라 하기: 잘 맞췄어요 after a round follows the next 리듬 step (0단계 → 1단계: 0.12초 · 70 %)', async ({page}) => {
+  test.setTimeout(90000);
+  /** One round with the round's measure fixed (the onset finding itself is checked in the test above). */
+  async function round(value, hit) {
+    await page.evaluate(([value, hit]) => { VzipDailyMeasure.rhythmRound = (frames, tl) => ({level:tl.level, bpm:tl.bpm, value, hit, matched:3, n:4, offset:0, method:'median'}); }, [value, hit]);
+  }
+  const step = n => ({id:'skill-step:rhythm:' + n, kind:'skill-step', v:1, area:'rhythm', step:n, earned:day(15), days:[], created:1});
+  // 0단계: the next step asks 0.12초 and 70 % — 100 ms with 75 % is 잘 맞췄어요 (it was 조금씩 맞춰 가요 at 80 ms · 80 %).
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({practicePlans:[prefs('rhythm')]}));
+  await startWithMic(page, 'rhythm');
+  await round(100, 75);
+  await elapse(page, M.roundTimeline(M.rhythmPlan(0)[0]).end + 1);
+  await expect(word(page)).toHaveText('잘 맞췄어요');
+  await expect(sub(page)).toHaveText('박자와 100 ms · 3 / 4개');
+  // …and 130 ms is past it.
+  await round(130, 75);
+  await elapse(page, 1.6 + M.roundTimeline(M.rhythmPlan(0)[1]).end + 1);
+  await expect(word(page)).toHaveText('조금씩 맞춰 가요');
+});
+test('“타” 따라 하기: with 리듬 2단계 earned, 잘 맞췄어요 asks what 3단계 asks (0.04초 · 80 %)', async ({page}) => {
+  test.setTimeout(90000);
+  async function round(value, hit) {
+    await page.evaluate(([value, hit]) => { VzipDailyMeasure.rhythmRound = (frames, tl) => ({level:tl.level, bpm:tl.bpm, value, hit, matched:3, n:4, offset:0, method:'median'}); }, [value, hit]);
+  }
+  const step = n => ({id:'skill-step:rhythm:' + n, kind:'skill-step', v:1, area:'rhythm', step:n, earned:day(15), days:[], created:1});
+  // The same 100 ms that 0단계 calls 잘 맞췄어요 is not, here.
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({practicePlans:[prefs('rhythm'), step(1), step(2)]}));
+  await startWithMic(page, 'rhythm');
+  await round(100, 75);
+  await elapse(page, M.roundTimeline(M.rhythmPlan(2)[0]).end + 1);
+  await expect(word(page)).toHaveText('조금씩 맞춰 가요');
+  await round(35, 85);
+  await elapse(page, 1.6 + M.roundTimeline(M.rhythmPlan(2)[1]).end + 1);
+  await expect(word(page)).toHaveText('잘 맞췄어요');
+});
+
 test('롱톤 비브라토: straight for 4 s, vibrato on the cue at two pitches — the rate and width are read live and kept', async ({page}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width:390, height:844});
