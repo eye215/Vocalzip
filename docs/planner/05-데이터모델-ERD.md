@@ -20,9 +20,9 @@
 | 재사용 | `dailyGoals` | payload | 바꾸지 않음(숙제 목표 `source:'homework'`) |
 | 확장 | `songs[].repertoire` | payload | `genre`, `purpose`, `targetEventIds` |
 | 확장 | `practices` | payload | `segment`, `checklist`, `pointIds`, `mergedInto`, `mergedFrom` |
-| 확장 | `practicePlans` | payload | `week:` 필드 추가, `month:`·`year:`·`identity` 새 행 |
+| 확장 | `practicePlans` | payload | `week:` 필드 추가(`restDays`·`loadApplied` 포함), `month:`·`year:`·`identity`·`planner-prefs` 새 행 |
 | 확장 | `scoreAnnotations` kind `score-point` | payload | `rank`, `severity`, `issueId`, 곡·마디 선택 (숙제 연결 필드 없음) |
-| 확장 | `assignments` | payload | `pointId` (지적 ↔ 숙제 연결은 여기에만) |
+| 확장 | `assignments` | payload | `pointId` (지적 ↔ 숙제 연결은 여기에만), `doneWhen` (완료 조건, FR-HW-07) |
 | 확장 | `performances` | payload | `kind` |
 | 신규 | `journals` | payload | 하루 일지 |
 | 신규 | `conditions` | payload | 컨디션 |
@@ -31,7 +31,7 @@
 | 신규 | `issues` | payload | kind `issue`, `solution`, `status` |
 | 신규(최상위 키) | `appFloor` | payload | 최소 앱 버전 표시(FR-X-02) |
 
-**저장하지 않는 것**(모두 읽을 때 계산): 리포트, 달성률, 재현율, 문제의 최초·최근 지적일·횟수, 현재 상태, 컨디션 상관, "최근 n번 레슨에서 언급 없음", 역량 측정값, 하루의 세션 목록.
+**저장하지 않는 것**(모두 읽을 때 계산): 리포트, 달성률, 재현율, 문제의 최초·최근 지적일·횟수, 현재 상태, 컨디션 상관, "최근 n번 레슨에서 언급 없음", 역량 측정값, 하루의 세션 목록, 하루 체크리스트(FR-J-12), 숙제 완료 판정(FR-HW-07), 습관 격자·비율·연속(FR-M-08~10), 연습량 조절 제안(FR-W-10), 역량 기준표(코드 상수)·오늘의 연습 역량 순서(FR-S-07, S-11).
 
 ---
 
@@ -52,6 +52,7 @@ erDiagram
   lessons ||--o{ score_point : "lessonId (발생)"
   score_point }o--o| songs : "songId (선택으로 완화)"
   assignments }o--o| score_point : "pointId (추가, 숙제 쪽에만 저장)"
+  assignments }o--o| songs : "doneWhen.songId (추가)"
   score_point ||--o{ score_point_run : "results[pointId]"
   score_point_run }o--o| media : "recordingId"
   issue ||--o{ score_point : "score_point.issueId (추가)"
@@ -79,6 +80,7 @@ erDiagram
   plan_week }o--o{ assignments : "homeworkTargets[].assignmentId"
   plan_week }o--o{ issue : "issueTargets[].issueId"
   plan_week }o--o{ discovery : "discoveriesTop3"
+  plan_week ||--o{ plan_day : "loadApplied.days (되돌리기용 이전 값)"
   plan_month }o--o{ songs : "focusSongIds"
   plan_month }o--o{ routine : "habits[].routineId"
   plan_month }o--o{ issue : "issueTargets"
@@ -91,7 +93,9 @@ erDiagram
   issue }o--o{ skill_registry : "skillKeys"
 ```
 
-엔티티 이름 대응: `score_point` = `scoreAnnotations` kind `score-point`, `score_point_run` = kind `score-point-run`, `issue`/`solution`/`issue_status` = `issues` kind `issue`/`solution`/`status`, `discovery`/`trial` = `discoveries` kind별, `plan_week`/`plan_month`/`plan_year`/`plan_identity`/`routine`/`routine_change` = `practicePlans`, `daily_goals` = `dailyGoals`, `skill_ratings` = `skillRatings`, `skill_registry` = 코드 상수(FR-X-18), `lesson_recording` = `lessons[].recordings[]`.
+엔티티 이름 대응: `score_point` = `scoreAnnotations` kind `score-point`, `score_point_run` = kind `score-point-run`, `issue`/`solution`/`issue_status` = `issues` kind `issue`/`solution`/`status`, `discovery`/`trial` = `discoveries` kind별, `plan_week`/`plan_day`/`plan_month`/`plan_year`/`plan_identity`/`routine`/`routine_change` = `practicePlans`(`plan_day` = 기존 `day:<날짜>` 하루 목표 행), `daily_goals` = `dailyGoals`, `skill_ratings` = `skillRatings`, `skill_registry` = 코드 상수(FR-X-18), `lesson_recording` = `lessons[].recordings[]`.
+
+`practicePlans` `planner-prefs`(조절 기준, §3.4)는 다른 레코드를 가리키지 않아 그림에 없다. 습관 격자는 `conditions`·`practices`·루틴 목표·`week.restDays`를 날짜로 읽을 뿐 id 참조가 없다(`plan_month`의 `habits[].routineId`만 참조).
 
 `journals`와 `conditions`는 다른 레코드를 id로 가리키지 않는다. 같은 날짜(`date`)로 그날 기록을 **읽어서** 모은다(00 §2: 세션 목록을 저장하지 않음).
 
@@ -163,9 +167,17 @@ repertoire: {
   skillTargets?: {skillKey: string, text: string /*≤80*/}[],  // ≤5
   discoveriesTop3?: string[],                             // 'discovery:…' | 'sol:…' ≤3
   reflection?: {good?: string, hard?: string, next?: string},  // 합계 ≤1,000
-  nextWeek?: string                                       // ≤300
+  nextWeek?: string,                                      // ≤300
+  restDays?: YMD[],                                       // 계획한 쉬는 날 ≤3 (FR-W-13)
+  loadApplied?: {                                         // 조절 제안 적용 기록, 되돌리기용 (FR-W-11)
+    at: ms, option: 'a'|'b',
+    weekTarget?: {before: number|null, after: number},    // (b)일 때만
+    days: {date: YMD, before: number|null, after: number}[]   // ≤7, `day:<date>.targetMinutes`
+  }
 }
 ```
+
+**하루 `day:<YMD>`** (기존 행, 모양 그대로 — `{id, period:'day', date, targetMinutes}`). 조절 제안 적용(FR-W-11)이 이 형식으로만 쓴다.
 
 **월 `month:<YYYY-MM>`** (신규 행, 같은 모양 규약)
 
@@ -175,7 +187,11 @@ repertoire: {
   keyGoal?: string /*≤200*/, focusSongIds?: string[] /*≤8*/,
   targetMinutes?: number, targetCount?: number,
   issueTargets?: {issueId: string, times: number}[],
-  habits?: {id: string, title: string /*≤40*/, routineId?: string, derived?: 'practiced'|'condition'}[],  // ≤6
+  habits?: {id: string, kind: 'sleep'|'water'|'stretch'|'practice'|'rest'|'routine',
+           title?: string /*≤40*/, target?: number, routineId?: string}[],  // ≤6 (FR-M-08)
+  // target: sleep 시간(기본 7, 0.5 단위 4–12), water 잔(기본 8, 1–20), rest 주당 쉬는 날(기본 1, 0–3),
+  //         practice는 1분 고정(D2), stretch·routine은 없음. routineId는 kind 'routine'만.
+  // habits가 없으면 기본 5개(sleep·water·stretch·practice·rest)를 보이되 저장하지 않는다.
   reflection?: {good?: string, hard?: string, next?: string},   // 합계 ≤2,000
   nextMonth?: string /*≤300*/
 }
@@ -205,7 +221,27 @@ repertoire: {
 }
 ```
 
-- 읽는 쪽 안전: 기존 `practicePlans` 독자는 모두 `kind`/`period`/고정 id로 거른다(`student-home-model.js:55 target`, `goal-routines.js:34`, `growth-next-model.js:262`, `levels-model.js:132` 등). `period:'month'`, `kind:'year-goal'|'identity'`는 어느 독자에도 걸리지 않는다.
+**조절 기준 `planner-prefs`** (신규 행, 계정당 1개 — FR-W-12)
+
+```ts
+{
+  id: 'planner-prefs', kind: 'planner-prefs',
+  load?: {
+    lesson?: 'light'|'review'|'none',     // 기본 'light' (당일 0.5)
+    rehearsal?: number,                   // 리허설 당일·전날 배율 0–1, 기본 0.5
+    showBeforeDays?: 0|1|2|3,             // 목 아끼기 날 수, 기본 2
+    showBefore?: number,                  // 목 아끼기 배율, 기본 0.3
+    showDay?: number,                     // 공연·오디션 당일, 기본 0.2
+    showAfter?: 'rest'|'light'|'none',    // 다음 날, 기본 'rest'
+    light?: number,                       // 컨디션 light 배율, 기본 0.5
+    cap?: number                          // 하루 상한 배율 1.2–2.0, 기본 1.5
+  }                                        // 컨디션 rest·계획한 쉬는 날 = 0 고정(칸 없음)
+}
+```
+
+- `settings`(통째 LWW, asis/01 R-6)에 두지 않고 결정적 id 한 행으로 둔다(기존 `daily-set-prefs`와 같은 방식). 행이 없으면 기본값을 읽고 저장하지 않는다.
+
+- 읽는 쪽 안전: 기존 `practicePlans` 독자는 모두 `kind`/`period`/고정 id로 거른다(`student-home-model.js:55 target`, `goal-routines.js:34`, `growth-next-model.js:262`, `levels-model.js:132` 등). `period:'month'`, `kind:'year-goal'|'identity'|'planner-prefs'`는 어느 독자에도 걸리지 않는다.
 - `practicePlans`는 `EDIT_BEATS_DELETE` 대상이다: 지운 계획을 다른 기기가 나중에 고치면 되살아난다(계획에는 허용, asis/01 F-8).
 
 ### 3.5 `scoreAnnotations` kind `score-point` = 지적 발생 (확장)
@@ -232,13 +268,21 @@ repertoire: {
 
 ```ts
 assignments: { /* 기존 id, lessonId, lessonIds, title, status, songId, startDate, dueDate, created, doneAt?, source? */
-  pointId?: string }                   // 'point:<uuid>'
+  pointId?: string,                    // 'point:<uuid>'
+  doneWhen?: {                         // 완료 조건 (FR-HW-07). 횟수는 week.homeworkTargets[].times
+    minMinutes?: number,               // 세션당 최소 분 1–120 (없으면 1)
+    songId?: string,                   // 없으면 숙제 songId
+    measures?: {from: number, to: number},
+    metric?: {key: 'intonation.meanAbsCents'|'intonation.within20'|'stability.wobbleCents',
+              op: '<='|'>=', value: number},
+    note?: string                      // ≤80, 앱이 판단할 수 없는 조건 → 항상 사용자에게 묻는다
+  } }
 performances: { /* 기존 id, ownerId, title, start, end, status, venue, company, role, casting, team, memo,
                    sessions[], songLinks[], assets[] */
   kind?: 'performance'|'audition'|'rehearsal'|'event' }   // 없으면 'performance'로 읽음
 ```
 
-- `views-lessons.js` 숙제 편집은 필드를 하나씩 바꿔 모르는 필드를 보존한다(`:76-80`). `repertoire-model.js performance()`는 `{...old, ...values}`로 보존한다.
+- `views-lessons.js` 숙제 편집은 필드를 하나씩 바꿔 모르는 필드를 보존한다(`:76-80`). 옛 앱은 `doneWhen`을 보존만 하고 판정하지 않는다(완료는 어차피 수동 체크). `repertoire-model.js performance()`는 `{...old, ...values}`로 보존한다.
 
 ### 3.7 `journals[]` (신규)
 
@@ -262,11 +306,14 @@ performances: { /* 기존 id, ownerId, title, start, end, status, venue, company
   throat?: 1|2|3|4|5,                  // 목 상태 (얼굴 5개; 단어는 voice-check RATINGS와 같음)
   sleepHours?: number /*0–24, 0.5 단위*/, sleepQuality?: 1|2|3|4|5,
   meal?: 'none'|'light'|'normal'|'heavy', mealHoursBefore?: number /*0–12*/,
-  waterCups?: number /*0–20*/,
+  water?: number /*0–20 잔*/,          // 습관 '수분' (FR-C-09)
   stress?: 1|2|3|4|5, fatigue?: 1|2|3|4|5, dryness?: 1|2|3|4|5, voiceFatigue?: 1|2|3|4|5,
   tension?: {neck?: 0|1|2|3, jaw?: 0|1|2|3, tongue?: 0|1|2|3, shoulder?: 0|1|2|3},
   voiceUseYesterday?: 'low'|'normal'|'high', exerciseYesterdayMin?: number,
-  humidity?: number /*0–100*/, warmupMin?: number,
+  humidity?: number /*0–100*/,
+  warmup?: number /*0–120 분, 발성 워밍업*/,
+  stretch?: boolean,                   // 습관 '스트레칭' — 했어요 true / 안 했어요 false / 없음
+  rest?: boolean,                      // 습관 '휴식' — 오늘은 노래를 쉬는 날 true / 아니요 false / 없음
   keyFit?: 'low'|'ok'|'high',          // post만
   memo?: string,                       // ≤300 (00 §6)
   created: ms
@@ -274,6 +321,8 @@ performances: { /* 기존 id, ownerId, title, start, end, status, venue, company
 ```
 
 - "최근 연습·휴식"은 저장하지 않는다(T로 계산 — P1).
+- 습관 칸(`sleepHours`, `sleepQuality`, `water`, `stretch`, `warmup`, `rest`)은 모두 선택이다. 빠른 입력(얼굴 1탭)은 `throat`만 쓴다. 격자 빠른 기록(FR-M-09)은 `day` 레코드에 한 칸만 쓴다. 한 날의 습관 값은 `day` → `pre` → `post` 순서로 처음 있는 값(FR-C-09). `false`와 키 없음은 다르다(안 했어요 / 기록 없음).
+- 이름 변경 메모: 이전 판의 `waterCups`·`warmupMin`은 이 판에서 `water`·`warmup`으로 바뀌었다(아직 코드·저장 데이터 없음).
 - 보이스 체크 `selfRating`은 복사하지 않는다(FR-C-04, D5). 읽을 때 대신 보인다.
 
 ### 3.9 `discoveries[]` (신규)
@@ -366,6 +415,7 @@ appFloor?: {planner: number, at: ms}   // FR-X-02. 컬렉션이 아님 → 병�
 | solution | `sol:<uuid>` | 아니오 | LWW | 묘비 이김 | — |
 | status | `ist:<issueId>:<at>` | 예(시각) | **추가 전용** | 묘비 이김 | 상태를 문제 행에 두면 두 기기의 변경 중 하나가 사라진다(R-4). 행을 쌓으면 둘 다 남고 최신이 현재 |
 | `week:`/`month:`/`year:`/`identity` | 결정적 | 예 | LWW | 편집이 삭제를 이김 | 기존 `week:`/`day:` 규약(`student-home-model.js:202`) |
+| `planner-prefs` | `planner-prefs` | 예 | LWW | 편집이 삭제를 이김 | 계정당 한 행, 드물게 고침. `settings` 통째 LWW를 피함 |
 | score-point 추가 필드 | 기존 `point:<uuid>` | — | LWW | 묘비 이김 | 기존 레코드 |
 
 **레코드 전체 LWW 위험과 대책** (asis/01 R-4)
@@ -411,6 +461,9 @@ localStorage 비용 = 글자 × 2바이트(`core.js:113`). 서버 UTF-8은 영�
 | solution | 150 | 80 | ~230자 | ~650자 |
 | status | 110 | 0–30 | ~120자 | ~320자 |
 | `week:` 확장분 | 300 | 회고 200 | ~500자 | ~1,900자 |
+| `week:` `restDays`·`loadApplied` | 0–450 | 0 | ~150자 | ~600자 |
+| `planner-prefs` | 250 | 0 | ~250자 | ~300자 |
+| `assignments.doneWhen` | 60 | 조건 20 | ~80자 | ~250자 |
 | `month:` | 400 | 300 | ~700자 | ~3,000자 |
 | `year:` + `identity` | 800 | 1,200 | ~2,000자 | ~8,000자 |
 | score-point 추가 필드 | 70 | 0 | ~70자 | — |
@@ -450,6 +503,8 @@ localStorage 비용 = 글자 × 2바이트(`core.js:113`). 서버 UTF-8은 영�
 | 월·연 회고 합계 | 2,000 |
 | 정체성 `why`·`success` | 각 500 |
 | 체크리스트 항목 | 80 |
+| 숙제 `doneWhen.note` | 80 |
+| 월 `habits` / 주 `restDays` | 6개 / 3개 |
 
 ### 6.4 일지를 행 테이블로 옮기는 기준 (00 §6, asis/01 §0)
 
@@ -497,3 +552,4 @@ localStorage 비용 = 글자 × 2바이트(`core.js:113`). 서버 UTF-8은 영�
 - 문제의 "상태" → 00 §2.2: 최신 `status` 행. 문제 행에 상태 필드 없음(§3.11).
 - V5 "새 최상위 목록 금지" → 00 §2 메모의 의도된 예외(새 컬렉션 정확히 5개).
 - 저장 예산 → 00 §6: 보통 사용 ≤300KB/년(약 260K자), 일지 2,000자·컨디션 메모 300자, 전환 조건은 §6.4(§6.2).
+- 소유자 추가 2차(00 §2.3) → 새 컬렉션 없음. `assignments.doneWhen`, `week.restDays`·`loadApplied`, `month.habits[].kind`·`target`, `practicePlans` kind `planner-prefs`, `conditions` `water`·`stretch`·`warmup`·`rest`(§3.4, §3.6, §3.8). 추가분은 연 수 KB라 §6.2 합계를 바꾸지 않는다.

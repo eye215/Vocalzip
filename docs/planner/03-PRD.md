@@ -165,9 +165,9 @@ FR 영역 코드: J 일지 · C 컨디션 · L 레슨·지적(발생) · I 지�
 
 | ID | 사용자 이야기 | 우선 | 선행 | 관련 FR |
 |---|---|---|---|---|
-| US-W-05 | 나는 주간 계획에 **트레이닝 목표 시간·곡 목표 시간·횟수·집중 곡·숙제·역량 목표**를 정하고, 레슨·리허설이 있는 날은 **양을 조절**하는 안내를 받고 싶다 | P1 | Phase 3 | FR-W-01–02, FR-W-04 |
+| US-W-05 | 나는 주간 계획에 **트레이닝 목표 시간·곡 목표 시간·횟수·집중 곡·숙제·역량 목표**를 정하고, 레슨·리허설이 있는 날은 **양을 조절**하는 안내를 받고 싶다 | P1 | Phase 3 | FR-W-01–02, FR-W-04, FR-W-10–13 |
 | US-W-06 | 나는 주말에 **목표 vs 실제, 품질·만족도 흐름, 발견 TOP 3, 다음 주 목표**를 한 화면에서 정리하고 싶다. 숫자는 자동, 문장만 내가 쓴다 (발견 TOP 3 고르기는 Phase 5) | P1 | — | FR-W-03, FR-W-05–08 |
-| US-M-01 | 나는 월간 화면에서 **달력(레슨·리허설·공연·오디션)·월 핵심 목표·집중 곡·목표 시간·습관 표**를 보고 싶다 | P1 | — | FR-M-01–03 |
+| US-M-01 | 나는 월간 화면에서 **달력(레슨·리허설·공연·오디션)·월 핵심 목표·집중 곡·목표 시간·습관 표**를 보고 싶다 | P1 | — | FR-M-01–03, FR-M-08–10, FR-C-09 |
 | US-M-02 | 나는 월말에 **목표 vs 실제·월간 리포트·회고·다음 달 계획**을 남기고 싶다 | P1 | — | FR-M-04–06, FR-RP-03 |
 | US-M-03 | 나는 성장 리포트 안에 숨어 있던 **곡 구간 집중 계획**을 월 계획에서 만들고 보고 싶다 | P1 | — | FR-M-07 |
 | US-M-04 | 나는 공연 외에 **오디션·리허설·기타 일정**을 달력에 넣고 싶다 | P1 | — | FR-M-01, FR-L-05 |
@@ -175,7 +175,7 @@ FR 영역 코드: J 일지 · C 컨디션 · L 레슨·지적(발생) · I 지�
 | US-RP-01 | 나는 **하루 리포트**(시간·곡·컨디션·만족도·발견)를 보고 싶다 | P1 | Phase 2 | FR-RP-01 |
 | US-RP-06 | 나는 **주간·월간 리포트**에 목표 달성률·숙제 이행률·완료율이 보이길 바란다 | P1 | — | FR-RP-02–03 |
 
-범위: `practicePlans` `week:<월요일>` 필드 추가(00 §2의 10개 중 Phase 3에서 쓴 `homeworkTargets`·`issueTargets` 외 나머지: `exerciseTargetMinutes`, `songTargetMinutes`, `targetCount`, `focusSongIds`, `skillTargets`, `reflection`, `discoveriesTop3`, `nextWeek`), `month:<YYYY-MM>`(period `month`, `issueTargets` 포함), `performances.kind`, `songs[].repertoire` + `genre`·`purpose`·`targetEventIds`(곡 레코드 LWW 위험 `asis/02 §7.1` 때문에 이 세 필드만). 기록 › 주·월 화면, 주간·월간 리포트 확장, 일간 리포트 신규.
+범위: `practicePlans` `week:<월요일>` 필드 추가(00 §2의 필드 중 Phase 3에서 쓴 `homeworkTargets`·`issueTargets` 외 나머지: `exerciseTargetMinutes`, `songTargetMinutes`, `targetCount`, `focusSongIds`, `skillTargets`, `reflection`, `discoveriesTop3`, `nextWeek`, 그리고 00 §2.3의 `restDays`·`loadApplied`), `practicePlans` kind `planner-prefs`(연습량 조절 기준), `month.habits[].kind`·`target`, `month:<YYYY-MM>`(period `month`, `issueTargets` 포함), `performances.kind`, `songs[].repertoire` + `genre`·`purpose`·`targetEventIds`(곡 레코드 LWW 위험 `asis/02 §7.1` 때문에 이 세 필드만). 기록 › 주·월 화면, 주간·월간 리포트 확장, 일간 리포트 신규.
 
 완료 기준: [자동] 주·월 합계 = `practice-time-model` 합계, 레코드 LWW 위험 시나리오(두 기기에서 같은 주의 다른 칸 편집) 결과 확인, 계획 화면은 열 때 저장하지 않음. [실기기] 320·390px에서 습관 표 가로 페이지 스크롤 없음.
 
@@ -207,7 +207,7 @@ FR 영역 코드: J 일지 · C 컨디션 · L 레슨·지적(발생) · I 지�
 
 | ID | 사용자 이야기 | 우선 | 선행 | 관련 FR |
 |---|---|---|---|---|
-| US-S-01 | 나는 **호흡 지지·파사지오·저음·음정 안정성·비브라토**를 내 평가와 선생님 평가(이름)로 매기고 흐름을 보고 싶다 | P1 | Phase 1 | FR-S-01–02, FR-S-06 |
+| US-S-01 | 나는 **호흡 지지·파사지오·저음·음정 안정성·비브라토**를 내 평가와 선생님 평가(이름)로 매기고 흐름을 보고 싶다 | P1 | Phase 1 | FR-S-01–02, FR-S-06–09 |
 | US-S-02 | 나는 역량마다 **측정값·내 평가·참고값이 구분된** 화면을 보고 싶다. 측정 조건이 다르면 비교하지 않아야 한다 | P1 | — | FR-S-03, FR-X-13 |
 | US-S-03 | 나는 역량에서 **관련 녹음·연습·레퍼토리·지적 문제·해결책 재현율**로 가고 싶다 | P1 | Phase 3·5 | FR-S-04–05, FR-I-12 |
 | US-RP-03 | 나는 **역량별 리포트, 레슨 전후 리포트**를 보고 싶다 | P1 | — | FR-RP-06–07 |
@@ -327,7 +327,9 @@ M10–M12는 소유자 한 사람의 사용 습관 지표다. 다른 사용자 �
 | 품질·만족도 흐름 | 계산 | 연습 `rating`, `journals.satisfaction` (따로 표시) |
 | 발견 TOP 3 | 계산 → 고르기 | 그 주 `discoveries` 후보 → `discoveriesTop3` |
 | 주간 회고·다음 주 목표 | 입력 | `reflection`, `nextWeek` |
-| 습관 표 | 계산 | 날짜별 연습 여부·루틴 완료 |
+| 습관 표 | 계산 (기록 없음 칸만 1탭 → 그날 컨디션 칸) | 컨디션 `sleepHours`·`sleepQuality`·`water`·`stretch`·`rest`, 연습 분, 루틴 완료, `week.restDays` (04 FR-M-08~09) |
+| 하루 체크리스트 | 계산 | 그날 `dailyGoals`(숙제·루틴) + 주 계획 파생 항목 + 일지 작은 항목 (04 FR-J-12) |
+| 연습량 조절 | 계산 → 탭 | 주 목표·일정·컨디션·실제 분 → `day:<d>` 목표, 기준은 `planner-prefs` (04 FR-W-10~12) |
 | 월 핵심 목표·월말 회고·다음 달 계획 | 입력 | `month:<YYYY-MM>` |
 | 월간 리포트 | 계산 | 기존 월별 리포트 |
 | 정체성·연간 목표·꿈의 배역 | 입력 | `identity`(꿈의 배역 `dreamRoles` 포함), `year:<YYYY>` |
@@ -346,7 +348,7 @@ M10–M12는 소유자 한 사람의 사용 습관 지표다. 다른 사용자 �
 | 재현 여부 | 입력 | `trial` (target = 감각 id, 결과 `works`·`partial`·`not-yet`·`no`) |
 | 재현율 | 계산 | `trial` |
 | 측정 지표(음정·흔들림·비브라토·음역) | 자동 | `metadata.analysis` 참조 (복사 금지) |
-| 자기·선생님 평가 | 입력 | `skillRatings` |
+| 자기·선생님 평가 | 입력 (주간 회고 1탭, 레슨 뒤 "선생님 평가 (내가 기록)") | `skillRatings`, 기준 문장은 코드 상수 (04 FR-S-07~08) |
 | 주·월 변화 | 계산 | 평가·측정 각각 |
 | 장르·연습 목적·목표 일정 | 입력 | `repertoire.genre`, `purpose`, `targetEventIds` |
 | 배역·언어·키·악보·MR | 입력 (이미 있음) | 기존 `repertoire`·`songs` |
