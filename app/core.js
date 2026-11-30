@@ -50,39 +50,32 @@ function stampedText(before, after) {
   const now = Date.now(), parts = new Map();
   const beforeRows = new Map(before.filter(p => p.rows).map(p => [p.key, p]));
   for (const k of ARRAYS) {
-    // id → text of the record before the change. An id can appear twice in a list (older data): each id is looked at
-    // once, as its newest copy by updatedAt (on a tie the later one). Only that copy is ever stamped; the other copy is
-    // stored exactly as it was and never removed — stamping it made a stale copy win the next merge.
-    const stampOf = row => { try { return Number(JSON.parse(row)?.updatedAt) || 0; } catch { return 0; } };
+    // id → texts of the record before the change, in list order. Older data can hold one id twice, and screens edit
+    // the first copy they find: each copy is compared with its own previous version (the nth copy of an id with the
+    // nth copy before) and stamped only when that copy itself changed. An untouched copy is never stamped (stamping a
+    // stale copy on every save made it win the next merge); an edited copy is, whichever it is, so the edit wins.
+    // Copies are never removed here.
     const old = new Map(), was = beforeRows.get(k);
-    if (was) for (let i = 0; i < was.ids.length; i++) {
-      const id = was.ids[i]; if (id === null) continue;
-      if (!old.has(id) || stampOf(was.rows[i]) >= stampOf(old.get(id))) old.set(id, was.rows[i]);
-    }
+    if (was) for (let i = 0; i < was.ids.length; i++) { const id = was.ids[i]; if (id === null) continue; if (!old.has(id)) old.set(id, []); old.get(id).push(was.rows[i]); }
     const ids = new Set(), list = after[k];
     if (Array.isArray(list)) {
-      const rows = new Array(list.length), pick = new Map();
-      for (let i = 0; i < list.length; i++) {
-        const x = list[i]; if (!x || x.id == null) continue;
-        const id = String(x.id), j = pick.get(id);
-        if (j === undefined || (Number(x.updatedAt) || 0) >= (Number(list[j].updatedAt) || 0)) pick.set(id, i);
-      }
+      const rows = new Array(list.length), nth = new Map();
       for (let i = 0; i < list.length; i++) {
         const x = list[i];
         let row = text(x) ?? 'null';
         if (x && x.id != null) {
-          const id = String(x.id);
-          ids.add(id);
-          if (pick.get(id) === i && old.get(id) !== row) { x.updatedAt = now; row = text(x) ?? 'null'; }
+          const id = String(x.id), n = nth.get(id) || 0;
+          nth.set(id, n + 1); ids.add(id);
+          if (old.get(id)?.[n] !== row) { x.updatedAt = now; row = text(x) ?? 'null'; }
         }
         rows[i] = row;
       }
       parts.set(k, rows);
-    } else for (const x of list || []) {
+    } else { const nth = new Map(); for (const x of list || []) {
       if (!x || x.id == null) continue;
-      ids.add(String(x.id));
-      if (old.get(String(x.id)) !== text(x)) x.updatedAt = now;
-    }
+      const id = String(x.id), n = nth.get(id) || 0; nth.set(id, n + 1); ids.add(id);
+      if (old.get(id)?.[n] !== text(x)) x.updatedAt = now;
+    } }
     const removed = [...old.keys()].filter(id => !ids.has(id));
     if (removed.length) {
       after.deleted ||= {}; after.deleted[k] = [...new Set([...(after.deleted[k] || []), ...removed])];
@@ -90,7 +83,8 @@ function stampedText(before, after) {
       // an edit made on another device that this deletion never saw wins the merge (data-merge.js). Kept beside
       // the id list so older app versions still read deleted[k] unchanged.
       after.deletedAt ||= {}; const at = after.deletedAt[k] = {...(after.deletedAt[k] || {})};
-      for (const id of removed) at[id] = {at:now, seen:Number(JSON.parse(old.get(id)).updatedAt) || 0};
+      // seen: the newest version of the row this device had (the highest updatedAt among its copies).
+      for (const id of removed) at[id] = {at:now, seen:Math.max(0, ...old.get(id).map(row => Number(JSON.parse(row)?.updatedAt) || 0))};
     }
   }
   // Everything else (settings, deleted, deletedAt …) is read after stamping, which may have just changed it.

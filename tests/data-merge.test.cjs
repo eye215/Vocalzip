@@ -244,40 +244,55 @@ test('T1-20: merge applies the same cleanup when the deletion came from the othe
   for (const k of ['practicePlans', 'scoreAnnotations', 'songs', 'comparisonReports']) assert.deepEqual(plain[k], device[k], k);
 });
 
-/* Duplicate ids (found by 1A): when one id appears twice in a list, a save must never stamp the stale copy as the
- * newest. Stamping looks at each id once: the newest copy by updatedAt (on a tie the later one) is the record; the
- * other copy is left exactly as it was. Rows are never removed by a save. */
+/* Duplicate ids (found by 1A): one id can appear twice in a list (older data). A save stamps a copy if and only if
+ * that copy changed — the nth copy is compared with the nth copy before. An untouched stale copy is never stamped (it
+ * used to be stamped on every save and won the next merge); an edited copy is, whichever it is (screens edit the first
+ * copy find() returns), so the edit survives the merge. Rows are never removed by a save. */
 const coreStamp = () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/core.js'), 'utf8');
   const body = src.slice(src.indexOf('const ARRAYS'), src.indexOf('\n', src.indexOf('const ARRAYS'))) + '\n' + src.slice(src.indexOf('const TRACKED'), src.indexOf('VZ.change ='));
   return new Function(body + '\nreturn (before, after) => stampedText(snapshot(before), after);')();
 };
-test('duplicate ids: an unrelated save does not stamp the stale copy, and both rows stay', () => {
+const dupRows = () => [{id:'p1', minutes:10, memo:'old copy', updatedAt:100}, {id:'p1', minutes:30, memo:'newer copy', updatedAt:200}];
+test('duplicate ids: a save that touches another record stamps neither copy, and both rows stay', () => {
   const stamp = coreStamp();
-  const rows = () => [{id:'p1', minutes:10, memo:'old copy', updatedAt:100}, {id:'p1', minutes:30, memo:'newer copy', updatedAt:200}];
-  const before = {practices:rows(), songs:[{id:'s1', title:'a', updatedAt:1}]};
-  const after = {practices:rows(), songs:[{id:'s1', title:'b', updatedAt:1}]};
-  const t0 = Date.now();
-  const text = JSON.parse(stamp(before, after));
-  assert.deepEqual(text.practices, rows(), 'neither copy is stamped, nothing removed');
+  const before = {practices:dupRows(), songs:[{id:'s1', title:'a', updatedAt:1}]};
+  const after = {practices:dupRows(), songs:[{id:'s1', title:'b', updatedAt:1}]};
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices, dupRows());
   assert.ok(text.songs[0].updatedAt >= t0);
   assert.equal(text.deleted, undefined);
-  // The merge that follows still picks the newer copy.
-  assert.equal(M.merge(text, {...base()}).data.practices.find(p => p.id === 'p1').memo, 'newer copy');
+  assert.equal(M.merge(text, base()).data.practices.find(p => p.id === 'p1').memo, 'newer copy');
 });
-test('duplicate ids: an edit to the newest copy is stamped; the stale copy stays as it was', () => {
+test('duplicate ids: an edit to the first (stale) copy, as find() returns it, is stamped and survives the merge', () => {
   const stamp = coreStamp();
-  const before = {practices:[{id:'p1', memo:'old copy', updatedAt:100}, {id:'p1', memo:'newer copy', updatedAt:200}]};
+  const before = {practices:dupRows()};
+  const after = structuredClone(before); after.practices.find(p => p.id === 'p1').memo = 'edited on the first copy';
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.equal(text.practices[0].memo, 'edited on the first copy'); assert.ok(text.practices[0].updatedAt >= t0);
+  assert.deepEqual(text.practices[1], dupRows()[1]);
+  const server = {...base(), practices:[{id:'p1', minutes:30, memo:'newer copy', updatedAt:200}]};
+  for (const [x, y] of [[text, server], [server, text]]) assert.equal(M.merge(x, y).data.practices.find(p => p.id === 'p1').memo, 'edited on the first copy');
+});
+test('duplicate ids: an edit to the newest copy is stamped; the other copy stays as it was', () => {
+  const stamp = coreStamp();
+  const before = {practices:dupRows()};
   const after = structuredClone(before); after.practices[1].memo = 'edited';
-  const t0 = Date.now(); const text = JSON.parse(stamp(before, after));
-  assert.deepEqual(text.practices[0], {id:'p1', memo:'old copy', updatedAt:100});
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices[0], dupRows()[0]);
   assert.equal(text.practices[1].memo, 'edited'); assert.ok(text.practices[1].updatedAt >= t0);
-  // Newest first in the list, equal times: the later position is the record.
-  const b2 = {practices:[{id:'p2', memo:'first', updatedAt:300}, {id:'p2', memo:'second', updatedAt:300}]};
-  const a2 = structuredClone(b2);
-  assert.deepEqual(JSON.parse(stamp(b2, a2)).practices, b2.practices);
-  const b3 = {practices:[{id:'p3', memo:'newest', updatedAt:900}, {id:'p3', memo:'stale', updatedAt:50}]};
-  const a3 = structuredClone(b3); a3.practices[0].memo = 'newest edited';
-  const out3 = JSON.parse(stamp(b3, a3)).practices;
-  assert.ok(out3[0].updatedAt > 900); assert.deepEqual(out3[1], {id:'p3', memo:'stale', updatedAt:50});
+});
+test('duplicate ids: equal times — an unchanged save stamps neither, an edit to either copy stamps only that copy', () => {
+  const stamp = coreStamp();
+  const tie = () => [{id:'p2', memo:'first', updatedAt:300}, {id:'p2', memo:'second', updatedAt:300}];
+  assert.deepEqual(JSON.parse(stamp({practices:tie()}, {practices:tie()})).practices, tie());
+  for (const n of [0, 1]) {
+    const after = {practices:tie()}; after.practices[n].memo = 'edited ' + n;
+    const out = JSON.parse(stamp({practices:tie()}, after)).practices;
+    assert.ok(out[n].updatedAt > 300, 'edited copy ' + n); assert.deepEqual(out[1 - n], tie()[1 - n]);
+    assert.equal(M.merge({...base(), practices:out}, base()).data.practices[0].memo, 'edited ' + n);
+  }
+  // A removed id with two copies remembers the newest version this device had.
+  const gone = {practices:[]}; stamp({practices:dupRows()}, gone);
+  assert.equal(gone.deletedAt.practices.p1.seen, 200);
 });

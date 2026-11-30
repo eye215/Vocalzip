@@ -27,7 +27,13 @@ function merge(primary, secondary) {
     const info = v => isObj(v) ? {at:Number(v.at) || 0, seen:Number(v.seen) || 0} : null;
     const when = id => { const x = info(ta[id]), y = info(tb[id]); return x && y ? {at:Math.max(x.at, y.at), seen:Math.max(x.seen, y.seen)} : x || y; };
     const map = new Map();
-    for (const x of Array.isArray(b[k]) ? b[k] : []) if (x && x.id != null) map.set(String(x.id), x);
+    // An id repeated within one side (older data): its newest copy by updatedAt stands for it (on a tie the later one),
+    // as on the device side below — not simply the last, which could drop an edit made on an earlier copy.
+    for (const x of Array.isArray(b[k]) ? b[k] : []) {
+      if (!x || x.id == null) continue;
+      const id = String(x.id), y = map.get(id);
+      if (!y || (Number(x.updatedAt) || 0) >= (Number(y.updatedAt) || 0)) map.set(id, x);
+    }
     let fromSecondary = 0;
     const seenA = new Set();
     for (const x of Array.isArray(a[k]) ? a[k] : []) {
