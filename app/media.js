@@ -611,6 +611,52 @@ const pickMime = video => {
   const list = video ? ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'] : ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
   return list.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
 };
+/** The mono mix of a live microphone (녹음이 한쪽 귀로만 들리던 문제): source → split L/R → gain each → one channel →
+ * MediaStreamDestination. Both sides start at ½ (= the speakers downmix); after ~300 ms of sound the measured RMS
+ * picks the channels (app/mic-channels.js): a near-silent side is dropped and the live one kept at full level.
+ * Rejects (→ the caller records the microphone as before) when Web Audio cannot build it or does not run. */
+const monoMix = async (ctx, source) => {
+  const C = window.VzipMicChannels;
+  if (!C || !ctx.createChannelSplitter || !ctx.createMediaStreamDestination) throw Error('no mono mix');
+  const split = ctx.createChannelSplitter(2), gains = [ctx.createGain(), ctx.createGain()], meters = [ctx.createAnalyser(), ctx.createAnalyser()];
+  const sum = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+  sum.channelCount = 1; sum.channelCountMode = 'explicit'; sum.channelInterpretation = 'speakers';
+  try { dest.channelCount = 1; dest.channelCountMode = 'explicit'; } catch {}
+  const nodes = [split, ...gains, ...meters, sum, dest];
+  let poll = 0;
+  const wake = () => { if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume?.().catch(() => {}); };
+  const close = () => {
+    clearInterval(poll); ctx.removeEventListener?.('statechange', wake); document.removeEventListener('visibilitychange', wake);
+    try { source.disconnect(split); } catch {}
+    nodes.forEach(n => { try { n.disconnect(); } catch {} }); dest.stream.getTracks().forEach(t => t.stop());
+  };
+  try {
+    source.connect(split);
+    gains.forEach((g, i) => { g.gain.value = .5; split.connect(g, i); g.connect(sum); meters[i].fftSize = 2048; split.connect(meters[i], i); });
+    sum.connect(dest);
+    // The meter's context, made after the tap: it must actually run, or the take would be silence.
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 800))]);
+    if (ctx.state !== 'running' || !dest.stream.getAudioTracks().length) throw Error('audio not running');
+  } catch (e) { close(); throw e; }
+  // An interruption (call, Siri, app switch) suspends Web Audio on iOS: start it again so the take keeps sound.
+  ctx.addEventListener?.('statechange', wake); document.addEventListener('visibilitychange', wake);
+  const mixApi = {stream:dest.stream, choice:'', close};
+  const L = new Float32Array(2048), R = new Float32Array(2048), acc = {l:0, r:0, d:0, n:0};
+  let heardReads = 0, reads = 0;
+  poll = setInterval(() => {
+    meters[0].getFloatTimeDomainData(L); meters[1].getFloatTimeDomainData(R);
+    let l = 0, r = 0, d = 0; for (let i = 0; i < L.length; i++) { l += L[i] * L[i]; r += R[i] * R[i]; d += (L[i] - R[i]) ** 2; }
+    const win = {left:Math.sqrt(l / L.length), right:Math.sqrt(r / R.length)};
+    if (C.heard(win)) { acc.l += l; acc.r += r; acc.d += d; acc.n += L.length; heardReads++; }
+    // ~300 ms of sound (8 reads of 40 ms), or 15 s of silence on both sides (then the ½ + ½ mix stays).
+    if (heardReads < 8 && ++reads < 375) return;
+    clearInterval(poll);
+    const rms = acc.n ? {left:Math.sqrt(acc.l / acc.n), right:Math.sqrt(acc.r / acc.n), diff:Math.sqrt(acc.d / acc.n)} : {left:0, right:0};
+    mixApi.choice = C.choose(rms);
+    C.gains(mixApi.choice).forEach((v, i) => { try { gains[i].gain.setTargetAtTime(v, ctx.currentTime, .015); } catch { gains[i].gain.value = v; } });
+  }, 40);
+  return mixApi;
+};
 M.canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 /** Creates a capture session. Callbacks: onLevel(0..1), onTick(seconds). */
 M.capture = async ({onLevel, onTick}) => {
@@ -618,30 +664,42 @@ M.capture = async ({onLevel, onTick}) => {
   if (!M.canRecord()) throw Object.assign(Error('이 브라우저는 녹음을 지원하지 않아요. 최신 Safari 또는 Chrome을 사용해 주세요.'), {code:'unsupported'});
   let stream;
   try {
-    const md = navigator.mediaDevices;
-    try { stream = await md.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+    const md = navigator.mediaDevices, mono = {channelCount:{ideal:1}};
+    // Some engines reject raw-voice constraints ("Invalid constraint"); fall back to defaults (still asking for one channel).
+    const constraintError = e => e.name === 'OverconstrainedError' || e.name === 'TypeError' || /constraint/i.test(e.message || '');
+    try { stream = await md.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, ...mono}}); }
     catch (first) {
-      // Some engines reject raw-voice constraints ("Invalid constraint"); fall back to defaults.
-      if (first.name !== 'OverconstrainedError' && first.name !== 'TypeError' && !/constraint/i.test(first.message || '')) throw first;
-      stream = await md.getUserMedia({audio:true});
+      if (!constraintError(first)) throw first;
+      try { stream = await md.getUserMedia({audio:mono}); }
+      catch (second) { if (!constraintError(second)) throw second; stream = await md.getUserMedia({audio:true}); }
     }
   } catch (e) {
     const denied = e.name === 'NotAllowedError' || e.name === 'SecurityError';
     throw Object.assign(Error(denied ? (video ? '카메라·마이크' : '마이크') + ' 권한이 거부됐어요. 브라우저 설정에서 권한을 허용한 뒤 다시 시도해 주세요.' : e.name === 'NotFoundError' ? '사용할 수 있는 ' + (video ? '카메라' : '마이크') + '가 없어요.' : '녹음을 시작하지 못했어요: ' + e.message), {code:denied ? 'denied' : 'device'});
   }
   const mime = pickMime(video);
-  let recorder;
-  try { recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined); }
-  catch (e) { stream.getTracks().forEach(t => t.stop()); throw Error('녹음 형식을 준비하지 못했어요: ' + e.message); }
-  const chunks = [], peaks = [];
-  const captureOwner=window.VzipAccountScope?.owner||'',captureId=VZ.uid(),captureCreated=Date.now();
-  let stopPromise=null,removeProtection=()=>{};
-  let ctx, analyser, raf, timer, elapsed = 0, startedAt = 0, frame = 0;
+  let ctx, source, analyser, raf, timer, elapsed = 0, startedAt = 0, frame = 0;
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    source = ctx.createMediaStreamSource(stream); source.connect(analyser);
   } catch { analyser = null; }
+  // One mono channel (녹음이 한쪽 귀로만 들리던 문제): a track that is not known to be mono is recorded through the mix.
+  let mix = null;
+  const channels = stream.getAudioTracks?.()[0]?.getSettings?.().channelCount;
+  if (ctx && source && channels !== 1) mix = await monoMix(ctx, source).catch(() => null);
+  const chunks = [], peaks = [];
+  const makeRecorder = from => { const r = new MediaRecorder(from, mime ? {mimeType:mime} : undefined); r.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); }; return r; };
+  const dropMix = () => { mix?.close(); mix = null; };
+  let recorder;
+  if (mix) { try { recorder = makeRecorder(mix.stream); } catch { dropMix(); } }
+  // Never lose a take: anything the mix cannot do records the microphone as before.
+  if (!recorder) {
+    try { recorder = makeRecorder(stream); }
+    catch (e) { stream.getTracks().forEach(t => t.stop()); ctx?.close?.().catch(() => {}); throw Error('녹음 형식을 준비하지 못했어요: ' + e.message); }
+  }
+  const captureOwner=window.VzipAccountScope?.owner||'',captureId=VZ.uid(),captureCreated=Date.now();
+  let stopPromise=null,removeProtection=()=>{};
   const data = analyser ? new Uint8Array(analyser.fftSize) : null;
   const sample = () => {
     if (analyser) {
@@ -652,11 +710,16 @@ M.capture = async ({onLevel, onTick}) => {
     raf = requestAnimationFrame(sample);
   };
   const seconds = () => elapsed + (startedAt ? (performance.now() - startedAt) / 1000 : 0);
-  recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
-  const release = () => { cancelAnimationFrame(raf); clearInterval(timer); stream.getTracks().forEach(t => t.stop()); ctx?.close().catch(() => {}); };
+  const release = () => { cancelAnimationFrame(raf); clearInterval(timer); mix?.close(); stream.getTracks().forEach(t => t.stop()); ctx?.close().catch(() => {}); };
   const session = {
     stream, mime:recorder.mimeType || mime,
-    start() { recorder.start(1000); startedAt = performance.now(); sample(); timer = setInterval(() => onTick?.(seconds()), 200); },
+    /** null = the microphone is recorded as it comes; else the mono mix's choice ('measuring' until it has heard ~300 ms). */
+    get monoMix() { return mix ? mix.choice || 'measuring' : null; },
+    start() {
+      try { recorder.start(1000); }
+      catch (e) { if (!mix) throw e; dropMix(); recorder = makeRecorder(stream); recorder.start(1000); }
+      startedAt = performance.now(); sample(); timer = setInterval(() => onTick?.(seconds()), 200);
+    },
     pause() { if (recorder.state !== 'recording') return; recorder.pause(); elapsed = seconds(); startedAt = 0; },
     resume() { if (recorder.state !== 'paused') return; recorder.resume(); startedAt = performance.now(); },
     get state() { return recorder.state; },
