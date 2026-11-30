@@ -2,7 +2,8 @@
  * short takes, takes with almost no voice, days with many takes of one song (app/library-tidy-model.js) — each one
  * playable, nothing ticked. Only what the person ticks is deleted, after one confirmation, with the app's ordinary
  * permanent delete (M.remove: this device and the cloud copy, practice/lesson records kept). Recordings without a song
- * are not handled here: a link goes to 곡 확인 (#/song-suggest). */
+ * are not handled here: a link goes to 곡 확인 (#/song-suggest). Past takes no record holds: a link goes to 지난 녹음 묶기
+ * (#/past-link, app/past-link.js). */
 (()=>{
 'use strict';
 const V=window.VZ,M=V?.media,T=window.VzipLibraryTidy;
@@ -23,6 +24,7 @@ async function draw(host){
   try{list=await M.list();}catch(error){if(host.isConnected)host.innerHTML=V.errorBox?.('녹음 목록을 불러오지 못했어요.','data-tidy-retry')||'';host.querySelector('[data-tidy-retry]')?.addEventListener('click',()=>draw(host));return;}
   if(!host.isConnected)return;
   const g=T.groups(list,{dateOf:M.dateOf,songless:m=>M.songSearchEligible?.(m)});
+  const linkable=V.pastLink?.count(list)||0; // 지난 녹음 묶기 (app/past-link.js): past takes no record holds yet
   const shown=[];
   const row=(m,why)=>{shown.push(m);return '<div class="tidy-row" data-tidy-row="'+esc(m.id)+'"><label class="tidy-pick"><input type="checkbox" data-tidy-id="'+esc(m.id)+'" aria-label="'+esc(M.label(m))+' 고르기"></label><div class="tidy-main">'+V.mediaMini(m)+(why?'<p class="small muted tidy-why">'+esc(why)+'</p>':'')+'</div></div>';};
   const block=(key,title,help,body,count)=>'<section class="tidy-group" data-tidy-group="'+key+'"><div class="tidy-head"><h2 class="sec">'+esc(title)+' <span class="muted">'+count+'개</span></h2><button type="button" class="chip" data-tidy-all="'+key+'">모두 고르기</button></div><p class="small muted">'+esc(help)+'</p>'+body+'</section>';
@@ -35,6 +37,7 @@ async function draw(host){
     g.sameDay.reduce((n,d)=>n+d.items.length,0)));
   host.innerHTML='<div class="card tidy-intro"><p class="small" style="margin:0">살펴볼 만한 녹음을 모았어요. <b>미리 골라 둔 건 없어요.</b> 들어 보고 지울 것만 고르세요. 지우면 이 기기와 클라우드에서 영구 삭제돼요. 연습·레슨 기록과 연습 시간은 남아요.</p></div>'+
     (g.songless?'<a class="card item tidy-songless" href="#/song-suggest" style="text-decoration:none"><span class="item-main"><span class="item-title">곡이 정해지지 않은 녹음 '+g.songless+'개</span><span class="item-sub">곡 확인에서 곡을 정해요</span></span><i class="ph ph-caret-right chev"></i></a>':'')+
+    (linkable?'<a class="card item tidy-pastlink" href="#/past-link" data-tidy-pastlink style="text-decoration:none"><span class="item-main"><span class="item-title">지난 녹음 묶기 · '+linkable+'개</span><span class="item-sub">그날 목표·연습 기록에 묶어요 · 연습 시간은 그대로</span></span><i class="ph ph-caret-right chev"></i></a>':'')+
     (parts.length?parts.join(''):(V.empty?.('check-circle','정리할 만한 녹음이 없어요.')||'<p>정리할 만한 녹음이 없어요.</p>'))+
     '<div class="tidy-foot" data-tidy-foot><button type="button" class="btn danger block" data-tidy-delete disabled>골라서 지우기</button></div>';
   V.wireMedia?.(host,shown);host.classList.remove('vz-media-select-enabled'); // the ticks here are this screen's own

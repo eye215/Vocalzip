@@ -27,7 +27,7 @@ async function run(){
   finally{running=false;}
 }
 const soon=(ms=2500)=>{clearTimeout(timer);timer=setTimeout(run,ms);};
-V.recordingTime={run};
+V.recordingTime={run,eligible};
 // After the app reads the list (any screen), and after practice records change.
 const list=M.list;if(typeof list==='function')M.list=async(...args)=>{const out=await list.apply(M,args);soon();return out;};
 window.addEventListener('vzip:data-changed',()=>soon());
