@@ -5,7 +5,7 @@
 (() => {
 'use strict';
 const VZ = window.VZ, M = VZ.media, esc = VZ.esc, L = window.VzipAudioFile;
-const WORKER = 'app/vocal-analysis.js?v=13', MAX_BYTES = 250 * 1024 * 1024, MAX_SECONDS = 15 * 60;
+const WORKER = 'app/vocal-analysis.js?v=14', MAX_BYTES = 250 * 1024 * 1024, MAX_SECONDS = 15 * 60;
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const noteName = c => { const m = Math.round(c / 100); return NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
 
@@ -68,7 +68,11 @@ const reliableResult = r => !!VZ.analysisReliable?.({v:r.version, metrics:r.metr
 const mrFilesOf = item => window.VzipR2?.enabled?.() ? (VZ.song(item?.songId)?.mrTracks || []).filter(t => t && !t.deleted && t.kind === 'file' && t.r2Key).slice(0, 3) : [];
 const MR_CACHE_BYTES = 24 * 1024 * 1024; // optional batch-local decoded PCM; never persisted or shared across runs
 const checkAbort = signal => { if (signal?.aborted) throw new DOMException('분석 중단','AbortError'); };
-async function withoutMr(samples, sampleRate, tracks, onStage, onProgress, signal, mrCache) {
+/* Why the MR could not be taken out (mr-cancel's why), as one plain line. Shown right after a run, never stored. */
+const MR_WHY = {'not-found':'MR 위치를 못 찾았어요', 'other-version':'이 MR과 다른 버전 같아요', 'too-short':'녹음이 너무 짧아 맞추지 못했어요', 'mr-too-quiet':'반주가 너무 작게 들어가 빼지 않아도 돼요'};
+VZ.mrWhyText = why => MR_WHY[why] || '';
+/** {result, why}: result is the analysis with the MR removed, or null with why (when the MR files were read). */
+async function withoutMr(samples, sampleRate, tracks, onStage, onProgress, signal, mrCache, hint = null) {
   onStage('곡 MR 불러오는 중… (반주를 빼고 다시 분석)');
   const mrs = [];
   for (const t of tracks) {
@@ -91,10 +95,10 @@ async function withoutMr(samples, sampleRate, tracks, onStage, onProgress, signa
       mrs.push({id:t.id, samples:mrCache?.has(key) ? d.samples.slice() : d.samples, sampleRate:d.sampleRate});
     } catch (e) { checkAbort(signal); if (e?.name === 'AbortError') throw e; }
   }
-  if (!mrs.length) return null;
+  if (!mrs.length) return {result:null, why:null};
   onStage('반주(MR) 빼는 중…');
-  const d = await post({samples, sampleRate, mrs}, [samples.buffer, ...mrs.map(m => m.samples.buffer)], onProgress, signal);
-  return d.result || null;
+  const d = await post({samples, sampleRate, mrs, ...(hint ? {hint} : {})}, [samples.buffer, ...mrs.map(m => m.samples.buffer)], onProgress, signal);
+  return {result:d.result || null, why:d.result ? null : d.why || 'not-found'};
 }
 VZ.analysisWithoutMrAvailable = item => mrFilesOf(item).length > 0;
 /** Decode + analyze one recording and keep the summary on it (only the `analysis` field changes).
@@ -102,17 +106,27 @@ VZ.analysisWithoutMrAvailable = item => mrFilesOf(item).length > 0;
  * signal (AbortSignal) stops the download and the worker; nothing is saved then. */
 /* alsoMr (성장's 이 녹음도 MR 빼고 재기): a take trusted as recorded is also measured with the MR removed; a trusted result
  * of that is attached as result.mrAlt. The result itself stays the one as recorded. */
-VZ.analyzeRecording = async (item, {onStage = () => {}, onProgress = () => {}, save = true, signal, mrCache, alsoMr = false} = {}) => {
+/* mrWhy (mralign1): when the song's MR files were read but none could be lined up with the take, result.mrWhy says why
+ * (VZ.mrWhyText turns it into the line shown). In memory only: the saved summary never carries it.
+ * mrHint {offsetSeconds} (MR 시작 위치 직접 맞추기): the person's own MR start for this one run; the MR is taken out at
+ * that position (refined ±0.5 s) and the result is used as it is. result.mrManual marks it; never saved by itself. */
+VZ.analyzeRecording = async (item, {onStage = () => {}, onProgress = () => {}, save = true, signal, mrCache, alsoMr = false, mrHint = null} = {}) => {
   const {samples, sampleRate, cut} = await decode(item, onStage, signal), tracks = mrFilesOf(item), keep = tracks.length ? samples.slice() : null;
   onStage('목소리 찾는 중… (반주와 구분)');
   let result = await runWorker(samples, sampleRate, onProgress, {signal});
-  if (keep && !reliableResult(result)) {
+  const tryMr = hint => withoutMr(keep, sampleRate, tracks, onStage, onProgress, signal, mrCache, hint).catch(e => { if (e?.name === 'AbortError') throw e; return {result:null, why:null}; });
+  if (keep && mrHint) {
+    const got = await tryMr(mrHint);
+    if (got.result) { result = got.result; result.mrManual = true; } else if (got.why) result.mrWhy = got.why;
+  } else if (keep && !reliableResult(result)) {
     // Kept only when it is trustworthy, or at least clearly better read than the take as recorded.
-    const cleaned = await withoutMr(keep, sampleRate, tracks, onStage, onProgress, signal, mrCache).catch(e => { if (e?.name === 'AbortError') throw e; return null; });
+    const {result:cleaned, why} = await tryMr(null);
     if (cleaned && (reliableResult(cleaned) || (cleaned.confidence?.pitchConfidence || 0) > (result.confidence?.pitchConfidence || 0) + 0.1)) result = cleaned;
+    else if (why) result.mrWhy = why;
   } else if (keep && alsoMr) {
-    const cleaned = await withoutMr(keep, sampleRate, tracks, onStage, onProgress, signal, mrCache).catch(e => { if (e?.name === 'AbortError') throw e; return null; });
+    const {result:cleaned, why} = await tryMr(null);
     if (cleaned?.confidence?.mrRemoved && reliableResult(cleaned)) result.mrAlt = cleaned;
+    else if (why) result.mrWhy = why;
   }
   result.cut = cut; result.summary = summaryOf(result, item.analysis);
   if (save) { await M.update(item, {analysis:result.summary}, {quiet:true}); window.dispatchEvent(new CustomEvent('vzip:analysis-saved', {detail:{id:item.id, analysis:result.summary}})); }
@@ -240,10 +254,15 @@ function mrNote(r) {
   const track = (VZ.db.songs.flatMap(s => s.mrTracks || []).find(t => String(t.id) === m.trackId)?.title) || '곡 MR';
   const at = Number.isFinite(m.offsetSeconds) ? (m.offsetSeconds >= 0 ? 'MR ' + clock(m.offsetSeconds) + '부터' : 'MR보다 ' + clock(-m.offsetSeconds) + ' 먼저 시작') : '';
   const listen = r.voice ? '<audio class="ana-voice" controls preload="none" data-voice-only aria-label="반주를 뺀 목소리 듣기" src="' + wavUrl(r.voice, r.voiceRate || 8000) + '"></audio>' : '';
-  return '<div class="ana-note ok" data-mr-removed><i class="ph ph-music-notes-minus"></i><span><b>곡 MR에 맞춰 반주를 줄인 소리로 측정했어요.</b> ' + esc(track) + (at ? ' · ' + esc(at) : '') +
+  return '<div class="ana-note ok" data-mr-removed><i class="ph ph-music-notes-minus"></i><span><b>' + (r.mrManual ? '직접 맞춘 MR 시작 위치로 반주를 줄인 소리로 측정했어요.' : '곡 MR에 맞춰 반주를 줄인 소리로 측정했어요.') + '</b> ' + esc(track) + (at ? ' · ' + esc(at) : '') +
     '<br><small>반주가 남거나 분리 흔적이 섞일 수 있어요. 지속음 흔들림·비브라토는 참고로만 봐 주세요. 원본 녹음과 MR 파일은 그대로예요.</small>' + (listen ? '<br><small>반주를 줄인 소리 들어 보기</small>' + listen : '') + '</span></div>';
 }
+/** The one line saying why the MR was not taken out (right after a run only). */
+const mrWhyNote = r => r.mrWhy && MR_WHY[r.mrWhy] ? '<div class="ana-note warn" data-mr-why="' + esc(r.mrWhy) + '"><i class="ph ph-music-notes-simple" aria-hidden="true"></i><span>' + esc(MR_WHY[r.mrWhy]) + '</span></div>' : '';
 function confidence(r) {
+  return mrWhyNote(r) + confidenceNote(r);
+}
+function confidenceNote(r) {
   const c = r.confidence;
   if (c.aiSeparated) return '<div class="ana-note ok" data-ai-separated><i class="ph ph-sparkle"></i><span><b>AI 분리 후 측정(참고)</b> · 곡 MR 파일이 없어 서버에서 AI로 반주와 목소리를 나눈 뒤 목소리만 측정했어요. 분리 흔적이 섞일 수 있어요. 원본 녹음은 그대로예요.</span></div>';
   if (c.mrRemoved) return mrNote(r) + (c.pitchConfidence < .8 ? '<div class="ana-note warn"><span>반주를 빼고도 피치 신뢰도가 낮아 성장 판정을 보류해요.</span></div>' : '');
@@ -366,7 +385,25 @@ function wireOverview(out, r, scroll, w, player, signal) {
  * the same saving rule and 다시 분석해서 저장. host gets the old [data-out] block; player is the 녹음 화면's M.player.
  * opts.signal stops the download and the worker (leaving the screen). Nothing here changes how a result is computed or
  * stored. Returns the result (or null). */
-VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], from = ''} = {}) => {
+/* MR 시작 위치 직접 맞추기 (mralign1): when the MR could not be lined up (not when it was only too quiet), the person
+ * plays the take and taps where the MR starts; the analysis runs again with that start (refined ±0.5 s) for this view
+ * only — nothing is saved and the position is not kept. */
+const mrFixHtml = () => '<div class="ana-mrfix" data-mr-fix><button type="button" class="ana-mrfix-open" data-mr-fix-open aria-expanded="false"><i class="ph ph-crosshair" aria-hidden="true"></i><span>MR 시작 위치 직접 맞추기</span><i class="ph ph-caret-down" aria-hidden="true"></i></button>' +
+  '<div class="ana-mrfix-panel" data-mr-fix-panel hidden><p class="small muted">녹음을 들으면서 반주(MR)가 시작되는 순간에 <b>여기서 MR 시작</b>을 눌러 주세요. 녹음하는 중에 MR을 처음부터 틀었을 때 쓸 수 있어요. 이번 분석에만 쓰고 저장하지 않아요.</p>' +
+  '<div class="ana-mrfix-row"><button type="button" class="ana-mrfix-btn" data-mr-fix-play><i class="ph-fill ph-play" aria-hidden="true"></i> 처음부터 듣기</button><button type="button" class="ana-mrfix-btn is-main" data-mr-fix-mark><i class="ph ph-map-pin" aria-hidden="true"></i> 여기서 MR 시작</button></div>' +
+  '<div class="ana-mrfix-row ana-mrfix-at"><button type="button" class="ana-mrfix-btn" data-mr-fix-nudge="-0.1" aria-label="0.1초 앞으로" disabled>−0.1초</button><output data-mr-fix-at aria-live="polite">아직 정하지 않았어요</output><button type="button" class="ana-mrfix-btn" data-mr-fix-nudge="0.1" aria-label="0.1초 뒤로" disabled>+0.1초</button></div>' +
+  '<button type="button" class="ana-mrfix-run" data-mr-fix-run disabled>이 위치로 MR 빼고 다시 분석</button></div></div>';
+function wireMrFix(box, player, run) {
+  const panel = box.querySelector('[data-mr-fix-panel]'), open = box.querySelector('[data-mr-fix-open]'), at = box.querySelector('[data-mr-fix-at]'), go = box.querySelector('[data-mr-fix-run]');
+  let t = null;
+  const show = () => { const d = Math.round((t || 0) * 10); at.textContent = t == null ? '아직 정하지 않았어요' : 'MR 시작 ' + clock(Math.floor(d / 10)) + '.' + d % 10; go.disabled = t == null; box.querySelectorAll('[data-mr-fix-nudge]').forEach(b => { b.disabled = t == null; }); };
+  open.onclick = () => { panel.hidden = !panel.hidden; open.setAttribute('aria-expanded', String(!panel.hidden)); };
+  box.querySelector('[data-mr-fix-play]').onclick = () => { try { player.el.currentTime = 0; } catch {} if (player.el.paused) player.play(); };
+  box.querySelector('[data-mr-fix-mark]').onclick = () => { t = Math.max(0, Number(player.el.currentTime) || 0); show(); };
+  box.querySelectorAll('[data-mr-fix-nudge]').forEach(b => { b.onclick = () => { if (t == null) return; t = Math.max(0, Math.round((t + Number(b.dataset.mrFixNudge)) * 10) / 10); show(); }; });
+  go.onclick = () => { if (t == null) return; go.disabled = true; try { player.el.pause(); } catch {} run({offsetSeconds:-t}); };
+}
+VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], from = '', mrHint = null} = {}) => {
   const id = item.id, alive = () => !signal?.aborted && host.isConnected;
   const allItems = selected.length > 1 ? await M.list().catch(() => []) : [];
   const allowed = new Set(selected.map(String));
@@ -379,7 +416,7 @@ VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], 
   const out = host.querySelector('[data-out]'), stage = t => { const s = out.querySelector('[data-stage]'); if (s) s.textContent = t; }, bar = p => { const b = out.querySelector('[data-bar]'); if (b) b.style.width = Math.round(p * 100) + '%'; };
   let result;
   try {
-    result = await VZ.analyzeRecording(item, {onStage:stage, onProgress:p => { if (alive()) bar(p); }, save:false, signal});
+    result = await VZ.analyzeRecording(item, {onStage:stage, onProgress:p => { if (alive()) bar(p); }, save:false, signal, ...(mrHint ? {mrHint} : {})});
   } catch (e) {
     if (alive()) out.innerHTML = '<div class="ana-note warn"><i class="ph ph-warning"></i><span>분석하지 못했어요: ' + esc(e.message) + '</span></div>';
     return null;
@@ -389,7 +426,8 @@ VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], 
     out.innerHTML = '<div class="empty"><i class="ph ph-microphone-slash"></i><p>목소리를 찾지 못했어요.</p><p class="small muted">반주만 있거나, 목소리가 반주보다 작게 녹음된 파일일 수 있어요.</p></div>';
     return result;
   }
-  out.innerHTML = chart(result) + confidence(result) + (result.cut ? '<p class="small muted">앞 15분만 분석했어요.</p>' : '') +
+  const canFix = result.mrWhy && result.mrWhy !== 'mr-too-quiet' && player?.el;
+  out.innerHTML = chart(result) + confidence(result) + (canFix ? mrFixHtml() : '') + (result.cut ? '<p class="small muted">앞 15분만 분석했어요.</p>' : '') +
     '<div class="ana-grid">' + cards(result, true) + '</div>' +
     '<p class="small muted ana-trial" style="margin-top:12px">시험판이에요. 점수가 아니라 측정값이고, 같은 곡의 이전 녹음과 비교할 때 가장 의미 있어요. 음정 정확도는 맞는 음을 불렀는지가 아니라 낸 음이 반음 칸에 얼마나 정확히 맞았는지예요. 음원만으로 발성의 질이나 호흡법은 판단하지 않아요.</p><p class="small muted" data-saved></p>';
   // Playhead follows playback; tapping the curve seeks there. The 전체 보기 strip marks what the chart shows.
@@ -414,9 +452,12 @@ VZ.recordingAnalysisDetail = async (host, item, {player, signal, selected = [], 
   out.addEventListener('click', e => {
     const b = e.target.closest('[data-seek-at]'); if (b && player) VZ.analysisPlayAt(player, b.dataset.seekAt);
   });
+  if (canFix) wireMrFix(out.querySelector('[data-mr-fix]'), player, hint => VZ.recordingAnalysisDetail(host, item, {player, signal, selected, from, mrHint:hint}));
   // Keep the summary with the recording (only this field changes; other devices' edits stay) — but never over a
   // current saved result (the server's included): that one changes only when the person asks for it.
   const note = out.querySelector('[data-saved]');
+  // A run with a start position the person set is shown only; the saved result stays as it was.
+  if (mrHint) { note.textContent = '직접 맞춘 MR 위치로 이번에만 잰 결과예요. 저장된 분석 결과는 그대로 두었어요.'; return result; }
   const keep = async previous => {
     const summary = summaryOf(result, previous);
     try { await M.update(item, {analysis:summary}, {quiet:true}); window.dispatchEvent(new CustomEvent('vzip:analysis-saved', {detail:{id:item.id, analysis:summary}})); if (alive()) note.textContent = '분석 v' + result.version + '를 저장했어요.' + (previous?.v ? ' 이전 결과는 분석 이력에 보존했어요.' : ''); return true; }

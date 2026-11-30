@@ -113,6 +113,23 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
 .vz-recd-ana .ana-note i{color:#7A32F5}
 .vz-recd-ana .ana-note b{color:#101828}
 .vz-recd-ana .ana-note audio{width:100%;margin-top:6px}
+/* MR 시작 위치 직접 맞추기 (mralign1): shown under the line saying why the MR was not taken out. */
+.vz-recd-ana .ana-mrfix{margin:0 0 10px}
+.vz-recd-ana .ana-mrfix-open{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:14px;background:#F7F5FB;color:#5B1FC2;font:inherit;font-size:14px;font-weight:800;text-align:left;cursor:pointer}
+.vz-recd-ana .ana-mrfix-open span{flex:1;min-width:0}
+.vz-recd-ana .ana-mrfix-open i{color:#7A32F5;font-size:16px}
+.vz-recd-ana .ana-mrfix-open[aria-expanded="true"] .ph-caret-down{transform:rotate(180deg)}
+.vz-recd-ana .ana-mrfix-panel{padding:10px 12px 12px;margin-top:6px;border-radius:14px;background:#F7F5FB}
+.vz-recd-ana .ana-mrfix-panel[hidden]{display:none}
+.vz-recd-ana .ana-mrfix-panel p{margin:0 0 10px}
+.vz-recd-ana .ana-mrfix-panel b{color:#5B1FC2}
+.vz-recd-ana .ana-mrfix-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.vz-recd-ana .ana-mrfix-btn{flex:1 1 auto;min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.vz-recd-ana .ana-mrfix-btn.is-main{background:#7A32F5;color:#fff}
+.vz-recd-ana .ana-mrfix-btn:disabled,.vz-recd-ana .ana-mrfix-run:disabled{opacity:.45;cursor:default}
+.vz-recd-ana .ana-mrfix-at output{flex:2 1 auto;text-align:center;font-size:14px;font-weight:800;color:#101828}
+.vz-recd-ana .ana-mrfix-at .ana-mrfix-btn{flex:0 0 auto}
+.vz-recd-ana .ana-mrfix-run{display:block;width:100%;min-height:44px;border:0;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 /* Measurement cards: tiles like 분석 결과's, two per row. */
 .vz-recd-ana .ana-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
 .vz-recd .vz-recd-ana .ana-card{min-width:0;margin:0;padding:10px;border:0;border-radius:12px;background:#F6F3FB;box-shadow:none;overflow-wrap:anywhere}

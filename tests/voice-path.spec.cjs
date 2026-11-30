@@ -756,7 +756,7 @@ test('a song with an MR file: the MR is taken out of each take and all traces of
     expect(t.input).toMatchObject({bytes:40*8000*2+44, sampleRate:16000, channels:1});
     expect(Math.abs(t.input.frames - 40*16000)).toBeLessThanOrEqual(1);
     expect(t.input.seconds).toBe(t.input.frames / t.input.sampleRate);
-    expect(t.runtime).toEqual({pageRevision:11, workerRevision:10, mrModuleRevision:7});
+    expect(t.runtime).toEqual({pageRevision:11, workerRevision:11, mrModuleRevision:8});
   }
   expect(d.takes[0].asRecorded.confidence.meanStrength).toEqual(expect.any(Number));
   expect(d.takes[0].stagesMs).toMatchObject({fetch:expect.any(Number), decode:expect.any(Number), mrLoad:expect.any(Number), resample:expect.any(Number), model:expect.any(Number), cancel:expect.any(Number), voice:expect.any(Number), total:expect.any(Number)});

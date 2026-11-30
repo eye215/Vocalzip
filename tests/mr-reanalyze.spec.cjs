@@ -424,7 +424,7 @@ test('the real analyser: a held take is measured with the song\'s MR file subtra
   expect(saved.history).toEqual([HELD]);
   expect(saved).not.toHaveProperty('voice'); expect(saved).not.toHaveProperty('curve');
   // The song's MR is not in the other take: said so, and its saved result is as it was.
-  await expect(s.locator('[data-remr-results] [data-remr-row="other"]')).toContainText('MR과 맞지 않아요 · 저장된 결과 그대로');
+  await expect(s.locator('[data-remr-results] [data-remr-row="other"]')).toContainText('MR 위치를 못 찾았어요 · 저장된 결과 그대로');
   await expect(s.locator('[data-remr-total="nomatch"]')).toHaveText('1개');
   expect(await stored(page, 'other')).toEqual({...HELD, at:112});
   expect(mrDownloads).toBe(1);

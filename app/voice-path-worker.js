@@ -11,7 +11,7 @@
  *   {mono:{channels, rate}}             → {mono:Float32Array at 8 kHz} (transferred)
  * Any failure → {error}. Buffers are dropped as soon as the next step has what it needs. */
 importScripts('voice-path-model.js?v=8');
-const WORKER_REVISION = 10, MR_MODULE_REVISION = 7;
+const WORKER_REVISION = 11, MR_MODULE_REVISION = 8;
 const P = self.VzipVoicePath, SR = P.THRESHOLDS.SR, MR_RATE = 8000;
 let job = null;
 const mix = channels => {
