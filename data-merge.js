@@ -9,7 +9,10 @@
  * the permanent-deletion policy and their deletion always wins. A tombstone without a time (older data) always wins. */
 ((root) => {
 'use strict';
-const COLLECTIONS = ['categories', 'songs', 'lessons', 'assignments', 'practices', 'comparisonReports', 'performances', 'dailyGoals', 'practicePlans', 'videoFeedback', 'scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports'];
+const COLLECTIONS = ['categories', 'songs', 'lessons', 'assignments', 'practices', 'comparisonReports', 'performances', 'dailyGoals', 'practicePlans', 'videoFeedback', 'scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports',
+  // Planner collections (T1-08 등록 릴리스): known here first so their tombstones survive every merge before any screen
+  // writes them. Deletion wins (not in EDIT_BEATS_DELETE) — the permanent-deletion policy.
+  'journals', 'conditions', 'discoveries', 'skillRatings', 'issues'];
 const EDIT_BEATS_DELETE = new Set(['dailyGoals', 'practicePlans']);
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function valid(data) { return isObj(data) && ['lessons', 'practices', 'assignments', 'categories', 'songs'].every(k => Array.isArray(data[k])); }
