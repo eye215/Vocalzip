@@ -243,3 +243,41 @@ test('T1-20: merge applies the same cleanup when the deletion came from the othe
   const plain = M.merge(device, base()).data;
   for (const k of ['practicePlans', 'scoreAnnotations', 'songs', 'comparisonReports']) assert.deepEqual(plain[k], device[k], k);
 });
+
+/* Duplicate ids (found by 1A): when one id appears twice in a list, a save must never stamp the stale copy as the
+ * newest. Stamping looks at each id once: the newest copy by updatedAt (on a tie the later one) is the record; the
+ * other copy is left exactly as it was. Rows are never removed by a save. */
+const coreStamp = () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/core.js'), 'utf8');
+  const body = src.slice(src.indexOf('const ARRAYS'), src.indexOf('\n', src.indexOf('const ARRAYS'))) + '\n' + src.slice(src.indexOf('const TRACKED'), src.indexOf('VZ.change ='));
+  return new Function(body + '\nreturn (before, after) => stampedText(snapshot(before), after);')();
+};
+test('duplicate ids: an unrelated save does not stamp the stale copy, and both rows stay', () => {
+  const stamp = coreStamp();
+  const rows = () => [{id:'p1', minutes:10, memo:'old copy', updatedAt:100}, {id:'p1', minutes:30, memo:'newer copy', updatedAt:200}];
+  const before = {practices:rows(), songs:[{id:'s1', title:'a', updatedAt:1}]};
+  const after = {practices:rows(), songs:[{id:'s1', title:'b', updatedAt:1}]};
+  const t0 = Date.now();
+  const text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices, rows(), 'neither copy is stamped, nothing removed');
+  assert.ok(text.songs[0].updatedAt >= t0);
+  assert.equal(text.deleted, undefined);
+  // The merge that follows still picks the newer copy.
+  assert.equal(M.merge(text, {...base()}).data.practices.find(p => p.id === 'p1').memo, 'newer copy');
+});
+test('duplicate ids: an edit to the newest copy is stamped; the stale copy stays as it was', () => {
+  const stamp = coreStamp();
+  const before = {practices:[{id:'p1', memo:'old copy', updatedAt:100}, {id:'p1', memo:'newer copy', updatedAt:200}]};
+  const after = structuredClone(before); after.practices[1].memo = 'edited';
+  const t0 = Date.now(); const text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices[0], {id:'p1', memo:'old copy', updatedAt:100});
+  assert.equal(text.practices[1].memo, 'edited'); assert.ok(text.practices[1].updatedAt >= t0);
+  // Newest first in the list, equal times: the later position is the record.
+  const b2 = {practices:[{id:'p2', memo:'first', updatedAt:300}, {id:'p2', memo:'second', updatedAt:300}]};
+  const a2 = structuredClone(b2);
+  assert.deepEqual(JSON.parse(stamp(b2, a2)).practices, b2.practices);
+  const b3 = {practices:[{id:'p3', memo:'newest', updatedAt:900}, {id:'p3', memo:'stale', updatedAt:50}]};
+  const a3 = structuredClone(b3); a3.practices[0].memo = 'newest edited';
+  const out3 = JSON.parse(stamp(b3, a3)).practices;
+  assert.ok(out3[0].updatedAt > 900); assert.deepEqual(out3[1], {id:'p3', memo:'stale', updatedAt:50});
+});

@@ -44,3 +44,13 @@ test('after T1-20 cleanup (data-merge unlinkMedia) no deleted-recording referenc
   const cleaned = M.deleteMedia(db, 'recGone');
   assert.equal(A.audit(cleaned, {today:'2026-11-30'}).recordings, 0);
 });
+test('same-id duplicates are counted apart from broken links, and nothing is removed', () => {
+  const db = freeze({songs:[{id:'s1'}], practices:[{id:'p1', songId:'s1', updatedAt:1}, {id:'p1', songId:'s1', updatedAt:2}, {id:'p2', songId:'s1'}, {id:'p1', songId:'s1'}],
+    lessons:[{id:'l1'}, {id:'l1'}], journals:[]});
+  const before = JSON.stringify(db), r = A.audit(db, {today:'2026-11-30'});
+  assert.equal(JSON.stringify(db), before);
+  assert.equal(r.duplicates, 3); assert.equal(r.total, 0);
+  assert.deepEqual(r.where, {'duplicates.lessons':1, 'duplicates.practices':2});
+  assert.equal(A.line(r), '기록 연결 점검: 끊긴 연결이 없어요. 같은 id 중복 3건 (보기만 해요).');
+  assert.match(A.line({...r, total:1, songs:1}), /끊긴 연결 1건 \(곡 1건\)\. 보기만 하고 고치지 않아요\. 같은 id 중복 3건/);
+});

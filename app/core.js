@@ -50,19 +50,30 @@ function stampedText(before, after) {
   const now = Date.now(), parts = new Map();
   const beforeRows = new Map(before.filter(p => p.rows).map(p => [p.key, p]));
   for (const k of ARRAYS) {
-    // id → text of the record before the change (the last one wins when an id repeats)
+    // id → text of the record before the change. An id can appear twice in a list (older data): each id is looked at
+    // once, as its newest copy by updatedAt (on a tie the later one). Only that copy is ever stamped; the other copy is
+    // stored exactly as it was and never removed — stamping it made a stale copy win the next merge.
+    const stampOf = row => { try { return Number(JSON.parse(row)?.updatedAt) || 0; } catch { return 0; } };
     const old = new Map(), was = beforeRows.get(k);
-    if (was) for (let i = 0; i < was.ids.length; i++) if (was.ids[i] !== null) old.set(was.ids[i], was.rows[i]);
+    if (was) for (let i = 0; i < was.ids.length; i++) {
+      const id = was.ids[i]; if (id === null) continue;
+      if (!old.has(id) || stampOf(was.rows[i]) >= stampOf(old.get(id))) old.set(id, was.rows[i]);
+    }
     const ids = new Set(), list = after[k];
     if (Array.isArray(list)) {
-      const rows = new Array(list.length);
+      const rows = new Array(list.length), pick = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i]; if (!x || x.id == null) continue;
+        const id = String(x.id), j = pick.get(id);
+        if (j === undefined || (Number(x.updatedAt) || 0) >= (Number(list[j].updatedAt) || 0)) pick.set(id, i);
+      }
       for (let i = 0; i < list.length; i++) {
         const x = list[i];
         let row = text(x) ?? 'null';
         if (x && x.id != null) {
           const id = String(x.id);
           ids.add(id);
-          if (old.get(id) !== row) { x.updatedAt = now; row = text(x) ?? 'null'; }
+          if (pick.get(id) === i && old.get(id) !== row) { x.updatedAt = now; row = text(x) ?? 'null'; }
         }
         rows[i] = row;
       }

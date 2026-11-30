@@ -129,3 +129,22 @@ test('T1-08: planner collections read as empty lists and are tracked like the ot
   expect(out).toEqual({empty:true, storedEmpty:true, stamped:true, deleted:['journal:2026-11-24'], seen:true, songs:3});
   expect(page.__errors).toEqual([]);
 });
+
+// Duplicate ids (older data can hold one id twice): a save never stamps the stale copy as newest and never removes a
+// copy; an edit to the newest copy is stamped as usual. Fake rows only.
+test('a repeated id: the stale copy is never stamped and no row is removed', async ({page}) => {
+  await boot(page, {...SEED, practices:[{id:'dup', date:'2026-11-02', minutes:10, memo:'예전 판', updatedAt:100}, {id:'dup', date:'2026-11-02', minutes:30, memo:'새 판', updatedAt:200}]});
+  const out = await page.evaluate(KEY => {
+    const VZ = window.VZ, t0 = Date.now();
+    VZ.change(d => { d.songs[0].title = '다른 기록만 저장'; }, {silent:true});
+    const first = JSON.parse(localStorage.getItem(KEY)).practices.map(p => [p.memo, p.updatedAt]);
+    VZ.change(d => { d.practices[1].memo = '새 판 고침'; }, {silent:true});
+    const second = JSON.parse(localStorage.getItem(KEY));
+    return {first, stale:second.practices[0], fresh:second.practices[1].updatedAt >= t0, memo:second.practices[1].memo, count:second.practices.length, deleted:second.deleted?.practices || []};
+  }, KEY);
+  expect(out.first).toEqual([['예전 판', 100], ['새 판', 200]]);
+  expect(out.stale).toEqual({id:'dup', date:'2026-11-02', minutes:10, memo:'예전 판', updatedAt:100});
+  expect(out).toMatchObject({fresh:true, memo:'새 판 고침', count:2});
+  expect(out.deleted).not.toContain('dup');
+  expect(page.__errors).toEqual([]);
+});
