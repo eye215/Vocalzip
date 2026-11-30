@@ -35,6 +35,8 @@ VZ.uploadCheckCompare = ({local = [], rows = [], objects = null, orphans = [], q
   const rowById = new Map(rows.map(r => [String(r.id), r])), meta = r => r.metadata || {};
   const r2Rows = rows.filter(r => meta(r).storageProvider === 'r2');
   const r2Keys = new Set(r2Rows.map(r => meta(r).r2Key).filter(Boolean));
+  // A recording's 양쪽 귀로 고친 파일 (app/one-side.js, <id>-both) belongs to that recording's row.
+  for (const r of rows) { const k = meta(r).playback?.r2Key; if (k) r2Keys.add(k); }
   const localById = new Map(local.map(l => [l.id, l])), orphanById = new Map(orphans.map(o => [String(o.id), o]));
   const queueById = new Map((queue?.items || []).map(q => [String(q.id), q]));
   const day = t => { const d = new Date(t); return isNaN(d) ? '' : VZ.ymd(d); };

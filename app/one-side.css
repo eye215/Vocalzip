@@ -1,0 +1,28 @@
+/* 한쪽 귀로만 들리는 지난 녹음 고치기 (app/one-side.js): the row under the 녹음 화면 player, the quiet check under 자세히,
+ * and the 녹음 정리 section. Purple only, 44px targets, wraps at 320px. */
+.vz-oneside{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-top:10px;padding-top:10px;border-top:1px solid #F2EFF7;font-size:13px;line-height:19px;color:#475467}
+.vz-oneside[hidden],.vz-oneside-quiet[hidden]{display:none}
+.vz-oneside>i{flex:none;font-size:16px;color:#7A32F5}
+.vz-oneside.is-fixed .vz-oneside-text{color:#5B1FC2;font-weight:700}
+.vz-oneside-text{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.vz-oneside-btn{flex:none;margin-left:auto;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer}
+.vz-oneside-btn:active{background:#E4D8FB}
+.vz-oneside-btn:disabled{opacity:.6;cursor:default}
+.vz-oneside-quiet{margin-top:4px}
+.vz-oneside-check{display:flex;align-items:center;width:100%;min-height:44px;padding:0;border:0;background:none;color:#667085;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.vz-oneside-check span{margin-left:4px;color:#5B1FC2;font-weight:700}
+.vz-oneside-btn:focus-visible,.vz-oneside-check:focus-visible,.vz-oneside-find:focus-visible,.vz-oneside-again:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px}
+/* 녹음 정리 */
+.vz-oneside-find{display:flex;align-items:center;width:100%;min-height:64px;border:0;font:inherit;text-align:left;color:inherit;cursor:pointer}
+.vz-oneside-find:disabled{opacity:.6;cursor:default}
+.vz-oneside-find .item-main{min-width:0}
+.vz-oneside-find .item-sub{overflow-wrap:anywhere;white-space:normal}
+.vz-oneside-card{display:flex;flex-direction:column;gap:8px}
+.vz-oneside-progress{margin:0;font-weight:700;color:#5B1FC2;overflow-wrap:anywhere}
+.vz-oneside-bar{height:6px;border-radius:99px;background:#F2EFF7;overflow:hidden}
+.vz-oneside-bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);transition:width .2s}
+.vz-oneside-fail{color:var(--danger,#B42318);overflow-wrap:anywhere}
+.vz-oneside-list{margin-top:10px}
+.vz-oneside-all{margin-top:12px;min-height:48px;white-space:normal;line-height:20px}
+.vz-oneside-again{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:4px;border:0;background:none;color:#667085;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.vz-oneside-bar span{transition:none}}

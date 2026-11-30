@@ -3,7 +3,9 @@
  * playable, nothing ticked. Only what the person ticks is deleted, after one confirmation, with the app's ordinary
  * permanent delete (M.remove: this device and the cloud copy, practice/lesson records kept). Recordings without a song
  * are not handled here: a link goes to 곡 확인 (#/song-suggest). Past takes no record holds: a link goes to 지난 녹음 묶기
- * (#/past-link, app/past-link.js). */
+ * (#/past-link, app/past-link.js). 양쪽 귀로 듣기 (app/one-side.js): 한쪽 귀로만 들리는 녹음 찾기 checks the takes recorded in
+ * the app one by one on a tap and lists the one-sided ones; 모두 양쪽으로 고치기 (after one confirmation) adds a lossless
+ * both-ears copy to each, keeping every original. */
 (()=>{
 'use strict';
 const V=window.VZ,M=V?.media,T=window.VzipLibraryTidy;
@@ -38,9 +40,12 @@ async function draw(host){
   host.innerHTML='<div class="card tidy-intro"><p class="small" style="margin:0">살펴볼 만한 녹음을 모았어요. <b>미리 골라 둔 건 없어요.</b> 들어 보고 지울 것만 고르세요. 지우면 이 기기와 클라우드에서 영구 삭제돼요. 연습·레슨 기록과 연습 시간은 남아요.</p></div>'+
     (g.songless?'<a class="card item tidy-songless" href="#/song-suggest" style="text-decoration:none"><span class="item-main"><span class="item-title">곡이 정해지지 않은 녹음 '+g.songless+'개</span><span class="item-sub">곡 확인에서 곡을 정해요</span></span><i class="ph ph-caret-right chev"></i></a>':'')+
     (linkable?'<a class="card item tidy-pastlink" href="#/past-link" data-tidy-pastlink style="text-decoration:none"><span class="item-main"><span class="item-title">지난 녹음 묶기 · '+linkable+'개</span><span class="item-sub">그날 목표·연습 기록에 묶어요 · 연습 시간은 그대로</span></span><i class="ph ph-caret-right chev"></i></a>':'')+
+    '<section class="tidy-group tidy-oneside" data-tidy-oneside></section>'+
     (parts.length?parts.join(''):(V.empty?.('check-circle','정리할 만한 녹음이 없어요.')||'<p>정리할 만한 녹음이 없어요.</p>'))+
     '<div class="tidy-foot" data-tidy-foot><button type="button" class="btn danger block" data-tidy-delete disabled>골라서 지우기</button></div>';
   V.wireMedia?.(host,shown);host.classList.remove('vz-media-select-enabled'); // the ticks here are this screen's own
+  // 한쪽 귀로만 들리는 녹음 찾기 (app/one-side.js): scans only on a tap, fixes only after a confirmation.
+  V.oneSide?.mountTidy(host.querySelector('[data-tidy-oneside]'),list);
   const byId=new Map(shown.map(m=>[String(m.id),m]));
   const picked=()=>[...new Set([...host.querySelectorAll('[data-tidy-id]:checked')].map(i=>i.dataset.tidyId))].map(id=>byId.get(id)).filter(Boolean);
   const btn=host.querySelector('[data-tidy-delete]');

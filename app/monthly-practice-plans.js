@@ -153,7 +153,7 @@ function render(host,month,items,rows){
   stopReview();const generation=reviewState.generation;
   playerHost.textContent='재생 불러오는 중…';
   try{
-   const src=await M.src(item);
+   const src=await (M.playSrc||M.src)(item);
    if(generation!==reviewState.generation||!playerHost.isConnected){
     if(src.revoke)URL.revokeObjectURL(src.url);
     return;

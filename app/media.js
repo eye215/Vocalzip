@@ -105,7 +105,12 @@ M.peek = async () => {
   mergeCloud(map, cloud); return sortList(map);
 };
 /** Sign ahead the R2 files about to be shown, so a tap can play at once (one request per 100 files). */
-M.prefetch = items => { const keys = items.filter(m => m.storageProvider === 'r2' && m.r2Key && !blobOf(m)).map(m => m.r2Key); if (keys.length) window.VzipR2?.prefetch?.(keys).catch?.(() => {}); };
+M.prefetch = items => {
+  const keys = items.filter(m => m.storageProvider === 'r2' && m.r2Key && !blobOf(m)).map(m => m.r2Key);
+  // A take fixed to play in both ears (M.playSrc) plays its copy: sign that one too.
+  for (const m of items) { const p = M.playbackOf?.(m); if (p?.r2Key && !M.playbackBlob(m)) keys.push(p.r2Key); }
+  if (keys.length) window.VzipR2?.prefetch?.(keys).catch?.(() => {});
+};
 /** A source that is ready without waiting (device file, or an R2 link already here), else null. */
 M.srcNow = item => {
   const blob = blobOf(item); if (blob) return {url:URL.createObjectURL(blob), revoke:true};
@@ -383,6 +388,98 @@ M.src = async item => {
   if (item.cloud) return {url:await window.vzipCloudMediaUrl(item), revoke:false};
   throw Error('이 기기와 클라우드 모두에서 원본을 찾지 못했어요.');
 };
+/* ---------- 양쪽 귀로 고친 파일 (playback copy; app/one-side.js makes it) ----------
+ * A take that plays in one ear only can carry `playback` = {v:1, on, kind:'both-ears', type:'audio/flac', size, r2Key?…}
+ * (app/one-side-model.js): a lossless mono FLAC made from its live side. The original (blob / bytes / r2Key / path) is
+ * never changed. M.src / M.srcNow stay the original (analysis, download, export, moving files read it); the players use
+ * M.playSrc / M.playSrcNow, which give the copy while it is on and reachable, and the original otherwise. The copy's
+ * bytes on this device sit in the same IndexedDB record as `playbackBlob` (or `playbackBytes` where Safari cannot store
+ * a Blob); they are never sent as metadata. Older app versions do not know these fields and play the original. */
+const copyOn = item => { const p = item?.playback; return p && typeof p === 'object' && p.v === 1 && p.kind === 'both-ears' && p.on === true && Number(p.size) > 0 ? p : null; };
+M.playbackOf = copyOn;
+/** The copy's bytes kept on this device (whether or not it is on), else null. */
+M.playbackBlob = item => {
+  const p = item?.playback; if (!p || p.v !== 1) return null;
+  const raw = item.playbackBlob instanceof Blob ? item.playbackBlob : item.playbackBytes instanceof ArrayBuffer || ArrayBuffer.isView(item.playbackBytes) ? new Blob([item.playbackBytes]) : null;
+  if (!raw || (Number(p.size) > 0 && raw.size !== Number(p.size))) return null;
+  return raw.type === (p.type || 'audio/flac') ? raw : new Blob([raw], {type:p.type || 'audio/flac'});
+};
+let flacPlays = null;
+/** Whether this browser's <audio> plays FLAC. Where it does not, the original is played (nothing is lost). */
+M.canPlayCopy = () => flacPlays ??= (() => { try { return !!document.createElement('audio').canPlayType?.('audio/flac'); } catch { return false; } })();
+const copyCloud = p => !!p.r2Key && !!window.vzipCloudSignedIn?.() && !!window.VzipR2?.configured?.();
+/** For players: a source ready now — the copy when it is on (null while its cloud link is still coming), else M.srcNow. */
+M.playSrcNow = item => {
+  const p = copyOn(item);
+  if (p && M.canPlayCopy()) {
+    const blob = M.playbackBlob(item); if (blob) return {url:URL.createObjectURL(blob), revoke:true, copy:true};
+    if (copyCloud(p)) { const link = window.VzipR2.cachedUrl?.(p.r2Key); return link ? {url:link, revoke:false, copy:true} : null; }
+  }
+  return M.srcNow(item);
+};
+/** For players: the copy when it is on and reachable, else the original (M.src). */
+M.playSrc = async item => {
+  const p = copyOn(item);
+  if (p && M.canPlayCopy()) {
+    const blob = M.playbackBlob(item); if (blob) return {url:URL.createObjectURL(blob), revoke:true, copy:true};
+    if (copyCloud(p)) { try { return {url:await window.VzipR2.url(p.r2Key), revoke:false, copy:true}; } catch (e) { console.warn('copy link', e?.message); } }
+  }
+  return M.src(item);
+};
+const copyMediaId = id => String(id) + '-both';
+/** Upload a copy's bytes to R2 next to the original, under its own id (<id>-both), so the original object is never
+ * touched. Returns {key, size, etag}. Only called after the user's tap on 양쪽으로 고치기 (or to finish that copy's
+ * cloud upload after the original's own backup). */
+M.uploadPlayback = async (item, blob, {signal, onProgress} = {}) => {
+  const R2 = window.VzipR2;
+  if (!window.vzipCloudSignedIn?.() || !R2?.configured?.()) throw Error('클라우드에 로그인해야 올릴 수 있어요.');
+  if (window.VZIP_SNAPSHOT_REVISION_ENABLED === true) throw Error('지금 클라우드 저장 방식에서는 아직 고친 파일을 올릴 수 없어요.');
+  if (!await R2.ready()) throw Error('클라우드 저장소(R2)에 연결하지 못했어요.');
+  const mediaId = copyMediaId(item.id), owner = window.vzipCloudUserId?.() || '';
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId)) throw Error('이 녹음은 클라우드에 고친 파일을 둘 수 없어요.');
+  const up = await R2.upload(new File([blob], M.label(item).replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + ' 양쪽.flac', {type:'audio/flac'}), {mediaId, type:'audio/flac', signal, onProgress});
+  if (!String(up?.key || '').startsWith('u/' + owner + '/' + mediaId + '/')) throw Error('올린 위치를 확인하지 못했어요.');
+  if (Number(up.size) !== blob.size) throw Error('올린 파일 크기가 만든 파일과 달라요.');
+  return up;
+};
+/** Save the `playback` object (and, on this device, the copy's bytes) for one take: this device's record first, then
+ * the cloud row. The original's bytes are put back exactly as read (same as M.update). If the cloud write fails, this
+ * device's record is put back as it was, so the take plays as before everywhere. */
+M.savePlayback = async (item, playback, {blob = null} = {}) => {
+  const scope = window.VzipAccountScope, owner = scope?.owner;
+  const guard = () => { if (scope && (scope.leaving || scope.owner !== owner)) throw Error('계정이 바뀌어 멈췄어요.'); };
+  guard();
+  if (item.accountOwner && scope && item.accountOwner !== owner) throw Error('다른 계정의 녹음이에요.');
+  const next = JSON.parse(JSON.stringify(playback));
+  let before = null;
+  if (item.local) {
+    const buffer = blob && await blob.arrayBuffer();
+    const write = useBytes => tx('readwrite', s => s.get(item.id), (row, t) => {
+      guard();
+      if (!row) return;
+      if (row.accountOwner && scope && row.accountOwner !== owner) throw Error('다른 계정의 녹음이에요.');
+      before = row;
+      const out = {...row, playback:next};
+      if (blob) { delete out.playbackBlob; delete out.playbackBytes; if (useBytes) out.playbackBytes = buffer; else out.playbackBlob = new Blob([buffer], {type:'audio/flac'}); }
+      t.objectStore('recordings').put(out);
+    });
+    try { await write(false); }
+    catch (error) {
+      if (!blob || (error?.name !== 'DataCloneError' && !/Blob|File data/i.test(error?.message || ''))) throw quota(error);
+      before = null; await write(true).catch(e => { throw quota(e); });
+    }
+  }
+  if (item.cloud) {
+    try { guard(); await window.vzipCloudMediaUpdate(item, {playback:next}); }
+    catch (error) {
+      if (before) await tx('readwrite', s => s.put(before)).catch(e => console.warn('restore copy state', e?.message));
+      throw error;
+    }
+  }
+  M.invalidate();
+  window.dispatchEvent(new CustomEvent('vzip:media-updated', {detail:{id:item.id, changes:{playback:next}, cloudDone:!!item.cloud}}));
+  return next;
+};
 // A .bin label or generic server MIME is not an audio format. Only trust the explicit M4A brand.
 const downloadType=(bytes,fallback)=>bytes.length>=16&&new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0)>=16&&String.fromCharCode(...bytes.subarray(4,12))==='ftypM4A '?'audio/mp4':fallback;
 M.download = async (item, {filename:originalName, guard:checkCurrent=()=>{}}={}) => {
@@ -472,7 +569,7 @@ M.backupLocal = async () => {
       let prepared = null;
       try {
         let blob = blobOf(item), info = {...item};
-        delete info.blob; delete info.bytes; delete info.local; delete info.cloud;
+        delete info.blob; delete info.bytes; delete info.local; delete info.cloud; delete info.playbackBlob; delete info.playbackBytes; delete info.playback;
         // The cloud keeps audio only; device videos (older camera recordings) upload their original audio.
         if (M.isVideo(item)) {
           if (!window.vzipPrepareMedia) throw Error('영상 음원 추출을 사용할 수 없어요.');
@@ -487,6 +584,15 @@ M.backupLocal = async () => {
         // (an upload that was committed and then lost its answer) only this update brings the type chosen on this device.
         const extra = {}; for (const k of ['rating', 'review', 'waveform', 'importedAt', 'occasion', 'recordingCategory']) if (item[k] != null) extra[k] = item[k];
         if (Object.keys(extra).length) await window.vzipCloudMediaUpdate({...meta, id:item.id}, extra);
+        // A take fixed to play in both ears on this device before it reached the cloud: its copy follows the original
+        // (the tap on 양쪽으로 고치기 said it is saved to the cloud). A failure here leaves the original's backup as done.
+        const copyBlob = M.playbackBlob(item);
+        if (copyBlob && item.playback?.v === 1 && !item.playback.r2Key) {
+          try {
+            const up = await M.uploadPlayback(item, copyBlob);
+            await M.savePlayback({...item, ...meta, id:item.id, local:true, cloud:true}, {...item.playback, storageProvider:'r2', r2Key:up.key});
+          } catch (e) { console.warn('copy backup', item.id, e?.message); }
+        }
         backup.done++;
         const first = firstUp.indexOf(item.id); if (first >= 0) firstUp.splice(first, 1);
         VZ.processingLog?.record(item.id,{state:'done',cloud:true,pendingUpload:false,error:''});
@@ -561,12 +667,26 @@ M.player = (host, item, opts = {}) => {
     time.textContent = VZ.clock(el.currentTime) + ' / ' + VZ.clock(d);
   };
   // A source already here is set right away, so play() runs inside the tap (iPhone Safari blocks it later).
-  const now = M.srcNow(item);
-  if (now) { url = now.url; revoke = now.revoke; el.src = url; range.disabled = false; ready = Promise.resolve(); }
-  const load = () => ready ||= M.src(item).then(r => { if (dead) { if (r.revoke) URL.revokeObjectURL(r.url); return; } url = r.url; revoke = r.revoke; el.src = url; range.disabled = false; })
+  // A take fixed to play in both ears plays its copy (M.playSrc); if the copy cannot be played, the original is.
+  let copy = false, fellBack = false;
+  const now = M.playSrcNow(item);
+  if (now) { url = now.url; revoke = now.revoke; copy = !!now.copy; el.src = url; range.disabled = false; ready = Promise.resolve(); }
+  const load = () => ready ||= M.playSrc(item).then(r => { if (dead) { if (r.revoke) URL.revokeObjectURL(r.url); return; } url = r.url; revoke = r.revoke; copy = !!r.copy; el.src = url; range.disabled = false; })
     .catch(e => { msg.textContent = '재생할 수 없어요: ' + e.message; ready = null; throw e; });
+  const original = () => {
+    fellBack = true; const at = el.currentTime || 0, wasPlaying = !el.paused;
+    return M.src(item).then(r => {
+      if (dead) { if (r.revoke) URL.revokeObjectURL(r.url); return; }
+      if (url && revoke) URL.revokeObjectURL(url);
+      url = r.url; revoke = r.revoke; copy = false; el.src = url;
+      if (at) el.addEventListener('loadedmetadata', () => { try { el.currentTime = at; } catch {} }, {once:true});
+      if (wasPlaying) el.play().catch(() => {});
+    });
+  };
   const api = {
     el, item,
+    /** true while the both-ears copy is what plays */
+    get copy() { return copy; },
     /* iOS Safari only allows play() inside the tap. When the source is ready, call it
      * synchronously; otherwise fetch it first and ask for one more tap if blocked. */
     play() {
@@ -582,6 +702,23 @@ M.player = (host, item, opts = {}) => {
     pause() { el.pause(); },
     seek(t) { el.currentTime = Math.max(0, Math.min(t, duration() || t)); paint(); },
     setRate(r) { el.playbackRate = r; const b = root.querySelector('[data-speed]'); if (b) b.textContent = '속도 ' + r.toFixed(2).replace(/0$/, '') + '×'; },
+    /** The same take after its both-ears copy was switched on or off: play the new source from the same point. */
+    reload(next) {
+      if (dead) return Promise.resolve();
+      item = next; api.item = next;
+      const at = el.currentTime || 0, wasPlaying = !el.paused;
+      el.pause(); if (url && revoke) URL.revokeObjectURL(url);
+      url = null; ready = null; copy = false; fellBack = false;
+      const set = r => {
+        if (dead) { if (r.revoke) URL.revokeObjectURL(r.url); return; }
+        url = r.url; revoke = r.revoke; copy = !!r.copy; el.src = url; range.disabled = false;
+        if (at) el.addEventListener('loadedmetadata', () => { try { el.currentTime = at; } catch {} }, {once:true});
+        if (wasPlaying) el.play().catch(() => {});
+      };
+      const n = M.playSrcNow(item);
+      if (n) { set(n); return ready = Promise.resolve(); }
+      return ready = M.playSrc(item).then(set).catch(e => { msg.textContent = '재생할 수 없어요: ' + e.message; ready = null; });
+    },
     load,
     destroy() { dead = true; el.pause(); el.removeAttribute('src'); el.load?.(); if (url && revoke) URL.revokeObjectURL(url); players.delete(api); }
   };
@@ -591,7 +728,7 @@ M.player = (host, item, opts = {}) => {
   el.onpause = el.onended = () => { btn.innerHTML = '<i class="ph-fill ph-play"></i>'; btn.setAttribute('aria-label', '재생'); };
   el.ontimeupdate = () => { if (loopA != null && loopB != null && el.currentTime >= loopB) el.currentTime = loopA; paint(); };
   el.onloadedmetadata = el.ondurationchange = paint;
-  el.onerror = () => { const t = typeOf(item); msg.textContent = /webm|ogg/.test(t) && /iP(hone|ad)|Safari/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent) ? '이 기기의 Safari는 ' + t.split('/')[1].toUpperCase() + ' 형식을 재생하지 못할 수 있어요. 파일을 내려받아 다른 앱에서 열어 주세요.' : '재생할 수 없어요. 형식을 지원하지 않거나 파일이 손상됐을 수 있어요.'; };
+  el.onerror = () => { if (copy && !fellBack && !dead) { original().catch(() => {}); return; } const t = typeOf(item); msg.textContent = /webm|ogg/.test(t) && /iP(hone|ad)|Safari/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent) ? '이 기기의 Safari는 ' + t.split('/')[1].toUpperCase() + ' 형식을 재생하지 못할 수 있어요. 파일을 내려받아 다른 앱에서 열어 주세요.' : '재생할 수 없어요. 형식을 지원하지 않거나 파일이 손상됐을 수 있어요.'; };
   range.oninput = () => { const d = duration(); if (d) el.currentTime = range.value / 1000 * d; paint(); };
   if (opts.tools) {
     const speeds = [1, 1.25, 0.5, 0.75];
