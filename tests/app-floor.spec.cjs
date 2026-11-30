@@ -173,3 +173,26 @@ test('저장 공간 관리 shows the read-only link check and the app level, and
   await expect(page.locator('[data-app-level]')).toContainText('플래너 레벨 1');
   expect(await page.evaluate(k => localStorage.getItem(k), KEY)).toBe(before);
 });
+
+test('지난 녹음 복구 (hotfix #599) never runs while the app is write-locked, even after an earlier sync of this page finished', async ({page}) => {
+  await boot(page, {updated:{value:false}, cloud:remote(null)});
+  await go(page, '#/home');
+  // A day whose automatic row the old engine tombstoned: what the restore would answer.
+  await page.evaluate(() => VZ.change(d => { d.deleted = {...(d.deleted || {}), practices:['rec-time:2026-11-10:shared']}; }));
+  await expect.poll(() => page.evaluate(() => window.vzipCloudSynced?.())).toBe(true);
+  // A newer app sets the floor; this page's next sync is blocked.
+  await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('__remote')); r.payload.appFloor = {planner:2, at:20}; localStorage.setItem('__remote', JSON.stringify(r)); });
+  await page.locator('#cloud-upload').evaluate(b => b.click());
+  await expect(page.locator('#vzip-app-floor-banner')).toHaveAttribute('data-state', 'block');
+  expect(await page.evaluate(() => window.vzipCloudSynced())).toBe(false);
+  // The whole recordings list arrives now: the normal engine may run, the restore must not.
+  await page.evaluate(() => {
+    const files = [{id:'t-1110', name:'녹음', songId:'shared', recordedDate:'2026-11-10', durationSeconds:150, source:'practice', created:Date.parse('2026-11-10T20:00:00')}];
+    VZ.media.cached = () => files; VZ.media.list = async () => files; VZ.media.cloudError = () => '';
+    window.dispatchEvent(new Event('vzip:cloud-synced'));
+    return VZ.recordingTime.run();
+  });
+  await page.evaluate(() => new Promise(r => setTimeout(r, 1800)));
+  await expect(page.locator('[data-rectime-restore]')).toHaveCount(0);
+  expect((await stored(page)).practices.some(p => String(p.id).startsWith('rec-time-r:'))).toBe(false);
+});

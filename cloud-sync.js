@@ -37,7 +37,8 @@ authField('.vzip-auth-signup-fields')?.insertAdjacentHTML('beforeend','<label id
 const status=$('#cloud-status');let client,user=null,ready=false,uploadTimer=null,busy=false;
 // The account whose records were merged with the cloud in this page's life (a sync that finished). 지난 녹음 복구
 // (app/recording-time.js) waits for it: it never runs on records that have not met the other devices' yet.
-let syncedOwner='';window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id;
+// Never while the app is write-locked by a newer app's floor (sync/app-floor.js): floorGate() clears it on a block.
+let syncedOwner='',floorBlocked=false;window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id&&!floorBlocked;
 window.vzipCloudUserDailyTarget=()=>{const value=Number(user?.user_metadata?.daily_target_minutes);return Number.isInteger(value)&&value>=1&&value<=1440?value:null;};
 let sessionVerified=false,authGeneration=0,sessionChecking=false,activeSessionId=null,recoveryMode=false;
 const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipAccountScope?.owner||'';
@@ -104,7 +105,7 @@ function nextVersion(at){return new Date(Math.max(Date.now(),(Date.parse(at)||0)
    before it rewrites the device copy or uploads anything. Local changes, drafts and recordings stay on this device
    (file uploads go on: they write their own vocal_media rows, not the payload) and a banner asks for a reload; the
    newer app then merges them as usual. Without a payload it answers for the floor seen last time. */
-function floorGate(payload){const F=window.VzipAppFloor;if(!F)return 'ok';const r=F.check(payload,{storage:localStorage,flag:window.VZIP_APP_FLOOR_MODE});F.show(r);return r.state;}
+function floorGate(payload){const F=window.VzipAppFloor;if(!F)return 'ok';const r=F.check(payload,{storage:localStorage,flag:window.VZIP_APP_FLOOR_MODE});F.show(r);floorBlocked=r.state==='block';if(floorBlocked)syncedOwner='';return r.state;}
 const floorMessage='새 버전의 앱이 저장한 기록이 있어 이 기기의 기록은 이 기기에 그대로 보관하고 있어요. 앱을 새로 고치면 합쳐서 저장해요.';
 let revisionBridge=null,revisionBridgeOwner='',revisionBridgeSession='';
 function snapshotBridge({allowPaused=false}={}){
