@@ -465,7 +465,10 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const goneGoals = new Set(VZ.db.deleted?.dailyGoals || []), seenGoal = new Set();
     const goals = (VZ.db.dailyGoals || []).filter(g => g && g.date === calDay && !goneGoals.has(g.id) && String(g.title || '').trim() && !shownPractices.some(p => p.id === 'goal:' + g.id))
       .filter(g => { const k = String(g.title).trim(); if (seenGoal.has(k)) return false; seenGoal.add(k); return true; });
-    const goalItem = g => '<div class="rt-item rt-line is-plan" data-kind="goal"><span class="rt-node" aria-hidden="true"></span><div class="rt-body"><div class="rt-main">' + top2(g.title, g.completed === true ? '완료' : '') + sub('계획') + '</div></div></div>';
+    // A goal's linked recordings (녹음 자동으로 묶기 · 지난 녹음 묶기) stand under it, not under 따로 남긴 녹음.
+    const goalItem = g => { const recs = use(files((g.performance?.mediaIds || []).map(String)));
+      return '<div class="rt-item rt-line is-plan" data-kind="goal"><span class="rt-node" aria-hidden="true"></span><div class="rt-body"><div class="rt-main">' + top2(g.title, g.completed === true ? '완료' : '') + sub('계획') + '</div>' +
+        chips(recs.map(m => mediaChip(m, '녹음' + (m.durationSeconds ? ' ' + VZ.clock(m.durationSeconds) : '')))) + '</div></div>'; };
     const practiceMinutes = shownPractices.reduce((n, p) => n + (VZ.practiceMinutes(p) || 0), 0);
     const practiceHtml = shownPractices.map(practiceItem).join('') + goals.map(goalItem).join('');
     /* 따로 남긴 녹음 */
@@ -479,8 +482,11 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const recordings = wired.length;
     const sumLine = W.summary({lessons:activeLessons.length, stages:e.ps.length, voiceCheck:shownPractices.some(p => p.voiceCheck), practices:shownPractices.length, practiceMinutes, recordings});
     const body = section('lesson', '레슨', '', lessonHtml) + section('stage', '무대', '', stageHtml) + section('practice', '연습', practiceMinutes > 0 ? W.duration(practiceMinutes) : '', practiceHtml) + section('loose', '따로 남긴 녹음', loose.length ? String(loose.length) : '', looseHtml);
+    // 지난 녹음 묶기 (app/past-link.js): a past day with takes that can join its records — the way in, under its card.
+    const linkable = body && calDay < VZ.today() ? VZ.pastLink?.countOn(media, calDay) || 0 : 0;
+    const pastLink = linkable ? '<a class="rt-pastlink" href="#/past-link?day=' + esc(calDay) + '" data-rt-pastlink><span>이 날 녹음 ' + linkable + '개를 기록에 묶을 수 있어요</span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '';
     dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + '</div>' +
-      (body ? '<div class="rt-card" data-no-media-select>' + body + '</div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
+      (body ? '<div class="rt-card" data-no-media-select>' + body + pastLink + '</div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
     const card = dayHost.querySelector('.rt-card');
     if (!card) return;
     VZ.wireMedia(card, wired);

@@ -1,0 +1,43 @@
+/* 지난 녹음 묶기 (#/past-link, app/past-link.js): white 22px cards, purple only. */
+.plk{display:block;min-width:0}
+.plk-intro{margin:0 0 14px;padding:16px 18px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.plk-intro p{margin:0;color:#1D1B26;font-size:15px;line-height:22px}
+.plk-intro b{color:#5B1FC2;font-weight:800}
+.plk-intro .plk-intro-sub{margin-top:6px;color:#667085;font-size:13px;line-height:19px}
+.plk-result{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px 10px 14px;border-radius:16px;background:#EFE8FC;color:#5B1FC2;font-size:14px;font-weight:700;line-height:20px}
+.plk-result>i{flex:none;font-size:20px}
+.plk-result>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.plk-undo{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#fff;color:#5B1FC2;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.plk-summary{margin:0 4px 10px;color:#667085;font-size:14px;line-height:20px}
+.plk-summary b{color:#1D1B26;font-size:17px;font-weight:800}
+.plk-sides{list-style:none;margin:0 0 22px;padding:4px 16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06)}
+.plk-sides>li+li{border-top:1px solid #F3EEFC}
+.plk-side{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 0;color:inherit;text-decoration:none}
+.plk-side-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.plk-side b{color:#1D1B26;font-size:14px;font-weight:700;line-height:20px}
+.plk-side small{color:#667085;font-size:12px;line-height:17px}
+.plk-side>i{flex:none;color:#667085;font-size:16px}
+.plk-month{margin:0 0 22px}
+.plk-month-title{margin:0 4px 10px;color:#1D1B26;font-size:17px;font-weight:800;line-height:24px}
+.plk-day{margin:0 0 12px;padding:6px 16px 10px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06);scroll-margin-top:72px}
+.plk-day.is-focus{box-shadow:0 0 0 2px #C9AEFB,0 8px 24px rgba(59,15,140,.08)}
+.plk-day-title{margin:0;padding:10px 0 4px;color:#667085;font-size:13px;font-weight:800;line-height:18px}
+.plk-group+.plk-group{border-top:1px solid #F3EEFC}
+.plk-group{padding:4px 0 6px}
+.plk-pick{display:flex;align-items:center;gap:10px;min-height:52px;cursor:pointer}
+.plk-pick input{flex:none;width:22px;height:22px;margin:11px;accent-color:#7A32F5}
+.plk-pick-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.plk-song{color:#1D1B26;font-size:15px;font-weight:800;line-height:21px;overflow-wrap:anywhere}
+.plk-target{align-self:flex-start;max-width:100%;padding:3px 9px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:12px;font-weight:700;line-height:17px;overflow-wrap:anywhere}
+.plk-takes{margin:0 0 0 44px;min-width:0}
+.plk-takes .mini{border-radius:14px}
+.plk-takes .mini-row{min-height:44px}
+.plk-take-plain{padding:8px 0;color:#667085;font-size:13px}
+.plk-foot{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:2;padding:8px 76px 8px 0}
+.plk-apply{width:100%;background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff;font-weight:800;box-shadow:0 6px 18px rgba(122,50,245,.26)}
+.plk-apply:disabled{background:#EFE8FC;color:#8D7BB5;box-shadow:none}
+/* 기록 › a past day: the way in, at the bottom of the day's card. */
+.rt-pastlink{display:flex;align-items:center;gap:8px;min-height:44px;margin:6px 0 0;padding:10px 0 2px;border-top:1px solid #F3EEFC;color:#667085;font-size:13px;font-weight:700;line-height:18px;text-decoration:none}
+.rt-pastlink span{flex:1;min-width:0}
+.rt-pastlink i{flex:none;font-size:14px}
+.tidy-pastlink{margin-bottom:12px}
