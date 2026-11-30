@@ -4,7 +4,7 @@
  *   머리           작품 · 제목 · ONE verdict (VZ.growthSong, app/growth-hub.js; model app/growth-song-model.js), 녹음 n ·
  *                 분석 n, ▶ 처음 vs 최근 듣기 · 듣고 고르기 (app/growth-song-page.js draws it)
  *   흐름           기간 (전체 · 이번 달 · 지난달, ?period= ?month=) · 처음 vs 최근 (▶처음 ▶최근, the measures of that pair,
- *                 지난달 대비, 연습 녹음도 넣기; a month: 월별 리포트's 이달의 변화) · 지표 흐름 (six measures, the chosen one's
+ *                 지난달 대비, 연습 녹음도 넣기; a month: 월별 리포트's 이달의 변화) · 베스트 후보 1순위 (app/best-take-card.js) · 지표 흐름 (six measures, the chosen one's
  *                 line) · 들어 본 평가 · 자세히 보기 (기준, 지표별 자세히, 무엇이 달라졌나 app/growth-changes-ui.js, AI 해석)
  *   녹음별          the song's recordings (date pills, player, 내 만족도) · 이 녹음 분석 (처음 녹음과 비교 · 구간 자세히 =
  *                 이 녹음 자세히: 구간·최고음·악보·원곡 비교) · 두 녹음 비교 (가리고 듣고 평가, 측정값 나란히, 메모) ·
@@ -749,6 +749,7 @@ function frame(s){
     '<div class="sa-tabs" role="tablist" aria-label="곡 분석 보기" data-sa-tabs>'+TABS.map(([k,l])=>tab(k,l)).join('')+'</div>'+
     panel('flow','<div class="sa-stack" data-slot="intro"></div><div class="sa-stack" data-sa-full><div data-slot="periods"></div>'+
       '<section class="sa-card" data-song-section="changes" aria-labelledby="vl-changes-title"><div data-slot="verdict"></div></section>'+
+      '<div data-slot="best"></div>'+
       '<section class="sa-card" data-sa-metrics data-slot="metrics"></section>'+
       '<div data-slot="heard"></div>'+
       '<details class="sa-card sa-fold" data-song-fold="detail"'+(foldOpen(s,'detail')?' open':'')+'><summary><span><strong>자세히 보기</strong><small>기준 · 지표별 자세히 · 무엇이 달라졌나 · AI 해석</small></span><i class="ph ph-caret-down" aria-hidden="true"></i></summary><div class="sa-fold-body" data-slot="detail"></div></details></div>')+
@@ -908,6 +909,7 @@ function paintVerdict(s){
   paintMetrics(s);
   s.slots.pass.innerHTML=weakHtml(s);
   if(V.growthSongParts)s.slots.heard.innerHTML=V.growthSongParts.heardHtml(s.song,s.v?.now?.state||'');
+  s.slots.best.innerHTML=V.bestTakeCard?.labRow(s.song,s.items)||'';   // 베스트 후보 1순위 (app/best-take-card.js) → its 녹음 screen
   box.querySelectorAll('[data-gsp-play]').forEach(b=>b.onclick=()=>{if(b.hasAttribute('data-playing')){stopHero(s);return;}playPair(s,b.dataset.gspPlay);});
   const gc=s.slots.detail.querySelector('[data-growth-changes]');
   if(gc)window.VzipGrowthChangesUI.mount(gc,s.all,{songId:s.song.id,practice:s.practice,head:false,...(p?{period:{from:p.from,to:p.to}}:{}),

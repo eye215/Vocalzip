@@ -908,13 +908,15 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
           // Nothing shown has changed: keep the rows, and let them (and the rows still to come) use the fresh list.
           mediaList.splice(0, mediaList.length, ...visible);
           syncMedia?.(); VZ.mediaSelection?.showSongAction();
+          VZ.bestTakeCard?.song(body.querySelector('[data-best-take-card]'), VZ.song(s.id) || s, visible);
           return;
         }
         watcher?.disconnect(); watcher = null;
         built = next; shown = count; mediaList = visible;
         // Nothing is ticked to begin with, and there are no boxes until 선택 is pressed (선택 모드: 전체선택, the row boxes
         // and 보컬 분석하기 once recordings are chosen; 완료 leaves it). The 곡 분석 link is always here.
-        body.innerHTML = '<div class="vz-song-section"><div class="vz-song-section-title"><h2>녹음 <span>' + visible.length + '</span></h2>' + (visible.length ? '<button type="button" class="vz-song-select-toggle" data-select-mode aria-pressed="false">선택</button>' : '') + '</div>' + (visible.length ? '<a class="vz-song-lab" href="#/growth-song/' + encodeURIComponent(s.id) + '">곡 분석<i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</div>' +
+        // 베스트 테이크 후보 (app/best-take-card.js): 대표 테이크 and up to three suggested takes, above the list.
+        body.innerHTML = (visible.length ? '<div data-best-take-card></div>' : '') + '<div class="vz-song-section"><div class="vz-song-section-title"><h2>녹음 <span>' + visible.length + '</span></h2>' + (visible.length ? '<button type="button" class="vz-song-select-toggle" data-select-mode aria-pressed="false">선택</button>' : '') + '</div>' + (visible.length ? '<a class="vz-song-lab" href="#/growth-song/' + encodeURIComponent(s.id) + '">곡 분석<i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</div>' +
           (visible.length ? '<div class="vz-song-select-row" data-select-row hidden><label><input type="checkbox" data-all aria-label="녹음 전체선택"> <span data-all-label>전체선택</span></label><div class="vz-song-selection-actions"><span data-selected-count>선택 0개</span></div></div><div class="vz-song-media-list" data-r data-song-media></div><button type="button" class="btn secondary block vz-song-more-rows" data-more-rows hidden></button>' : VZ.empty('waveform', '이 곡의 녹음이 없어요.', '<a class="btn sm" href="#/record?song=' + encodeURIComponent(s.id) + '">녹음 시작</a>'));
         const host = body.querySelector('[data-song-media]');
         if (host) {
@@ -992,6 +994,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
           if (songSelecting) setSelecting(true); // a redraw keeps 선택 모드
           sync();
         } else syncMedia = null;
+        VZ.bestTakeCard?.song(body.querySelector('[data-best-take-card]'), VZ.song(s.id) || s, visible);
         VZ.mediaSelection?.showSongAction();
         return;
       }

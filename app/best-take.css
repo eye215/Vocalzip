@@ -1,0 +1,44 @@
+/* 베스트 테이크 후보 (app/best-take-card.js): 곡 상세 › 녹음 card and 곡 분석 › 흐름 row. Purple only. */
+.vz-best{display:grid;gap:0;margin:8px 0 6px;padding:16px 16px 6px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06);min-width:0}
+.vz-best-head{display:grid;gap:2px;margin:0 0 6px}
+.vz-best-head h2{margin:0;font-size:17px;line-height:24px;font-weight:800;color:#1D1530;letter-spacing:-.01em}
+.vz-best-head small{color:#667085;font-size:13px;line-height:18px}
+.vz-best-row{display:grid;gap:2px;min-width:0;padding:10px 0 8px;border-top:1px solid #F0ECF7}
+.vz-best-head+.vz-best-row,.vz-best-list>.vz-best-row:first-child{border-top:0}
+.vz-best-row.is-rep+.vz-best-list>.vz-best-row:first-child{border-top:1px solid #F0ECF7}
+.vz-best-line{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px}
+.vz-best-chip{display:inline-flex;align-items:center;flex:none;height:24px;padding:0 9px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font-size:12px;line-height:16px;font-weight:800}
+.vz-best-chip.is-rep{background:linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%);color:#fff}
+.vz-best-rank{flex:none;color:#667085;font-size:12px;line-height:16px;font-weight:700}
+.vz-best-date{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1D1530;font-size:15px;line-height:20px;font-weight:800}
+/* 대표 테이크로: a 44px hit target, the pill drawn 32px tall inside it */
+.vz-best-set{position:relative;isolation:isolate;display:inline-flex;align-items:center;flex:none;margin-left:auto;height:44px;padding:0 14px;border:0;background:none;color:#5B1FC2;font:inherit;font-size:13px;line-height:18px;font-weight:800;white-space:nowrap;cursor:pointer}
+.vz-best-set::after{content:"";position:absolute;inset:6px 0;z-index:-1;border-radius:99px;background:#EFE8FC}
+.vz-best-set:focus-visible{outline:2px solid #DCC4FF;outline-offset:0;border-radius:99px}
+.vz-best-why{margin:0;color:#4A4458;font-size:13px;line-height:19px;overflow-wrap:anywhere}
+.vz-best-player{min-width:0;margin:4px 0 0}
+/* The mini player: a plain row inside the card (the song list's row padding and select-box gutter do not apply). */
+#view .vz-best .vz-best-player .vz-record:not(.lib-record){margin:0;padding:0;border:0;border-radius:14px;background:#F8F5FE;box-shadow:none;overflow:hidden}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) [data-toggle],#view .vz-best.vz-media-select-enabled .vz-best-player .vz-record:not(.lib-record) [data-toggle]{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:52px;padding:6px 12px 6px 8px;border:0;background:none;color:#1D1530;font:inherit;text-align:left;cursor:pointer}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .avatar{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#EFE8FC!important;color:#7A32F5!important}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .avatar i{font-size:18px}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .item-main{display:grid;gap:0;min-width:0;flex:1}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .item-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:20px;font-weight:700}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .item-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#667085;font-size:12px;line-height:17px}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .chev{flex:none;color:#98A2B3;font-size:14px}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) [aria-expanded="true"] .chev{transform:rotate(180deg)}
+#view .vz-best .vz-best-player .vz-record:not(.lib-record) .media-open:not([hidden]){padding:0 8px 8px!important}
+.vz-best-listen{display:inline-flex;align-items:center;gap:2px;justify-self:start;min-height:44px;color:#667085;font-size:13px;line-height:18px;font-weight:700;text-decoration:none}
+.vz-best-listen i{font-size:14px}
+.vz-best-listen:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:8px}
+.vz-best-note{margin:0 0 8px;color:#98A2B3;font-size:12px;line-height:17px}
+.vz-best-empty{display:grid;gap:8px;padding:4px 0 10px}
+.vz-best-empty>p:first-child{margin:0;color:#4A4458;font-size:14px;line-height:20px}
+.vz-best-analyse{justify-self:start;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:14px;line-height:20px;font-weight:800;cursor:pointer}
+.vz-best-analyse[disabled]{opacity:.6;cursor:default}
+.vz-best-status{margin:0;color:#667085;font-size:12px;line-height:17px}
+.vz-best-status:empty{display:none}
+/* 곡 분석 › 흐름: one row */
+[data-slot="best"]:empty{display:none}
+.vz-best-lab .sa-row>span{flex-direction:column;align-items:flex-start;gap:0}
+.vz-best-lab .sa-row .vz-best-lab-play,.vz-best-lab .sa-row>i.vz-best-lab-play{flex:none;color:#7A32F5;font-size:28px}
