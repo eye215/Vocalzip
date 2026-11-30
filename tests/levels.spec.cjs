@@ -417,7 +417,9 @@ test('a finished set that completes the second day of a step: the step is kept, 
   expect(after.practicePlans.filter(p => p.kind === 'skill-step')).toEqual([expect.objectContaining({id:'skill-step:pitch:1', kind:'skill-step', area:'pitch', step:1, earned:TODAY,
     days:[{date:day(1), value:4, unit:'개'}, {date:TODAY, value:5, unit:'개'}]})]);
   expect(after.practicePlans.filter(p => p.kind === 'level-state')).toEqual([expect.objectContaining({id:'level-state', level:2, reached:{2:TODAY}, first:{pitch:day(1), range:TODAY}})]);
-  expect(Object.keys(after).filter(k => /level|skill/i.test(k))).toEqual([]); // no new list
+  // no new list (skillRatings is the planner's registered list, T1-08: read as [] and saved empty — nothing writes it)
+  expect(Object.keys(after).filter(k => /level|skill/i.test(k) && k !== 'skillRatings')).toEqual([]);
+  expect(after.skillRatings ?? []).toEqual([]);
   // 오늘 and 단계 follow.
   await page.clock.resume();
   await to(page, '#/home');
