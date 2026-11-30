@@ -48,8 +48,13 @@ function html(song, x) {
     const n = todo(x.list).length;
     body = '<div class="vz-best-empty" data-best-empty><p>분석한 녹음이 2개 넘게 모이면 추천해요</p>' +
       (n ? '<button type="button" class="vz-best-analyse" data-best-analyse>녹음 ' + n + '개 분석하기</button><p class="vz-best-status" role="status" data-best-status></p>' : '') + '</div>';
-  } else body = '<div class="vz-best-list" data-best-list>' + others.map(p => row(p.take, {rank:rankOf.get(p.take.id), pick:p})).join('') + '</div>' +
+  } else {
+    // One candidate in view (two with a 대표); the rest folded so the 녹음 list below stays close.
+    const rows = others.map(p => row(p.take, {rank:rankOf.get(p.take.id), pick:p}));
+    body = '<div class="vz-best-list" data-best-list>' + rows[0] +
+      (rows.length > 1 ? '<details class="vz-best-more" data-best-more><summary>후보 ' + (rows.length - 1) + '개 더 보기</summary>' + rows.slice(1).join('') + '</details>' : '') + '</div>' +
     '<a class="vz-best-listen" href="#/listen?song=' + encodeURIComponent(song.id) + '" data-best-listen>듣고 고르기로 비교<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
+  }
   return '<section class="vz-best" data-best-card data-no-media-select aria-labelledby="vz-best-title">' + head + rep + body +
     (x.picks.length ? '<p class="vz-best-note">추천일 뿐이에요. 들어 보고 정해요.</p>' : '') + '</section>';
 }

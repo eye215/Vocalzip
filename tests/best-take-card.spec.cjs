@@ -42,6 +42,11 @@ test('곡 상세 › 녹음: 베스트 테이크 후보 shows three takes with r
  await expect(rows).toHaveCount(3);
  // t-pitch: best 음정 and 내 만족도 5 → 1순위. The short take (6 s of voice) and the unanalysed one are not suggested.
  expect(await rows.evaluateAll(r=>r.map(x=>x.dataset.bestRow))).toEqual(['t-pitch','t-best','t-ok']);
+ // Only 1순위 is in view; the others wait under 후보 n개 더 보기, so the 녹음 list stays close.
+ await expect(rows.first()).toBeVisible();await expect(rows.nth(1)).toBeHidden();
+ await c.locator('[data-best-more] summary').click();
+ await expect(c.locator('[data-best-more] summary')).toHaveText('후보 2개 더 보기');
+ await expect(rows.nth(1)).toBeVisible();
  await expect(rows.first().locator('.vz-best-chip')).toHaveText('1순위');
  await expect(rows.first()).toContainText('11월 20일');
  await expect(rows.first().locator('.vz-best-why')).toHaveText('음정이 가장 정확해요 · 내 만족도 5');
@@ -121,8 +126,10 @@ for(const width of [320,390,430])test('베스트 테이크 후보: no sideways o
  await page.setViewportSize({width,height:844});
  await boot(page);await takes(page);
  await page.goto('/#/song/song1');
+ await card(page).locator('[data-best-more] summary').click();
  await page.locator('[data-best-set="t-best"]').click();
  await expect(card(page).locator('[data-best-rep]')).toBeVisible();
+ await card(page).locator('[data-best-more] summary').click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  const boxes=await card(page).evaluate(el=>[...el.querySelectorAll('button,a')].map(b=>{const r=b.getBoundingClientRect();return {h:Math.round(r.height),right:r.right}}));
  for(const b of boxes){expect(b.h).toBeGreaterThanOrEqual(44);expect(b.right).toBeLessThanOrEqual(width);}

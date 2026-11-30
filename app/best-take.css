@@ -42,3 +42,9 @@
 [data-slot="best"]:empty{display:none}
 .vz-best-lab .sa-row>span{flex-direction:column;align-items:flex-start;gap:0}
 .vz-best-lab .sa-row .vz-best-lab-play,.vz-best-lab .sa-row>i.vz-best-lab-play{flex:none;color:#7A32F5;font-size:28px}
+.vz-best-more{min-width:0}
+.vz-best-more>summary{display:flex;align-items:center;min-height:44px;border-top:1px solid #F0ECF7;color:#6D28D9;font-size:13px;line-height:18px;font-weight:700;cursor:pointer;list-style:none}
+.vz-best-more>summary::-webkit-details-marker{display:none}
+.vz-best-more>summary::after{content:'';width:7px;height:7px;margin-left:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+.vz-best-more[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+.vz-best-more>summary:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:8px}
