@@ -302,7 +302,7 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
     main.querySelector('[data-month-prev]').disabled = growthMonth <= '1900-01';
     main.querySelector('[data-month-next]').onclick = () => moveMonth(1);
     main.querySelector('[data-month-next]').disabled = growthMonth >= t.slice(0, 7);
-    const ps = db.practices.filter(p => inP(p.date));
+    const ps = db.practices.filter(p => inP(p.date) && !window.VzipRecordingTime?.retired?.(p)); // a retired automatic row is not a practice
     // Only performed practice time; file counts and file durations stay separate.
     const all = VZ.timeEntries(media), es = all.filter(e => inP(e.date));
     const total = VZ.sumMinutes(es), fileTotal = VZ.sumMinutes(es.filter(e => e.kind === 'recording'));

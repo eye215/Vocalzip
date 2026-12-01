@@ -35,6 +35,9 @@ function updateAuthScreen(){document.getElementById('vzip-boot-cover')?.remove()
 // can be changed later in settings.
 authField('.vzip-auth-signup-fields')?.insertAdjacentHTML('beforeend','<label id="vzip-signup-goal" for="vzip-signup-minutes">하루 연습 목표 시간(분)<input id="vzip-signup-minutes" type="number" min="1" max="1440" inputmode="numeric" value="30" required><small>기본 30분 · 가입 후 설정에서 바꿀 수 있어요.</small></label>');
 const status=$('#cloud-status');let client,user=null,ready=false,uploadTimer=null,busy=false;
+// The account whose records were merged with the cloud in this page's life (a sync that finished). 지난 녹음 복구
+// (app/recording-time.js) waits for it: it never runs on records that have not met the other devices' yet.
+let syncedOwner='';window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id;
 window.vzipCloudUserDailyTarget=()=>{const value=Number(user?.user_metadata?.daily_target_minutes);return Number.isInteger(value)&&value>=1&&value<=1440?value:null;};
 let sessionVerified=false,authGeneration=0,sessionChecking=false,activeSessionId=null,recoveryMode=false;
 const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipAccountScope?.owner||'';
@@ -303,6 +306,7 @@ async function sync({silent=false,reload=false}={}){
    await wait(150*(attempt+1)+Math.random()*150);
   }
   checkOwner();localStorage.setItem('vzip_cloud_linked_user',user.id);ready=true;syncFailed=false;
+  if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}

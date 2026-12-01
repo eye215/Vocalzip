@@ -29,7 +29,8 @@ const strs=v=>list(v).map(String);
 const isDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
 const clone=v=>JSON.parse(JSON.stringify(v));
 const MAX_GOAL=20;
-const autoRow=p=>String(p?.id||'').startsWith(T.PREFIX)&&p.practiceTimeSource===T.SOURCE;
+// The automatic rows (and restored ones, 'rec-time-r:'), counting or retired (0 minutes, kept): never a record to join.
+const autoRow=p=>T.isAuto?(T.isAuto(p)||T.engineRow(p)):String(p?.id||'').startsWith(T.PREFIX)&&p.practiceTimeSource===T.SOURCE;
 // An imported row (시간 미입력, or counting its own recordings' length): the automatic time would recount it with the take
 // and does not give the minutes back when the take leaves again (되돌리기) — not used.
 const imported=p=>p?.practiceTimeSource==='unconfirmed'||!!p?.fromUnconfirmed;

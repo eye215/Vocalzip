@@ -123,7 +123,10 @@ test('곡 녹음 → 연습 시간: a song\'s practice recording counts that day
   // Time entered for the song that day takes over: the automatic row goes, nothing counted twice.
   await page.evaluate(() => VZ.change(d => { d.practices.push({id:'m', date:'2026-11-20', songId:'s1', minutes:20, manualMinutes:20, practiceTimeSource:'manual', practiceMode:'song'}); }));
   await page.evaluate(() => VZ.recordingTime.run());
-  await expect.poll(() => page.evaluate(() => VZ.db.practices.map(p => p.id))).toEqual(['m']);
+  // The automatic row is retired, not deleted (a deleted one could never come back): 0 minutes, hidden, not counted.
+  await expect.poll(() => page.evaluate(() => VZ.db.practices.filter(p => !p.autoRemoved).map(p => p.id))).toEqual(['m']);
+  expect(await page.evaluate(() => VZ.db.practices.filter(p => p.autoRemoved).map(p => [p.id, p.minutes, p.manualMinutes]))).toEqual([['rec-time:2026-11-20:s1', 0, 0]]);
+  expect(await page.evaluate(() => (VZ.db.deleted?.practices || []).includes('rec-time:2026-11-20:s1'))).toBe(false);
 });
 
 // 녹음 저장 화면 › 오늘 이 곡 연습 (VZ.recPracticeBlock, owner 2026-11-23: "곡 녹음 연습 등록하는게 불편"): the saved song
@@ -141,7 +144,7 @@ test('녹음 저장 → 오늘 이 곡 연습: the take counts at once, one tap 
   const block = page.locator('[data-rec-practice]'), min = block.locator('[data-rec-practice-min]');
   await expect(min).toHaveText('1분', {timeout:15000});
   await expect(block).toContainText('녹음 길이로 넣었어요');
-  const rows = () => page.evaluate(() => VZ.db.practices.filter(p => p.songId === 's1' && p.date === VZ.today()).map(p => ({id:p.id, minutes:p.minutes, source:p.practiceTimeSource, media:p.mediaIds.length})));
+  const rows = () => page.evaluate(() => VZ.db.practices.filter(p => p.songId === 's1' && p.date === VZ.today() && !p.autoRemoved).map(p => ({id:p.id, minutes:p.minutes, source:p.practiceTimeSource, media:p.mediaIds.length})));
   expect(await rows()).toEqual([expect.objectContaining({id:expect.stringMatching(/^rec-time:/), minutes:1, source:'recording', media:1})]);
   for (const b of await block.locator('[data-rec-min]').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // The same one-tap set as the goal time sheet and the practice-log sheet.
@@ -158,7 +161,7 @@ test('녹음 저장 → 오늘 이 곡 연습: the take counts at once, one tap 
   const toast = page.locator('.toast').last(), card = await block.boundingBox();
   await expect(toast).toBeVisible();
   expect((await toast.boundingBox()).y + (await toast.boundingBox()).height).toBeLessThan(card.y);
-  await expect.poll(rows).toEqual([expect.objectContaining({minutes:30, source:'manual', media:1})]);   // the automatic row went
+  await expect.poll(rows).toEqual([expect.objectContaining({minutes:30, source:'manual', media:1})]);   // the automatic row gave way (retired at 0 minutes)
   const id = (await rows())[0].id;
   await block.locator('[data-rec-min="20"]').click();
   await expect(min).toHaveText('20분');
