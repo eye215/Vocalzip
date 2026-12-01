@@ -109,3 +109,23 @@ test('a save that fails puts the previous state back and the next save works', a
   expect(out.lists).toBe(true);
   await expect(page.locator('.toast, [role="alert"], [role="status"]').filter({hasText:'저장하지 못했어요'}).first()).toBeVisible();
 });
+
+// T1-08 등록 릴리스: the five planner lists read as empty lists on old data, an ordinary save leaves them empty, and
+// (should a later release write one) a removed row is stamped and tombstoned like every other list. Fake rows only.
+test('T1-08: planner collections read as empty lists and are tracked like the others', async ({page}) => {
+  await boot(page);
+  const out = await page.evaluate(KEY => {
+    const VZ = window.VZ, kinds = ['journals', 'conditions', 'discoveries', 'skillRatings', 'issues'];
+    const empty = kinds.every(k => Array.isArray(VZ.db[k]) && VZ.db[k].length === 0);
+    VZ.change(d => { d.songs[0].title = '저장 한 번'; }, {silent:true});
+    const stored = JSON.parse(localStorage.getItem(KEY));
+    const storedEmpty = kinds.every(k => Array.isArray(stored[k]) && stored[k].length === 0);
+    VZ.change(d => { d.journals.push({id:'journal:2026-11-24', text:'가짜'}); }, {silent:true});
+    const stamped = Number(VZ.db.journals[0].updatedAt) > 0;
+    VZ.change(d => { d.journals.length = 0; }, {silent:true});
+    const after = JSON.parse(localStorage.getItem(KEY));
+    return {empty, storedEmpty, stamped, deleted:after.deleted.journals, seen:after.deletedAt.journals['journal:2026-11-24'].seen > 0, songs:after.songs.length};
+  }, KEY);
+  expect(out).toEqual({empty:true, storedEmpty:true, stamped:true, deleted:['journal:2026-11-24'], seen:true, songs:3});
+  expect(page.__errors).toEqual([]);
+});

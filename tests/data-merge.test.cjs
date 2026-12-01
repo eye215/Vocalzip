@@ -139,3 +139,55 @@ test('unchanged: every real difference is a change', () => {
   const twice = {...device, songs:[...device.songs, device.songs[0]]};
   assert.equal(M.unchanged(twice, M.merge(twice, device).data), false);
 });
+
+/* T1-08 등록 릴리스: the five planner collections are known to merge() before anything writes them. Each behaves like
+ * the other permanently deleted lists: id union, the newer updatedAt wins, a tombstone wins even over a later edit
+ * (deletedAt.seen does not bring it back), and the tombstone survives every merge. */
+const PLANNER = ['journals', 'conditions', 'discoveries', 'skillRatings', 'issues'];
+test('T1-08: the five planner collections are registered, and nothing else changed in the list', () => {
+  assert.deepEqual(M.COLLECTIONS.slice(-5), PLANNER);
+  assert.deepEqual(M.COLLECTIONS.slice(0, 15), ['categories', 'songs', 'lessons', 'assignments', 'practices', 'comparisonReports', 'performances', 'dailyGoals', 'practicePlans', 'videoFeedback', 'scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports']);
+  const core = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/core.js'), 'utf8');
+  for (const k of PLANNER) assert.match(core.slice(core.indexOf('const ARRAYS'), core.indexOf('const DEFAULTS')), new RegExp("'" + k + "'"), 'core.js ARRAYS ' + k);
+});
+for (const k of PLANNER) test('T1-08 ' + k + ': union by id, newer updatedAt wins, tombstone wins over a later edit and survives', () => {
+  const phone = {...base(), [k]:[{id:'a', text:'phone', updatedAt:200}, {id:'b', text:'only phone', updatedAt:1}]};
+  const tablet = {...base(), [k]:[{id:'a', text:'tablet', updatedAt:100}, {id:'c', text:'only tablet', updatedAt:1}]};
+  let out = M.merge(tablet, phone);
+  assert.deepEqual(out.data[k].map(x => [x.id, x.text]), [['a', 'phone'], ['c', 'only tablet'], ['b', 'only phone']]);
+  assert.equal(out.added[k], 1);
+  // Deleted on the phone (with deletedAt), edited later on the tablet: deletion wins (not EDIT_BEATS_DELETE).
+  const gone = {...base(), [k]:[], deleted:{[k]:['a']}, deletedAt:{[k]:{a:{at:1000, seen:200}}}};
+  const edited = {...base(), [k]:[{id:'a', text:'edited later', updatedAt:5000}]};
+  for (const [x, y] of [[edited, gone], [gone, edited]]) {
+    out = M.merge(x, y).data;
+    assert.deepEqual(out[k], [], k);
+    assert.deepEqual(out.deleted[k], ['a'], k);
+    assert.deepEqual(out.deletedAt[k], {a:{at:1000, seen:200}}, k);
+  }
+  // A third device that never had the collection keeps the tombstone through another round.
+  const third = M.merge(base(), out).data;
+  assert.deepEqual(third.deleted[k], ['a']); assert.deepEqual(third[k], []);
+  assert.deepEqual(M.merge(third, edited).data[k], []);
+});
+test('T1-08: registering changes nothing for the old 15 collections and keeps unknown top-level keys', () => {
+  const device = {...base(), songs:[{id:'s1', updatedAt:3}], dailyGoals:[{id:'g', updatedAt:9}], settings:{x:1}, appFloor:{planner:1, at:5}};
+  const cloud = {...base(), songs:[{id:'s2'}], deleted:{songs:['s3']}, futureThing:{keep:true}};
+  const out = M.merge(device, cloud).data;
+  assert.deepEqual(out.songs.map(s => s.id), ['s1', 's2']);
+  assert.deepEqual(out.deleted, {songs:['s3']});
+  assert.deepEqual(out.futureThing, {keep:true}); assert.deepEqual(out.appFloor, {planner:1, at:5});
+  // A side without the planner keys gets none added (no empty lists written by merge alone).
+  for (const k of PLANNER) assert.equal(k in out, false, k);
+});
+test('T1-08: no app screen writes the planner collections yet (registration only)', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root)].filter(f => /\.m?js$/.test(f));
+  // app/storage-budget-model.js (1C, T1-07) only measures their size for #/storage (pure, reads; 0 until written).
+  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
+  for (const f of files) {
+    if (allowed.has(f)) continue;
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    for (const k of PLANNER) assert.doesNotMatch(src, new RegExp('\\.' + k + '\\b|[\'"]' + k + '[\'"]'), f + ' mentions ' + k);
+  }
+});

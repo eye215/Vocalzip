@@ -270,7 +270,9 @@ test('“스~” 길게 with the mic: asked once, the stopwatch times it, the mi
   expect(item.measures[0].even).toBeLessThanOrEqual(1);
   expect(item.longestOut).toBe(item.measures[0].value);
   const all = await db(page);
-  expect(Object.keys(all).filter(k => /measure|level|skill|breath/i.test(k))).toEqual([]);  // no new list
+  // no new list (skillRatings is the planner's registered list, T1-08: read as [] and saved empty — nothing writes it)
+  expect(Object.keys(all).filter(k => /measure|level|skill|breath/i.test(k) && k !== 'skillRatings')).toEqual([]);
+  expect(all.skillRatings ?? []).toEqual([]);
   expect(JSON.stringify(all)).not.toMatch(/blob|audio\/|\.wav|\.m4a/);                   // no audio kept
   // 단계: 호흡 is measured now — 기준 맞추는 중, day 1, the draft table gives step 2.
   await page.clock.resume();

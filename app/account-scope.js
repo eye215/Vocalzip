@@ -56,7 +56,7 @@ const scope=window.VzipAccountScope={
   const cloudIds=new Set(baseline.mediaIds);
   if(data){
    const legacy=JSON.parse(data), current=JSON.parse(storage.getItem('vocal-zip_mvp_v1')||'{}');
-   for(const k of ['categories','songs','lessons','assignments','practices','comparisonReports','performances']){
+   for(const k of ['categories','songs','lessons','assignments','practices','comparisonReports','performances','journals','conditions','discoveries','skillRatings','issues']){
     current[k] ||= [];const ids=new Set(current[k].map(x=>String(x.id))),remoteIds=new Set((baseline.payload[k]||[]).map(x=>String(x.id)));
     const deleted=new Set([...(current.deleted?.[k]||[]),...(legacy.deleted?.[k]||[]),...(baseline.payload.deleted?.[k]||[])].map(String));
     for(const row of legacy[k]||[]){
