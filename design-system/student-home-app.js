@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=p1time-20261130';
+import {createFloatingHome} from './student-home-html.js?v=p1overlap3-20261201';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -90,10 +90,12 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   const date=today();let data;
   try{data=T.build(V.db,{today:date,songTitle});}catch(error){console.error(error);return null;}
   let blocked='';try{blocked=V.freeTimer?.blocked?.()||'';}catch(error){console.error(error);}
+  // 겹친 기록 (app/practice-overlap.js): a small line only when today has a likely double entry; reading only.
+  let overlap=null;try{overlap=V.overlap?.homeBand?.(date)||null;}catch(error){console.error(error);}
   return {today:date,counts:data.counts,plan:data.plan.map(g=>({id:g.id,title:g.title,done:g.done,source:g.source,tag:g.tag})),set:V.practiceSetEntry?.()||null,
-   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null};
+   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap};
  }
- function todayActions(refresh){
+ function todayActions(refresh,refreshToday){
   return {
    // A 필수 미션 box only checks (or unchecks) its goal, as the goal row's circle did.
    onToggle:async(id,completed)=>{
@@ -106,7 +108,9 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    onAddPlan:()=>planSheet(),
    onTimerStart:()=>V.freeTimer?.start(),
    onTimerStop:()=>V.freeTimer?.stop(),
-   onTimerAway:choice=>V.freeTimer?.resolveAway(choice)
+   onTimerAway:choice=>V.freeTimer?.resolveAway(choice),
+   onOverlap:()=>{V.overlap?.open?.(today());},
+   onOverlapClose:()=>{V.overlap?.snooze?.(today());refreshToday?.();}
   };
  }
  /** 큰 단계 chip at the top (app/levels.js): "Lv 3 · 이름" and how far to the next level. Read-only. */
@@ -227,7 +231,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    const s=state(files,selectedWeekStart);
    const refreshWeek=()=>{root?.updateWeek(state(files,selectedWeekStart).week);root?.updateThisWeek?.(state(files).week,V.todayPractice?.());};
    try{root=await createFloatingHome({today:today(),thisWeek:state(files).week,todayPractice:V.todayPractice?.()||null,
-    todayModel:todayModel(),todayCard:todayActions(()=>{refreshWeek();delete main.dataset.dirty;}),onWeekSummary:weekSheet,week:s.week,upcoming:upcomingCards(s),weekly:weeklyRow(),alerts:attentionItems(),recentSongs:todayPicks(s,files),
+    todayModel:todayModel(),todayCard:todayActions(()=>{refreshWeek();delete main.dataset.dirty;},()=>root?.updateToday?.(todayModel())),onWeekSummary:weekSheet,week:s.week,upcoming:upcomingCards(s),weekly:weeklyRow(),alerts:attentionItems(),recentSongs:todayPicks(s,files),
     onRecentSong:song=>nav('#/record?song='+encodeURIComponent(song.id)),
     onRandomSong:()=>{if(V.songRoulette)return V.songRoulette();const one=window.VzipSongPick?.random?.(V.db,{today:today(),media:(V.media.cached()||[]).map(m=>({songId:m?.songId,date:V.media?.dateOf?.(m)||''}))});if(!one)return;V.toast('오늘은 '+one.title+'!');nav('#/record?song='+encodeURIComponent(one.songId));},onWeek:()=>nav('#/calendar'),onDay:calendar,onRecord:source=>window.VzipRecordTransition?.open(source,'#/record')||nav('#/record'),onNavigate:id=>nav('#/'+id),
     level:levelLine(),levelAreas:levelAreas(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,

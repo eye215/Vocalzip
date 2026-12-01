@@ -966,6 +966,9 @@ test('the 시간·녹음 sheet ticks today\'s unlinked takes of the goal\'s song
  await expect.poll(async()=>goalOf(await db(page),'g3').completed).toBe(true);
  await page.evaluate(()=>{VZ.goalPerformanceSheet('g3');});
  const sheet=timeSheet(page),media=sheet.locator('.vz-time-media');
+ // T1-19 (intended): the fixture's own 12 minutes of s1 today (p1) is offered first as 이 기록에 연결; 새로 시간 적기 is the
+ // time question this test is about, unchanged.
+ await sheet.locator('[data-link-new]').click();
  await expect(media).toBeVisible();await expect(media).toHaveAttribute('open','');
  await expect(media.locator('summary')).toContainText('오늘 녹음 연결 1개 연결됨');await expect(media.locator('input[value="'+take+'"]')).toBeChecked();
  await noOverflow(page);

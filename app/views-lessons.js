@@ -453,7 +453,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const practiceSub = p => {
       const src = VZ.practiceSource(p), vc = p.voiceCheck;
       if (vc) return [Number.isInteger(vc.selfRating) ? '목 상태 ' + vc.selfRating : '', ...(vc.tags || []).map(t => vcTags[t] || '')].filter(Boolean).join(' · ') || '30초 체크';
-      return [p.practiceMode === 'training' ? src.label || '보컬 트레이닝' : VZ.songTitle(p.songId) ? '곡 연습' : src.label, p.practiceTimeSource === 'recording' ? '녹음으로 셈' : '', p.rating ? '★' + p.rating : '', src.memo ? src.memo.slice(0, 40) : ''].filter(Boolean).join(' · ');
+      return [p.practiceMode === 'training' ? src.label || '보컬 트레이닝' : VZ.songTitle(p.songId) ? '곡 연습' : src.label, p.practiceTimeSource === 'recording' ? '녹음으로 셈' : '', p.mergedInto && !(VZ.practiceMinutes(p) > 0) ? '합친 기록' : '', p.rating ? '★' + p.rating : '', src.memo ? src.memo.slice(0, 40) : ''].filter(Boolean).join(' · ');
     };
     const coach = p => Array.isArray(p.dailySet?.items) && p.dailySet.items.some(x => x && typeof x.aiCoach === 'string' && x.aiCoach.trim());
     const practiceItem = p => {
@@ -486,7 +486,9 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const linkable = body && calDay < VZ.today() ? VZ.pastLink?.countOn(media, calDay) || 0 : 0;
     const pastLink = linkable ? '<a class="rt-pastlink" href="#/past-link?day=' + esc(calDay) + '" data-rt-pastlink><span>이 날 녹음 ' + linkable + '개를 기록에 묶을 수 있어요</span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '';
     dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + '</div>' +
-      (body ? '<div class="rt-card" data-no-media-select>' + body + pastLink + '</div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
+      (body ? '<div class="rt-card" data-no-media-select>' + body + pastLink + '<div class="vz-overlap-day" data-overlap-day></div></div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
+    // 같은 연습 겹침 (app/practice-overlap.js): a line at the bottom of the card only when the day has one; nothing else changes.
+    VZ.overlap?.mountDay?.(dayHost.querySelector('[data-overlap-day]'), calDay);
     const card = dayHost.querySelector('.rt-card');
     if (!card) return;
     VZ.wireMedia(card, wired);

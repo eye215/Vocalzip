@@ -121,6 +121,17 @@ function link(db,{goalId,practiceId}){
   }
   return true;
 }
+/** 오늘 기록 연결 first (T1-19): the records of the goal's day and song that its "했어요" can be linked to instead of
+ * typing the time again — time the person entered for that song (not an automatic, imported or screen row), linked to no
+ * goal yet and not merged away. [] for a goal without a song (its sheet is then exactly as before). Reading only. */
+function linkTargets(db={},{goalId}={}){
+  const goal=list(db?.dailyGoals).find(g=>g&&g.id===goalId);
+  if(!goal||!goal.songId||!isDate(goal.date))return [];
+  const goals=goalsOn(db,goal.date),screen=new Set(['recording','unconfirmed','goal','practice-set','voice-check']);
+  return records(db,goal.date).filter(p=>p.practiceMode!=='training'&&String(p.songId||'')===String(goal.songId)&&!screen.has(p.practiceTimeSource)&&
+    !p.dailySet&&!p.practiceSetId&&!p.voiceCheck&&!String(p.id||'').startsWith('goal:')&&!p.mergedInto&&Time.actualMinutes(p)>0&&!goalOf(p,goals))
+    .map(p=>({id:String(p.id),minutes:Math.round(Time.actualMinutes(p)),created:Number(p.created)||0}));
+}
 /** "을" or "를" after a name: Hangul by its last sound; other words by their last letter, as they are usually read. */
 function object(word){
   const t=String(word||'').trim(),c=t.charCodeAt(t.length-1);
@@ -151,5 +162,5 @@ function repeatHint(db={},{today,songTitle=()=>'',days=7,min=3}={}){
     .sort((a,b)=>b.dates.size-a.dates.size||b.last.localeCompare(a.last))[0];
   return best?{key:best.key,label:best.label,title:best.title,days:best.dates.size,text:'요즘 ‘'+best.label+'’'+object(best.label)+' 자주 하네요'}:null;
 }
-return {CATEGORIES,build,link,repeatHint,goalOf,object,own};
+return {CATEGORIES,build,link,linkTargets,repeatHint,goalOf,object,own};
 });

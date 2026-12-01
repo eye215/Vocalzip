@@ -129,3 +129,31 @@ test('따라 하기 (a set of one step) done sits under the goal made from it; a
   const total=[...out.plan,...out.extra].reduce((n,x)=>n+x.minutes,0);
   assert.equal(total,db.practices.filter(p=>p.date===today).reduce((n,p)=>n+Time.actualMinutes(p),0));
 });
+
+test('linkTargets (T1-19): the goal\'s song has time entered that day → that record is offered; none for another song, a goal without a song, automatic or imported rows, or a record of another goal',()=>{
+  const db=seed();
+  db.dailyGoals.push({id:'g4',date:today,title:'On My Own 2절',songId:'s1',source:'personal',sourceId:'',completed:false,order:3},
+    {id:'g5',date:today,title:'Defying Gravity',songId:'s2',source:'personal',sourceId:'',completed:false,order:4});
+  const before=JSON.stringify(db);
+  assert.deepEqual(T.linkTargets(db,{goalId:'g4'}).map(x=>[x.id,x.minutes]),[['p1',15]]);
+  assert.deepEqual(T.linkTargets(db,{goalId:'g5'}),[]);
+  assert.deepEqual(T.linkTargets(db,{goalId:'g2'}),[],'a goal without a song keeps its sheet as before');
+  assert.equal(JSON.stringify(db),before,'reading only');
+  db.practices.push({id:'rec-time:'+today+':s2',date:today,songId:'s2',minutes:5,manualMinutes:5,practiceTimeSource:'recording',practiceMode:'song',mediaIds:['m']},
+    manual('imp',today,0,{songId:'s2',practiceMode:'song',practiceTimeSource:'unconfirmed',mediaIds:['m2']}));
+  assert.deepEqual(T.linkTargets(db,{goalId:'g5'}),[]);
+  // Linked to the goal already, merged away, or another goal's: not offered.
+  db.practices.find(p=>p.id==='p1').goalId='g4';
+  assert.deepEqual(T.linkTargets(db,{goalId:'g4'}),[]);
+  const fresh=seed();fresh.dailyGoals.push({id:'g4',date:today,title:'x',songId:'s1',source:'personal',completed:false});
+  Object.assign(fresh.practices.find(p=>p.id==='p1'),{manualMinutes:0,mergedInto:'goal:g1'});
+  assert.deepEqual(T.linkTargets(fresh,{goalId:'g4'}),[]);
+  // Linking it: no row, no minutes added; the goal is checked and the record names it.
+  const d=seed();d.dailyGoals.push({id:'g4',date:today,title:'On My Own 2절',songId:'s1',source:'personal',sourceId:'',completed:false,order:3});
+  const rows=d.practices.length,sum=Time.entries(d.practices).filter(e=>e.date===today).reduce((n,e)=>n+e.minutes,0);
+  T.link(d,{goalId:'g4',practiceId:'p1'});
+  assert.equal(d.practices.length,rows);
+  assert.equal(Time.entries(d.practices).filter(e=>e.date===today).reduce((n,e)=>n+e.minutes,0),sum);
+  assert.equal(d.dailyGoals.find(g=>g.id==='g4').completed,true);
+  assert.equal(d.practices.find(p=>p.id==='p1').goalId,'g4');
+});
