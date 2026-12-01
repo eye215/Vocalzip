@@ -41,10 +41,13 @@ test('home 40 = month 40 (song 10 on its own line) — the asis/03 §5.3 case',(
  const s=summarize(db,[],'2026-11',()=> '','2026-11-30');
  assert.equal(s.minutes,40);assert.equal(s.songMinutes,10);assert.equal(s.count,2);
 });
-test('a retired automatic recording-time row (kept at 0 minutes by the 2026-11-30 hotfix) is not a 회 and does not hide its day\'s take',()=>{
+test('a retired automatic recording-time row (kept at 0 minutes by the 2026-11-30 hotfix) is not a 회, not a song row, and does not hide its day\'s take',()=>{
  const retired={id:'rec-time:2026-11-03:a',date:'2026-11-03',songId:'a',minutes:0,manualMinutes:0,mediaIds:[],practiceTimeSource:'auto-removed',autoRemoved:true};
+ const retiredB={id:'rec-time:2026-11-05:b',date:'2026-11-05',songId:'b',minutes:0,manualMinutes:0,mediaIds:[],practiceTimeSource:'auto-removed',autoRemoved:true};
  const restored={id:'rec-time-r:2026-11-04:a',date:'2026-11-04',songId:'a',minutes:3,manualMinutes:3,mediaIds:['t4'],practiceTimeSource:'recording',restored:true};
- const s=summarize({practices:[retired,restored]},[{id:'t3',songId:'a'},{id:'t4',songId:'a'}],'2026-11',m=>m.id==='t3'?'2026-11-03':'2026-11-04');
- // 11/3: the take on its own (no record of the song that day); 11/4: the restored row holding its take.
- assert.equal(s.minutes,3);assert.equal(s.count,2);assert.equal(s.unknown,1);
+ const s=summarize({practices:[retired,retiredB,restored]},[{id:'t3',songId:'a'},{id:'t4',songId:'a'}],'2026-11',m=>m.id==='t3'?'2026-11-03':'2026-11-04');
+ // D2 (p1-time): a 회 is a practice record of >= 1 minute; recordings are their own line. 11/3's take still counts as a
+ // recording of song a; the restored row holds 11/4's take and its 3 minutes; the retired rows add nothing anywhere.
+ assert.equal(s.minutes,3);assert.equal(s.count,1);assert.equal(s.recordings,2);assert.equal(s.unknown,0);
+ assert.deepEqual(s.rows,[{id:'a',minutes:3,count:1,recordings:2}]);
 });
