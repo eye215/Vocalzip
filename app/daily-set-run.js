@@ -1207,6 +1207,7 @@ function mount(host,ctx){
     show(sel);
   }
 
+  const songWhy=D.songWhy?.(st,s.steps)||'';
   const tl=D.timeline(s.steps,s),label=D.labelOf(st),last=ctx.lastLine?.()||'',lastSkipped=!!s.steps[s.index-1]?.skipped,task=D.applyInfo?.(st)||null;
   // Before the comfortable range is known a note exercise only says what it is; the range is asked at 시작하기.
   // Its line is the exercise as it is done at the step reached (r.e: 음 따라 부르기 3초 under 음정 2단계), not the catalogue's.
@@ -1221,12 +1222,16 @@ function mount(host,ctx){
     '<div class="dset-singbox" data-run-singbox></div>'+
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
     (task?'<p class="dset-task-why" data-run-task="'+esc(task.key)+'">'+esc(task.why)+'</p>':'')+
+    // Why this song is in the set (곡에 적용하기 · 녹음 · a goal about a song): one short line.
+    (songWhy?'<p class="dset-task-why" data-run-song-why>'+esc(songWhy)+'</p>':'')+
     '<div class="dset-stage" data-run-stage></div>'+
     '<p class="dset-word" data-run-word role="status" aria-live="polite"></p><p class="dset-sub" data-run-sub></p>'+
     (ctx.note?.(st)||'')+
     '<div class="dset-actions"><button type="button" class="dset-primary" data-run-primary></button>'+
       '<div class="dset-second"><button type="button" data-run-redo>다시</button><button type="button" data-run-pause hidden>잠깐 멈춤</button><button type="button" data-run-skip>건너뛰기</button></div>'+
-      '<button type="button" class="dset-quiet" data-run-stop>여기까지 하고 마치기</button></div>';
+      '<button type="button" class="dset-quiet" data-run-stop>여기까지 하고 마치기</button>'+
+      // 순서 바꾸기: before a step is started, the steps still to do can be reordered, retimed or taken out (app/practice-set.js).
+      (ctx.edit?'<button type="button" class="dset-quiet" data-run-edit hidden><i class="ph ph-list-numbers" aria-hidden="true"></i> 순서 바꾸기</button>':'')+'</div>';
   const drawStage=()=>{
     dropLanes();
     const head=r.engine.head?.()||'';r.q('[data-run-singbox]').innerHTML=head;host.dataset.sing=head?'1':'';
@@ -1242,6 +1247,7 @@ function mount(host,ctx){
     // 다시: once something was started. The person's own step pauses with a small button (its big one is 다 했어요).
     redo.hidden=r.state==='ready'||mode==='take'||mode==='guide'||mode==='voice'||r.engine.wall;
     pauseB.hidden=!((r.engine.wall||r.engine.pausable?.())&&r.state==='doing');pauseB.setAttribute('aria-label','일시정지');
+    const edit=r.q('[data-run-edit]');if(edit)edit.hidden=!(r.state==='ready'&&!r.gate&&!(ctx.elapsed?.()>0));
   };
 
   /* Gates before the first start of a step: the comfortable range (once ever) and the mic (once, with why). */
@@ -1349,6 +1355,7 @@ function mount(host,ctx){
   r.q('[data-run-skip]').onclick=()=>{if(r.dead)return;const result=r.engine.result?.()||{};r.dead=true;release();ctx.finish('skipped',result);};
   r.q('[data-run-stop]').onclick=()=>{if(r.dead)return;r.dead=true;release();ctx.stop();};
   r.q('[data-run-exit]').onclick=()=>ctx.exit();
+  r.q('[data-run-edit]')?.addEventListener('click',()=>{if(r.dead||r.state!=='ready')return;r.dead=true;release();ctx.edit();});
   document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',hidden);
   r.begin=begin;r.pauseRun=pauseRun;
   return r;

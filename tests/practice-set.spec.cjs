@@ -142,16 +142,16 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   await openList(page);
   await expect(page.locator('#top h1')).toHaveText('오늘의 연습');
   await expect(rows(page)).toHaveCount(8);
-  // 숙제 first, the built-in groups, the person's goal, then — as 오늘 연습 세트 ended — the song and an optional recording.
-  await expect(rows(page).locator('strong')).toHaveText(['호흡을 길게 유지하기','목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
+  // The built-in groups, the person's goal, 숙제, then — as 오늘 연습 세트 ended — the song and an optional recording.
+  await expect(rows(page).locator('strong')).toHaveText(['목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','호흡을 길게 유지하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
   // 음 따라 부르기 is today's 기본기 추천 (음정, not measured yet; 호흡's “스~” 길게 rests in this 고르기): marked, with why.
-  await expect(rows(page).locator('small')).toHaveText(['숙제','목 풀기','호흡','발성','음감추천','개인','곡','녹음 · 선택']);
-  await expect(rows(page).nth(4).locator('[data-focus-why]')).toHaveText('음정을 아직 재지 않았어요');
+  await expect(rows(page).locator('small')).toHaveText(['목 풀기','호흡','발성','음감추천','개인','숙제','곡','녹음 · 선택']);
+  await expect(rows(page).nth(3).locator('[data-focus-why]')).toHaveText('음정을 아직 재지 않았어요');
   // Every row is one button showing its minutes; nothing to type on the list itself.
   await expect(rows(page).locator('input')).toHaveCount(0);
   await expect(rows(page).nth(1).locator('.pset-fixed')).toHaveText('3분');
   await expect(rows(page).nth(3).locator('.pset-fixed')).toContainText('마이크 사용');
-  await expect(rows(page).nth(0).locator('.pset-fixed b')).toHaveText('5분');
+  await expect(rows(page).nth(5).locator('.pset-fixed b')).toHaveText('5분');
   await expect(rows(page).nth(6).locator('.pset-fixed b')).toHaveText('10분');
   await targets(page, '.pset-plan button');
   for (const width of [320, 390, 430]) {await page.setViewportSize({width,height:844});await noOverflow(page);}
@@ -163,15 +163,15 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   await targets(page, '[data-own-sheet] button');
   await sheet.getByLabel('시간(분)').fill('3');await sheet.getByRole('button',{name:'1분 줄이기'}).click();
   await page.getByRole('button',{name:'저장'}).click();
-  await expect(rows(page).nth(5).locator('.pset-fixed b')).toHaveText('2분');
+  await expect(rows(page).nth(4).locator('.pset-fixed b')).toHaveText('2분');
   await own('녹음').click();await sheet.locator('[data-remove]').click();
   await page.getByRole('button',{name:'연습 추가'}).click();
   await page.locator('.pset-add-option').filter({hasText:'웜업'}).click();
-  await expect(rows(page).locator('strong')).toHaveText(['호흡을 길게 유지하기','목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','곡에 적용하기 · This Is the Moment','립트릴']);
+  await expect(rows(page).locator('strong')).toHaveText(['목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','호흡을 길게 유지하기','곡에 적용하기 · This Is the Moment','립트릴']);
   await own('립트릴').click();
   await expect(sheet.locator('[data-down]')).toBeDisabled();
   await sheet.locator('[data-up]').click();
-  await expect(rows(page).locator('strong')).toHaveText(['호흡을 길게 유지하기','목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','립트릴','곡에 적용하기 · This Is the Moment']);
+  await expect(rows(page).locator('strong')).toHaveText(['목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','호흡을 길게 유지하기','립트릴','곡에 적용하기 · This Is the Moment']);
   await own('립트릴').click();await sheet.locator('[data-remove]').click();
   await expect(rows(page)).toHaveCount(7);
   await expect(page.locator('[data-pset-total]')).toHaveText('7개 · 약 29분');
@@ -179,18 +179,8 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   expect((await db(page)).practicePlans.find(p => p.id === 'practice-set-template:default')).toEqual(expect.objectContaining({removed:expect.arrayContaining(['record'])}));
   await page.clock.pauseAt(new Date('2026-11-04T12:10:00.000Z'));
   await page.getByRole('button',{name:'시작하기'}).click();
-  // The tap that starts the set starts its first step: the homework, on the clock.
-  await expect(run(page).locator('#pset-step-title')).toHaveText('호흡을 길게 유지하기');
-  await expect(run(page).locator('[data-run-name] b')).toHaveText('숙제');
-  await expect(run(page).locator('[data-clock]')).toHaveText('5:00');
-  await expect(primary(page)).toHaveText('다 했어요');
-  await targets(page, '[data-pset-run] button');
-  await noOverflow(page);
-  await elapse(page, 150);
-  await expect(run(page).locator('[data-clock]')).toHaveText('2:30');
-  await primary(page).click();
-  // Built-in steps: skipped here (their own flows are in tests/daily-set.spec.cjs).
-  await expect(run(page).locator('[data-run-last]')).toHaveText('호흡을 길게 유지하기 · 끝');
+  // 기본기 first (their own flows are in tests/daily-set.spec.cjs): skipped here.
+  await expect(run(page).locator('[data-run-name] b')).toHaveText('목 풀기');
   for (let i = 0; i < 4; i++) await run(page).locator('[data-run-skip]').click();
   await expect(run(page).locator('#pset-step-title')).toHaveText('후렴 연결 연습하기');
   await expect(primary(page)).toHaveText('시작하기');
@@ -208,6 +198,18 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   await expect(page.getByRole('button',{name:'일시정지',exact:true})).toBeVisible();
   await elapse(page, 30);
   await primary(page).click();
+  // Then 숙제, after 기본기 and 내 목표 (owner 2026-12-01), on the clock.
+  await expect(run(page).locator('#pset-step-title')).toHaveText('호흡을 길게 유지하기');
+  await expect(run(page).locator('[data-run-name] b')).toHaveText('숙제');
+  await expect(run(page).locator('[data-clock]')).toHaveText('5:00');
+  await primary(page).click();
+  await expect(primary(page)).toHaveText('다 했어요');
+  await targets(page, '[data-pset-run] button');
+  await noOverflow(page);
+  await elapse(page, 150);
+  await expect(run(page).locator('[data-clock]')).toHaveText('2:30');
+  await primary(page).click();
+  await expect(run(page).locator('[data-run-last]')).toHaveText('호흡을 길게 유지하기 · 끝');
   // 곡에 적용하기 says its 가사·표현 task (app/daily-set-model.js applyTask); the song stays in the name line.
   await expect(run(page).locator('#pset-step-title')).toHaveText(require('../app/daily-set-model.js').applyTask({},TODAY).name);await expect(run(page).locator('[data-run-name] b')).toHaveText('곡');
   await expect(run(page).locator('[data-run-name] span').first()).toHaveText('곡에 적용하기 · This Is the Moment');
@@ -219,7 +221,7 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   const summary = page.locator('.pset-summary');
   expect(await summary.locator('[data-min]').evaluateAll(list => list.map(i => i.value))).toEqual(['3','3','2']);
   await expect(summary.locator('.pset-row[data-measured]')).toHaveCount(4);
-  await expect(summary.locator('.pset-row .pset-state')).toHaveText(['완료','건너뜀','건너뜀','건너뜀','건너뜀','완료','완료']);
+  await expect(summary.locator('.pset-row .pset-state')).toHaveText(['건너뜀','건너뜀','건너뜀','건너뜀','완료','완료','완료']);
   await page.getByLabel('후렴 연결 연습하기 연습한 시간(분)').fill('4');
   await expect(summary.locator('[data-sum]')).toHaveText('9분');
   await noOverflow(page);
@@ -252,8 +254,8 @@ test('an own step follows the clock: another app and a reload count the real tim
   await boot(page, ownSeed());
   const before = await db(page);
   await openList(page);
-  await expect(rows(page).locator('strong')).toHaveText(['호흡을 길게 유지하기','립트릴','후렴 연결 연습하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
-  await expect(rows(page).locator('small')).toHaveText(['숙제','웜업','개인','곡','녹음 · 선택']);
+  await expect(rows(page).locator('strong')).toHaveText(['립트릴','후렴 연결 연습하기','호흡을 길게 유지하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
+  await expect(rows(page).locator('small')).toHaveText(['웜업','개인','숙제','곡','녹음 · 선택']);
   await page.clock.pauseAt(new Date('2026-11-04T12:10:00.000Z'));
   await page.getByRole('button',{name:'시작하기'}).click();
   await elapse(page, 60);
@@ -278,13 +280,13 @@ test('an own step follows the clock: another app and a reload count the real tim
   await expect(run(page).locator('[data-clock-sub]')).toHaveText('목표 5분 지남 · 연습 7:30');
   await page.goto('/#/home');
   await ready(page);
-  await expect(goText(page)).toHaveText('호흡을 길게 유지하기');await expect(goButton(page)).toHaveAccessibleName(/, 이어서 하기$/);
+  await expect(goText(page)).toHaveText('립트릴');await expect(goButton(page)).toHaveAccessibleName(/, 이어서 하기$/);
   await expect(barSays(page)).toHaveAttribute('aria-label',/^0 \/ 5 · /);
   await goButton(page).click();
   await expect(run(page).locator('[data-clock]')).toHaveText('+2:30'); // the visit to home neither paused nor double counted
   // The planned time runs out while away: said plainly, the step stays, nothing is saved by itself.
   await primary(page).click(); // 다 했어요
-  await expect(run(page).locator('#pset-step-title')).toHaveText('립트릴');
+  await expect(run(page).locator('#pset-step-title')).toHaveText('후렴 연결 연습하기');
   await primary(page).click(); // 시작하기
   await away(page, 360);
   await expect(run(page).locator('[data-over-note]')).toContainText('다른 곳에 있는 동안 계획한 5분이 지났어요');
@@ -362,7 +364,7 @@ test('away for more than three hours on an own step: the set asks how to count i
   const ask = page.locator('[data-pset-away]');
   await expect(ask.getByRole('heading',{name:'오래 자리를 비웠어요'})).toBeVisible();
   await expect(page.locator('body')).not.toHaveClass(/vz-set-run/); // a question to read: light
-  await expect(ask).toContainText('‘호흡을 길게 유지하기’ 타이머를 켜 둔 채 4시간 10분이 지났어요');
+  await expect(ask).toContainText('‘립트릴’ 타이머를 켜 둔 채 4시간 10분이 지났어요');
   await expect(ask.locator('[data-away]')).toHaveText([/계획한 시간까지만 세기.*계획한 5분까지 3분만 더해요/,/지금까지 모두 세기.*4시간 10분을 모두 더해요/,/세지 않기/]);
   await targets(page, '[data-pset-away] button');
   await noOverflow(page);
@@ -465,7 +467,7 @@ for (const [width,height] of [[375,812],[320,640]]) test('small timer on other s
   await go('#/home');await ready(page);
   await expect(pill(page)).toBeVisible();
   await expect(pill(page).locator('[data-step]')).toHaveText('1/5');
-  await expect(pill(page).locator('[data-name]')).toHaveText('호흡을 길게 유지하기');
+  await expect(pill(page).locator('[data-name]')).toHaveText('립트릴');
   await expect(time).toHaveText('4:27');
   await elapse(page, 2);
   await expect(time).toHaveText('4:25');
@@ -526,14 +528,14 @@ for (const [width,height] of [[375,812],[320,640]]) test('small timer on other s
   await expect(page.locator('.v-nav')).toBeHidden();
   // The next own step shows on the pill once it is started; ending the set removes it.
   await primary(page).click();
-  await expect(run(page).locator('#pset-step-title')).toHaveText('립트릴');
+  await expect(run(page).locator('#pset-step-title')).toHaveText('후렴 연결 연습하기');
   await go('#/songs');
   await expect(pill(page)).toBeHidden(); // not started yet: nothing is being timed
   await go('#/practice-set');
   await primary(page).click();
   await go('#/songs');
   await expect(pill(page).locator('[data-step]')).toHaveText('2/5');
-  await expect(pill(page).locator('[data-name]')).toHaveText('립트릴');
+  await expect(pill(page).locator('[data-name]')).toHaveText('후렴 연결 연습하기');
   await elapse(page, 301);
   await expect(time).toHaveText('+0:01');
   await expect(pill(page)).toHaveClass(/is-over/);
@@ -570,7 +572,7 @@ for (const [name, target] of [['under the target', 100], ['over the target', 30]
     if (target === undefined) await expect(line).toBeHidden();
     else await expect(line).toHaveText('이 연습 3분을 저장하면 ' + (target === 100 ? '오늘 33분 / 목표 100분 · 33%' : target === 30 ? '오늘 33분 / 목표 30분 · 110%' : '오늘 33분 · 목표 없음'));
     if (target === 100) { // edited minutes move the line
-      await page.getByLabel('호흡을 길게 유지하기 연습한 시간(분)').fill('10');
+      await page.getByLabel('웜업 · 립트릴 연습한 시간(분)').fill('10');
       await expect(line).toHaveText('이 연습 10분을 저장하면 오늘 40분 / 목표 100분 · 40%');
     }
     await noOverflow(page);

@@ -2,25 +2,32 @@
  * It evolves 오늘 연습 세트 (app/practice-set-model.js): the session, the clock, the time rules and the goal rows are
  * that model's; this file decides WHAT is in today's set and how its result is kept.
  *
- * Order of a day's set:
- *   1. 숙제 · 놓친 레슨 지적 from 다음 연습 (app/growth-next-model.js), at most NEXT_MAX in total. A homework that is
- *      already one of today's goals is that goal's step moved to the front (so finishing it checks the goal).
- *   2. One exercise from each built-in group the person keeps on, in GROUPS order (목 풀기 → 호흡 → 발성 → 음감 → 리듬; a
+ * Order of a day's set (owner 2026-12-01: "레슨 지적은 몸풀고 목풀고 해야지", "기본기 뒤에 … 레슨지적 다음 노래"):
+ *   0. ① 보이스 체크 (below), when it is in the set.
+ *   1. One exercise from each built-in group the person keeps on, in GROUPS order (목 풀기 → 호흡 → 발성 → 음감 → 리듬; a
  *      group is added by adding it to GROUPS and its exercises to CATALOG). Inside a group the exercises left ON
  *      rotate by the date: the same day always gives the same one, and none repeats until the list is through.
  *      기본기 추천: the exercise of today's 기본기 focus (app/levels-model.js focus — the area one more day from its
  *      next step, else one not measured yet, else the one measured longest ago) takes its group's place today
  *      (step.focus says why), when it is on. options.focus (내 로드맵, app/roadmap-model.js — what the recordings
  *      show to fix) takes its place when given: each of its exercises first in its own group.
- *   3. The person's own steps from 오늘 연습 세트 (today's goals and 반복 목표, what a saved 요일/기본 세트 holds). One
- *      tagged for a group (prefs.replace) takes that group's place instead.
+ *      An own step tagged for a group (prefs.replace) takes that group's place instead.
+ *   2. 내 목표: the person's own steps from 오늘 연습 세트 (today's goals — one about a song too —, 반복 목표, what a saved
+ *      요일/기본 세트 holds, the automatic warm-up when 목 풀기·호흡·발성 all rest).
+ *   3. 숙제 · 놓친 레슨 지적 from 다음 연습 (app/growth-next-model.js), at most NEXT_MAX in total. A homework that is
+ *      already one of today's goals is that goal's step moved here (so finishing it checks the goal). With every
+ *      기본기 group resting and no own step, they follow ① 보이스 체크.
  *   4. 곡 (the group SONG, on unless turned off in 고르기), as 오늘 연습 세트 always ended: ONE automatic step
- *      "곡에 적용하기 · <곡>" — the running monthly plan's song, else the latest practised song; left out when a goal or
- *      a homework of today's set already covers a song — and then the optional 녹음 step.
+ *      "곡에 적용하기 · <곡>" — the running monthly plan's song, else the latest practised song; left out when a
+ *      homework of today's set already covers a song — and then the optional 녹음 step (of the last song of the set).
+ *      songWhy() is the line that says why a song is there.
  *      The step carries ONE 가사·표현 task of the former 노래 연습실 (APPLY_TASKS, step.roomTask): the 5 tasks take turns by
  *      the date like a group's exercises; a performance (나의 공연) within PERFORMANCE_DAYS gives 공연 연습 instead; a
  *      rest day (today's 보이스 체크 목 상태 ≤ 2, or a 노래 연습실 submission of today that says rest) gives the task
  *      done without singing. No step (곡 off, or covered), no task. Nothing of the room is written: no practiceRoom row.
+ *   Today's edits (편집, app/practice-set.js; this device, today only): options.own is today's list in the person's order —
+ *   내 목표, 숙제 · 레슨 지적 (moved or retimed) and the 곡 part (곡에 적용하기 with another song: setApplySong) — and
+ *   options.skip the 숙제 · 레슨 지적 taken out for today (leadKey; the homework or the point itself stays).
  *   Optional: a 30-second take before the first and after the last step (prefs.recording).
  *   Step ① 보이스 체크 30초 (2026-11-26, VOICE; options.voiceCheck): when no 매일 보이스 체크 is saved today and it is on in 고르기 (groupsOff
  *   ['voice-check'], default on), the full set starts with a LINK step (kind 'voice-check'): it opens the check
@@ -294,32 +301,72 @@ function ownSteps(set,pf){
   }).map(applyStep);
 }
 const applyStep=s=>autoSong(s)&&String(s.title).startsWith('곡 구간 · ')?{...s,apply:true,title:APPLY+String(s.title).slice(7)}:s;
+/** The key a 숙제 · 레슨 지적 step keeps across a day ('hw:<assignmentId>' | 'lp:<pointId>'): what an edit of today's
+ * list (options.own, options.skip) names it by, whether it came as a 'next' step or as today's homework goal. */
+const leadKey=s=>!s||typeof s!=='object'?'':s.source==='homework'&&s.assignmentId?'hw:'+s.assignmentId:s.pointId?'lp:'+s.pointId:'';
+/** A step of the 곡 part at the end: 곡에 적용하기 and a 녹음 step. */
+const songPart=s=>autoSong(s)||s.kind==='record';
+/** Why a song is in the set, said under the step (and in 편집): '' for a step that is not about a song.
+ * steps: the whole list (a 녹음 step says whether it follows 곡에 적용하기). */
+function songWhy(st,steps=[]){
+  if(!st||!st.songId)return '';
+  if(st.apply)return st.picked?'오늘 고른 곡이에요':st.planId?'이번 달 집중곡이라 넣었어요':'최근에 연습한 곡이라 넣었어요';
+  if(st.kind==='record')return list(steps).some(s=>s.apply&&s.songId===st.songId)?'곡에 적용한 걸 녹음해요':'오늘 연습한 곡을 녹음해요';
+  if(st.lead)return ''; // 숙제 · 레슨 지적 say why already (step.why)
+  if(st.kind==='goal')return st.routine?'매일 반복 목표라 넣었어요':'오늘 목표라 넣었어요';
+  if(st.added)return '직접 넣은 곡 구간이에요';
+  return '';
+}
+/** 곡에 적용하기 with another song for today (its 녹음 follows it). Returns today's edited own list. */
+function setApplySong(own,songId,title){
+  const from=list(own).find(s=>s.apply);if(!from||!songId)return list(own).map(s=>({...s}));
+  return list(own).map(s=>{
+    // A new id from the new song (P.normalize gives it): the old one named the old song.
+    if(s.apply){const {segmentStart,segmentEnd,planId,id,...rest}=s;return {...rest,songId,title:APPLY+title,picked:true};}
+    if(s.kind==='record'&&s.songId===from.songId){const {segmentStart,segmentEnd,id,...rest}=s;return {...rest,songId,title:'녹음 · '+title};}
+    return {...s};
+  });
+}
 /**
- * Today's set. options: {today, recentSongId?, template?}. Returns {steps, own (the person's steps, as the set editor
- * lists them), base (오늘 연습 세트 defaults, for the editor), template, prefs, minutes}.
- * options.own: the person's steps as edited on the set screen (then they are used instead of today's defaults).
+ * Today's set. options: {today, recentSongId?, template?}. Returns {steps, own (the steps the set editor manages: the
+ * person's own, 숙제 · 레슨 지적 and the 곡 part, in the set's order), base (오늘 연습 세트 defaults, for the editor),
+ * template, prefs, minutes}.
+ * options.own: today's list as edited on the set screen (used instead of today's defaults, in its order). A 숙제 · 레슨
+ *   지적 step in it keeps its place and minutes while it is still one of today's; a new one goes before the 곡 part.
+ * options.skip: leadKey()s taken out for today only (오늘은 빼기; the homework or the lesson point itself stays).
  * options.voiceCheck: true where the 30-second check can be opened (the app, app/voice-check.js): then ① 보이스 체크.
  */
 function build(db={},options={}){
   const P=dep.set(),{today}=options;
   if(!isDate(today))throw Error('오늘 날짜를 확인해 주세요.');
-  const pf=prefs(db),set=P.build(db,options);
-  let own=Array.isArray(options.own)?options.own.map(s=>({...s})):ownSteps(set,pf);
-  const lead=[];
+  const pf=prefs(db),set=P.build(db,options),edited=Array.isArray(options.own),skip=new Set(list(options.skip).map(String));
+  let own=edited?options.own.filter(s=>s&&typeof s==='object').map(s=>({...s})):ownSteps(set,pf);
+  const lead=[],keys=new Set();
   for(const x of nextItems(db,today)){
-    if(x.source==='homework'){
-      const id=x.action.assignmentId,at=own.findIndex(s=>s.assignmentId===id);
-      if(at>=0)lead.push({...own.splice(at,1)[0],lead:true,why:x.why});
-      else lead.push({kind:'next',source:'homework',id:'next-hw-'+id,assignmentId:id,title:x.title,why:x.why,minutes:NEXT_MINUTES,...(x.songId?{songId:x.songId}:{})});
-    }else{
-      const a=x.action;
-      lead.push({kind:'next',source:'lesson-point',id:'next-lp-'+a.pointId,pointId:a.pointId,title:x.title,why:x.why,minutes:NEXT_MINUTES,...(a.songId?{songId:a.songId}:{}),...(a.href?{href:a.href}:{})});
+    const homework=x.source==='homework',a=x.action,key=homework?'hw:'+a.assignmentId:'lp:'+a.pointId;
+    // 오늘은 빼기: not in today's set (a homework goal leaves with it, so it does not come back as a step of its own).
+    if(skip.has(key)){if(homework)own=own.filter(s=>!(s.kind==='goal'&&leadKey(s)===key));continue;}
+    keys.add(key);
+    const at=own.findIndex(s=>leadKey(s)===key&&(s.kind==='next'||s.kind==='goal'));
+    const goal=homework?own.find(s=>s.kind==='goal'&&s.assignmentId===a.assignmentId):null;
+    const step=goal?{...goal,lead:true,why:x.why}:homework?{kind:'next',source:'homework',id:'next-hw-'+a.assignmentId,assignmentId:a.assignmentId,title:x.title,why:x.why,minutes:NEXT_MINUTES,lead:true,...(x.songId?{songId:x.songId}:{})}:
+      {kind:'next',source:'lesson-point',id:'next-lp-'+a.pointId,pointId:a.pointId,title:x.title,why:x.why,minutes:NEXT_MINUTES,lead:true,...(a.songId?{songId:a.songId}:{}),...(a.href?{href:a.href}:{})};
+    // An edited list keeps the step where the person put it, with the minutes they gave it.
+    if(edited&&at>=0){
+      const placed={...step,id:own[at].id||step.id,minutes:own[at].minutes||step.minutes};
+      own=own.map((s,i)=>i===at?placed:s).filter((s,i)=>i===at||!(leadKey(s)===key&&(s.kind==='next'||s.kind==='goal')));
+      continue;
     }
+    if(goal)own=own.filter(s=>s!==goal);
+    lead.push(step);
   }
+  // A 숙제 · 레슨 지적 step of an edited list that is no longer today's leaves (a goal stays as a goal).
+  own=own.filter(s=>s.kind!=='next'||keys.has(leadKey(s))).map(s=>{if(!s.lead||keys.has(leadKey(s)))return s;const {lead:_,why,...rest}=s;return rest;});
+  const leads=()=>[...lead,...own.filter(s=>s.lead)];
   // A homework of today's set that is about a song already covers "곡에 적용하기"; a 녹음 step left without its song goes too.
-  if(lead.some(s=>s.source==='homework'&&s.songId)){
+  if(leads().some(s=>s.source==='homework'&&s.songId)){
     own=own.filter(s=>!autoSong(s));
-    const songs=new Set([...lead,...own.filter(s=>s.kind!=='record')].map(s=>s.songId).filter(Boolean));
+    const songs=new Set([...leads(),...own.filter(s=>s.kind!=='record')].map(s=>s.songId).filter(Boolean));
     own=own.filter(s=>s.kind!=='record'||songs.has(s.songId));
   }
   // 곡에 적용하기 carries today's 가사·표현 task (an edited list too: the task is today's, not the list's).
@@ -336,14 +383,24 @@ function build(db={},options={}){
     const e=pick(pf,g.id,today);
     if(e)groups.push(exerciseStep(e));
   }
+  // Today's defaults: 내 목표, then the 곡 part — 곡에 적용하기, its 녹음, any other 녹음 last. An edited list keeps its order.
+  if(!edited){
+    const rest=own.filter(s=>!songPart(s)),apply=own.filter(autoSong),songs=new Set(apply.map(s=>s.songId)),rec=own.filter(s=>s.kind==='record');
+    own=[...rest,...apply,...rec.filter(s=>songs.has(s.songId)),...rec.filter(s=>!songs.has(s.songId))];
+  }
+  // 숙제 · 레슨 지적 not placed by the person: after 내 목표, before the 곡 part.
+  const cut=own.findIndex(songPart),after=cut<0?own.length:cut;
   const takes=pf.recording?[{kind:'take',id:'take-before',slot:'before',title:'연습 전 30초 녹음',minutes:1,mic:true,optional:true,songId:pf.recordSongId,phrase:pf.phrase},
     {kind:'take',id:'take-after',slot:'after',title:'연습 후 30초 녹음',minutes:1,mic:true,optional:true,songId:pf.recordSongId,phrase:pf.phrase}]:[];
   // ① 보이스 체크 30초 when none is saved today (and it is on): before everything, the 30-second take too.
   const voice=options.voiceCheck===true&&!pf.groupsOff[VOICE.id]&&!voiceDone(db,today)?P.normalize([voiceStep()]):[];
-  const room=MAX_STEPS-takes.length-voice.length,fixed=[...lead,...groups].slice(0,room);
-  const body=P.normalize([...fixed,...own.slice(0,Math.max(0,room-fixed.length))]);
+  // MAX_STEPS: 숙제 · 레슨 지적 are kept first, then the groups, then the rest in order.
+  const room=MAX_STEPS-takes.length-voice.length,keepLead=lead.slice(0,room),keepGroups=groups.slice(0,Math.max(0,room-keepLead.length));
+  const tail=[...own.slice(0,after),...keepLead,...own.slice(after)],ownRoom=Math.max(0,room-keepLead.length-keepGroups.length);
+  let n=0;const kept=tail.filter(s=>lead.includes(s)||n++<ownRoom);
+  const body=P.normalize([...keepGroups,...kept]);
   const steps=[...voice,...(takes.length?[...P.normalize([takes[0]]),...body,...P.normalize([takes[1]])]:body)];
-  return {steps,own:body.filter(isOwn),base:set.base,template:set.template,prefs:pf,minutes:totalMinutes(steps)};
+  return {steps,own:body.filter(s=>isOwn(s)||s.lead),base:set.base,template:set.template,prefs:pf,minutes:totalMinutes(steps)};
 }
 /** A step the person manages on the set screen (minutes, remove, order) — not one 고르기 or 다음 연습 puts in. */
 const isOwn=s=>!['exercise','next','take','voice-check'].includes(s.kind);
@@ -618,7 +675,7 @@ const runsOn=(db,date)=>live(db,'practices').filter(p=>p.dailySet&&p.date===date
 
 return {GROUPS,SONG,VOICE,voiceDone,CATALOG,APPLY_TASKS,ROTATION,PERFORMANCE_DAYS,applyTask,applyInfo,restToday,nextPerformance,NEXT_MAX,NEXT_MINUTES,TAKE_SECONDS,MAX_STEPS,PREFS_ID,PREFS_KIND,groupOf,exercise,exercisesOf,
   prefs,cleanPrefs,offWith,storedOff,setExercise,setGroup,savePrefs,resetPrefs,rotation,pick,dayNumber,
-  ownKey,nextItems,focusOf,ownSteps,build,isOwn,totalMinutes,modeOf,isGuideRun,labelOf,shortTitle,timeline,progress,finishItem,stop,
+  ownKey,nextItems,focusOf,ownSteps,build,leadKey,songPart,songWhy,setApplySong,isOwn,totalMinutes,modeOf,isGuideRun,labelOf,shortTitle,timeline,progress,finishItem,stop,
   word,holdStart,holdTick,holdResult,comfort,baseNote,notesFor,noteTags,syllableOf,adapt,noteName,
   rowId,measuresOf,summary,save,runsOn,COACH_MAX,setCoach,coachNotes};
 });

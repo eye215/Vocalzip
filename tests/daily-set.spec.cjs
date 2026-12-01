@@ -128,19 +128,20 @@ test('오늘 › 오늘의 연습: the steps as a bar and a row of tiles, the on
   const before = await db(page);
   // What the model builds is what the card lists.
   const built = D.build(value, {today:TODAY});
-  expect(built.steps.map(s => s.id)).toEqual(['next-hw-hw1', 'ex-loosen-neck', 'ex-breath-s', 'ex-voice-hum', 'ex-ear-follow']);
+  // 기본기 first, then 숙제 (owner 2026-12-01: "레슨 지적은 몸풀고 목풀고 해야지").
+  expect(built.steps.map(s => s.id)).toEqual(['ex-loosen-neck', 'ex-breath-s', 'ex-voice-hum', 'ex-ear-follow', 'next-hw-hw1']);
   await expect(card(page).locator('h2')).toHaveText('오늘의 연습');
   await expect(card(page)).toHaveAttribute('data-state', 'new');
   await setLine(page, '5개 · 약 ' + built.minutes + '분');
   await expect(line(page)).toHaveCount(5);
   expect(await line(page).evaluateAll(els => els.map(e => [e.dataset.state, e.dataset.look, e.style.flexGrow]))).toEqual([['next', 'next', '3'], ['left', 'rest', '3'], ['left', 'rest', '3'], ['left', 'rest', '3'], ['left', 'rest', '3']]);
   await expect(tiles(page)).toHaveCount(5);
-  expect(await labels(page)).toEqual(['숙제', '목 풀기', '호흡', '발성', '음감 · 추천']);
-  await expect(tiles(page).locator('.vz-pc-title')).toHaveText(['립트릴로 고음 연결하기', '목·어깨 풀기', '“스~” 길게 내쉬기', '허밍 롱톤', '음 따라 부르기']);
+  expect(await labels(page)).toEqual(['목 풀기', '호흡', '발성', '음감 · 추천', '숙제']);
+  await expect(tiles(page).locator('.vz-pc-title')).toHaveText(['목·어깨 풀기', '“스~” 길게 내쉬기', '허밍 롱톤', '음 따라 부르기', '립트릴로 고음 연결하기']);
   await expect(tiles(page).locator('.vz-pc-meta')).toHaveText(['3분 · 눌러서 시작', '3분', '3분', '3분', '3분']);
   expect(await tiles(page).evaluateAll(els => els.map(e => e.dataset.look))).toEqual(['now', 'step', 'step', 'step', 'step']);
-  await expect(goText(page)).toHaveText('립트릴로 고음 연결하기');
-  await expect(goButton(page)).toHaveAccessibleName('숙제 립트릴로 고음 연결하기, 3분, 눌러서 시작');
+  await expect(goText(page)).toHaveText('목·어깨 풀기');
+  await expect(goButton(page)).toHaveAccessibleName('목 풀기 목·어깨 풀기, 3분, 눌러서 시작');
   await expect(card(page).locator('[data-set-pick]')).toHaveAccessibleName('오늘의 연습 편집');
   await expect(card(page).locator('[data-set-pick]')).toHaveText('편집');
   // The old timeline, "시작하면: …", the one big button and the small rows are gone.
@@ -158,7 +159,7 @@ test('오늘 › 오늘의 연습: the steps as a bar and a row of tiles, the on
   await page.setViewportSize({width:390, height:844});
   await tiles(page).nth(3).click();
   await expect(run(page)).toBeVisible();
-  await expect(say(page)).toHaveText('립트릴로 고음 연결하기');
+  await expect(say(page)).toHaveText('어깨를 귀까지 올렸다가 툭 떨어뜨려요');
 });
 
 test('a whole set on the doing screen: timer, paced breathing, held notes with word feedback, then ONE practice row that 이번 달 picks up', async ({page}) => {
