@@ -135,3 +135,28 @@ test('a merged row whose kept row was deleted is listed as orphan (its undo brin
   O.undo(db, {ids:['p-oom-typed'], now:6});
   assert.equal(O.dayTotal(db, F.D24), 20);
 });
+
+test('hotfix rows (2026-11-30): a restored rec-time-r: row is an automatic row (G1 with a timer); retired 0-minute rows are never one side of a pair', () => {
+  // The restored row of 지난 녹음 복구 counts a take's length like 'rec-time:'.
+  const db = F.g1(), recs = F.g1Recordings(), recIn = recs.map(r => ({id:r.id, songId:r.songId, date:r.date, seconds:r.seconds}));
+  const auto = db.practices.find(p => p.id === F.AUTO25);
+  Object.assign(auto, {id:Rec.restoreId(F.D25, 'song-oom'), restored:true, restoredRun:'r1'});
+  db.deleted = {practices:[F.AUTO25]};                                   // the pre-hotfix tombstone the restore answers
+  assert.deepEqual(Rec.plan(db, recIn).rows, [], 'the engine keeps the restored row as it is');
+  const [s, ...more] = O.suggest(db, {date:F.D25, recordings:recs});
+  assert.equal(more.length, 0); assert.equal(s.kind, 'timer'); assert.equal(s.keepId, 'p-timer');
+  assert.deepEqual(s.rows.map(r => r.source).sort(), ['recording', 'timer']);
+  O.merge(db, {ids:s.ids, keepId:s.keepId, now:1000});
+  assert.equal(total(db, F.D25), 30);
+  assert.deepEqual(Rec.plan(db, recIn).rows, [], 'a merged restored row is the person\'s: the engine leaves it');
+  O.undo(db, {ids:[auto.id], now:2000});
+  assert.equal(total(db, F.D25), 35);
+  assert.deepEqual(Rec.plan(db, recIn).rows, []);
+  // Retired rows (machine-kept at 0 minutes; restoreUndone too) beside a timer, a typed row and imported rows: no pair.
+  const retired = (id, extra = {}) => ({...Rec.retire({...F.autoRow(F.D20, 3, ['m-imp-a']), id}, 1), ...extra});
+  const quiet = F.base([F.timerRow(F.D20, 30), F.row('p-oom-20', F.D20, 25), retired('rec-time:' + F.D20 + ':song-oom'),
+    retired(Rec.restoreId(F.D20, 'song-oom'), {restoreUndone:true, restored:true, restoredRun:'r1'})]);
+  const before = frozen(quiet);
+  assert.deepEqual(O.suggest(quiet), []);
+  assert.equal(frozen(quiet), before);
+});
