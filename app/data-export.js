@@ -3,7 +3,8 @@
  * links (window.VzipR2.url / prefetch, window.vzipCloudMediaUrl). Nothing on the server or in the media store is written,
  * moved, re-uploaded or re-encoded; the only local write is this page's own progress note (which parts were saved).
  * The one exception is 기록 불러오기, which the user starts: it merges a backup JSON into the record (VZ.change, nothing
- * removed or replaced) after a confirm and a vzip_before_import_* copy of the record as it was.
+ * removed or replaced) after a confirm and a vzip_before_import_* copy of the record as it was (kept in IndexedDB,
+ * app/device-store.js; in localStorage only when IndexedDB cannot be used).
  *
  * 1. 기록: one JSON (the whole app record + every recording/score/MR/performance file's metadata) and a CSV of recordings;
  *    기록 불러오기 merges such a JSON — or an old vocalzip-backup-*.json (the bare record) — back in.
@@ -464,7 +465,10 @@ VZ.route('data-export', {title:'내 데이터 내보내기', back:true, tab:'kee
         const data = importedRecords(JSON.parse(await file.text()));
         if (!data) throw Error('VOCAL.zip 백업 형식이 아니에요.');
         if (!await VZ.confirm('백업 불러오기', '백업 파일의 기록(레슨 ' + data.lessons.length + '·연습 ' + data.practices.length + '·곡 ' + data.songs.length + ')을 현재 기록과 합칠까요? 어느 쪽 기록도 지우지 않아요.', {ok:'합치기'})) return;
-        storage().setItem('vzip_before_import_' + Date.now(), JSON.stringify(VZ.db));
+        // The record as it was, before the merge: in IndexedDB (newest 1, app/device-store.js) once it is checked there;
+        // otherwise in localStorage as before. When neither can hold it, nothing is merged.
+        const was = JSON.stringify(VZ.db);
+        if (!await window.VzipDeviceStore?.saveImportCopy?.(was)) storage().setItem('vzip_before_import_' + Date.now(), was);
         const merged = window.VzipDataMerge.merge(VZ.db, data).data;
         if (VZ.change(d => { Object.assign(d, merged); })) {
           VZ.toast('백업을 합쳤어요.');

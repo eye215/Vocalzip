@@ -1760,7 +1760,9 @@ test('Login merges device and cloud records instead of overwriting either side',
   expect(d.lessons.map(l => l.id).sort()).toEqual(['cloud-lesson', 'l-over', 'l1']);
   const up = await page.evaluate(() => window.__upserts.filter(x => x.table === 'vocal_data').at(-1).row.payload);
   expect(up.songs.map(s => s.id).sort()).toEqual(['cloud-song', 's1', 's2']);
-  expect(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('vzip_before_cloud_')))).toBe(true);
+  // The device copy from before the merge is kept — in IndexedDB since T1-03 (app/device-store.js), not in localStorage.
+  await expect.poll(() => page.evaluate(() => window.VzipDeviceStore.copies(['cloud']).then(rows => rows.length))).toBe(1);
+  expect(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('vzip_before_cloud_')))).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('vzip_cloud_linked_user'))).toBe('ui-test-user');
 });
 

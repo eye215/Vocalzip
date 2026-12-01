@@ -38,6 +38,13 @@ const referenceKey='vzip_song_stt_references_v1';
 const inlinePlayers=new Map();
 const segmentKey=(item,start)=>item.id+'@'+Math.round(start);
 const segmentCacheKey=(item,start)=>'vzip_song_segment_v1:'+owner()+':'+segmentKey(item,start);
+/* Suggestion and segment caches live in IndexedDB (app/device-store.js, LRU 200 each; T1-05). Keys still in localStorage
+   from before are read until they are moved. The server text (vocal_song_texts, state.recognitions) is read first. */
+const deviceStore=()=>window.VzipDeviceStore;
+function cacheGet(store,key){const v=deviceStore()?.textGet(store,key);if(v!==undefined)return v;try{return localStorage.getItem(key)}catch{return null}}
+// pin: a paid transcript whose server copy is not confirmed yet is never evicted from the cache (LRU); unpinned once it is.
+function cacheSet(store,key,text,pin){if(deviceStore()?.textSet(store,key,text,{pin}))return;try{localStorage.setItem(key,text)}catch{}}
+const cacheConfirmed=(store,key)=>deviceStore()?.textPin?.(store,key,false);
 function destroyPlayers(){for(const player of inlinePlayers.values())player.destroy();inlinePlayers.clear()}
 window.addEventListener('hashchange',destroyPlayers);
 window.addEventListener('pagehide',destroyPlayers);
@@ -79,27 +86,30 @@ async function removeReference(songId){
 async function saveRecognition(item,transcript){
  if(!state.cloudReady)throw Error('클라우드 STT 기록이 아직 준비되지 않았어요.');
  // Local backup is written first so a failed DB sync never triggers another paid STT.
- writeCache(item,{status:'식별 불가',candidate:null,transcript,method:'stt'});
+ writeCache(item,{status:'식별 불가',candidate:null,transcript,method:'stt'},true);
  const originalOwner=owner();await window.vzipCloudSongTextSave({kind:'recognition',recordId:item.id,transcript,source:'stt',onlyIfMissing:true});
+ cacheConfirmed('suggest',cacheKey(item));
  if(originalOwner!==owner()||owner()!==viewOwner)throw Error('계정 변경으로 다른 사용자의 기록을 표시하지 않아요.');
  state.recognitions.set(item.id,transcript);
 }
 async function saveSegment(item,start,transcript){
  const id=segmentKey(item,start),value=String(transcript||'').slice(0,1600);
  // Persist before the remote write; a temporary sync error must not charge again.
- try{localStorage.setItem(segmentCacheKey(item,start),value)}catch{}
+ const cached=segmentCacheKey(item,start);cacheSet('segment',cached,value,true);
  const originalOwner=owner();
  await window.vzipCloudSongTextSave({kind:'recognition',recordId:id,transcript:value,source:'stt',onlyIfMissing:true});
+ cacheConfirmed('segment',cached);
  if(originalOwner!==owner()||owner()!==viewOwner)throw Error('계정 변경으로 분석을 중단했어요.');
  state.recognitions.set(id,value);
 }
 function previousSegment(item,start){
  const id=segmentKey(item,start);
  if(state.recognitions.has(id))return state.recognitions.get(id);
- try{return localStorage.getItem(segmentCacheKey(item,start))}catch{return null}
+ return cacheGet('segment',segmentCacheKey(item,start));
 }
 async function loadCloudTexts(){
  state.cloudReady=false;state.referenceRows=[];state.recognitions.clear();
+ await deviceStore()?.ready?.();
  if(!window.vzipCloudSignedIn?.()||!window.vzipCloudSongTextList||!window.vzipCloudSongTextSave)
   throw Error('기준 가사를 동기화하려면 Supabase 로그인과 최신 앱 버전이 필요해요.');
  const uid=viewOwner;
@@ -134,8 +144,11 @@ async function loadCloudTexts(){
  state.recognitions=new Map(rows.filter(r=>r.kind==='recognition'&&!r.deleted_at).map(r=>[r.record_id,r.transcript]));
  for(const item of state.items){
   if(state.recognitions.has(item.id)&&!readCache(item))
-   writeCache(item,{status:'식별 불가',candidate:null,transcript:state.recognitions.get(item.id),method:'stt'});
+   writeCache(item,{status:'식별 불가',candidate:null,transcript:state.recognitions.get(item.id),method:'stt'},false);
  }
+ // Cached transcripts the server now has may leave the cache like any other entry.
+ for(const item of [...state.items,...state.referenceItems])if(state.recognitions.has(item.id))cacheConfirmed('suggest',cacheKey(item));
+ for(const id of state.recognitions.keys())cacheConfirmed('segment','vzip_song_segment_v1:'+uid+':'+id);
  state.cloudReady=true;
 }
 window.addEventListener('vzip:auth-changed',()=>{
@@ -188,18 +201,18 @@ function freeMatch(item){
 }
 function cacheKey(item){return scoped(cachePrefix)+':'+item.id+':'+(item.size||0)+':'+(item.r2Key||'')+':'+(item.originalFilename||item.name||'');}
 function readCache(item){try{
- const key=cacheKey(item),current=JSON.parse(localStorage.getItem(key)||'null');
+ const key=cacheKey(item),current=JSON.parse(cacheGet('suggest',key)||'null');
  if(current?.version===1)return current;
  // Reuse STT text that the user ALREADY paid for under the earlier GPT-matcher.
  // Its old guessed song is deliberately discarded, not automatically applied.
- const legacy=JSON.parse(localStorage.getItem(key.replace(cachePrefix,'vzip_song_suggest_v1:'))||'null');
+ const legacy=JSON.parse(cacheGet('suggest',key.replace(cachePrefix,'vzip_song_suggest_v1:'))||'null');
  if(legacy?.version===1&&legacy.method==='stt'&&legacy.transcript){
   const migrated={version:1,method:'stt',status:'식별 불가',candidate:null,transcript:String(legacy.transcript).slice(0,1600)};
-  localStorage.setItem(key,JSON.stringify(migrated));return migrated;
+  cacheSet('suggest',key,JSON.stringify(migrated),true);return migrated;
  }
  return null;
 }catch{return null}}
-function writeCache(item,result){try{localStorage.setItem(cacheKey(item),JSON.stringify({...result,version:1}))}catch{}}
+function writeCache(item,result,pin){try{cacheSet('suggest',cacheKey(item),JSON.stringify({...result,version:1}),pin)}catch{}}
 function fmt(item){return M.label(item)+' · '+(M.dateOf(item)||'날짜 없음');}
 function resultFor(item){
  const result=state.results.get(item.id)||readCache(item)|| (freeMatch(item)?{status:'후보',candidate:freeMatch(item),method:'filename'}:null);
@@ -323,7 +336,7 @@ async function stt(item,signal,{reference=false,onProgress=()=>{}}={}){
     }
     text=await transcribeClip(clipFromPcm(segment.pcm,0),token,signal);
     if(text.trim())await saveSegment(item,start,text);
-    else try{localStorage.setItem(segmentCacheKey(item,start),'')}catch{}
+    else cacheSet('segment',segmentCacheKey(item,start),'');
    }
    if(!text?.trim())continue;
    const current=matchTranscripts(text,refs),stronger=strongestMatch(best,current);

@@ -92,9 +92,11 @@ for (const scoped of [true, false]) test.describe(scoped ? '계정별 저장소'
       expect(await row.evaluate(el => el.isConnected)).toBe(true);          // the row under a finger is still the same row
     }
     // Nothing was stored again either: no copy "before the cloud merge" was spent on it, and the store is what the app saved.
-    expect(await page.evaluate(([k, scoped]) => {
+    // The copy lives in IndexedDB since T1-03 (app/device-store.js); localStorage is counted too.
+    expect(await page.evaluate(async ([k, scoped]) => {
       const prefix = scoped ? 'vzip_account_v1:A:' : '';
-      return {copies:Object.keys(localStorage).filter(x => x.startsWith(prefix + 'vzip_before_cloud_')).length, same:localStorage.getItem(prefix + k) === JSON.stringify(VZ.db)};
+      const idb = (await window.VzipDeviceStore.copies(['cloud'])).length;
+      return {copies:Object.keys(localStorage).filter(x => x.startsWith(prefix + 'vzip_before_cloud_')).length + idb, same:localStorage.getItem(prefix + k) === JSON.stringify(VZ.db)};
     }, [KEY, scoped])).toEqual({copies:0, same:true});
   });
 
@@ -134,8 +136,10 @@ for (const scoped of [true, false]) test.describe(scoped ? '계정별 저장소'
     expect(after.merges).toBe(before.merges + 1);
     expect(after.songs).toEqual(['s1', 'mine', 'theirs']);
     await expect.poll(async () => (await state(page)).server).toEqual(['s1', 'mine', 'theirs']);
-    // The device copy from before the merge is kept, as before.
-    expect(await page.evaluate(scoped => Object.keys(localStorage).filter(x => x.startsWith((scoped ? 'vzip_account_v1:A:' : '') + 'vzip_before_cloud_')).length, scoped)).toBe(1);
+    // The device copy from before the merge is kept, as before — in IndexedDB since T1-03 (app/device-store.js), and none
+    // in localStorage.
+    await expect.poll(() => page.evaluate(() => window.VzipDeviceStore.copies(['cloud']).then(rows => rows.length))).toBe(1);
+    expect(await page.evaluate(scoped => Object.keys(localStorage).filter(x => x.startsWith((scoped ? 'vzip_account_v1:A:' : '') + 'vzip_before_cloud_')).length, scoped)).toBe(0);
   });
 });
 
