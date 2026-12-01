@@ -114,13 +114,18 @@ async function attachedInk(doc,binding){
   return rows;
  }catch{return [];}
 }
+/* The 필기 복구 사본 lives in IndexedDB (app/device-store.js, T1-06): the model reads and writes it through this storage,
+   with the same caps (score-ink-model.js). A copy still in localStorage is read with it until it has been moved. */
+const inkStorage=scope=>{const base=scope?.storage||localStorage;return window.VzipDeviceStore?.inkStorage?.(base)||base;};
 VZ.deleteScoreWithInk=(songId,score)=>{
  const owner=window.vzipCloudUserId?.(),scope=window.VzipAccountScope;
  const identity=()=>window.vzipCloudSignedIn?.()&&!scope?.leaving&&(!scope||scope.owner===owner)?{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()||'legacy'}:null;
- const store=Ink.create({storage:scope?.storage||localStorage,identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true})});
+ const store=Ink.create({storage:inkStorage(scope),identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true})});
  pdfCache.drop(score.r2Key).catch(()=>{});
  return store.removeScore({ownerId:owner,songId,scoreId:score.id,r2Key:score.r2Key});
 };
+// The recovery copy is read before the delete is decided: wait for it if the app has only just started.
+{const remove=VZ.deleteScoreWithInk;VZ.deleteScoreWithInk=(...args)=>{const store=window.VzipDeviceStore;return !store||store.loaded()?remove(...args):store.ready().then(()=>remove(...args));};}
 VZ.openScoreInk=(songId,scoreId)=>{
  const score=VZ.song(songId)?.scores?.find(s=>s.id===scoreId&&!s.deleted),owner=window.vzipCloudUserId?.();
  if(!score||!owner||!window.vzipCloudSignedIn?.()||!score.r2Key?.startsWith('u/'+owner+'/'+scoreId+'/')){VZ.toast('이 계정의 PDF 악보를 먼저 열어 주세요.','error');return;}
@@ -130,7 +135,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
  const current=()=>{const i=identity(),s=VZ.song(songId)?.scores?.find(s=>s.id===scoreId&&!s.deleted);if(i?.owner!==owner||i.session!==initialSession||!s||s.r2Key!==score.r2Key)throw Error('계정이나 악보가 바뀌어 필기를 중단했어요.');};
  let store,prefs,profiles,imported=[];
  let visionAsked=null; // the owner-only AI check (scoreVisionAvailable) once it was asked: 필기를 지적으로 가져오기 waits for it
- try{store=Ink.create({storage:scope?.storage||localStorage,identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true})});if(!store.restore())VZ.toast('기기 저장 공간이 부족해 일부 필기를 아직 앱 기록에 넣지 못했어요. 필기는 이 기기에 보관돼 있고, 공간이 생기면 다음에 열 때 다시 넣어요.','error');prefs=Settings.create({storage:scope?.storage||localStorage,identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true}),defaultPenOnly:/iPad/.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1});prefs.migrate();profiles=prefs.read();}
+ try{store=Ink.create({storage:inkStorage(scope),identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true})});if(!store.restore())VZ.toast('기기 저장 공간이 부족해 일부 필기를 아직 앱 기록에 넣지 못했어요. 필기는 이 기기에 보관돼 있고, 공간이 생기면 다음에 열 때 다시 넣어요.','error');prefs=Settings.create({storage:scope?.storage||localStorage,identity,getData:()=>VZ.db,change:fn=>VZ.change(fn,{silent:true}),defaultPenOnly:/iPad/.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1});prefs.migrate();profiles=prefs.read();}
  catch(e){VZ.toast(e.message,'error');return;}
  /* Handwriting imported with the PDF (an attached vocalzip-ink.json, e.g. from GoodNotes) is part of the score file
   * itself: it reaches every device with the PDF. It is shown with the account's own strokes and edited the same way;
@@ -2144,4 +2149,6 @@ VZ.openScoreInk=(songId,scoreId)=>{
  })();
  return sheet;
 };
+// The recovery copy is read before anything is drawn: wait for it once (only the first open right after start can).
+{const open=VZ.openScoreInk;VZ.openScoreInk=(...args)=>{const store=window.VzipDeviceStore;return !store||store.loaded()?open(...args):store.ready().then(()=>open(...args));};}
 })();

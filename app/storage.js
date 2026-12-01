@@ -56,7 +56,31 @@ VZ.appStorageHtml = () => {
     '<p style="margin:0"><strong data-app-storage-total>' + kb(r.bytes) + '</strong> <span class="small muted">사용 중</span></p>' +
     '<div class="list" data-app-storage-keys>' + rows.map(x => line(nameOf(x.key), x.bytes)).join('') + '</div>' +
     (parts.length ? '<h3 class="small" style="margin:8px 0 0">앱 기록 안에서 큰 것</h3><div class="list" data-app-storage-parts>' + parts.map(p => line(SECTION[p.k] || p.k, p.bytes, p.n != null ? p.n + '개' : '')).join('') + '</div>' : '') +
-    '<p class="small muted" style="margin:0" data-device-estimate></p></div>';
+    budgetHtml(r, db) +
+    '<p class="small muted" style="margin:0" data-device-estimate></p><p class="small muted" style="margin:0" data-device-copies></p></div>';
+};
+/* 저장 예산 (T1-07, 00 §6): notes only — nothing here deletes or changes anything. */
+const MBt = n => (n / 1048576).toFixed(1) + 'MB';
+function budgetHtml(r, db) {
+  const B = window.VzipStorageBudget; if (!B) return '';
+  let text = null; try { text = localStorage.getItem(db?.key || DB_KEY); } catch { /* unreadable */ }
+  const b = B.budget({storageBytes:r.bytes, payload:text}), L = B.LIMITS;
+  const say = n => n.kind === 'storage' ? '기기 기록 공간이 ' + MBt(L.storage) + '를 넘었어요 (' + MBt(b.storageBytes) + '). 5MB쯤에서 저장이 실패할 수 있어요.'
+    : n.kind === 'payload' ? (n.level === 'review' ? '앱 기록이 ' + MBt(L.payloadReview) + '를 넘었어요 (' + MBt(b.payloadBytes) + ') · 검토: 기록을 행 단위 저장으로 옮길 때예요.' : '앱 기록이 ' + MBt(L.payloadWarn) + '를 넘었어요 (' + MBt(b.payloadBytes) + ').')
+    : (SECTION[n.key] || n.key) + '이(가) 앱 기록의 ' + Math.round(n.share * 100) + '%예요 · 검토: 30%를 넘었어요.';
+  return '<div class="stack" data-storage-budget style="gap:4px">' +
+    (b.notes.length ? b.notes.map(n => '<p class="small" style="margin:0;color:' + (n.level === 'review' ? 'var(--danger)' : 'var(--warn, #b26a00)') + '" data-budget-note="' + esc(n.kind) + '">' + esc(say(n)) + '</p>').join('')
+      : '<p class="small muted" style="margin:0" data-budget-note="ok">저장 예산 안이에요 (기기 기록 ' + MBt(L.storage) + ' · 앱 기록 ' + MBt(L.payloadWarn) + ' 아래).</p>') +
+    '<p class="small muted" style="margin:0" data-budget-planner>플래너 기록: ' + b.planner.map(p => esc(p.label) + ' ' + (p.bytes ? kb(p.bytes) : '0KB')).join(' · ') + '</p></div>';
+}
+const STORE_NAME = {cloud:'동기화 전 사본', import:'불러오기 전 사본', songAssign:'곡 지정 되돌리기 사본', ink:'필기 복구 사본', suggest:'곡 추천 캐시', segment:'구간 인식 캐시'};
+const fillCopies = async host => {
+  const el = host?.querySelector('[data-device-copies]'), store = window.VzipDeviceStore; if (!el || !store) return;
+  try {
+    const s = await store.stats(), list = bag => Object.entries(bag).map(([k, v]) => (STORE_NAME[k] || k) + ' ' + v.count + '개 ' + kb(v.bytes));
+    const idb = list(s.idb), ls = list(s.ls);
+    if (el.isConnected) el.textContent = (idb.length ? 'IndexedDB로 옮긴 사본: ' + idb.join(' · ') : 'IndexedDB로 옮긴 사본 없음') + (ls.length ? ' · 아직 기기 기록 공간에 남은 것: ' + ls.join(' · ') : '') + (s.failed ? ' · IndexedDB를 쓸 수 없어 기기 기록 공간에 그대로 둬요' : '');
+  } catch { /* not available */ }
 };
 const fillEstimate = async host => {
   const el = host?.querySelector('[data-device-estimate]'); if (!el || !navigator.storage?.estimate) return;
@@ -72,7 +96,7 @@ const checkHtml = () => {
 VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,
   render() { return VZ.appStorageHtml() + checkHtml() + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
   async mount(main) {
-    fillEstimate(main);
+    fillEstimate(main); fillCopies(main);
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');
     await draw(main);
   },

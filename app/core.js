@@ -90,21 +90,34 @@ function stampedText(before, after) {
   // Everything else (settings, deleted, deletedAt …) is read after stamping, which may have just changed it.
   return storeText(Object.keys(after).map(key => parts.has(key) ? {key, rows:parts.get(key)} : {key, whole:text(after[key])}));
 }
+const quotaError = error => error?.name === 'QuotaExceededError' || error?.code === 22 || /quota|exceeded/i.test(error?.message || '');
+const write = stored => { if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1'); localStorage.setItem(KEY, stored); };
 VZ.change = (mutate, {silent} = {}) => {
   if(accountFrozen)return false;
-  let before = null;
+  let before = null, stored;
   try {
     before = snapshot(db);
     mutate(db);
     window.VzipArchive?.reconcile(db);
-    const stored = stampedText(before, db);
-    if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1');
-    localStorage.setItem(KEY, stored);
+    stored = stampedText(before, db);
+    write(stored);
   } catch (error) {
-    // Back to the state before the change, rebuilt from its text (the store is JSON: this is what a reload would read).
-    if (before) db = JSON.parse(storeText(before));
-    saveFailed(error, {silent});
-    return false;
+    /* Storage full (T1-03, 2026-11-30). Synchronous, so this call's answer is the real one: copies that are not the record
+     * and whose IndexedDB copy was already checked (app/device-store.js keeps their list) are removed, and the write is
+     * tried once more, now. Otherwise — or if that fails too — the existing error, and the move to IndexedDB starts in
+     * the background so a later save has room. The change itself is never written later on its own. */
+    let failure = error;
+    if (stored !== undefined && quotaError(error)) {
+      let freed = 0; try { freed = window.VzipDeviceStore?.releaseVerified?.() || 0; } catch { freed = 0; }
+      if (freed > 0) { try { write(stored); failure = null; } catch (again) { failure = again; } }
+    }
+    if (failure) {
+      // Back to the state before the change, rebuilt from its text (the store is JSON: this is what a reload would read).
+      if (before) db = JSON.parse(storeText(before));
+      saveFailed(failure, {silent});
+      if (quotaError(failure)) window.VzipDeviceStore?.migrate?.('quota').catch(() => {});
+      return false;
+    }
   }
   writing = true;
   try { window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'v6'}})); } finally { writing = false; }
@@ -522,17 +535,22 @@ document.addEventListener('DOMContentLoaded', () => hideIcons(document));
   const localStorage=window.VzipAccountScope?.storage||window.localStorage;
   /** Bring back songs that are referenced but missing: from snapshots this browser kept before a
    * cloud import (vzip_before_cloud_*, vzip_before_import_*) and from song names stored on files. */
-  VZ.recoverSongs = (media = []) => {
-    const db = VZ.db, have = new Set(db.songs.map(s => String(s.id))), gone = new Set(db.deleted?.songs || []);
-    const found = new Map();
+  VZ.recoverSongs = async (media = []) => {
+    // The copies are read from IndexedDB first (app/device-store.js), then from any still in localStorage.
+    const texts = [];
+    try { for (const row of await window.VzipDeviceStore?.copies?.(['cloud', 'import']) || []) texts.push(row.text); } catch {}
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!/^vzip_before_(cloud|import)_/.test(key || '')) continue;
-        let snap; try { snap = JSON.parse(localStorage.getItem(key)); } catch { continue; }
-        for (const s of Array.isArray(snap?.songs) ? snap.songs : []) if (s?.id != null && s.title && !have.has(String(s.id)) && !gone.has(String(s.id))) found.set(String(s.id), {...s});
+        if (/^vzip_before_(cloud|import)_/.test(key || '')) texts.push(localStorage.getItem(key));
       }
     } catch {}
+    const db = VZ.db, have = new Set(db.songs.map(s => String(s.id))), gone = new Set(db.deleted?.songs || []);
+    const found = new Map();
+    for (const text of texts) {
+      let snap; try { snap = JSON.parse(text); } catch { continue; }
+      for (const s of Array.isArray(snap?.songs) ? snap.songs : []) if (s?.id != null && s.title && !have.has(String(s.id)) && !gone.has(String(s.id)) && !found.has(String(s.id))) found.set(String(s.id), {...s});
+    }
     for (const m of media) {
       const id = m.songId && String(m.songId), label = String(m.song || '').trim();
       if (!id || !label || have.has(id) || gone.has(id) || found.has(id)) continue;

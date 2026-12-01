@@ -154,7 +154,9 @@ test('기록 불러오기 (moved from 설정 › 기록 백업·복원) merges a
   await page.getByRole('button', {name:'합치기'}).click();
   await expect.poll(songs).toEqual(['s-old', 's1']);
   await expect(page.locator('[data-records-note]')).toContainText('곡 2개');
-  expect(await page.evaluate(() => { const st = window.VzipAccountScope?.storage || localStorage; for (let i = 0; i < st.length; i++) if (/^vzip_before_import_/.test(st.key(i) || '')) return JSON.parse(st.getItem(st.key(i))).songs.map(s => s.id); return null; })).toEqual(['s1']);
+  // The record as it was before the merge is kept — in IndexedDB since T1-04 (app/device-store.js, newest 1), not in localStorage.
+  expect(await page.evaluate(async () => (await window.VzipDeviceStore.copies(['import'])).map(r => JSON.parse(r.text).songs.map(s => s.id)))).toEqual([['s1']]);
+  expect(await page.evaluate(() => { const st = window.VzipAccountScope?.storage || localStorage; for (let i = 0; i < st.length; i++) if (/^vzip_before_import_/.test(st.key(i) || '')) return st.key(i); return null; })).toBe(null);
   // This screen's own 기록 JSON goes back in too.
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name:'기록 JSON'}).click()]);
   const exported = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
@@ -164,6 +166,8 @@ test('기록 불러오기 (moved from 설정 › 기록 백업·복원) merges a
   await page.getByRole('button', {name:'합치기'}).click();
   await expect.poll(songs).toEqual(['s-new', 's-old', 's1']);
   expect(await page.evaluate(() => VZ.db.settings.dailyTargetMinutes)).toBe(40);
+  // Only the newest copy is kept: the record as it was before this second import.
+  expect(await page.evaluate(async () => (await window.VzipDeviceStore.copies(['import'])).map(r => JSON.parse(r.text).songs.map(s => s.id).sort()))).toEqual([['s-old', 's1']]);
 });
 
 test('원본 파일: two ZIP parts with the original bytes, a retry after a failed download, and no write request', async ({page}) => {

@@ -64,10 +64,12 @@ window.vzipAccountImportBaseline=async()=>{
 };
 /* Sync merges device and cloud records by id (data-merge.js): nothing on either side is lost;
    only records deleted on purpose (tombstones) disappear. The device copy before any local
-   rewrite is kept as vzip_before_cloud_<time> (last 5). */
+   rewrite is kept as vzip_before_cloud_<time>: in IndexedDB (newest 2, app/device-store.js), or — when IndexedDB
+   cannot be used — in localStorage as before (last 5), with the old copies cleared before the new one is written so a
+   full storage frees itself instead of failing that write every time. */
 const Merge=window.VzipDataMerge;
 let syncAgain=false,syncFailed=false;
-function snapshot(data){if(!data)return;try{localStorage.setItem('vzip_before_cloud_'+Date.now(),JSON.stringify(data));const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^vzip_before_cloud_\d+$/.test(k||''))keys.push(k)}keys.sort().slice(0,-5).forEach(k=>localStorage.removeItem(k))}catch{}}
+function snapshot(data){if(!data)return;if(window.VzipDeviceStore?.snapshotCloud){window.VzipDeviceStore.snapshotCloud(data);return}try{const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^vzip_before_cloud_\d+$/.test(k||''))keys.push(k)}keys.sort().slice(0,-4).forEach(k=>localStorage.removeItem(k));localStorage.setItem('vzip_before_cloud_'+Date.now(),JSON.stringify(data))}catch{}}
 /* A redraw replaces the buttons on screen, so a press that began on the old button and ends after the redraw is
    dropped: on a phone, "I tapped and nothing happened" just after a save. Storing a merged copy that differs redraws
    (vzip:data-changed → app/core.js and each screen's own listener), so sync holds that step while a finger or a mouse
