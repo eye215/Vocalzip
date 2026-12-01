@@ -83,3 +83,39 @@ test('size estimate and the playback object', () => {
   assert.equal(S.active(null), false);
   assert.equal(S.copyInfo({side:'right', rate:1, bits:16, frames:1, size:1, r2Key:'u/x/m-both/original.flac'}).r2Key, 'u/x/m-both/original.flac');
 });
+
+// 2026-12-01: where the browser cannot play FLAC (iPhone Safari), the copy is a WAV: 16-bit PCM for exact 16-bit samples,
+// else 32-bit float, which keeps the decoded samples bit for bit.
+test('WAV copy: 16-bit PCM for exact 16-bit samples, else 32-bit float with the same bits; read back exactly', () => {
+  const rate = 48000, v = tone(4800, .7, 220, rate);
+  assert.equal(S.bitsFor(v), 24);
+  const f = S.wavCopy(v, rate, 32), back = S.readWav(f);
+  assert.deepEqual([back.format, back.channels, back.rate, back.bits, back.samples.length], ['float', 1, rate, 32, v.length]);
+  assert.deepEqual(new Uint32Array(back.samples.buffer), new Uint32Array(v.buffer)); // every sample, bit for bit
+  assert.equal(f.length, 58 + v.length * 4);
+  // Header: WAVE_FORMAT_IEEE_FLOAT (3), fmt of 18 bytes, a fact chunk with the frame count.
+  const d = new DataView(f.buffer);
+  assert.deepEqual([d.getUint32(16, true), d.getUint16(20, true), d.getUint16(34, true), String.fromCharCode(...f.subarray(38, 42)), d.getUint32(46, true)], [18, 3, 32, 'fact', v.length]);
+  // Full level kept (no halving, no clipping of the float values).
+  let peak = 0; for (const s of back.samples) peak = Math.max(peak, Math.abs(s));
+  assert.ok(Math.abs(peak - .7) < 1e-3);
+  const over = S.readWav(S.wavCopy(Float32Array.from([1.25, -1.5]), 8000, 32)).samples;
+  assert.deepEqual([...over], [1.25, -1.5]);
+  // 16-bit: the integers themselves.
+  const ints = Float32Array.from([0, 1 / 32768, -1, 12345 / 32768]);
+  assert.equal(S.bitsFor(ints), 16);
+  const p = S.readWav(S.wavCopy(ints, 44100, 16));
+  assert.deepEqual([p.format, p.bits, ...p.samples], ['pcm', 16, 0, 1, -32768, 12345]);
+  assert.throws(() => S.readWav(new Uint8Array(60)));
+});
+
+test('size estimate per format, and the format marker in the playback object', () => {
+  // 3 minutes at 48 kHz: WAV float 34.6 MB, WAV 16-bit 17.3 MB, FLAC (24-bit) about 19 MB, FLAC 16-bit about 11 MB.
+  assert.equal(S.estimateBytes(180, 48000, undefined, S.WAV), 58 + 180 * 48000 * 4);
+  assert.equal(S.estimateBytes(180, 48000, 16, S.WAV), 44 + 180 * 48000 * 2);
+  assert.equal(Math.round(S.estimateBytes(180, 48000, undefined, S.FLAC) / 1e6), 19);
+  assert.equal(S.estimateBytes(0, 48000, undefined, S.WAV), 0);
+  const w = S.copyInfo({side:'left', rate:48000, bits:32, frames:10, size:98, type:S.WAV});
+  assert.deepEqual([w.type, w.bits, S.active(w)], ['audio/wav', 32, true]);
+  assert.equal(S.copyInfo({side:'left', rate:1, bits:16, frames:1, size:1, type:'text/html'}).type, 'audio/flac');
+});

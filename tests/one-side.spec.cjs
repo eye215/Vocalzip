@@ -3,6 +3,9 @@
 // the original file stays byte for byte, the take stays one recording, and undo plays the original again.
 // The takes are invented WAV files made in the page (a tone on one side, digital silence on the other). Chromium decodes
 // and plays FLAC here; what an iPhone's Safari does with the FLAC copy is NOT tested here.
+// 2026-12-01 (iPhone: the feature hid itself because canPlayType('audio/flac') was ''): the "iPhone without FLAC" tests
+// stub HTMLMediaElement.prototype.canPlayType to answer '' for FLAC, so the copy is made as WAV. That is a simulation in
+// Chromium; real iPhone Safari playback is checked by hand (see the PR).
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test);
 const crypto = require('node:crypto');
@@ -13,11 +16,26 @@ const F = require('../flac-encode.js');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const KEY_OF = id => 'u/ui-test-user/' + id + '/original.wav';
 const COPY_OF = id => 'u/ui-test-user/' + id + '-both/original.flac';
+const WAV_COPY_OF = id => 'u/ui-test-user/' + id + '-both/original.wav';
 const BASE = new Date(2026, 10, 10, 12).getTime();
 
 /** Page helpers: an invented 2-channel WAV and a log of every source given to an <audio>/<video>. */
 function pageHelpers() {
+  // A 2-channel 32-bit float WAV with values off the 16-bit grid (decodes to floats that are not exact 16-bit values).
+  window.__wavF = (kind, seconds = 1.5, rate = 44100) => {
+    const n = Math.round(seconds * rate), v = new DataView(new ArrayBuffer(58 + n * 8));
+    const tag = (o, s) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    tag(0, 'RIFF'); v.setUint32(4, 50 + n * 8, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 18, true); v.setUint16(20, 3, true);
+    v.setUint16(22, 2, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 8, true); v.setUint16(32, 8, true); v.setUint16(34, 32, true); v.setUint16(36, 0, true);
+    tag(38, 'fact'); v.setUint32(42, 4, true); v.setUint32(46, n, true); tag(50, 'data'); v.setUint32(54, n * 8, true);
+    for (let i = 0; i < n; i++) {
+      const env = Math.min(1, i / 2000, (n - i) / 2000), a = Math.fround(Math.sin(2 * Math.PI * 220 * i / rate) * .61 * env + 1e-6);
+      v.setFloat32(58 + i * 8, kind === 'right' ? 0 : a, true); v.setFloat32(62 + i * 8, kind === 'right' ? a : 0, true);
+    }
+    return new Blob([v.buffer], {type:'audio/wav'});
+  };
   window.__wav = (kind, seconds = 1.5, rate = 44100) => {
+    if (kind === 'leftf' || kind === 'rightf') return window.__wavF(kind === 'rightf' ? 'right' : 'left', seconds, rate);
     const n = Math.round(seconds * rate), v = new DataView(new ArrayBuffer(44 + n * 4));
     const tag = (o, s) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, s.charCodeAt(i)); };
     tag(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
@@ -32,11 +50,25 @@ function pageHelpers() {
   window.__b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
   window.__srcs = [];
   const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
-  Object.defineProperty(HTMLMediaElement.prototype, 'src', {configurable:true, get() { return d.get.call(this); }, set(v) { if (v && !String(v).startsWith('data:')) window.__srcs.push(String(v)); d.set.call(this, v); }});
+  // __probeFail: the hidden check element (muted, never in the page) gets a source that cannot load, as on a browser
+  // that cannot play the copy.
+  Object.defineProperty(HTMLMediaElement.prototype, 'src', {configurable:true, get() { return d.get.call(this); }, set(v) {
+    if (v && !String(v).startsWith('data:')) window.__srcs.push(String(v));
+    if (v && window.__probeFail && this.muted && !this.isConnected) v = 'blob:' + location.origin + '/no-such-copy';
+    d.set.call(this, v);
+  }});
   window.__head = async url => { const r = await fetch(url); const b = new Uint8Array(await r.arrayBuffer()); return String.fromCharCode(...b.subarray(0, 4)); };
+  /** The WAV header's channel count of what an <audio> was given (2: the original take, 1: the both-ears copy). */
+  window.__channels = async url => { const r = await fetch(url); const b = new DataView(await r.arrayBuffer()); return b.getUint16(22, true); };
 }
-async function start(page) {
+/** An iPhone whose Safari says '' for FLAC: canPlayType answers '' for both FLAC types (WAV and the rest as before). */
+function iosNoFlac() {
+  const real = HTMLMediaElement.prototype.canPlayType;
+  HTMLMediaElement.prototype.canPlayType = function (type) { return /flac/i.test(String(type)) ? '' : real.call(this, type); };
+}
+async function start(page, {ios = false} = {}) {
   await page.addInitScript(pageHelpers);
+  if (ios) await page.addInitScript(iosNoFlac);
   const fake = await fakeR2(page);
   await boot(page);
   return fake;
@@ -67,11 +99,13 @@ const localRecord = (page, id) => page.evaluate(async id => {
 const decodeCopy = (page, id) => page.evaluate(async id => {
   const r = (await window.vzipReadMedia()).find(x => x.id === id);
   const ctx = new OfflineAudioContext(1, 1, 44100);
-  const copy = await ctx.decodeAudioData(await r.playbackBlob.arrayBuffer()), orig = await ctx.decodeAudioData(await r.blob.arrayBuffer());
+  const copy = await ctx.decodeAudioData(await r.playbackBlob.arrayBuffer()), orig = await ctx.decodeAudioData(await (r.blob || new Blob([r.bytes])).arrayBuffer());
   const side = r.playback.side === 'right' ? 1 : 0, a = copy.getChannelData(0), b = orig.getChannelData(side);
   let peak = 0, origPeak = 0, diff = 0; for (let i = 0; i < a.length; i++) { peak = Math.max(peak, Math.abs(a[i])); origPeak = Math.max(origPeak, Math.abs(b[i])); diff = Math.max(diff, Math.abs(a[i] - b[i])); }
   const head = String.fromCharCode(...new Uint8Array(await r.playbackBlob.slice(0, 4).arrayBuffer()));
-  return {channels:copy.numberOfChannels, rate:copy.sampleRate, frames:copy.length, origFrames:orig.length, origChannels:orig.numberOfChannels, peak, origPeak, diff, head, type:r.playbackBlob.type};
+  const hdr = new DataView(await r.playbackBlob.slice(0, 36).arrayBuffer());
+  return {channels:copy.numberOfChannels, rate:copy.sampleRate, frames:copy.length, origFrames:orig.length, origChannels:orig.numberOfChannels, peak, origPeak, diff, head, type:r.playbackBlob.type,
+    wavFormat:head === 'RIFF' ? hdr.getUint16(20, true) : 0, wavChannels:head === 'RIFF' ? hdr.getUint16(22, true) : 0, wavBits:head === 'RIFF' ? hdr.getUint16(34, true) : 0};
 }, id);
 const lastSrc = page => page.evaluate(() => window.__srcs[window.__srcs.length - 1] || '');
 /** A 44px target (polled: a redraw after a save can replace the element for a moment). */
@@ -115,10 +149,12 @@ test('녹음 화면: check → fix (copy is mono FLAC at full level, original by
   await quiet.click();
   await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
   await expect(page.locator('[data-recd-sidecheck]')).toBeHidden();
+  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: FLAC 가능');
   // The fix asks first and says where the copy is saved.
   await page.locator('[data-oneside-fix]').click();
   const sheet = page.locator('.sheet, [role=dialog]').filter({hasText:'양쪽으로 고치기'}).last();
   await expect(sheet).toContainText('원본 파일은 그대로 두고');
+  await expect(sheet).toContainText('무손실 파일(FLAC)');
   await expect(sheet).toContainText('이 기기와 클라우드에 저장돼요');
   await sheet.locator('button.btn[data-close]').click();
   expect(fake.store.has(COPY_OF('t1'))).toBe(false); // cancelled: nothing uploaded
@@ -237,8 +273,10 @@ test('녹음 정리: search on a tap (app-recorded takes only), list with size, 
   await find.click();
   await expect(page.locator('[data-oneside-summary]')).toHaveText('한쪽 귀로만 들리는 녹음 2개를 찾았어요.', {timeout:20000});
   await expect(page.locator('[data-oneside-row]')).toHaveCount(2);
-  await expect(page.locator('[data-oneside-row="a1"] .tidy-why')).toHaveText('왼쪽만 소리 · 약 0.2MB');
-  await expect(page.locator('[data-oneside-row="a2"] .tidy-why')).toHaveText('오른쪽만 소리 · 약 0.2MB');
+  // The estimate uses each take's own sample rate (44.1 kHz here) once the search read it.
+  await expect(page.locator('[data-oneside-row="a1"] .tidy-why')).toHaveText('왼쪽만 소리 · 약 0.1MB');
+  await expect(page.locator('[data-oneside-row="a2"] .tidy-why')).toHaveText('오른쪽만 소리 · 약 0.1MB');
+  await expect(page.locator('[data-oneside-format]')).toHaveText('이 기기 재생 형식: FLAC 가능');
   const all = page.locator('[data-oneside-all]');
   await expect(all).toHaveText('모두 양쪽으로 고치기 (2개 · 약 0.3MB 더 써요)');
   for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:800}); await noOverflow(page); await tall(all); }
@@ -317,4 +355,195 @@ test('a take only on this device: the copy stays here until the background backu
   expect((await localRecord(page, 'L1')).hash).toBe(rec.hash);
   // The cloud row is the original's (no extra recording) with the copy's reference.
   expect(await page.evaluate(() => Object.keys(window.__rows).filter(k => k.startsWith('L1')))).toEqual(['L1']);
+});
+
+/* ---------- iPhone whose Safari answers '' for FLAC (2026-12-01): the check is offered and the copy is a WAV ---------- */
+
+test('iPhone without FLAC: the check link shows, a one-sided take gets the fix, the copy is a mono WAV of the live side at full level, the player uses it, undo plays the original; the original is unchanged', async ({page}) => {
+  const fake = await start(page, {ios:true});
+  const original = await seed(page, fake, 'i1', 'left');
+  const before = await localRecord(page, 'i1'), rowBefore = await page.evaluate(() => JSON.parse(JSON.stringify(window.__rows.i1)));
+  expect(await page.evaluate(() => [window.VZ.media.canPlayCopy('audio/flac'), window.VZ.media.copyType(), window.VZ.oneSide.blocked({id:'x', type:'audio/mp4', durationSeconds:60, blob:new Blob(['x'], {type:'audio/mp4'})})])).toEqual([false, 'audio/wav', '']);
+  await page.goto('/#/take/i1');
+  const quiet = page.locator('[data-recd-sidecheck] [data-oneside-check]');
+  await expect(quiet).toHaveText('한쪽 귀로만 들리면 · 확인하기');
+  await quiet.click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
+  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  await expect(page.locator('[data-oneside-why]')).toHaveCount(0);
+  await page.locator('[data-oneside-fix]').click();
+  const sheet = page.locator('.sheet, [role=dialog]').filter({hasText:'양쪽으로 고치기'}).last();
+  await expect(sheet).toContainText('무손실 파일(WAV)');
+  // The real size of a WAV copy of this take: 1.5 s × 44.1 kHz × 4 bytes (float, counted as the usual case) = 0.3 MB.
+  await expect(sheet).toContainText('약 0.3MB 더 써요');
+  await page.locator('[data-ok]').click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('양쪽 귀로 고친 파일로 들어요', {timeout:20000});
+
+  // The copy: WAV PCM 16-bit (the original is exact 16-bit), one channel, same rate and length, the live side's samples.
+  const c = await decodeCopy(page, 'i1');
+  // 16-bit PCM only when the decoder gave exact 16-bit values (Chromium's may not), else 32-bit float: either way lossless.
+  const bits = (await localRecord(page, 'i1')).playback.bits;
+  expect([c.head, c.type, [c.wavFormat, c.wavBits], c.wavChannels, c.channels, c.rate, c.frames]).toEqual(['RIFF', 'audio/wav', bits === 16 ? [1, 16] : [3, 32], 1, 1, 44100, c.origFrames]);
+  expect(c.diff).toBeLessThan(.5 / 32768);
+  expect(Math.abs(c.peak - c.origPeak)).toBeLessThan(1e-6);
+  expect(c.peak).toBeGreaterThan(.45);
+  const after = await localRecord(page, 'i1');
+  expect([after.hash, after.type]).toEqual([before.hash, before.type]);
+  expect(after.fields).toEqual(before.fields);
+  expect(sha(fake.store.get(KEY_OF('i1')).bytes)).toBe(sha(original));
+  // In R2 as <id>-both/original.wav, audio/wav; the cloud row keeps every field and gains `playback` with the format.
+  expect(fake.store.has(COPY_OF('i1'))).toBe(false);
+  const copy = fake.store.get(WAV_COPY_OF('i1'));
+  expect([copy.type, copy.bytes.subarray(0, 4).toString(), copy.bytes.readUInt16LE(22), copy.bytes.length]).toEqual(['audio/wav', 'RIFF', 1, after.copySize]);
+  const {playback, ...rest} = await page.evaluate(() => window.__rows.i1);
+  expect(rest).toEqual(rowBefore);
+  expect(playback).toMatchObject({v:1, on:true, kind:'both-ears', side:'left', type:'audio/wav', channels:1, rate:44100, bits, size:copy.bytes.length, storageProvider:'r2', r2Key:WAV_COPY_OF('i1')});
+  expect(after.playback).toEqual(playback);
+
+  // The player plays the copy (mono), then after undo the original (stereo) again.
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(async () => page.evaluate(src => window.__channels(src), await lastSrc(page))).toBe(1);
+  await page.locator('[data-recd-play]').click();
+  await page.locator('[data-oneside-undo]').click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('한쪽 귀로만 들려요');
+  expect(await page.evaluate(() => window.__rows.i1.playback.on)).toBe(false);
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(async () => page.evaluate(src => window.__channels(src), await lastSrc(page))).toBe(2);
+  await page.locator('[data-recd-play]').click();
+  // Fixing again switches the kept WAV copy back on (no new upload), and says so.
+  const uploads = fake.calls.filter(x => x.startsWith('POST /v1/uploads')).length;
+  await page.locator('[data-oneside-fix]').click();
+  await expect(sheet).toContainText('전에 만든 양쪽 귀 파일로 다시 바꿔요');
+  await page.locator('[data-ok]').click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('양쪽 귀로 고친 파일로 들어요');
+  expect(fake.calls.filter(x => x.startsWith('POST /v1/uploads')).length).toBe(uploads);
+  expect(sha(fake.store.get(KEY_OF('i1')).bytes)).toBe(sha(original));
+  expect((await localRecord(page, 'i1')).hash).toBe(before.hash);
+  for (const w of [320, 390]) { await page.setViewportSize({width:w, height:800}); await noOverflow(page); await tall(page.locator('[data-oneside-undo]')); }
+});
+
+test('iPhone without FLAC: a take that decodes to non-16-bit samples gets a 32-bit float WAV with the live side bit for bit', async ({page}) => {
+  const fake = await start(page, {ios:true});
+  await page.evaluate(() => window.VZ.media.holdBackup(true));
+  await seed(page, fake, 'f1', 'rightf', {cloud:false});
+  const before = await localRecord(page, 'f1');
+  await page.evaluate(async () => { const item = (await window.VZ.media.list(true)).find(m => m.id === 'f1'); await window.VZ.oneSide.fix(item); });
+  const c = await decodeCopy(page, 'f1');
+  expect([c.head, c.type, c.wavFormat, c.wavChannels, c.wavBits, c.channels, c.frames]).toEqual(['RIFF', 'audio/wav', 3, 1, 32, 1, c.origFrames]);
+  expect(c.diff).toBe(0); // the decoded right side, every float the same
+  expect(c.peak).toBeGreaterThan(.6);
+  const after = await localRecord(page, 'f1');
+  expect(after.playback).toMatchObject({type:'audio/wav', bits:32, side:'right', channels:1, on:true});
+  expect(after.playback.r2Key || '').toBe('');
+  expect(after.hash).toBe(before.hash);
+  expect([...fake.store.keys()].filter(k => k.includes('f1'))).toEqual([]); // only on this device until the backup
+  // The background backup sends the original, then the WAV copy under <id>-both/original.wav.
+  await page.evaluate(() => { window.VZ.media.holdBackup(false); return window.VZ.media.backupLocal(); });
+  await expect.poll(() => page.evaluate(() => window.__rows.f1?.playback?.r2Key || ''), {timeout:20000}).toBe(WAV_COPY_OF('f1'));
+  expect(fake.store.get(WAV_COPY_OF('f1')).type).toBe('audio/wav');
+  expect((await localRecord(page, 'f1')).hash).toBe(before.hash);
+});
+
+test('a copy this browser cannot play is not kept: the original stays and the row says so (no upload, no playback change)', async ({page}) => {
+  const fake = await start(page, {ios:true});
+  const original = await seed(page, fake, 'p1', 'left');
+  await page.goto('/#/take/p1');
+  await page.locator('[data-oneside-check]').click();
+  await page.evaluate(() => { window.__probeFail = true; });
+  await page.locator('[data-oneside-fix]').click();
+  await page.locator('[data-ok]').click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('만든 파일을 이 기기에서 재생하지 못해서 원본으로 들어요.', {timeout:20000});
+  await expect(page.locator('[data-oneside-fix]')).toBeVisible();
+  expect(await page.evaluate(() => window.__rows.p1.playback || null)).toBe(null);
+  expect((await localRecord(page, 'p1')).playback).toBe(null);
+  expect([...fake.store.keys()].filter(k => k.includes('-both'))).toEqual([]);
+  expect(sha(fake.store.get(KEY_OF('p1')).bytes)).toBe(sha(original));
+});
+
+test('never hidden: a video or a take over 12 minutes says why in place of the check; a one-sided take that cannot be fixed here shows the reason in place of the button', async ({page}) => {
+  const fake = await start(page, {ios:true});
+  await seed(page, fake, 'long1', 'left', {meta:{durationSeconds:13 * 60}});
+  await page.evaluate(async () => {
+    const blob = new Blob([new Uint8Array(64)], {type:'video/mp4'});
+    const base = {id:'v1', name:'Defying Gravity 2026.11.10 v1', created:Date.now() - 5000, type:'video/mp4', source:'record', songId:'s1', song:'', durationSeconds:20, recordedDate:'2026-11-10', dateSource:'manual', size:64};
+    await window.vzipStorePracticeMedia({...base, blob});
+    window.__rows.v1 = {...base, storageProvider:'r2', r2Key:'u/ui-test-user/v1/original.mp4'}; window.__upd.v1 = '2026-11-05T09:00:00.000Z';
+    window.VZ.media.invalidate();
+  });
+  await page.goto('/#/take/v1');
+  await expect(page.locator('[data-recd-sidecheck] [data-oneside-why]')).toHaveText('영상 파일은 한쪽 귀 확인·고치기를 하지 못해요.');
+  await expect(page.locator('[data-oneside-check]')).toHaveCount(0);
+  await page.goto('/#/take/long1');
+  await expect(page.locator('[data-recd-sidecheck] [data-oneside-why]')).toHaveText('12분이 넘는 녹음은 이 기기에서 확인하거나 고치지 못해요.');
+  await expect(page.locator('[data-oneside-check]')).toHaveCount(0);
+
+  // A cloud take on a device that is signed out right now: the check still runs (it only reads this device's file) and
+  // the one-sided result shows the reason where the button would be.
+  await seed(page, fake, 'snap1', 'left');
+  await page.goto('/#/home'); await page.goto('/#/take/snap1');
+  await page.evaluate(() => { window.vzipCloudSignedIn = () => false; });
+  await page.locator('[data-oneside-check]').click();
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
+  await expect(page.locator('[data-recd-side] [data-oneside-why]')).toHaveText('로그인해야 고칠 수 있어요.');
+  await expect(page.locator('[data-oneside-fix]')).toHaveCount(0);
+  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  for (const w of [320, 390]) { await page.setViewportSize({width:w, height:800}); await noOverflow(page); }
+  // 녹음 정리 follows the same rule: the found take shows the reason and no fix-all button.
+  await page.goto('/#/library-tidy');
+  await page.locator('[data-oneside-find]').click();
+  await expect(page.locator('[data-oneside-row="snap1"] .tidy-why')).toHaveText('왼쪽만 소리 · 로그인해야 고칠 수 있어요.', {timeout:20000});
+  await expect(page.locator('[data-oneside-all]')).toHaveCount(0);
+  await expect(page.locator('.vz-oneside-why[data-oneside-why]')).toContainText('이 기기에서는 고칠 수 없어요');
+  await expect(page.locator('[data-oneside-skipped]')).toContainText('1개는 건너뛰었어요'); // the 13-minute take
+  expect([...fake.store.keys()].filter(k => k.includes('-both'))).toEqual([]);
+});
+
+test('iPhone without FLAC: 녹음 정리 finds and fixes all as WAV copies; a FLAC copy made on another device plays the original here and says so', async ({page}) => {
+  const fake = await start(page, {ios:true});
+  await seed(page, fake, 'a1', 'left');
+  await seed(page, fake, 'a2', 'right', {local:false});
+  await seed(page, fake, 'a3', 'both');
+  const originals = Object.fromEntries(['a1', 'a2', 'a3'].map(id => [id, sha(fake.store.get(KEY_OF(id)).bytes)]));
+  await page.goto('/#/library-tidy');
+  await page.locator('[data-oneside-find]').click();
+  await expect(page.locator('[data-oneside-summary]')).toHaveText('한쪽 귀로만 들리는 녹음 2개를 찾았어요.', {timeout:20000});
+  await expect(page.locator('[data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  await expect(page.locator('[data-oneside-row="a1"] .tidy-why')).toHaveText('왼쪽만 소리 · 약 0.3MB');
+  await page.locator('[data-oneside-all]').click();
+  await expect(page.locator('.sheet, [role=dialog]').filter({hasText:'모두 양쪽으로 고치기'}).last()).toContainText('무손실 파일(WAV)');
+  await page.locator('[data-ok]').click();
+  await expect(page.locator('[data-oneside-summary]')).toContainText('양쪽으로 고친 녹음 2개', {timeout:30000});
+  expect([...fake.store.keys()].filter(k => k.includes('-both')).sort()).toEqual([WAV_COPY_OF('a1'), WAV_COPY_OF('a2')]);
+  for (const id of ['a1', 'a2']) expect(fake.store.get(WAV_COPY_OF(id)).bytes.readUInt16LE(22)).toBe(1);
+  const rows = await page.evaluate(() => ['a1', 'a2', 'a3'].map(id => window.__rows[id].playback ? [window.__rows[id].playback.type, window.__rows[id].playback.side] : null));
+  expect(rows).toEqual([['audio/wav', 'left'], ['audio/wav', 'right'], null]);
+  for (const [id, h] of Object.entries(originals)) expect(sha(fake.store.get(KEY_OF(id)).bytes)).toBe(h);
+  // a2 (cloud only) plays its WAV copy from R2 here.
+  await page.goto('/#/take/a2');
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(() => lastSrc(page)).toContain('a2-both/original.wav');
+  await page.locator('[data-recd-play]').click();
+
+  // A FLAC copy another device made (on): this browser cannot play it, so the original plays and the row says so.
+  await seed(page, fake, 'o1', 'left', {local:false});
+  const rate = 44100, n = Math.round(1.5 * rate), mono = new Float32Array(n);
+  const orig = fake.store.get(KEY_OF('o1')).bytes; for (let i = 0; i < n; i++) mono[i] = orig.readInt16LE(44 + i * 4) / 32768;
+  const out = await F.encodeWav(new Blob([S.pcmWav(mono, rate, 16)])), flac = Buffer.from(await out.blob.arrayBuffer());
+  fake.store.set(COPY_OF('o1'), {bytes:flac, type:'audio/flac', etag:'"o1"'});
+  await page.evaluate(([key, size]) => { window.__rows.o1 = {...window.__rows.o1, playback:{v:1, on:true, kind:'both-ears', side:'left', type:'audio/flac', channels:1, rate:44100, bits:16, frames:66150, size, at:1, storageProvider:'r2', r2Key:key}}; window.VZ.media.invalidate(); }, [COPY_OF('o1'), flac.length]);
+  await page.goto('/#/home'); await page.goto('/#/take/o1');
+  await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('양쪽 귀로 고친 파일(FLAC)은 이 기기에서 재생하지 못해 원본으로 들어요');
+  await page.locator('[data-recd-play]').click();
+  await expect.poll(() => lastSrc(page)).toContain('/o1/original.wav');
+  await page.locator('[data-recd-play]').click();
+});
+
+test('a Safari that knows only audio/x-flac still makes and plays FLAC copies', async ({page}) => {
+  await page.addInitScript(() => {
+    const real = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type) { return type === 'audio/flac' ? '' : type === 'audio/x-flac' ? 'maybe' : real.call(this, type); };
+  });
+  await start(page);
+  expect(await page.evaluate(() => [window.VZ.media.canPlayCopy('audio/flac'), window.VZ.media.canPlayCopy('audio/wav'), window.VZ.media.copyType(), window.VZ.oneSide.formatText()]))
+    .toEqual([true, true, 'audio/flac', '이 기기 재생 형식: FLAC 가능']);
 });
