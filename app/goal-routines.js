@@ -485,10 +485,18 @@ V.goalPerformanceSheet=(goalId,options={})=>{
   const picked=new Set([...(prev.mediaIds||[]),...(take?[take.id]:[])].map(String));
   const before=R.savedMinutes(V.db,goal)||0,result={saved:false,minutes:null,addedMinutes:0};
   let minutes=start.minutes,custom=minutes!=null&&!CHIPS.includes(minutes),files=[];
+  // 오늘 기록 연결 first (T1-19): time entered today for the goal's song (not yet counted for this goal) is offered
+  // first, so the same practice is not typed twice; 새로 시간 적기 opens the time question as before. Without such a
+  // record the sheet is exactly as it was.
+  const T=window.VzipTodayCard,targets=!before&&T?.linkTargets?(()=>{try{return T.linkTargets(V.db,{goalId});}catch(e){console.error(e);return [];}})():[];
+  const rowOf=id=>(V.db.practices||[]).find(p=>p&&String(p.id)===id);
   const hint=({goal:'목표에 적힌 시간을 골라 뒀어요.',last:'지난번에 기록한 시간을 골라 뒀어요.',
     recording:'녹음 길이 '+minutesLabel(start.minutes)+'을 골라 뒀어요. 바꿀 수 있어요.'})[start.from]||'';
   return V.sheet({title:goal.title||'목표',label:'연습 시간·녹음',variant:'compact',
-    body:'<form class="vz-time" data-perform novalidate><p class="vz-time-question" id="vz-time-question">얼마나 연습했나요?</p>'+
+    body:(targets.length?'<div class="vz-time-link" data-time-link><p class="vz-time-question">오늘 이 곡 기록이 있어요</p><p class="vz-time-help">같은 연습이면 연결하세요. 시간은 한 번만 세요.</p>'+
+      targets.map(t=>'<button type="button" class="btn block vz-time-link-btn" data-link-practice="'+esc(t.id)+'">이 기록에 연결 · '+esc((V.practiceTitle?.(rowOf(t.id))||'연습')+' '+minutesLabel(t.minutes))+'</button>').join('')+
+      '<button type="button" class="btn secondary block vz-time-link-btn" data-link-new>새로 시간 적기</button><p role="alert" data-link-error></p></div>':'')+
+      '<form class="vz-time" data-perform novalidate'+(targets.length?' hidden':'')+'><p class="vz-time-question" id="vz-time-question">얼마나 연습했나요?</p>'+
       '<div class="vz-time-chips" role="group" aria-labelledby="vz-time-question">'+CHIPS.map(n=>'<button type="button" class="vz-time-chip" data-minutes="'+n+'" aria-pressed="false">'+n+'분</button>').join('')+
       '<button type="button" class="vz-time-chip vz-time-custom" data-custom aria-pressed="false">직접 입력</button>'+
       '<label class="vz-time-field" data-custom-field hidden><input type="number" name="minutes" min="1" max="600" inputmode="numeric" aria-label="연습 시간(분) 직접 입력"><span>분</span></label></div>'+
@@ -559,6 +567,28 @@ V.goalPerformanceSheet=(goalId,options={})=>{
         }catch(e){error.textContent=e.message;}
       }
       foot.querySelector('[data-save]').onclick=save;
+      const linkBox=el.querySelector('[data-time-link]');
+      if(linkBox){
+        const saveButton=foot.querySelector('[data-save]');saveButton.hidden=true;
+        linkBox.querySelector('[data-link-new]').onclick=()=>{linkBox.hidden=true;form.hidden=false;saveButton.hidden=false;form.querySelector('[data-minutes]')?.focus();};
+        linkBox.querySelectorAll('[data-link-practice]').forEach(b=>{b.onclick=()=>{
+          const practiceId=b.dataset.linkPractice,linkError=linkBox.querySelector('[data-link-error]');
+          // The existing link (app/today-card.js link): the goal is checked and the record names it. No row, no minutes
+          // are added. Recordings ticked for the goal join that record.
+          const mutate=db=>{
+            T.link(db,{goalId,practiceId});
+            const p=db.practices.find(x=>x&&String(x.id)===practiceId),have=new Set((p.mediaIds||[]).map(String)),add=[...picked].filter(id=>!have.has(id));
+            if(add.length)p.mediaIds=[...(p.mediaIds||[]),...add];
+            p.updatedAt=Date.now();
+          };
+          try{mutate(structuredClone(V.db));}catch(e){linkError.textContent=e.message;return;}
+          if(!V.change(mutate,{silent:true})){linkError.textContent='연결하지 못했어요. 다시 시도해 주세요.';return;}
+          Object.assign(result,{saved:true,minutes:null,addedMinutes:0,completed:completing,linked:practiceId});
+          close();
+          if(options.onDone)return;
+          V.softRender?.();V.toast('오늘 기록에 연결했어요. 시간은 한 번만 세요.');
+        };});
+      }
     }});
 };
 /** Today's goal a recording can be made for (the recorder's "목표: …" line); null for an unknown or another day's goal. */
@@ -624,7 +654,7 @@ V.goalRecordingSaved=({mediaId,goalId,songId,durationSeconds,date,autoLinkable=t
     if(!V.change(db=>{R.linkRecording(db,id,mediaId);},{silent:true}))return resolve(null);
     const sheet=V.goalPerformanceSheet(id,{complete:true,recording:{id:mediaId,minutes:R.recordingMinutes(durationSeconds)},onDone:result=>{
       // No result popup (오늘 연습 on home always shows today against the target): a short line says what was kept.
-      V.toast(result.saved?(result.minutes?'연습 '+minutesLabel(result.minutes)+'을 기록했어요.':'목표를 체크했어요.'):'녹음만 목표에 연결했어요.');
+      V.toast(result.saved?(result.minutes?'연습 '+minutesLabel(result.minutes)+'을 기록했어요.':result.linked?'오늘 기록에 연결했어요.':'목표를 체크했어요.'):'녹음만 목표에 연결했어요.');
       resolve({goalId:id,linked:true,completed:!!result.saved});
     }});
     if(!sheet)resolve({goalId:id,linked:true,completed:false});

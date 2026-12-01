@@ -40,3 +40,11 @@ test('selectors preserve original records and linked metadata',()=>{
  const input=[{id:'p',date:'2026-11-09',minutes:99,manualMinutes:4,mediaSeconds:600,mediaIds:['m'],memo:'keep'}],before=JSON.stringify(input);
  assert.equal(T.entries(input)[0].minutes,4);assert.equal(JSON.stringify(input),before);assert.equal(T.entries(input)[0].ref,input[0]);
 });
+test('a merged row (FR-X-08: mergedInto, manualMinutes 0) counts 0 here and in old apps that read manualMinutes ?? minutes',()=>{
+ const merged={id:'p',date:'2026-11-24',minutes:20,manualMinutes:0,practiceTimeSource:'manual',mergedInto:'goal:g',mergedFrom:{manualMinutes:20,minutes:20,practiceTimeSource:'manual',at:1}};
+ assert.equal(T.actualMinutes(merged),0);
+ assert.equal(Number(merged.manualMinutes??merged.minutes)||0,0);
+ assert.deepEqual(T.entries([merged]),[]);
+ // A merged automatic recording row too (its source is 'manual' after the merge).
+ assert.equal(T.actualMinutes({id:'rec-time:2026-11-25:s',minutes:5,manualMinutes:0,practiceTimeSource:'manual',mergedInto:'p-timer'}),0);
+});

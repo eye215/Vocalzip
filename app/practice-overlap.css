@@ -1,0 +1,28 @@
+/* 같은 연습 겹침 → 합치기 제안 (app/practice-overlap.js): the question sheet and the 기록 day card's line. */
+.vz-overlap{display:block;min-width:0}
+.vz-overlap-text{margin:0 0 8px;color:#1D1B26;font-size:15px;line-height:22px;overflow-wrap:anywhere}
+.vz-overlap-preview{margin:0 0 14px;color:#5B1FC2;font-size:14px;font-weight:700;line-height:20px}
+.vz-overlap-label{margin:0 0 6px;color:#667085;font-size:13px;font-weight:800;line-height:18px}
+.vz-overlap-rows{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.vz-overlap-row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border:1px solid #E7E1F3;border-radius:16px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.vz-overlap-row[aria-pressed="true"]{border-color:#7A32F5;box-shadow:0 0 0 1px #7A32F5}
+.vz-overlap-check{flex:none;width:20px;height:20px;border:2px solid #C9BEE0;border-radius:50%}
+.vz-overlap-row[aria-pressed="true"] .vz-overlap-check{border:6px solid #7A32F5}
+.vz-overlap-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vz-overlap-row-main b{font-size:15px;line-height:21px;overflow-wrap:anywhere}
+.vz-overlap-row-main small{color:#667085;font-size:12px;line-height:17px}
+.vz-overlap-help{margin:0;color:#667085;font-size:13px;line-height:19px}
+.vz-overlap-actions{display:flex;gap:8px}
+.vz-overlap-actions .btn{flex:1}
+.vz-overlap-toast{display:flex;align-items:center;gap:12px}
+.vz-overlap-toast button{flex:none;min-height:36px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+.vz-overlap-day:empty{display:none}
+.vz-overlap-line{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:6px 0 0;padding:10px 0 2px;border:0;border-top:1px solid #F3EEFC;background:none;color:#8A5A00;font:inherit;font-size:13px;font-weight:700;line-height:18px;text-align:left;cursor:pointer}
+.vz-overlap-line span{flex:1;min-width:0}
+.vz-overlap-line i{flex:none;font-size:14px}
+.vz-overlap-line.is-merged{color:#667085;cursor:default}
+.vz-overlap-line.is-merged button{flex:none;min-height:44px;padding:0 4px;border:0;background:none;color:#5B1FC2;font:inherit;font-weight:800;cursor:pointer}
+/* 오늘 기록 연결 first in the goal's 시간·녹음 sheet (app/goal-routines.js, T1-19): shown only when that record exists. */
+.vz-time-link{display:flex;flex-direction:column;gap:8px;margin:0 0 4px}
+.vz-time-link .vz-time-question,.vz-time-link .vz-time-help{margin:0}
+.vz-time-link-btn{white-space:normal;overflow-wrap:anywhere}

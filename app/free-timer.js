@@ -78,13 +78,18 @@ V.freeTimer={
     const sec=seconds(s),date=s.date;
     if(sec<MIN_SECONDS){session=null;persist();note={short:true,seconds:sec,at:Date.now()};changed();return {saved:false,short:true,seconds:sec};}
     const minutes=minutesOf(sec),id=V.uid(),created=Date.now();
-    const write=db=>{V.writePractice(db,{date,minutes,mode:'training'},null,{id,created});};
+    // freeTimer: marks the record as this clock's (an optional field; old apps keep it untouched), so 같은 연습 겹침
+    // (app/practice-overlap.js) can ask whether a song recording of the day was made inside this time.
+    const write=db=>{V.writePractice(db,{date,minutes,mode:'training'},null,{id,created});const r=db.practices.find(p=>p?.id===id);if(r)r.freeTimer=true;};
     if(!V.change(write,{silent:true})){
       // Not saved: the clock goes on from where it was, so no time is lost; the singer can stop again.
       P.play(s,Date.now());persist();ensure();changed();
       throw Error('연습 기록을 저장하지 못했어요. 타이머는 계속 돌아가요. 다시 멈춰 주세요.');
     }
     session=null;persist();note={saved:true,minutes,id,date,at:Date.now()};changed();
+    // Overlapping a song recording of the day (G1): asked once, right after saving (at most once a day; nothing changes
+    // unless the person merges).
+    queueMicrotask(()=>{try{V.overlap?.afterTimerStop?.({id,date});}catch(e){console.error(e);}});
     return {saved:true,minutes,id,date};
   },
   /** A stretch away of more than three hours: 'all' counts it, 'none' leaves it out; then it saves as 멈추기 does. */

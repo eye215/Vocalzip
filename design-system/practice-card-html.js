@@ -9,6 +9,8 @@
  *             today's goals (step.goalId).
  *   tiles     the set's steps as a row of tiles: the one to do now large, the rest small; done steps leave the row except
  *             done goal steps. Every tile does what the card's one button did: start / carry on / save (V.dailySet.go).
+ *   겹침      only when today has records that look like one practice entered twice (app/practice-overlap.js): one small
+ *             line "겹친 기록 n건 · 같은 연습인지 확인" (opens the question) with ✕ (hidden for the rest of the day).
  * The home adapter gives the data and the actions (design-system/student-home-app.js); an action throws Error(message)
  * to have the message said in the card. Nothing here writes data. */
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -19,6 +21,7 @@ const svg=(body,{size=14,color="currentColor",width=2.2,fill="none"}={})=>'<svg 
 const ICON={
  flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',
  check:'<path d="M5 12.5 10 17 19 7.5"/>',
+ close:'<path d="M6 6l12 12M18 6 6 18"/>',
  timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
  pencil:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
  wind:'<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/>',
@@ -107,6 +110,9 @@ export const PRACTICE_CARD_CSS=String.raw`
 #vocalzip-refined-preview .vz-pc-flags{display:flex;gap:4px;height:12px;margin:6px 0 0;}
 #vocalzip-refined-preview .vz-pc-flags>i{display:flex;justify-content:center;min-width:4px;line-height:0;}
 #vocalzip-refined-preview .vz-pc-flags svg{display:block;flex:none;}
+#vocalzip-refined-preview .vz-pc-overlap{display:flex;align-items:center;gap:4px;margin:14px 0 0;border-radius:14px;background:#FFF6DD;}
+#vocalzip-refined-preview .vz-pc-overlap-open{flex:1;min-width:0;min-height:44px;margin:0;padding:0 0 0 12px;border:0;background:none;color:#8A5A00;font-size:13px;line-height:18px;font-weight:700;text-align:left;cursor:pointer;}
+#vocalzip-refined-preview .vz-pc-overlap-close{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;background:none;color:#8A5A00;cursor:pointer;}
 #vocalzip-refined-preview .vz-pc-line{margin:14px 0 0;font-size:14px;line-height:20px;font-weight:700;color:#5B1FC2;font-variant-numeric:tabular-nums;}
 #vocalzip-refined-preview .vz-pc-tiles{display:flex;gap:8px;margin:14px -18px -18px;padding:0 18px 18px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding-inline:18px;}
 #vocalzip-refined-preview .vz-pc-tiles::-webkit-scrollbar{display:none;}
@@ -247,7 +253,10 @@ export function createPracticeCard(opts={}){
   else if(state==="done")rest='<p class="vz-pc-line" data-set-done>'+esc(set.line||"")+"</p>"+single({look:"soft",icon:ICON.again,title:set.button||"한 번 더 하기",meta:"처음부터 다시 해요",label:set.label||"오늘의 연습 한 번 더 하기",attr:"data-set-go"});
   else rest='<p class="vz-pc-line" data-set-done>오늘 할 연습이 비어 있어요</p>'+single({look:"soft",icon:ICON.list,title:"연습 고르기",meta:"편집에서 넣어요",label:"오늘의 연습 고르기",attr:"data-set-pick-tile"});
   body.dataset.state=state;
-  body.innerHTML=head()+missions(items,look,current)+rest;
+  const ov=model.overlap;
+  const overlap=ov&&ov.count?'<div class="vz-pc-overlap" data-today-overlap><button type="button" class="vz-pc-overlap-open" data-overlap-open data-k="overlap">'+esc(ov.text)+'</button>'+
+   '<button type="button" class="vz-pc-overlap-close" data-overlap-close data-k="overlap-close" aria-label="겹친 기록 확인 오늘은 닫기">'+svg(ICON.close,{size:14,width:2.4})+"</button></div>":"";
+  body.innerHTML=head()+missions(items,look,current)+overlap+rest;
   const n=model.note;
   $("[data-today-note]").textContent=!n?"":n.short?"1분이 안 돼서 기록하지 않았어요. 1분 넘게 연습하면 저장돼요.":n.saved?"연습 "+minutesText(n.minutes)+"을 기록했어요.":"";
   const next=$(".vz-pc-tiles");if(next&&scrollLeft)next.scrollLeft=scrollLeft;
@@ -287,6 +296,8 @@ export function createPracticeCard(opts={}){
   if(t.matches("[data-timer-start]")){focusKey="timer-stop";return run(()=>opts.onTimerStart?.());}
   if(t.matches("[data-timer-stop]")){focusKey="timer-start";return run(()=>opts.onTimerStop?.());}
   if(t.matches("[data-timer-away]"))return run(()=>opts.onTimerAway?.(t.dataset.timerAway));
+  if(t.matches("[data-overlap-open]"))return run(()=>opts.onOverlap?.());
+  if(t.matches("[data-overlap-close]"))return run(()=>opts.onOverlapClose?.());
  });
  return {el:card,update,tick,
   /** Bring the card into view (the former 보컬 트레이닝 addresses and "연습은 오늘 탭에서 해요" lead here). */
