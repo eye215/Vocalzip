@@ -162,6 +162,7 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-second{display:flex;gap:8px;}
 .dset-second button{flex:1;min-width:0;min-height:48px;padding:0 10px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:#e9e2f5;font:inherit;font-size:15px;line-height:21px;font-weight:600;}
 .dset-second button[hidden]{display:none;}
+.dset-quiet[hidden]{display:none;}
 .dset-quiet{min-height:44px;padding:0 12px;border:0;background:none;color:#aaa3b7;font:inherit;font-size:14px;line-height:20px;font-weight:600;}
 /* the person's own step on the dark screen */
 .dset-helper{width:100%;}

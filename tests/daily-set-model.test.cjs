@@ -1,5 +1,5 @@
-// 오늘의 연습 (app/daily-set-model.js): what is in a day's set — 숙제 · 놓친 레슨 지적 first, one exercise per built-in
-// group by date rotation, the person's own steps kept after them — 고르기, resume state, minutes and the ONE run row.
+// 오늘의 연습 (app/daily-set-model.js): what is in a day's set — one exercise per built-in group by date rotation, the
+// person's own steps, 숙제 · 놓친 레슨 지적, then the 곡 part — 고르기, resume state, minutes and the ONE run row.
 const test=require('node:test'),assert=require('node:assert/strict');
 const D=require('../app/daily-set-model.js'),P=require('../app/practice-set-model.js'),Time=require('../app/practice-time-model.js');
 const TODAY='2026-11-04'; // Wednesday
@@ -46,9 +46,9 @@ test('곡: the set ends with 곡에 적용하기 for the plan song or the latest
   assert.ok(!D.build(empty(),{today:TODAY}).steps.some(s=>s.kind==='song'||s.kind==='record'));
   // A homework of today's set about a song already covers it.
   const hw=empty();hw.assignments.push({id:'a9',title:'후렴 고음 연습',status:'active',startDate:'2026-11-01',dueDate:'2026-11-08',songId:'s1'});
-  const covered=D.build(hw,{today:TODAY,recentSongId:'s1'});
-  assert.equal(covered.steps[0].assignmentId,'a9');
-  assert.equal(covered.steps[0].songId,'s1');assert.ok(!covered.steps.some(s=>s.apply));
+  const covered=D.build(hw,{today:TODAY,recentSongId:'s1'}),hwStep=covered.steps.find(s=>s.lead);
+  assert.equal(hwStep.assignmentId,'a9');
+  assert.equal(hwStep.songId,'s1');assert.ok(!covered.steps.some(s=>s.apply));
   assert.deepEqual(covered.steps.slice(-1).map(s=>[s.kind,s.songId]),[['record','s1']]); // the optional 녹음 of that song still closes the set
   // 곡 turned off in 고르기: both steps leave; a section the person added stays; 처음대로 brings them back.
   D.savePrefs(db,D.setGroup(D.prefs(db),'song',false));
@@ -90,36 +90,37 @@ test('the catalogue is data: every exercise has what the runner and later versio
   const ear=D.exercise('ear-follow');assert.equal(ear.count,5);assert.equal(ear.hold,4);
 });
 
-test('숙제 and a missed lesson point go first, two at most; a homework that is one of today\'s goals is that goal\'s step',()=>{
+test('숙제 and a missed lesson point come after the 기본기 groups, two at most; a homework that is one of today\'s goals is that goal\'s step',()=>{
   const db=seed();db.assignments.pop(); // only a1, which is one of today's goals
   db.scoreAnnotations=[{id:'point:pt1',kind:'score-point',songId:'s1',text:'호흡을 끊지 않기',measures:{from:3,to:4},created:1},
     {id:'point-run:r1',kind:'score-point-run',songId:'s1',date:'2026-11-03',at:2,results:{'point:pt1':'missed'}}];
   const b=D.build(db,{today:TODAY}),next=D.nextItems(db,TODAY);
   assert.ok(next.length<=D.NEXT_MAX);
-  const lead=b.steps.slice(0,next.length);
+  const at=b.steps.findIndex(s=>s.lead),lead=b.steps.slice(at,at+next.length);
   // a1 is in today's goals: the goal's own step leads (finishing it checks the goal and links the homework).
   assert.equal(lead[0].kind,'goal');assert.equal(lead[0].goalId,'g1');assert.equal(lead[0].lead,true);assert.equal(D.labelOf(lead[0]),'숙제');
   assert.deepEqual(next.map(x=>x.source),['homework','lesson-point']);
   assert.deepEqual([lead[1].kind,lead[1].source,lead[1].pointId,lead[1].songId,D.labelOf(lead[1])],['next','lesson-point','point:pt1','s1','레슨 지적']);
   assert.deepEqual(groupsOf(b.steps),['loosen','breath','voice','ear','rhythm']);
-  assert.ok(b.steps.findIndex(s=>s.kind==='exercise')>=next.length);
+  assert.ok(b.steps.findLastIndex(s=>s.kind==='exercise')<at,'after every 기본기 group');
   assert.equal(b.steps.filter(s=>s.goalId==='g1').length,1,'never twice');
   // Without a goal for it, a homework is a plain first step that links the assignment.
   const plain=seed();plain.dailyGoals=[];
   const p=D.build(plain,{today:TODAY});
-  assert.deepEqual(p.steps.slice(0,2).map(s=>[s.kind,s.source,s.assignmentId]),[['next','homework','a2'],['next','homework','a1']]); // due soonest first
-  assert.equal(p.steps[0].minutes,D.NEXT_MINUTES);
+  assert.deepEqual(p.steps.filter(s=>s.lead).map(s=>[s.kind,s.source,s.assignmentId]),[['next','homework','a2'],['next','homework','a1']]); // due soonest first
+  assert.equal(p.steps.find(s=>s.lead).minutes,D.NEXT_MINUTES);
   assert.equal(p.steps.filter(s=>s.kind==='next').length,2);
   // A homework already checked off in today's goals is not asked again.
   const done=seed();done.dailyGoals[0].completed=true;done.assignments.pop();
   assert.ok(!D.build(done,{today:TODAY}).steps.some(s=>s.assignmentId==='a1'));
 });
 
-test('the person\'s own steps stay, after the built-in ones',()=>{
+test('the person\'s own steps stay, after the built-in ones and before 숙제 · 레슨 지적',()=>{
   const b=D.build(seed(),{today:TODAY});
-  assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.kind+':'+(s.goalId||s.assignmentId||'')),['next:a2','goal:g1','loosen','breath','voice','ear','rhythm','goal:g3']);
-  assert.equal(b.steps.at(-1).routine,true);
-  assert.deepEqual(b.own.map(s=>s.goalId),['g1','g3']);
+  assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.kind+':'+(s.goalId||s.assignmentId||'')),['loosen','breath','voice','ear','rhythm','goal:g3','next:a2','goal:g1']);
+  assert.equal(b.steps.find(s=>s.goalId==='g3').routine,true);
+  // own: what the editor manages, in the set's order (숙제 · 레슨 지적 too).
+  assert.deepEqual(b.own.map(s=>s.id),['g-g3','next-hw-a2','g-g1']);
   // A saved 기본 세트 keeps what it holds: an added song section, the song and the recording that were left in.
   const db=seed();
   const old=P.build(db,{today:TODAY,recentSongId:'s1'});
@@ -127,7 +128,7 @@ test('the person\'s own steps stay, after the built-in ones',()=>{
   P.saveTemplate(db,'default',P.normalize(old.steps),old.base);
   const kept=D.build(db,{today:TODAY,recentSongId:'s1'});
   assert.ok(kept.template);
-  assert.deepEqual(kept.own.map(s=>s.kind).sort(),['goal','goal','record','song','song']);
+  assert.deepEqual(kept.own.map(s=>s.kind).sort(),['goal','goal','next','record','song','song']);
   assert.ok(kept.own.some(s=>s.added&&s.segmentStart===30&&s.minutes===8));
   // The automatic warm-up gives way to the built-in groups, and comes back when they are all off.
   assert.ok(!kept.steps.some(s=>s.kind==='warmup'));
@@ -145,12 +146,12 @@ test('an own step tagged for a group takes that group\'s place',()=>{
   assert.equal(D.ownKey(db,before.own.find(s=>s.goalId==='g1')),''); // a one-day goal has no lasting name
   D.savePrefs(db,{replace:{[D.ownKey(db,routine)]:'voice'}});
   const b=D.build(db,{today:TODAY});
-  assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.goalId||s.assignmentId),['a2','g1','loosen','breath','g3','ear','rhythm']);
+  assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.goalId||s.assignmentId),['loosen','breath','g3','ear','rhythm','a2','g1']);
   const tagged=b.steps.find(s=>s.goalId==='g3');
   assert.equal(tagged.replaces,'voice');assert.equal(D.labelOf(tagged),'발성');assert.equal(tagged.kind,'goal');
   // The group turned off: the tagged step is simply one of the person's own again.
   D.savePrefs(db,{replace:{'routine:routine:r1':'voice'},groupsOff:{voice:true}});
-  assert.deepEqual(D.build(db,{today:TODAY}).steps.map(s=>s.kind==='exercise'?s.group:s.goalId||s.assignmentId),['a2','g1','loosen','breath','ear','rhythm','g3']);
+  assert.deepEqual(D.build(db,{today:TODAY}).steps.map(s=>s.kind==='exercise'?s.group:s.goalId||s.assignmentId),['loosen','breath','ear','rhythm','g3','a2','g1']);
 });
 
 test('inside a group the exercises left on rotate by the date: same day same one, none again until the list is through',()=>{
@@ -272,17 +273,18 @@ test('goal steps keep their own goal row, a homework without a goal is linked on
   const db=seed();D.savePrefs(db,{recording:true,recordSongId:'s1',groupsOff:{rhythm:true}});
   let now=1_000_000;
   const s=P.start(D.build(db,{today:TODAY}).steps,{id:'run1',date:TODAY,now});
-  assert.deepEqual(ids(s.steps).slice(0,3),['take-before','next-hw-a2','g-g1']);
+  // 기본기 → 내 목표 → 숙제 · 레슨 지적 (the order of a day's set), between the two takes.
+  assert.deepEqual(ids(s.steps),['take-before','ex-loosen-liptrill','ex-breath-hiss','ex-voice-hum','ex-ear-scale','g-g3','next-hw-a2','g-g1','take-after']);
   const act=(seconds,state='done',result)=>{if(seconds)P.play(s,now);now+=seconds*1000;D.finishItem(s,{state,result,now});};
   s.steps[0].mediaIds=['m-before'];act(0,'done',{mode:'take',seconds:30}); // a take: the clock never runs
-  act(120);            // a2: homework without a goal
-  act(180);            // g1: homework goal
   for(let i=0;i<4;i++)act(60);
   act(240);            // g3: routine goal
+  act(120);            // a2: homework without a goal
+  act(180);            // g1: homework goal
   s.steps.at(-1).mediaIds=['m-after'];act(0,'done',{mode:'take',seconds:28});
   assert.equal(s.phase,'summary');
   const sum=D.summary(s);
-  assert.deepEqual(sum.map(r=>r.measured),[true,true,false,true,true,true,true,false,true]);
+  assert.deepEqual(sum.map(r=>r.measured),[true,true,true,true,true,false,true,false,true]);
   const r=D.save(db,s,[{id:'g-g1',minutes:3,done:true},{id:'g-g3',minutes:5,done:true}]);
   assert.deepEqual([r.goals,r.minutes],[2,14]); // 3 + 5 typed for the goals, 2 + 4 measured
   assert.deepEqual(db.practices.map(p=>p.id).sort(),['goal:g1','goal:g3','practice-set:run1']);
@@ -296,7 +298,7 @@ test('goal steps keep their own goal row, a homework without a goal is linked on
   assert.deepEqual(row.mediaIds,['m-before','m-after']);
   assert.deepEqual(row.dailySet.recording,{songId:'s1',phrase:'',beforeId:'m-before',afterId:'m-after'});
   // Every step is listed; the goals name their own row and add nothing to this row's time.
-  assert.deepEqual(row.dailySet.items.filter(x=>x.row).map(x=>[x.goalId,x.row,x.minutes,x.state]),[['g1','goal:g1',3,'done'],['g3','goal:g3',5,'done']]);
+  assert.deepEqual(row.dailySet.items.filter(x=>x.row).map(x=>[x.goalId,x.row,x.minutes,x.state]),[['g3','goal:g3',5,'done'],['g1','goal:g1',3,'done']]);
   assert.equal(row.dailySet.items.length,9);assert.equal(row.dailySet.minutes,14);
   assert.equal(Time.entries(db.practices).reduce((n,e)=>n+e.minutes,0),14);
   D.save(db,s,[{id:'g-g1',minutes:3,done:true},{id:'g-g3',minutes:5,done:true}]);
@@ -304,6 +306,7 @@ test('goal steps keep their own goal row, a homework without a goal is linked on
   // A goal step left unfinished is not checked; its time stays in the run row.
   const db2=seed();db2.assignments.pop();
   const t=P.start(D.build(db2,{today:TODAY}).steps,{id:'run2',date:TODAY,now});
+  P.go(t,t.steps.findIndex(x=>x.id==='g-g1'),now); // the homework goal's step, after the 기본기 groups
   P.play(t,now);now+=90_000;D.stop(t,now);
   const r2=D.save(db2,t,[{id:'g-g1',minutes:2,done:false}]);
   assert.deepEqual([r2.goals,db2.dailyGoals[0].completed,db2.practices.map(p=>p.id)],[0,false,['practice-set:run2']]);
@@ -646,4 +649,108 @@ test('화음 넣어 부르기 (2026-11-29): in the catalogue (음감) but in NO 
   assert.equal(item.measures,undefined);
   assert.deepEqual(L.measurements(run,{today:TODAY}),[]);
   for(const area of ['pitch','range','sustain','vibrato','path','high'])assert.equal(L.skill(run,area,{today:TODAY}).state!=='step',true,area);
+});
+
+/* ---------- the order of a day's set (owner 2026-12-01: "기본기 뒤에 … 레슨지적 다음 노래") and today's edits ---------- */
+/** A day with everything: today's goals (one about a song), a homework goal, a missed lesson point, a running monthly plan. */
+const full=()=>{
+  const db=seed();db.assignments.pop();
+  db.songs.push({id:'s2',title:'The River'});
+  db.dailyGoals.push({id:'g4',date:TODAY,title:'The River 후렴 부르기',source:'personal',songId:'s2',completed:false,order:3});
+  db.scoreAnnotations=[{id:'point:pt1',kind:'score-point',songId:'s1',text:'호흡을 끊지 않기',measures:{from:3,to:4},created:1},
+    {id:'point-run:r1',kind:'score-point-run',songId:'s1',date:'2026-11-03',at:2,results:{'point:pt1':'missed'}}];
+  db.practicePlans.push({id:'mp1',kind:'monthly-vocal',songId:'s2',metric:'stability',segmentStart:30,segmentEnd:70,minutes:12,days:5,startDate:'2026-11-02',archived:false});
+  return db;
+};
+const shape=steps=>steps.map(s=>s.kind==='exercise'?s.group:s.kind==='voice-check'?'voice-check':s.apply?'apply:'+s.songId:s.kind==='record'?'record:'+s.songId:s.lead?'lead:'+D.leadKey(s):s.kind+':'+(s.goalId||''));
+
+test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a song goal too) → 숙제 · 레슨 지적 → 곡에 적용하기 → 녹음',()=>{
+  const db=full();
+  const b=D.build(db,{today:TODAY,voiceCheck:true});
+  assert.deepEqual(shape(b.steps),['voice-check','loosen','breath','voice','ear','rhythm','goal:g3','goal:g4','lead:hw:a1','lead:lp:point:pt1','apply:s2','record:s2']);
+  // The monthly plan's song is applied even though a goal is about the same song (the goal has no section of its own).
+  assert.equal(b.steps.find(s=>s.apply).planId,'mp1');
+  // The 기본기 groups resting: 숙제 · 레슨 지적 follow ① 보이스 체크 (no own steps) …
+  const bare=empty();bare.assignments=[{id:'a1',title:'호흡을 길게 유지하기',status:'active',startDate:'2026-11-01',dueDate:'2026-11-08'}];
+  D.savePrefs(bare,{groupsOff:{loosen:true,breath:true,voice:true,ear:true,rhythm:true}});
+  assert.deepEqual(shape(D.build(bare,{today:TODAY,voiceCheck:true,recentSongId:'s1'}).steps).slice(0,3),['voice-check','warmup:','lead:hw:a1']);
+  // … and with the groups resting and own goals, 내 목표 still come before them; the 곡 part ends the set.
+  D.savePrefs(db,{groupsOff:{loosen:true,breath:true,voice:true,ear:true,rhythm:true}});
+  assert.deepEqual(shape(D.build(db,{today:TODAY,voiceCheck:true}).steps),['voice-check','warmup:','goal:g3','goal:g4','lead:hw:a1','lead:lp:point:pt1','apply:s2','record:s2']);
+  // A step tagged for a group still takes that group's place.
+  D.savePrefs(db,{replace:{'routine:routine:r1':'breath'}});
+  assert.deepEqual(shape(D.build(db,{today:TODAY}).steps).slice(0,3),['loosen','goal:g3','voice']);
+});
+
+test('편집 of 숙제 · 레슨 지적 for today: moved, retimed and taken out (오늘은 빼기) through the edited list; the homework stays',()=>{
+  const db=full(),b=D.build(db,{today:TODAY});
+  // Moved up above 내 목표 and given 5 minutes: the edited list keeps both.
+  const own=b.own.slice(),i=own.findIndex(s=>D.leadKey(s)==='lp:point:pt1');
+  const [lp]=own.splice(i,1);own.unshift({...lp,minutes:5});
+  const moved=D.build(db,{today:TODAY,own:JSON.parse(JSON.stringify(own))}); // as stored on the device (JSON)
+  assert.deepEqual(shape(moved.steps).slice(5),['lead:lp:point:pt1','goal:g3','goal:g4','lead:hw:a1','apply:s2','record:s2']);
+  assert.equal(moved.steps.find(s=>s.pointId).minutes,5);
+  assert.equal(moved.steps.find(s=>s.pointId).why,b.steps.find(s=>s.pointId).why); // its line is today's
+  // The edited list round-trips: building from its own `own` gives the same steps.
+  assert.deepEqual(ids(D.build(db,{today:TODAY,own:moved.own}).steps),ids(moved.steps));
+  // 오늘은 빼기: the homework goal and the point leave today's set; the homework, the goal and the point stay.
+  const skip=['hw:a1','lp:point:pt1'];
+  const out=D.build(db,{today:TODAY,own:moved.own,skip});
+  assert.ok(!out.steps.some(s=>s.lead||s.assignmentId==='a1'||s.pointId),'not today');
+  assert.ok(!D.build(db,{today:TODAY,skip}).steps.some(s=>s.lead),'the defaults too');
+  assert.equal(db.assignments[0].status,'active');assert.equal(db.dailyGoals.find(g=>g.id==='g1').completed,false);
+  // A lead step of the stored list that is no longer today's (the point was checked since) leaves; a new one comes in
+  // before the 곡 part.
+  db.scoreAnnotations=[];db.assignments.push({id:'a3',title:'새 숙제',status:'active',startDate:'2026-11-01',dueDate:'2026-11-09'});
+  const later=D.build(db,{today:TODAY,own:moved.own});
+  assert.deepEqual(shape(later.steps).slice(5),['goal:g3','goal:g4','lead:hw:a1','lead:hw:a3','apply:s2','record:s2']);
+});
+
+test('a moved homework goal step still checks its goal and links the homework when it is done',()=>{
+  const db=full();db.scoreAnnotations=[];
+  const b=D.build(db,{today:TODAY}),own=b.own.slice(),i=own.findIndex(s=>s.goalId==='g1');
+  own.unshift(own.splice(i,1)[0]);
+  const steps=D.build(db,{today:TODAY,own}).steps;
+  assert.deepEqual(shape(steps).slice(5,7),['lead:hw:a1','goal:g3']);
+  let now=1_000_000;const s=P.start(steps,{id:'run9',date:TODAY,now});
+  P.go(s,5,now);P.play(s,now);now+=120_000;D.finishItem(s,{now});D.stop(s,now);
+  D.save(db,s,[{id:'g-g1',minutes:2,done:true}]);
+  assert.equal(db.dailyGoals.find(g=>g.id==='g1').completed,true);
+  assert.deepEqual(db.practices.find(p=>p.id==='goal:g1').completed,['a1']);
+  assert.equal(db.assignments[0].status,'active');
+});
+
+test('why a song is in the set: one short line on its step',()=>{
+  const db=full(),b=D.build(db,{today:TODAY}),by=fn=>b.steps.find(fn);
+  assert.equal(D.songWhy(by(s=>s.apply),b.steps),'이번 달 집중곡이라 넣었어요');
+  assert.equal(D.songWhy(by(s=>s.kind==='record'),b.steps),'곡에 적용한 걸 녹음해요');
+  assert.equal(D.songWhy(by(s=>s.goalId==='g4'),b.steps),'오늘 목표라 넣었어요');
+  assert.equal(D.songWhy(by(s=>s.pointId),b.steps),''); // a 숙제 · 레슨 지적 says why already
+  assert.equal(D.songWhy(by(s=>s.kind==='exercise'),b.steps),'');
+  // No monthly plan: the latest practised song.
+  const r=D.build(empty(),{today:TODAY,recentSongId:'s1'});
+  assert.equal(D.songWhy(r.steps.find(s=>s.apply),r.steps),'최근에 연습한 곡이라 넣었어요');
+  // A 녹음 with no 곡에 적용하기 (a homework about the song covers it).
+  const hw=empty();hw.assignments.push({id:'a9',title:'후렴 고음 연습',status:'active',startDate:'2026-11-01',dueDate:'2026-11-08',songId:'s1'});
+  const c=D.build(hw,{today:TODAY,recentSongId:'s1'});
+  assert.equal(D.songWhy(c.steps.find(s=>s.kind==='record'),c.steps),'오늘 연습한 곡을 녹음해요');
+  assert.equal(D.songWhy({kind:'goal',songId:'s1',routine:true},[]),'매일 반복 목표라 넣었어요');
+});
+
+test('곡에 적용하기 with another song for today: its 녹음 follows, the section of the plan song goes, and the edit is kept',()=>{
+  const db=full();db.songs.push({id:'s3',title:'Memory'});
+  const b=D.build(db,{today:TODAY}),own=D.setApplySong(b.own,'s3','Memory');
+  const next=D.build(db,{today:TODAY,own:JSON.parse(JSON.stringify(own))}),apply=next.steps.find(s=>s.apply),rec=next.steps.find(s=>s.kind==='record');
+  assert.deepEqual([apply.title,apply.songId,apply.planId,apply.segmentStart,apply.picked],['곡에 적용하기 · Memory','s3',undefined,undefined,true]);
+  assert.ok(apply.roomTask,'today\'s 가사·표현 task stays');
+  assert.deepEqual([rec.songId,rec.title],['s3','녹음 · Memory']);
+  assert.equal(D.songWhy(apply,next.steps),'오늘 고른 곡이에요');
+  assert.equal(next.steps.find(s=>s.goalId==='g4').songId,'s2'); // a goal's song is the goal's
+  // Nothing else changed: the other steps are the same, in the same order.
+  assert.deepEqual(shape(next.steps).map(x=>x.replace(/s3$/,'s2')),shape(b.steps));
+  // Taken out (편집 › 빼기): 곡에 적용하기 and its 녹음 leave today's list.
+  const gone=D.build(db,{today:TODAY,own:next.own.filter(s=>!(s.apply||s.kind==='record'&&s.songId==='s3'))});
+  assert.ok(!gone.steps.some(s=>s.apply||s.kind==='record'));
+  // The data stays as it was: no song, goal or plan is changed by the choice.
+  assert.equal(db.practicePlans.find(p=>p.id==='mp1').songId,'s2');
 });

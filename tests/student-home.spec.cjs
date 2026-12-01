@@ -1002,12 +1002,13 @@ test('the 시간·녹음 sheet ticks today\'s unlinked takes of the goal\'s song
 });
 test('no goal step after a take for a lesson recording or while the practice set runs',async({page,browserName})=>{
  test.skip(browserName==='webkit',FAKE_MIC);
- // A 보이스 체크 saved today: the set has no ① and starts on the homework goal.
+ // A 보이스 체크 saved today: the set has no ①; the 기본기 groups rest, so it starts on one of the person's own steps.
  const seeded=timeSeed();seeded.practices.push({id:'voice-check:t',date:TODAY,minutes:.5,manualMinutes:.5,practiceTimeSource:'voice-check',practiceMode:'training',songId:'',voiceCheck:{v:1,selfRating:4,at:1}});
+ (seeded.practicePlans||=[]).push({id:'daily-set-prefs',kind:'daily-set-prefs',v:1,off:{},groupsOff:{loosen:true,breath:true,voice:true,ear:true,rhythm:true},replace:{}});
  await phoneWidth(page);await boot(page,seeded);
  // Lesson recording: it belongs to the lesson, the goals are not asked about (even with ?goal= in the address).
  await page.goto('/#/record?lesson=l1&goal=g1');await takeLength(page,30);await recordTake(page);await noDialog(page);
- // 오늘의 연습 is running one of the person's own steps (the homework goal, first): it links its own takes when the singer comes back.
+ // 오늘의 연습 is running one of the person's own steps (first): it links its own takes when the singer comes back.
  await page.goto('/#/home');await ready(page);await page.locator('[data-home-practice] [data-row="practice-set"] [data-set-go]').click();
  await expect.poll(()=>page.evaluate(()=>!!VZ.practiceSetClock.state())).toBe(true);
  await page.goto('/#/record');await takeLength(page,30);await recordTake(page);await noDialog(page);

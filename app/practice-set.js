@@ -1,6 +1,6 @@
 /* 오늘의 연습 (#/practice-set; it was 오늘 연습 세트): today's ONE set, step by step.
- * What is in the set and how its result is kept: app/daily-set-model.js (built-in groups by rotation, 숙제 · 놓친 레슨
- * 지적 first, the person's own steps after). The session, its wall clock and the goal rows are still
+ * What is in the set and how its result is kept: app/daily-set-model.js (built-in groups by rotation, then the person's
+ * own steps, 숙제 · 놓친 레슨 지적, and the 곡 part last). The session, its wall clock and the goal rows are still
  * app/practice-set-model.js. Screens here: the list before starting — the ONE place the set is changed (a row's
  * sheet, + 연습 추가; 오늘's 편집 opens it) —, the doing screen for every step (app/daily-set-run.js) and the summary.
  * The running session lives in memory and, while it lasts, in this device's account-scoped storage (a UI draft like
@@ -25,8 +25,10 @@ const KEY=()=>'vzip_practice_set_live:'+owner();
 const copy=v=>JSON.parse(JSON.stringify(v));
 const MIC_KEY=()=>'vzip_daily_set_mic:'+owner();
 const DAYS='일월화수목금토';
-let session=null,loadedFor='',draft=null,saved=null,timer=null,awake=false,alerted='',runner=null,lastDone='',autostart=false;
+let session=null,loadedFor='',draft=null,saved=null,timer=null,awake=false,alerted='',runner=null,lastDone='',autostart=false,editing=false;
 const watchers=new Set();
+/** A 따라 하기 in hand: a set of ONE step (nothing to reorder). */
+const guided=()=>session?.steps.length===1&&!!session.steps[0].guide;
 const routeName=()=>document.body.dataset.vzRoute||'';
 const changed=()=>{for(const fn of watchers){try{fn();}catch(e){console.error(e);}}};
 
@@ -98,18 +100,23 @@ function recentSongId(){
   try{const a=V.songActivity?.(V.media?.cached?.()||[]);if(a){const id=[...a.keys()].filter(id=>V.song(id)).sort((x,y)=>a.get(y).localeCompare(a.get(x)))[0];if(id)return id;}}catch{}
   return '';
 }
-/** Today's set (app/daily-set-model.js build). own: the person's steps as edited on the list. */
-/** Today's list as last changed on the set screen (this device only; another day starts from the saved set). */
+/** Today's list as last changed on the set screen (this device only; another day starts from the saved set):
+ * {date, own (D.build options.own: 내 목표, 숙제 · 레슨 지적 and the 곡 part in the person's order), skip (the 숙제 · 레슨
+ * 지적 taken out for today: D.leadKey)}. */
 const OWN_KEY=()=>'vzip_daily_set_own:'+owner();
-function todayOwn(today){try{const v=JSON.parse(store().getItem(OWN_KEY())||'null');return v&&v.date===today&&Array.isArray(v.own)?v.own:null;}catch{return null;}}
-function saveTodayOwn(date,own){try{store().setItem(OWN_KEY(),JSON.stringify({date,own}));}catch{}}
-function fresh(own){
-  const today=V.today();own||=todayOwn(today);
+function todayEdit(today){
+  try{const v=JSON.parse(store().getItem(OWN_KEY())||'null');if(v&&v.date===today)return {own:Array.isArray(v.own)?v.own:null,skip:list(v.skip).map(String)};}catch{}
+  return {own:null,skip:[]};
+}
+function saveTodayOwn(date,own,skip=todayEdit(date).skip){try{store().setItem(OWN_KEY(),JSON.stringify({date,own,...(skip.length?{skip}:{})}));}catch{}}
+/** Today's set (app/daily-set-model.js build). own / skip: today's list as edited (else as kept on this device). */
+function fresh(own,skip){
+  const today=V.today(),kept=todayEdit(today);own||=kept.own;skip=list(skip||kept.skip);
   // 내 로드맵's focus (what the recordings show to fix) goes first in its groups (app/roadmap.js).
   let focus=null;try{focus=V.roadmap?.()?.focus||null;}catch{}
-  const built=D.build(V.db,{today,recentSongId:recentSongId(),voiceCheck:!!V.voiceCheck?.open,...(own?{own}:{}),...(focus?.length?{focus}:{})});
+  const built=D.build(V.db,{today,recentSongId:recentSongId(),voiceCheck:!!V.voiceCheck?.open,...(own?{own}:{}),...(skip.length?{skip}:{}),...(focus?.length?{focus}:{})});
   const slot=built.template?.slot||'';
-  return {today,steps:built.steps,own:built.own,base:built.base,slot,prefs:built.prefs};
+  return {today,steps:built.steps,own:built.own,skip,base:built.base,slot,prefs:built.prefs};
 }
 /* Today against the daily target comes from the shared helper (app/today-practice.js: VZ.todayPractice,
  * VZ.todayPracticeText). Without it nothing extra is shown. Only saved minutes count there. */
@@ -169,8 +176,13 @@ V.dailySet={
     }
     if(routeName()==='practice-set')paint();else V.nav('#/practice-set');
   },
-  /** 편집: the list of today's set is where it is changed. */
-  pick(){V.nav('#/practice-set');}
+  /** 편집: the list of today's set is where it is changed. A set in hand (started, not finished): its steps still to do,
+   * on the same kind of list (before 2026-12-01 편집 opened the doing screen then, with nothing to change). */
+  pick(){
+    load();
+    editing=!!session&&session.phase==='run'&&session.date===V.today()&&!guided();
+    if(routeName()==='practice-set')paint();else V.nav('#/practice-set');
+  }
 };
 /** What the small timer on other screens shows: null unless one of the person's own steps is in hand (running or
  * paused) in today's set — a built-in exercise is never timed away from its screen.
@@ -209,23 +221,33 @@ V.practiceSetClock={
 /* ---------- 시작 전: 오늘 할 연습 — the ONE place to change the set ----------
  * Every change is made on this list and kept at once (no 고르기 sheet, no 기억하기 choice):
  *   a row → its sheet. A built-in exercise: which of its group take turns, or rest the group. One of the person's own
- *   steps: 시간, 위로/아래로, 기본 연습 대신 (a 그룹 대신 tag), 빼기. 숙제 · 레슨 지적: said, not edited.
- *   + 연습 추가 → one sheet: a group that rests (다시 넣기), today's goals, 웜업, 녹음, 곡 구간, 연습 전후 30초 녹음.
+ *   steps: 시간, 위로/아래로, 기본 연습 대신 (a 그룹 대신 tag), 빼기. 숙제 · 레슨 지적 (2026-12-01): 시간, 위로/아래로,
+ *   오늘은 빼기 (today only: the homework or the point stays). 곡에 적용하기: 시간, 위로/아래로, 오늘 부를 곡, 빼기.
+ *   A step about a song says why it is there (D.songWhy).
+ *   + 연습 추가 → one sheet: a group that rests (다시 넣기), a 숙제 · 레슨 지적 taken out today, today's goals, 웜업, 녹음,
+ *   곡 구간, 연습 전후 30초 녹음.
+ * A set in hand (started): 편집 on 오늘 and 순서 바꾸기 on the doing screen open the steps still to do (editHtml): 시간,
+ *   위로/아래로, 오늘은 빼기, kept on the set in hand only (a 숙제 · 레슨 지적 taken out is also taken out of today's list).
  * Kept where it always was: built-in choices in the 고르기 row (app/daily-set-model.js savePrefs); the person's own
  * steps as the template of the set in use (a 요일 세트 kept from before on its day, else 기본 — P.saveTemplate) for the
  * days to come, and today's exact list (a removed goal, each step's minutes) as a draft on this device for today. */
 const micBadge='<span class="pset-badge"><i class="ph ph-microphone" aria-hidden="true"></i><span class="pset-sr">마이크 사용</span></span>';
-const movable=()=>draft.own.filter(s=>!s.lead&&!s.replaces);
-function redraw(){const f=fresh(draft.own);draft.steps=f.steps;draft.own=f.own;paint();}
-/** Keep the person's own steps: today's list exactly (this device), the template for the days to come (synced). */
-function keepOwn(own){
+const movable=()=>draft.own.filter(s=>!s.replaces);
+function redraw(){const f=fresh(draft.own,draft.skip);draft.steps=f.steps;draft.own=f.own;draft.skip=f.skip;paint();}
+/** The saved set (a template) holds the person's own kinds of steps only: 숙제 · 레슨 지적 are today's. */
+const forTemplate=own=>list(own).filter(s=>s.kind!=='next');
+/** Keep the person's own steps: today's list exactly with what is out for today (this device), the template for the
+ * days to come (synced). skip: the 숙제 · 레슨 지적 taken out today (D.leadKey). */
+function keepOwn(own,skip=draft.skip){
   const slot=draft.slot||'default',base=draft.base;
-  draft.own=P.normalize(own);
-  const same=JSON.stringify(P.templateFrom(draft.own,base))===JSON.stringify(P.templateFrom(draft.ownBase,base));
+  draft.own=P.normalize(own);draft.skip=list(skip);
+  const same=JSON.stringify(P.templateFrom(forTemplate(draft.own),base))===JSON.stringify(P.templateFrom(forTemplate(draft.ownBase),base));
   const exists=(V.db.practicePlans||[]).some(p=>p?.id===P.templateId(slot));
-  if((!same||exists)&&!V.change(db=>{P.saveTemplate(db,slot,draft.own,base);},{silent:true})){V.toast('저장하지 못했어요. 다시 시도해 주세요.','error');return false;}
-  saveTodayOwn(draft.today,draft.own);redraw();changed();return true;
+  if((!same||exists)&&!V.change(db=>{P.saveTemplate(db,slot,forTemplate(draft.own),base);},{silent:true})){V.toast('저장하지 못했어요. 다시 시도해 주세요.','error');return false;}
+  saveTodayOwn(draft.today,draft.own,draft.skip);redraw();changed();return true;
 }
+/** The line under a step that says why its song is there (곡에 적용하기, 녹음, a goal or a 숙제 with a song). */
+const songWhyHtml=(s,steps)=>{const w=D.songWhy?.(s,steps);return w?'<em class="pset-why pset-song-why" data-song-why>'+esc(w)+'</em>':'';};
 /** Keep the built-in choices (the 고르기 row) and build the list again. */
 function keepPrefs(next,toast=''){
   if(!V.change(db=>{D.savePrefs(db,next);},{silent:true})){V.toast('저장하지 못했어요. 다시 시도해 주세요.','error');return false;}
@@ -237,7 +259,7 @@ function planHtml(){
   const row=s=>{
     const mine=own.has(s.id),edit=mine||s.kind==='exercise'||s.kind==='take'||s.kind==='voice-check';
     const copy='<span class="pset-row-copy"><small>'+esc(kindLabel(s))+(s.optional?' · 선택':'')+(s.focus?'<span class="pset-focus-tag">추천</span>':'')+'</small><strong>'+esc(shortTitle(s))+'</strong>'+
-      (s.segmentStart!=null?'<em>구간 '+esc(P.segmentLabel(s.segmentStart,s.segmentEnd))+'</em>':'')+(D.applyInfo?.(s)?'<em data-room-task="'+esc(s.roomTask)+'">'+esc(D.applyInfo(s).name)+'</em>':'')+(s.focus?'<em class="pset-why" data-focus-why>'+esc(s.focus.why)+'</em>':'')+'</span>'+
+      (s.segmentStart!=null?'<em>구간 '+esc(P.segmentLabel(s.segmentStart,s.segmentEnd))+'</em>':'')+(D.applyInfo?.(s)?'<em data-room-task="'+esc(s.roomTask)+'">'+esc(D.applyInfo(s).name)+'</em>':'')+(s.focus?'<em class="pset-why" data-focus-why>'+esc(s.focus.why)+'</em>':'')+songWhyHtml(s,steps)+'</span>'+
       '<span class="pset-fixed">'+(s.mic?micBadge:'')+'<b>'+s.minutes+'분</b>'+(edit?'<i class="ph ph-caret-right" aria-hidden="true"></i>':'')+'</span>';
     return '<li class="pset-row'+(mine?'':' is-fixed')+'" data-step="'+esc(s.id)+'" data-kind="'+esc(s.kind)+'">'+
       (edit?'<button type="button" class="pset-row-btn" data-edit aria-label="'+esc(shortTitle(s))+', '+s.minutes+'분, 바꾸기">'+copy+'</button>':copy)+'</li>';
@@ -302,39 +324,129 @@ function groupSheet(st){
       };
     }});
 }
-/** One of the person's own steps: 시간, 위로/아래로, 기본 연습 대신, 빼기. */
-function ownSheet(st){
-  const pf=D.prefs(V.db),key=D.ownKey(V.db,st),list=movable(),k=list.findIndex(s=>s.id===st.id);
+/** A sheet for one step: 시간, 위로/아래로, and what else the step allows. The same sheet for today's list (ownSheet) and for
+ * the set in hand (runSheet). o: {st, k, n (position among the movable steps), help, tag (html), song (곡에 적용하기:
+ * the song select), remove (its words), removeHelp, move(d), drop(), save(minutes, form) → true when kept}. */
+function stepSheet(o){
+  const st=o.st;
   V.sheet({title:shortTitle(st),
-    body:'<form id="pset-own" class="pset-own-form" data-own-sheet><p class="pset-help">'+esc(kindLabel(st))+(st.segmentStart!=null?' · 구간 '+esc(P.segmentLabel(st.segmentStart,st.segmentEnd)):'')+'</p>'+
+    body:'<form id="pset-own" class="pset-own-form" data-own-sheet'+(st.lead?' data-lead':'')+'><p class="pset-help">'+esc(kindLabel(st))+(st.segmentStart!=null?' · 구간 '+esc(P.segmentLabel(st.segmentStart,st.segmentEnd)):'')+'</p>'+
+      (o.help?'<p class="pset-help pset-sheet-why" data-sheet-why>'+esc(o.help)+'</p>':'')+
       '<div class="pset-stepper"><button type="button" class="pset-icon" data-less aria-label="1분 줄이기"><i class="ph ph-minus" aria-hidden="true"></i></button>'+
         '<label class="pset-min"><input type="number" inputmode="numeric" min="1" max="120" value="'+esc(st.minutes)+'" name="minutes" aria-label="시간(분)"><span>분</span></label>'+
         '<button type="button" class="pset-icon" data-more aria-label="1분 늘리기"><i class="ph ph-plus" aria-hidden="true"></i></button></div>'+
-      (k>=0&&list.length>1?'<div class="pset-move"><button type="button" class="pset-chip" data-up'+(k===0?' disabled':'')+'><i class="ph ph-arrow-up" aria-hidden="true"></i>위로</button>'+
-        '<button type="button" class="pset-chip" data-down'+(k===list.length-1?' disabled':'')+'><i class="ph ph-arrow-down" aria-hidden="true"></i>아래로</button></div>':'')+
-      (key?'<label class="field"><span>기본 연습 대신 하기</span><select name="tag" aria-label="기본 연습 대신 하기"><option value="">기본 연습 뒤에 하기</option>'+
-        D.GROUPS.map(g=>'<option value="'+g.id+'"'+(pf.replace[key]===g.id?' selected':'')+'>'+esc(g.title)+' 대신</option>').join('')+'</select></label>':'')+
+      (o.k>=0&&o.n>1?'<div class="pset-move"><button type="button" class="pset-chip" data-up'+(o.k===0?' disabled':'')+'><i class="ph ph-arrow-up" aria-hidden="true"></i>위로</button>'+
+        '<button type="button" class="pset-chip" data-down'+(o.k===o.n-1?' disabled':'')+'><i class="ph ph-arrow-down" aria-hidden="true"></i>아래로</button></div>':'')+
+      (o.song||'')+(o.tag||'')+
       '<p role="alert" class="pset-error" data-sheet-error></p>'+
-      '<button type="button" class="pset-chip pset-remove" data-remove><i class="ph ph-trash" aria-hidden="true"></i>빼기</button></form>',
+      (o.drop?'<button type="button" class="pset-chip pset-remove" data-remove><i class="ph ph-'+(st.lead?'calendar-x':'trash')+'" aria-hidden="true"></i>'+esc(o.remove||'빼기')+'</button>'+
+        (o.removeHelp?'<p class="pset-help pset-remove-help">'+esc(o.removeHelp)+'</p>':''):'')+'</form>',
     foot:'<button type="submit" form="pset-own" class="btn block">저장</button>',
     onMount:(el,close)=>{
       const form=el.querySelector('form'),input=form.minutes,error=form.querySelector('[data-sheet-error]');
       const step=n=>{input.value=String(Math.max(1,Math.min(120,(Math.round(Number(input.value))||st.minutes)+n)));};
       form.querySelector('[data-less]').onclick=()=>step(-1);form.querySelector('[data-more]').onclick=()=>step(1);
-      const at=()=>draft.own.findIndex(s=>s.id===st.id);
-      const move=d=>{const other=list[k+d];if(!other)return;const own=draft.own.slice(),a=at(),b=own.findIndex(s=>s.id===other.id);[own[a],own[b]]=[own[b],own[a]];if(keepOwn(own))close();};
-      form.querySelector('[data-up]')?.addEventListener('click',()=>move(-1));
-      form.querySelector('[data-down]')?.addEventListener('click',()=>move(1));
-      // 곡에 적용하기 takes its song's 녹음 with it (the two came in together).
-      form.querySelector('[data-remove]').onclick=()=>{const own=draft.own.filter(s=>s.id!==st.id&&!(st.apply&&s.kind==='record'&&s.songId===st.songId));if(keepOwn(own)){close();V.toast('뺐어요.');}};
+      form.querySelector('[data-up]')?.addEventListener('click',()=>{if(o.move(-1))close();});
+      form.querySelector('[data-down]')?.addEventListener('click',()=>{if(o.move(1))close();});
+      form.querySelector('[data-remove]')?.addEventListener('click',()=>{if(o.drop()){close();V.toast(st.lead?'오늘은 뺐어요.':'뺐어요.');}});
       form.onsubmit=e=>{
-        e.preventDefault();const n=Math.round(Number(input.value));
+        e.preventDefault();error.textContent='';const n=Math.round(Number(input.value));
         if(!(n>=1&&n<=120)){error.textContent='시간은 1~120분으로 정해 주세요.';input.focus();return;}
-        const tag=form.tag?.value??null;
-        if(key&&tag!==null&&tag!==(pf.replace[key]||'')){const replace={...pf.replace};if(tag)replace[key]=tag;else delete replace[key];if(!V.change(db=>{D.savePrefs(db,{...pf,replace});},{silent:true})){error.textContent='저장하지 못했어요.';return;}}
-        const own=draft.own.map(s=>s.id===st.id?{...s,minutes:n}:s);
-        if(keepOwn(own))close();
+        try{if(o.save(n,form))close();}catch(err){error.textContent=err.message||'저장하지 못했어요.';}
       };
+    }});
+}
+/** Words for taking a 숙제 · 레슨 지적 out of today. */
+const leadOut=st=>'오늘만 빼요. '+(st.source==='homework'?'숙제':'레슨 지적')+'는 그대로 남아서 다음에 또 나와요.';
+/** The song of 곡에 적용하기 for today (a select of the person's songs). */
+const songPick=st=>st.apply?V.songSelect('applySong',st.songId,{label:'오늘 부를 곡',none:'곡 선택'}):'';
+/** The song chosen in the sheet: '' unchanged, null when it cannot be read, else the new song's id. */
+function readApplySong(st,form){
+  if(!st.apply||!form.applySong)return '';
+  const id=V.readSong(form,'applySong');if(id===null)return null;
+  if(!id||!V.song(id))throw Error('부를 곡을 골라 주세요.');
+  return id===st.songId?'':id;
+}
+/** One of the person's own steps, a 숙제 · 레슨 지적 or the 곡 part, on today's list. */
+function ownSheet(st){
+  const pf=D.prefs(V.db),key=st.lead?'':D.ownKey(V.db,st),steps=movable(),k=steps.findIndex(s=>s.id===st.id);
+  const at=()=>draft.own.findIndex(s=>s.id===st.id);
+  stepSheet({st,k,n:steps.length,help:D.songWhy?.(st,draft.steps)||'',song:songPick(st),
+    tag:key?'<label class="field"><span>기본 연습 대신 하기</span><select name="tag" aria-label="기본 연습 대신 하기"><option value="">기본 연습 뒤에 하기</option>'+
+      D.GROUPS.map(g=>'<option value="'+g.id+'"'+(pf.replace[key]===g.id?' selected':'')+'>'+esc(g.title)+' 대신</option>').join('')+'</select></label>':'',
+    remove:st.lead?'오늘은 빼기':'빼기',removeHelp:st.lead?leadOut(st):'',
+    move:d=>{const other=steps[k+d];if(!other)return false;const own=draft.own.slice(),a=at(),b=own.findIndex(s=>s.id===other.id);[own[a],own[b]]=[own[b],own[a]];return keepOwn(own);},
+    // 곡에 적용하기 takes its song's 녹음 with it (the two came in together). 숙제 · 레슨 지적: out for today only.
+    drop:()=>{
+      const own=draft.own.filter(s=>s.id!==st.id&&!(st.apply&&s.kind==='record'&&s.songId===st.songId));
+      return keepOwn(own,st.lead?[...new Set([...draft.skip,D.leadKey(st)])]:draft.skip);
+    },
+    save:(n,form)=>{
+      const song=readApplySong(st,form);if(song===null)return false;
+      const tag=form.tag?.value??null;
+      if(key&&tag!==null&&tag!==(pf.replace[key]||'')){const replace={...pf.replace};if(tag)replace[key]=tag;else delete replace[key];if(!V.change(db=>{D.savePrefs(db,{...pf,replace});},{silent:true}))throw Error('저장하지 못했어요.');}
+      let own=draft.own.map(s=>s.id===st.id?{...s,minutes:n}:s);
+      if(song)own=D.setApplySong(own,song,songTitle(song));
+      return keepOwn(own);
+    }});
+}
+/* ---------- 남은 순서 바꾸기: the set in hand ----------
+ * 편집 on 오늘 (or 순서 바꾸기 on the doing screen) while a set is in hand: the steps still to do, each with the same sheet
+ * (시간, 위로/아래로, 오늘은 빼기; 곡에 적용하기 also its song). Kept on the set in hand (this device, like the set itself);
+ * a 숙제 · 레슨 지적 taken out is also out of today's list. A step already begun (time on it, a recording) stays where it is. */
+const begun=st=>Number(st.elapsed)>0||list(st.mediaIds).length>0||!!st.result;
+/** The steps still to do, in order: [{st, i}]. */
+const ahead=()=>session.steps.map((st,i)=>({st,i})).filter(x=>x.i>=session.index&&!x.st.done&&!x.st.skipped);
+const shiftable=()=>ahead().filter(x=>!begun(x.st));
+function keepRun(steps){
+  const cur=session.steps[session.index];
+  session.steps=steps;
+  // The step in hand stays the one in hand when it had begun; otherwise the first step still to do is.
+  const at=steps.indexOf(cur);session.index=at>=0&&begun(cur)?at:Math.min(session.index,steps.length-1);
+  session.steps[session.index].openedAt||=Date.now();
+  persist();paint();changed();return true;
+}
+function editHtml(){
+  const rest=ahead(),all=session.steps;
+  const row=({st})=>{
+    const fixed=begun(st);
+    const copy='<span class="pset-row-copy"><small>'+esc(kindLabel(st))+(st.optional?' · 선택':'')+(fixed?' · 하는 중':'')+'</small><strong>'+esc(shortTitle(st))+'</strong>'+songWhyHtml(st,all)+'</span>'+
+      '<span class="pset-fixed">'+(st.mic?micBadge:'')+'<b>'+st.minutes+'분</b><i class="ph ph-caret-right" aria-hidden="true"></i></span>';
+    return '<li class="pset-row" data-step="'+esc(st.id)+'" data-kind="'+esc(st.kind)+'"><button type="button" class="pset-row-btn" data-edit aria-label="'+esc(shortTitle(st))+', '+st.minutes+'분, 바꾸기">'+copy+'</button></li>';
+  };
+  return '<section class="pset pset-plan pset-edit-run" data-pset-edit aria-labelledby="pset-edit-title">'+
+    '<div class="pset-plan-head"><p class="pset-help" id="pset-edit-title">남은 순서예요. 줄을 누르면 순서·시간을 바꾸거나 오늘은 뺄 수 있어요.</p><span class="pset-total">'+rest.length+'개 · 약 '+total(rest.map(x=>x.st))+'분</span></div>'+
+    '<ol class="pset-list">'+rest.map(row).join('')+'</ol>'+
+    '<button type="button" class="btn block pset-start" data-edit-done><i class="ph ph-play" aria-hidden="true"></i>이어서 하기</button></section>';
+}
+function bindEdit(host){
+  host.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>runSheet(b.closest('.pset-row').dataset.step));
+  host.querySelector('[data-edit-done]').onclick=()=>{editing=false;paint();};
+}
+function runSheet(id){
+  const st=session?.steps.find(s=>s.id===id);if(!st)return;
+  const steps=shiftable(),k=steps.findIndex(x=>x.st===st),left=ahead().length;
+  stepSheet({st,k,n:steps.length,help:D.songWhy?.(st,session.steps)||'',song:begun(st)?'':songPick(st),
+    remove:st.lead?'오늘은 빼기':'이번에는 빼기',removeHelp:st.lead?leadOut(st):'',
+    move:d=>{const other=steps[k+d];if(!other)return false;const all=session.steps.slice();[all[steps[k].i],all[other.i]]=[all[other.i],all[steps[k].i]];return keepRun(all);},
+    // The last step to do is not taken out: 여기까지 하고 마치기 ends the set.
+    drop:left>1&&!begun(st)?()=>{
+      if(st.lead){const date=session.date,kept=todayEdit(date);saveTodayOwn(date,kept.own,[...new Set([...kept.skip,D.leadKey(st)])]);}
+      return keepRun(session.steps.filter(s=>s!==st&&!(st.apply&&s.kind==='record'&&s.songId===st.songId&&!begun(s))));
+    }:null,
+    save:(n,form)=>{
+      const song=begun(st)?'':readApplySong(st,form);if(song===null)return false;
+      st.minutes=n;
+      // Another song for 곡에 적용하기 (this set only): its 녹음 still to do follows it. The step ids stay (the set's rows).
+      if(song){
+        const from=st.songId,title=songTitle(song),drop=x=>{delete x.segmentStart;delete x.segmentEnd;delete x.planId;};
+        for(const x of session.steps){
+          if(x===st){drop(x);Object.assign(x,{songId:song,title:'곡에 적용하기 · '+title,picked:true});}
+          else if(x.kind==='record'&&x.songId===from&&!x.done&&!x.skipped&&!begun(x)){drop(x);Object.assign(x,{songId:song,title:'녹음 · '+title});}
+        }
+      }
+      const all=session.steps.slice();
+      return keepRun(all);
     }});
 }
 /** 연습 전후 30초 녹음: on with a song (and where to sing), or off. */
@@ -365,7 +477,10 @@ function addSheet(){
   const lastSong=[...draft.own].reverse().find(s=>s.songId)?.songId||recentSongId();
   const warm=draft.base.find(s=>s.kind==='warmup')||{kind:'warmup',title:'웜업 · 호흡과 발성',detail:'호흡과 발성',categoryLabel:'발성',tips:[]};
   const resting=[...D.GROUPS,D.SONG,D.VOICE].filter(g=>pf.groupsOff[g.id]);
+  // 숙제 · 레슨 지적 taken out today (오늘은 빼기) and still today's: back in with one tap.
+  const out=D.nextItems(V.db,draft.today).map(x=>({x,key:x.source==='homework'?'hw:'+x.action.assignmentId:'lp:'+x.action.pointId})).filter(o=>draft.skip.includes(o.key));
   const options=[...resting.map(g=>({key:'group:'+g.id,label:g.id===D.VOICE.id?'보이스 체크 30초':g.title,meta:g.id===D.VOICE.id?'첫 단계 · 다시 넣기':'기본 연습 · 다시 넣기',group:g.id})),
+    ...out.map(o=>({key:'lead:'+o.key,label:o.x.title,meta:(o.x.source==='homework'?'숙제':'레슨 지적')+' · 다시 넣기',lead:o.key})),
     ...goals.map(s=>({key:'goal:'+s.goalId,label:s.title,meta:kindLabel(s),step:s})),
     ...(!kinds.has('warmup')?[{key:'warmup',label:warm.title,meta:'웜업 · 내 방식대로',step:warm}]:[]),
     ...(!kinds.has('record')&&lastSong&&V.song(lastSong)?[{key:'record',label:'녹음 · '+songTitle(lastSong),meta:'녹음 · 선택',step:{kind:'record',songId:lastSong,title:'녹음 · '+songTitle(lastSong),optional:true,minutes:3}}]:[]),
@@ -388,7 +503,10 @@ function addSheet(){
           if(keepPrefs({...pf,groupsOff}))close();return;
         }
         if(o.takes){close();recordSheet();return;}
-        if(keepOwn([...draft.own,{...o.step,id:undefined}]))close();
+        if(o.lead){if(keepOwn(draft.own,draft.skip.filter(k=>k!==o.lead)))close();return;}
+        // A homework goal taken out today comes back as itself (no longer out for today).
+        const back=D.leadKey(o.step);
+        if(keepOwn([...draft.own,{...o.step,id:undefined}],draft.skip.filter(k=>k!==back)))close();
       });
       const form=el.querySelector('[data-song-form]');
       form.onsubmit=e=>{
@@ -621,6 +739,8 @@ function runContext(){
     mic:micKnown,
     setMic(value){session.mic=value;persist();try{if(value==='granted')store().setItem(MIC_KEY(),'ok');}catch{}},
     saveTake,helper:helperHtml,bindHelper,why:whyOf,note:noteOf,lastLine:()=>lastDone,
+    /** 순서 바꾸기 (the ready state of a step): the steps still to do on a list; null when there is nothing to reorder. */
+    edit:guided()||ahead().filter(x=>!begun(x.st)).length<2?null:()=>{editing=true;paint();},
     /** ① 보이스 체크: the check opens and comes back here when it saves (onDone; a 뒤로 returns here by itself). The set's
      * clock is not started; whether the step is done is read from the saved check when the set is shown again. */
     voiceCheck(){
@@ -770,7 +890,8 @@ function paint(){
   runner?.destroy();runner=null;
   // A set left past midnight is closed: its summary saves under the day it was practised.
   if(session&&!session.away&&session.phase==='run'&&session.date!==V.today()&&!session.running){D.stop(session,Date.now());persist();changed();}
-  const running=!!session&&session.phase==='run'&&!(session.away&&P.awayInfo(session));
+  if(editing&&!(session&&session.phase==='run'&&!guided()))editing=false;
+  const running=!!session&&session.phase==='run'&&!(session.away&&P.awayInfo(session))&&!editing;
   // Doing is dark, looking is light: only the step screen gets the dark studio.
   document.body.classList.toggle('vz-set-run',running);
   const meta=document.querySelector('meta[name="theme-color"]');
@@ -778,6 +899,7 @@ function paint(){
   if(session?.away&&P.awayInfo(session)){host.innerHTML=awayHtml();bindAway(host);}
   else if(session){
     if(session.phase==='summary'){host.innerHTML=summaryHtml();bindSummary(host);}
+    else if(editing){host.innerHTML=editHtml();bindEdit(host);}
     else{host.innerHTML='<section class="dset-run" data-pset-run aria-labelledby="pset-step-title"></section>';mountRun(host);}
   }else if(saved){host.innerHTML=doneHtml();}
   else{
@@ -829,7 +951,7 @@ V.route('practice-set',{title:'오늘의 연습',back:true,tab:'home',noSettings
   },
   leave(){
     // Leaving stops a built-in exercise (its screen is gone); one of the person's own steps keeps its clock running.
-    leaveRun();
+    leaveRun();editing=false;
     if(!session){saved=null;draft=null;}
   }});
 })();
