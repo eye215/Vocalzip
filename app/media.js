@@ -389,8 +389,9 @@ M.src = async item => {
   throw Error('이 기기와 클라우드 모두에서 원본을 찾지 못했어요.');
 };
 /* ---------- 양쪽 귀로 고친 파일 (playback copy; app/one-side.js makes it) ----------
- * A take that plays in one ear only can carry `playback` = {v:1, on, kind:'both-ears', type:'audio/flac', size, r2Key?…}
- * (app/one-side-model.js): a lossless mono FLAC made from its live side. The original (blob / bytes / r2Key / path) is
+ * A take that plays in one ear only can carry `playback` = {v:1, on, kind:'both-ears', type, size, r2Key?…}
+ * (app/one-side-model.js): a lossless mono copy made from its live side, FLAC (type 'audio/flac') where the browser that
+ * made it plays FLAC, else WAV (type 'audio/wav'; iPhone Safari). The original (blob / bytes / r2Key / path) is
  * never changed. M.src / M.srcNow stay the original (analysis, download, export, moving files read it); the players use
  * M.playSrc / M.playSrcNow, which give the copy while it is on and reachable, and the original otherwise. The copy's
  * bytes on this device sit in the same IndexedDB record as `playbackBlob` (or `playbackBytes` where Safari cannot store
@@ -405,13 +406,18 @@ M.playbackBlob = item => {
   return raw.type === (p.type || 'audio/flac') ? raw : new Blob([raw], {type:p.type || 'audio/flac'});
 };
 let flacPlays = null;
-/** Whether this browser's <audio> plays FLAC. Where it does not, the original is played (nothing is lost). */
-M.canPlayCopy = () => flacPlays ??= (() => { try { return !!document.createElement('audio').canPlayType?.('audio/flac'); } catch { return false; } })();
+const canPlayType = type => { try { return !!document.createElement('audio').canPlayType?.(type); } catch { return false; } };
+/** Whether this browser's <audio> plays a copy of this type (default FLAC). WAV plays everywhere. FLAC: iPhone Safari can
+ * answer '' for 'audio/flac' and still know 'audio/x-flac'; where neither is known, a FLAC copy is not played here (the
+ * original is; nothing is lost) and a new copy is made as WAV (M.copyType). */
+M.canPlayCopy = (type = 'audio/flac') => /^audio\/(x-)?wav/.test(String(type)) ? true : flacPlays ??= canPlayType('audio/flac') || canPlayType('audio/x-flac');
+/** The format a new both-ears copy is made in on this device. */
+M.copyType = () => M.canPlayCopy('audio/flac') ? 'audio/flac' : 'audio/wav';
 const copyCloud = p => !!p.r2Key && !!window.vzipCloudSignedIn?.() && !!window.VzipR2?.configured?.();
 /** For players: a source ready now — the copy when it is on (null while its cloud link is still coming), else M.srcNow. */
 M.playSrcNow = item => {
   const p = copyOn(item);
-  if (p && M.canPlayCopy()) {
+  if (p && M.canPlayCopy(p.type)) {
     const blob = M.playbackBlob(item); if (blob) return {url:URL.createObjectURL(blob), revoke:true, copy:true};
     if (copyCloud(p)) { const link = window.VzipR2.cachedUrl?.(p.r2Key); return link ? {url:link, revoke:false, copy:true} : null; }
   }
@@ -420,7 +426,7 @@ M.playSrcNow = item => {
 /** For players: the copy when it is on and reachable, else the original (M.src). */
 M.playSrc = async item => {
   const p = copyOn(item);
-  if (p && M.canPlayCopy()) {
+  if (p && M.canPlayCopy(p.type)) {
     const blob = M.playbackBlob(item); if (blob) return {url:URL.createObjectURL(blob), revoke:true, copy:true};
     if (copyCloud(p)) { try { return {url:await window.VzipR2.url(p.r2Key), revoke:false, copy:true}; } catch (e) { console.warn('copy link', e?.message); } }
   }
@@ -437,7 +443,9 @@ M.uploadPlayback = async (item, blob, {signal, onProgress} = {}) => {
   if (!await R2.ready()) throw Error('클라우드 저장소(R2)에 연결하지 못했어요.');
   const mediaId = copyMediaId(item.id), owner = window.vzipCloudUserId?.() || '';
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId)) throw Error('이 녹음은 클라우드에 고친 파일을 둘 수 없어요.');
-  const up = await R2.upload(new File([blob], M.label(item).replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + ' 양쪽.flac', {type:'audio/flac'}), {mediaId, type:'audio/flac', signal, onProgress});
+  // FLAC or WAV (the copy's own type): the key is <id>-both/original.flac or .wav.
+  const type = blob.type === 'audio/wav' ? 'audio/wav' : 'audio/flac', ext = type === 'audio/wav' ? 'wav' : 'flac';
+  const up = await R2.upload(new File([blob], M.label(item).replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) + ' 양쪽.' + ext, {type}), {mediaId, type, signal, onProgress});
   if (!String(up?.key || '').startsWith('u/' + owner + '/' + mediaId + '/')) throw Error('올린 위치를 확인하지 못했어요.');
   if (Number(up.size) !== blob.size) throw Error('올린 파일 크기가 만든 파일과 달라요.');
   return up;
@@ -460,7 +468,7 @@ M.savePlayback = async (item, playback, {blob = null} = {}) => {
       if (row.accountOwner && scope && row.accountOwner !== owner) throw Error('다른 계정의 녹음이에요.');
       before = row;
       const out = {...row, playback:next};
-      if (blob) { delete out.playbackBlob; delete out.playbackBytes; if (useBytes) out.playbackBytes = buffer; else out.playbackBlob = new Blob([buffer], {type:'audio/flac'}); }
+      if (blob) { delete out.playbackBlob; delete out.playbackBytes; if (useBytes) out.playbackBytes = buffer; else out.playbackBlob = new Blob([buffer], {type:next.type || 'audio/flac'}); }
       t.objectStore('recordings').put(out);
     });
     try { await write(false); }

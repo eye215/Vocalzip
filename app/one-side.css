@@ -9,6 +9,10 @@
 .vz-oneside-btn:active{background:#E4D8FB}
 .vz-oneside-btn:disabled{opacity:.6;cursor:default}
 .vz-oneside-quiet{margin-top:4px}
+/* Why the fix (or the check) cannot run here: plain text in place of the button, never nothing (2026-12-01). */
+.vz-oneside-why{flex:1 1 100%;margin:0;color:#667085;font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.vz-oneside-why.is-quiet{font-size:13px;line-height:19px;padding:12px 0}
+.vz-oneside-format{flex:1 1 100%;margin:0;color:#98A2B3;font-size:11px;line-height:16px}
 .vz-oneside-check{display:flex;align-items:center;width:100%;min-height:44px;padding:0;border:0;background:none;color:#667085;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .vz-oneside-check span{margin-left:4px;color:#5B1FC2;font-weight:700}
 .vz-oneside-btn:focus-visible,.vz-oneside-check:focus-visible,.vz-oneside-find:focus-visible,.vz-oneside-again:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px}
