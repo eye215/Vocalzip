@@ -1,5 +1,8 @@
 const {test,expect}=require('@playwright/test'),path=require('node:path');
 require('./legacy-session-mode.cjs')(test);
+// T1-23: legacy.html is read only by default. This suite tests the old v5 screen's own save code, so it opts back in
+// (nothing shipped sets VZIP_LEGACY_WRITABLE). tests/legacy-readonly.spec.cjs checks the read-only default.
+test.beforeEach(async ({context}) => { await context.addInitScript(() => { window.VZIP_LEGACY_WRITABLE = true; }); });
 const need=require('./helpers/prerequisites.cjs'); // generated media files and the parser bundle: skipped with the reason when missing (an error in CI)
 test.beforeEach(async({page})=>{
  page.__errors=[];page.on('pageerror',error=>page.__errors.push(error.message));

@@ -129,3 +129,32 @@ test('T1-08: planner collections read as empty lists and are tracked like the ot
   expect(out).toEqual({empty:true, storedEmpty:true, stamped:true, deleted:['journal:2026-11-24'], seen:true, songs:3});
   expect(page.__errors).toEqual([]);
 });
+
+// Duplicate ids (older data can hold one id twice): a save stamps a copy only when that copy changed. A save of another
+// record stamps neither copy; an edit made through find() — which returns the first, stale copy — is stamped and wins
+// the merge with the server copy; an edit to the newest copy is stamped. No row is removed. Fake rows only.
+const DUP = () => [{id:'dup', date:'2026-11-02', minutes:10, memo:'예전 판', updatedAt:100}, {id:'dup', date:'2026-11-02', minutes:30, memo:'새 판', updatedAt:200}];
+test('a repeated id: untouched copies are never stamped; an edit to either copy is stamped and survives the merge', async ({page}) => {
+  await boot(page, {...SEED, practices:DUP()});
+  const out = await page.evaluate(([KEY, dup]) => {
+    const VZ = window.VZ, M = window.VzipDataMerge, t0 = Date.now(), read = () => JSON.parse(localStorage.getItem(KEY));
+    const server = {categories:[], songs:[], lessons:[], assignments:[], practices:[dup[1]]};
+    VZ.change(d => { d.songs[0].title = '다른 기록만 저장'; }, {silent:true});
+    const untouched = read().practices;
+    // The way screens edit: the first copy find() returns (here the stale one).
+    VZ.change(d => { d.practices.find(p => p.id === 'dup').memo = '첫 사본에서 고침'; }, {silent:true});
+    const first = read();
+    const merged = [M.merge(first, server).data, M.merge(server, first).data].map(x => x.practices.filter(p => p.id === 'dup').map(p => p.memo));
+    VZ.change(d => { d.practices[1].memo = '새 판 고침'; }, {silent:true});
+    const second = read().practices;
+    return {untouched, firstStamped:first.practices[0].updatedAt >= t0, firstOther:first.practices[1], merged,
+      secondStamped:second[1].updatedAt >= t0, secondOther:second[0].memo, count:second.length, deleted:read().deleted?.practices || []};
+  }, [KEY, DUP()]);
+  expect(out.untouched).toEqual(DUP());
+  expect(out.firstStamped).toBe(true);
+  expect(out.firstOther).toEqual(DUP()[1]);
+  expect(out.merged).toEqual([['첫 사본에서 고침'], ['첫 사본에서 고침']]);
+  expect(out).toMatchObject({secondStamped:true, secondOther:'첫 사본에서 고침', count:2});
+  expect(out.deleted).not.toContain('dup');
+  expect(page.__errors).toEqual([]);
+});

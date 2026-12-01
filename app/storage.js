@@ -62,8 +62,15 @@ const fillEstimate = async host => {
   const el = host?.querySelector('[data-device-estimate]'); if (!el || !navigator.storage?.estimate) return;
   try { const e = await navigator.storage.estimate(); if (el.isConnected && e?.usage != null) el.textContent = '이 기기에서 앱 전체(기기에 둔 녹음 포함) ' + mb(e.usage) + (e.quota ? ' · 브라우저가 허락한 최대 ' + mb(e.quota) : ''); } catch { /* not available */ }
 };
+/* 기록 연결 점검 (T1-02, app/link-audit-model.js) and the app level (T1-10, sync/app-floor.js): one read-only line each. */
+const checkHtml = () => {
+  let audit = '';
+  try { const A = window.VzipLinkAudit; if (A) audit = A.line(A.audit(VZ.db, {today:VZ.today()})); } catch { audit = ''; }
+  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<p class="small" style="margin:0" data-link-audit>' + esc(audit) + '</p>' : '') +
+    '<p class="small muted" style="margin:0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p></div>';
+};
 VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,
-  render() { return VZ.appStorageHtml() + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
+  render() { return VZ.appStorageHtml() + checkHtml() + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
   async mount(main) {
     fillEstimate(main);
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');

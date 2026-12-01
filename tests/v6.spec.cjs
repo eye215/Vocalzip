@@ -1112,9 +1112,14 @@ test('Lesson delete keeps homework and practice history; legacy page still reads
   expect(d.assignments.find(a => a.id === 'a1')).toMatchObject({title:'립트릴 5분', lessonIds:[]});
   expect(d.assignments.find(a => a.id === 'a2').lessonIds).toEqual(['l-over']);
   expect(d.practices[0]).toMatchObject({completed:['a1'], assignmentNotes:{a1:'3회 반복'}, manualMinutes:25, mediaSeconds:300});
+  // T1-23: the legacy page is read only — it reads the v6 data and leaves it byte for byte as it was.
+  const beforeLegacy = await page.evaluate(k => localStorage.getItem(k), KEY);
   await page.goto('/legacy.html');
   await expect(page.locator('#vzip-auth-screen')).toBeHidden();
   expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).assignments.length, KEY)).toBe(2);
+  await expect(page.locator('#vzip-legacy-readonly')).toContainText('읽기 전용');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(k => localStorage.getItem(k), KEY)).toBe(beforeLegacy);
   page.__errors = page.__errors.filter(e => !/supabase|tus/i.test(e));
 });
 

@@ -27,7 +27,13 @@ function merge(primary, secondary) {
     const info = v => isObj(v) ? {at:Number(v.at) || 0, seen:Number(v.seen) || 0} : null;
     const when = id => { const x = info(ta[id]), y = info(tb[id]); return x && y ? {at:Math.max(x.at, y.at), seen:Math.max(x.seen, y.seen)} : x || y; };
     const map = new Map();
-    for (const x of Array.isArray(b[k]) ? b[k] : []) if (x && x.id != null) map.set(String(x.id), x);
+    // An id repeated within one side (older data): its newest copy by updatedAt stands for it (on a tie the later one),
+    // as on the device side below — not simply the last, which could drop an edit made on an earlier copy.
+    for (const x of Array.isArray(b[k]) ? b[k] : []) {
+      if (!x || x.id == null) continue;
+      const id = String(x.id), y = map.get(id);
+      if (!y || (Number(x.updatedAt) || 0) >= (Number(y.updatedAt) || 0)) map.set(id, x);
+    }
     let fromSecondary = 0;
     const seenA = new Set();
     for (const x of Array.isArray(a[k]) ? a[k] : []) {
@@ -62,7 +68,8 @@ function merge(primary, secondary) {
   if (out.performances) out.performances = out.performances.map(p => ({...p, songLinks:(p.songLinks || []).map(l => removedSongs.has(l.songId) ? {...l,songId:'',unlinked:true} : l)}));
   return {data:out, added};
 }
-/** File deletion removes links, never lesson/practice text, minutes or comparison snapshots. */
+/** File deletion removes links, never lesson/practice text, minutes or comparison-memo snapshots. A 곡 분석 report's
+ * copy of a deleted take's analysis goes (T1-20, permanent deletion), its name and date stay. */
 function unlinkMedia(data, ids) {
   if (!ids.length) return data;
   const gone = new Set(ids);
@@ -73,8 +80,24 @@ function unlinkMedia(data, ids) {
     ...(p.practiceRoom?.audioIds ? {practiceRoom:{...p.practiceRoom,audioIds:p.practiceRoom.audioIds.filter(a => !gone.has(a.id))}} : {})
   } : p);
   if (data.lessons) data.lessons = data.lessons.map(l => l.recordings ? {...l, recordings:l.recordings.filter(r => !gone.has(r.id))} : l);
-  if (data.practicePlans) data.practicePlans = data.practicePlans.map(p =>
-    gone.has(p.reviewRecordingId) ? {...p, reviewRecordingId:''} : p);
+  // T1-20: an AI 연습 추천 (period 'ai-exercise') keeps its tip, song and date; only the take it was made from goes.
+  if (data.practicePlans) data.practicePlans = data.practicePlans.map(p => {
+    if (!p || typeof p !== 'object') return p;
+    let q = gone.has(p.reviewRecordingId) ? {...p, reviewRecordingId:''} : p;
+    if (q.period === 'ai-exercise' && gone.has(q.mediaId)) q = {...q, mediaId:''};
+    return q;
+  });
+  // T1-20: a 부르면서 체크 run keeps its results and date; the take recorded in it goes.
+  if (data.scoreAnnotations) data.scoreAnnotations = data.scoreAnnotations.map(r => {
+    if (!r || r.kind !== 'score-point-run' || !gone.has(r.recordingId)) return r;
+    const {recordingId, ...rest} = r; return rest;
+  });
+  // T1-20: the saved note-by-note result of a deleted take (song.noteCompare.takes[id]) goes with it.
+  if (data.songs) data.songs = data.songs.map(s => {
+    const takes = s?.noteCompare?.takes;
+    if (!takes || typeof takes !== 'object' || !Object.keys(takes).some(id => gone.has(id))) return s;
+    return {...s, noteCompare:{...s.noteCompare, takes:Object.fromEntries(Object.entries(takes).filter(([id]) => !gone.has(id)))}};
+  });
   if (data.vocalPlanReports) data.vocalPlanReports = data.vocalPlanReports.map(r => {
     const m=r.measurement;
     if (!m || !Array.isArray(m.beforeIds) && !Array.isArray(m.afterIds)) return r;
@@ -85,6 +108,13 @@ function unlinkMedia(data, ids) {
   if (data.comparisonReports) data.comparisonReports = data.comparisonReports.map(original => {
     const r = {...original};
     for (const key of ['firstId', 'secondId']) if (gone.has(r[key])) r[key] = '';
+    // T1-20: a 곡 분석 report (kind 'vocal-lab') drops the deleted take from its list and its copy of that take's
+    // analysis; the take's name and date stay in the report (unlinked:true), as do the report's own fields.
+    if (r.kind === 'vocal-lab') {
+      if (Array.isArray(r.mediaIds) && r.mediaIds.some(id => gone.has(id))) r.mediaIds = r.mediaIds.filter(id => !gone.has(id));
+      if (gone.has(r.activeId)) r.activeId = '';
+      if (Array.isArray(r.snapshots) && r.snapshots.some(x => x && gone.has(x.id))) r.snapshots = r.snapshots.map(x => x && gone.has(x.id) ? {id:'', date:x.date ?? null, name:x.name ?? '', unlinked:true} : x);
+    }
     return r;
   });
   return data;

@@ -37,7 +37,8 @@ authField('.vzip-auth-signup-fields')?.insertAdjacentHTML('beforeend','<label id
 const status=$('#cloud-status');let client,user=null,ready=false,uploadTimer=null,busy=false;
 // The account whose records were merged with the cloud in this page's life (a sync that finished). 지난 녹음 복구
 // (app/recording-time.js) waits for it: it never runs on records that have not met the other devices' yet.
-let syncedOwner='';window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id;
+// Never while the app is write-locked by a newer app's floor (sync/app-floor.js): floorGate() clears it on a block.
+let syncedOwner='',floorBlocked=false;window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id&&!floorBlocked;
 window.vzipCloudUserDailyTarget=()=>{const value=Number(user?.user_metadata?.daily_target_minutes);return Number.isInteger(value)&&value>=1&&value<=1440?value:null;};
 let sessionVerified=false,authGeneration=0,sessionChecking=false,activeSessionId=null,recoveryMode=false;
 const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipAccountScope?.owner||'';
@@ -100,6 +101,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function sameVersion(query,at){return at==null?query.is('updated_at',null):query.eq('updated_at',at)}
 // CAS tokens must advance even when the browser clock stalls or runs behind the server.
 function nextVersion(at){return new Date(Math.max(Date.now(),(Date.parse(at)||0)+1)).toISOString()}
+/* 최소 앱 버전 (D4 · T1-10, sync/app-floor.js): when the cloud copy asks for a newer app than this one, sync stops
+   before it rewrites the device copy or uploads anything. Local changes, drafts and recordings stay on this device
+   (file uploads go on: they write their own vocal_media rows, not the payload) and a banner asks for a reload; the
+   newer app then merges them as usual. Without a payload it answers for the floor seen last time. */
+function floorGate(payload){const F=window.VzipAppFloor;if(!F)return 'ok';const r=F.check(payload,{storage:localStorage,flag:window.VZIP_APP_FLOOR_MODE});F.show(r);floorBlocked=r.state==='block';if(floorBlocked)syncedOwner='';return r.state;}
+const floorMessage='새 버전의 앱이 저장한 기록이 있어 이 기기의 기록은 이 기기에 그대로 보관하고 있어요. 앱을 새로 고치면 합쳐서 저장해요.';
 let revisionBridge=null,revisionBridgeOwner='',revisionBridgeSession='';
 function snapshotBridge({allowPaused=false}={}){
  const owner=user?.id,session=window.vzipCloudSessionId?.();
@@ -262,7 +269,7 @@ async function sync({silent=false,reload=false}={}){
  const syncOwner=user.id,checkOwner=()=>{if(user?.id!==syncOwner||(window.VzipAccountScope&&!sessionVerified))throw Error('계정이 변경되어 동기화를 중단했어요.');};
  busy=true;let local=null,merged=null,changedLocal=false,bridge=null,confirmed=null;
  try{
-  bridge=snapshotBridge();if(bridge)await bridge.recover();
+  bridge=snapshotBridge();if(bridge&&floorGate()!=='block')await bridge.recover();
   // The same records in another text (key order, the empty `deleted` a merge writes) are not a change. The revision
   // bridge compares the stored text itself, so with it the device copy stays character-for-character as before.
   const settled=bridge?Merge.same:Merge.unchanged;
@@ -270,6 +277,7 @@ async function sync({silent=false,reload=false}={}){
    const row=bridge?await bridge.read():await remoteData();checkOwner();
    if(row&&'payload' in row&&!Merge.valid(row.payload))throw Error('클라우드 기록 형식을 확인하지 못했어요. 동기화를 중단합니다.');
    const remote=row?.payload||null;
+   if(floorGate(remote||{})==='block'){say(floorMessage);return;}
    const mergedWith=current=>remote?(window.VzipAccountScope&&!localStorage.getItem('vzip_account_dirty')?remote:Merge.merge(current||{},remote).data):current;
    // The device copy is read only now, right before it may be rewritten: an edit made while
    // waiting for the server is merged too, never overwritten.
@@ -963,6 +971,7 @@ function mediaDeletionEngine({allowPaused=false}={}){
     return {payload,dirty:!!localStorage.getItem('vzip_account_dirty')};
    };
    currentLocal();
+   if(floorGate()==='block')throw Error(floorMessage+' 파일 삭제도 새로 고친 뒤에 해 주세요.');
    const pending=bridge.state().pending;
    if(pending){
     const context=pending.context;
@@ -970,6 +979,7 @@ function mediaDeletionEngine({allowPaused=false}={}){
     await bridge.recover();
    }
    const row=await bridge.read();
+   if(floorGate(row?.payload||{})==='block')throw Error(floorMessage+' 파일 삭제도 새로 고친 뒤에 해 주세요.');
    if(row?.payload?.deleted?.media?.includes(id))return row;
    let payload;
    await bridge.prepare(row,currentLocal,local=>{

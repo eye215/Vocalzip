@@ -191,3 +191,108 @@ test('T1-08: no app screen writes the planner collections yet (registration only
     for (const k of PLANNER) assert.doesNotMatch(src, new RegExp('\\.' + k + '\\b|[\'"]' + k + '[\'"]'), f + ' mentions ' + k);
   }
 });
+
+/* T1-20: deleting a recording also removes its dangling references in the four places asis/02 §7.3 found, keeping
+ * every text and date. Fake ids only. */
+test('T1-20: a deleted recording leaves no reference in AI tips, point runs, note-compare takes or 곡 분석 reports', () => {
+  const data = {...base(),
+    songs:[{id:'s1', title:'On My Own', noteCompare:{scoreId:'sc1', takes:{rec1:{v:2, ok:'abc'}, rec2:{v:2, ok:'xyz'}}}}, {id:'s2', title:'Stars'}],
+    practicePlans:[{id:'ai1', period:'ai-exercise', date:'2026-11-20', songId:'s1', mediaId:'rec1', segmentStart:12, tip:'숨을 먼저', created:5},
+      {id:'ai2', period:'ai-exercise', date:'2026-11-21', songId:'s1', mediaId:'rec2', tip:'남는 것'}, {id:'day:2026-11-20', period:'day', mediaId:'rec1'}],
+    scoreAnnotations:[{id:'point-run:1', kind:'score-point-run', songId:'s1', date:'2026-11-20', at:9, results:{'point:a':'kept'}, mode:'list', recordingId:'rec1'},
+      {id:'point-run:2', kind:'score-point-run', songId:'s1', date:'2026-11-21', results:{}, recordingId:'rec2'}, {id:'point:a', kind:'score-point', recordingId:'rec1'}],
+    comparisonReports:[{id:'lab1', kind:'vocal-lab', songId:'s1', song:'On My Own', created:7, metric:'wob', mediaIds:['rec1', 'rec2'], activeId:'rec1',
+      snapshots:[{id:'rec1', date:'2026-11-20', name:'1번 테이크', rating:4, analysis:{pitch:1}}, {id:'rec2', date:'2026-11-21', name:'2번', rating:null, analysis:{pitch:2}}]},
+      {id:'memo1', firstId:'rec1', secondId:'rec2', firstName:'1번 테이크', firstDate:1, measures:{first:{a:1}}, notes:'메모'}]};
+  const before = structuredClone(data);
+  const out = M.deleteMedia(data, 'rec1');
+  assert.deepEqual(out.deleted.media, ['rec1']);
+  // AI tip: link gone, tip/date/song kept. A non-AI plan with a mediaId field is not touched.
+  assert.deepEqual(out.practicePlans[0], {...before.practicePlans[0], mediaId:''});
+  assert.deepEqual(out.practicePlans[1], before.practicePlans[1]);
+  assert.deepEqual(out.practicePlans[2], before.practicePlans[2]);
+  // Point run: recordingId gone, results and date kept; a point (not a run) untouched.
+  const {recordingId, ...run} = before.scoreAnnotations[0];
+  assert.deepEqual(out.scoreAnnotations[0], run);
+  assert.deepEqual(out.scoreAnnotations[1], before.scoreAnnotations[1]);
+  assert.deepEqual(out.scoreAnnotations[2], before.scoreAnnotations[2]);
+  // Note compare: the deleted take's saved result goes, the other stays, the song's other fields too.
+  assert.deepEqual(out.songs[0], {...before.songs[0], noteCompare:{scoreId:'sc1', takes:{rec2:{v:2, ok:'xyz'}}}});
+  assert.deepEqual(out.songs[1], before.songs[1]);
+  // 곡 분석 report: list and active take unlinked, the take's analysis copy gone, its name and date kept.
+  assert.deepEqual(out.comparisonReports[0], {...before.comparisonReports[0], mediaIds:['rec2'], activeId:'',
+    snapshots:[{id:'', date:'2026-11-20', name:'1번 테이크', unlinked:true}, before.comparisonReports[0].snapshots[1]]});
+  // Comparison memo: unchanged rule (ids cleared, names, dates, measures and notes kept).
+  assert.deepEqual(out.comparisonReports[1], {...before.comparisonReports[1], firstId:''});
+  // Running it again (every merge does) changes nothing more.
+  assert.deepEqual(M.deleteMedia(structuredClone(out), 'rec1'), out);
+});
+test('T1-20: merge applies the same cleanup when the deletion came from the other device, and leaves untouched data alone', () => {
+  const device = {...base(), practicePlans:[{id:'ai1', period:'ai-exercise', mediaId:'rec1', tip:'t', updatedAt:3}],
+    scoreAnnotations:[{id:'point-run:1', kind:'score-point-run', recordingId:'rec1', results:{}, updatedAt:3}],
+    songs:[{id:'s1', noteCompare:{takes:{rec1:{}, rec9:{}}}, updatedAt:3}],
+    comparisonReports:[{id:'lab1', kind:'vocal-lab', mediaIds:['rec1'], snapshots:[{id:'rec1', date:'d', name:'n', analysis:{}}], updatedAt:3}]};
+  const cloud = {...base(), deleted:{media:['rec1']}};
+  const out = M.merge(device, cloud).data;
+  assert.equal(out.practicePlans[0].mediaId, '');
+  assert.equal('recordingId' in out.scoreAnnotations[0], false);
+  assert.deepEqual(Object.keys(out.songs[0].noteCompare.takes), ['rec9']);
+  assert.deepEqual(out.comparisonReports[0].mediaIds, []);
+  assert.deepEqual(out.comparisonReports[0].snapshots, [{id:'', date:'d', name:'n', unlinked:true}]);
+  // No media tombstone: the same records come back as they were.
+  const plain = M.merge(device, base()).data;
+  for (const k of ['practicePlans', 'scoreAnnotations', 'songs', 'comparisonReports']) assert.deepEqual(plain[k], device[k], k);
+});
+
+/* Duplicate ids (found by 1A): one id can appear twice in a list (older data). A save stamps a copy if and only if
+ * that copy changed — the nth copy is compared with the nth copy before. An untouched stale copy is never stamped (it
+ * used to be stamped on every save and won the next merge); an edited copy is, whichever it is (screens edit the first
+ * copy find() returns), so the edit survives the merge. Rows are never removed by a save. */
+const coreStamp = () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../app/core.js'), 'utf8');
+  const body = src.slice(src.indexOf('const ARRAYS'), src.indexOf('\n', src.indexOf('const ARRAYS'))) + '\n' + src.slice(src.indexOf('const TRACKED'), src.indexOf('VZ.change ='));
+  return new Function(body + '\nreturn (before, after) => stampedText(snapshot(before), after);')();
+};
+const dupRows = () => [{id:'p1', minutes:10, memo:'old copy', updatedAt:100}, {id:'p1', minutes:30, memo:'newer copy', updatedAt:200}];
+test('duplicate ids: a save that touches another record stamps neither copy, and both rows stay', () => {
+  const stamp = coreStamp();
+  const before = {practices:dupRows(), songs:[{id:'s1', title:'a', updatedAt:1}]};
+  const after = {practices:dupRows(), songs:[{id:'s1', title:'b', updatedAt:1}]};
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices, dupRows());
+  assert.ok(text.songs[0].updatedAt >= t0);
+  assert.equal(text.deleted, undefined);
+  assert.equal(M.merge(text, base()).data.practices.find(p => p.id === 'p1').memo, 'newer copy');
+});
+test('duplicate ids: an edit to the first (stale) copy, as find() returns it, is stamped and survives the merge', () => {
+  const stamp = coreStamp();
+  const before = {practices:dupRows()};
+  const after = structuredClone(before); after.practices.find(p => p.id === 'p1').memo = 'edited on the first copy';
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.equal(text.practices[0].memo, 'edited on the first copy'); assert.ok(text.practices[0].updatedAt >= t0);
+  assert.deepEqual(text.practices[1], dupRows()[1]);
+  const server = {...base(), practices:[{id:'p1', minutes:30, memo:'newer copy', updatedAt:200}]};
+  for (const [x, y] of [[text, server], [server, text]]) assert.equal(M.merge(x, y).data.practices.find(p => p.id === 'p1').memo, 'edited on the first copy');
+});
+test('duplicate ids: an edit to the newest copy is stamped; the other copy stays as it was', () => {
+  const stamp = coreStamp();
+  const before = {practices:dupRows()};
+  const after = structuredClone(before); after.practices[1].memo = 'edited';
+  const t0 = Date.now(), text = JSON.parse(stamp(before, after));
+  assert.deepEqual(text.practices[0], dupRows()[0]);
+  assert.equal(text.practices[1].memo, 'edited'); assert.ok(text.practices[1].updatedAt >= t0);
+});
+test('duplicate ids: equal times — an unchanged save stamps neither, an edit to either copy stamps only that copy', () => {
+  const stamp = coreStamp();
+  const tie = () => [{id:'p2', memo:'first', updatedAt:300}, {id:'p2', memo:'second', updatedAt:300}];
+  assert.deepEqual(JSON.parse(stamp({practices:tie()}, {practices:tie()})).practices, tie());
+  for (const n of [0, 1]) {
+    const after = {practices:tie()}; after.practices[n].memo = 'edited ' + n;
+    const out = JSON.parse(stamp({practices:tie()}, after)).practices;
+    assert.ok(out[n].updatedAt > 300, 'edited copy ' + n); assert.deepEqual(out[1 - n], tie()[1 - n]);
+    assert.equal(M.merge({...base(), practices:out}, base()).data.practices[0].memo, 'edited ' + n);
+  }
+  // A removed id with two copies remembers the newest version this device had.
+  const gone = {practices:[]}; stamp({practices:dupRows()}, gone);
+  assert.equal(gone.deletedAt.practices.p1.seen, 200);
+});
