@@ -2,6 +2,8 @@
 // growth via periodReport (no highest-note judgement), optional sections only when their data exists.
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const W=require('../app/weekly-summary-model.js');
+// Days follow the person's time zone (app/local-day.js, owner decision 2026-11-30); these cases are written in Korea time.
+const LocalDay=require('../app/local-day.js');LocalDay.setZone('Asia/Seoul');
 
 const kst=(date,time)=>Date.parse(date+'T'+time+'+09:00');
 const v2=(into,wob=8)=>({v:2,at:1,metrics:{voicedSeconds:40,intonation:{meanAbsCents:into,within20:80,notes:30},stability:{wobbleCents:wob,notes:12},
@@ -24,6 +26,30 @@ test('KST week bounds: Monday start, Sunday 23:59 KST stays in the week, Monday 
  // "now" on Sunday night in KST is still that week.
  assert.equal(W.build(base(),[],{now:kst('2026-11-15','23:50')}).start,'2026-11-09');
  assert.equal(W.build(base(),[],{now:kst('2026-11-16','00:10')}).start,'2026-11-16');
+});
+
+test('another time zone moves today and the week, and the day of a timestamp-only take; stored dates do not move',()=>{
+ try{
+  LocalDay.setZone('America/Los_Angeles');
+  // Monday 00:30 KST = Sunday 07:30 in Los Angeles: still the week of 11/9 there.
+  const media=[{id:'b',created:kst('2026-11-16','00:30'),category:'song'},{id:'c',recordedDate:'2026-11-16',created:kst('2026-11-16','00:30'),category:'song'}];
+  const s=W.build(base(),media,{now:kst('2026-11-16','00:30')});
+  assert.equal(s.today,'2026-11-15');assert.equal(s.start,'2026-11-09');
+  assert.equal(s.recordings.total,1); // b (derived 11/15); c keeps its stored 11/16
+  assert.equal(W.mediaDate(media[1]),'2026-11-16');
+ }finally{LocalDay.setZone('Asia/Seoul');}
+ assert.equal(W.build(base(),[],{now:kst('2026-11-16','00:30')}).start,'2026-11-16');
+});
+
+test('practice count (D2): records with at least 1 minute, deduped; a song\'s sessions count the same way',()=>{
+ const db=base();
+ db.practices=[{id:'p',date:'2026-11-10',songId:'s1',minutes:20,updatedAt:1},{id:'p',date:'2026-11-10',songId:'s1',minutes:20,updatedAt:2},
+  {id:'q',date:'2026-11-11',songId:'s1',minutes:.5},{id:'vc',date:'2026-11-11',practiceMode:'training',minutes:.5,voiceCheck:{v:1}},{id:'t',date:'2026-11-12',practiceMode:'training',minutes:5}];
+ const s=W.build(db,[],{today:'2026-11-13',growth:false});
+ assert.equal(s.practice.count,2);assert.equal(s.practice.minutes,26);
+ // 연습한 날 (D2): 11/10 and 11/12; 11/11 holds only sub-minute rows (still listed, not a practice day)
+ assert.equal(s.practice.days,2);assert.deepEqual(s.practice.daysList.filter(d=>d.practiced).map(d=>d.date),['2026-11-10','2026-11-12']);
+ assert.deepEqual(s.practice.topSongs.map(x=>[x.title,x.minutes,x.sessions]),[['This Is Me',20.5,1],['보컬 트레이닝',5.5,1]]);
 });
 
 test('explicit recorded date wins over the creation time',()=>{

@@ -41,7 +41,7 @@ test('기록 opens on this week: header pills, rings and dots, the chosen day wi
  await expect(page.locator('.vz-record-links a')).toHaveText(['레슨','숙제','연습 기록','나의 공연']);
  const cal=page.locator('.rt-cal');await expect(cal).toHaveAttribute('data-view','week');
  await expect(cal.locator('[data-title]')).toHaveText(/^(\d{4}년 )?\d+월 (첫째|둘째|셋째|넷째|다섯째) 주$/);
- await expect(cal.locator('.rt-dows span')).toHaveText(['일','월','화','수','목','금','토']);
+ await expect(cal.locator('.rt-dows span')).toHaveText(['월','화','수','목','금','토','일']); // Monday–Sunday since 2026-11-30 (D2)
  await expect(cal.locator('.rt-dayb')).toHaveCount(7);
  const today=cal.locator('[data-d="'+T+'"]');
  await expect(today).toHaveAttribute('aria-pressed','true');await expect(today).toHaveAttribute('aria-current','date');

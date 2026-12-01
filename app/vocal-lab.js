@@ -205,7 +205,7 @@ function growthParts(s){
  return {rows:rowsHtml,detail,redo,ai};
 }
 /* ----- 기간: 전체 · 이번 달 · 지난달 (and a month a link asked for, ?month=YYYY-MM) ----- */
-const nowDay=()=>window.VzipGrowthDataset?.koreaDay?.(Date.now())||V.today();
+const nowDay=()=>V.today(); // the person's time zone (app/local-day.js)
 const PERIOD_CHIPS=[['all','전체'],['month','이번 달'],['last','지난달']];
 /** The span of the chosen chip: null for 전체, else the month as 성장's period model words it ({kind, from, to, prev, label}). */
 function periodOf(s){

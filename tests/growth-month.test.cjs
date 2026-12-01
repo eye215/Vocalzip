@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const GM = require('../app/growth-month-model.js');
 const W = require('../app/weekly-summary-model.js');
 const {MEDIA, DB} = require('./growth-characterization.fixture.cjs');
+// The fixture is the owner's data, read in Korea time (app/local-day.js: the person's time zone, set here explicitly).
+require('../app/local-day.js').setZone('Asia/Seoul');
 const TODAY = '2026-11-13';   // the fixture's Friday
 
 test('periods: Monday–Sunday weeks, calendar months (월별 is the default), and 전체 without bounds', () => {
@@ -27,10 +29,11 @@ test('한 것 for a week is what 주간 요약 counts for that week (minutes ent
   assert.equal(d.minutes, w.practice.minutes);
   assert.equal(W.minutesLabel(d.minutes), '52분');                // as the pinned 주간 요약 of that week says
   assert.equal(d.days, w.practice.days);
+  assert.equal(d.count, w.practice.count);                          // 연습 n회 (D2): the same count on both screens
   assert.equal(d.recordings, w.recordings.total);
   assert.equal(d.voiceCheckDays, w.voiceCheck.days);
   assert.equal(d.lessons, w.lessons.list.length);
-  assert.deepEqual(d.previous, {minutes:w.practice.previous.minutes, days:w.practice.previous.days});
+  assert.deepEqual({minutes:d.previous.minutes, days:d.previous.days}, {minutes:w.practice.previous.minutes, days:w.practice.previous.days});
   assert.equal(GM.compareText(p, d), '이번 주 기록 · 지난주와 비교: 연습 35분 · 3일');
 });
 
@@ -57,7 +60,11 @@ test('한 것 for a month and for everything; deleted, cancelled and later rows 
   // Recordings of November, the deleted g1 and the undated a8 (no day) left out.
   const novIds = MEDIA.filter(m => m.id !== 'g1' && W.mediaDate(m) >= '2026-11-01' && W.mediaDate(m) <= TODAY).length;
   assert.equal(nov.recordings, novIds);
-  assert.deepEqual(nov.previous, {minutes:0, days:0});
+  assert.deepEqual(nov.previous, {minutes:0, count:0, days:0});
+  // 연습 n회 (D2): the November records with at least 1 minute — not the three 0.5-minute 보이스 체크 rows, not the
+  // unconfirmed row, not the deleted one or the later one.
+  const counted = db.practices.filter(p => !['p-gone', 'p-later'].includes(p.id) && p.date >= '2026-11-01' && p.date <= TODAY && p.practiceTimeSource !== 'unconfirmed' && (p.manualMinutes ?? p.minutes) >= 1);
+  assert.equal(nov.count, new Set(counted.map(p => p.id)).size);
   const all = GM.done(db, MEDIA, {...GM.period('all', TODAY), today:TODAY});
   assert.equal(all.lessons, 2);                                    // l1 (October) and l-nov
   assert.deepEqual(all.points, {runs:3, kept:2, missed:2});

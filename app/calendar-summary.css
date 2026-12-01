@@ -5,6 +5,7 @@
 .cs-heading h2 small{margin-left:4px;color:var(--vz-color-faint);font-size:11px;font-weight:500}
 .cs-totals{display:flex;align-items:baseline;gap:5px;color:var(--vz-color-ink-muted);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cs-totals strong{color:var(--vz-color-accent);font-size:16px;font-weight:700;letter-spacing:-.02em}
+.cs-sub{margin:2px 0 0;text-align:right;color:var(--vz-color-ink-muted);font-size:12px;font-variant-numeric:tabular-nums}
 .cs-spotlight{display:flex;align-items:center;gap:9px;width:100%;min-width:0;min-height:44px;margin-top:12px;padding:0 12px;border:0;border-radius:12px;background:#f1edf8;color:var(--vz-color-primary);text-align:left;cursor:pointer}
 .cs-spotlight i{flex:none;color:var(--ink-2,var(--vz-color-ink-secondary));font-size:14px;transition:transform .2s}.cs-spotlight[aria-expanded=true] i{transform:rotate(180deg)}
 .cs-rank{flex:none;padding:4px 7px;border:1px solid #d7c6ed;border-radius:7px;background:transparent;color:var(--vz-color-accent);font-size:11px;font-weight:600}

@@ -20,7 +20,7 @@ const e = V.esc;
 const gone = (list, id) => (V.db.deleted?.[list] || []).includes(id);
 const owner = () => window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local';
 const practice = () => !!V.growthSong?.practice?.();
-const todayOf = () => window.VzipGrowthDataset?.koreaDay?.(Date.now()) || V.today();
+const todayOf = () => V.today(); // the person's time zone (app/local-day.js)
 const NONE = '아직 없음';
 let request = 0, view = null;   // view: {host, items, results (정밀 측정: undefined reading · null none · list)}
 

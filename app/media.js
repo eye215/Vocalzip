@@ -128,7 +128,7 @@ M.autoName = (songTitle, ymd, exceptId = '', list = cache || []) => {
 };
 M.reserveName = name => { usedNames.add(name); };
 /** Calendar day of a recording: explicit recordedDate (metadata or manual) wins over the timestamp. */
-M.dateOf = item => /^\d{4}-\d{2}-\d{2}$/.test(item?.recordedDate || '') ? item.recordedDate : Number(item?.created) > 0 ? VZ.ymd(new Date(Number(item.created))) : '';
+M.dateOf = item => /^\d{4}-\d{2}-\d{2}$/.test(item?.recordedDate || '') ? item.recordedDate : Number(item?.created) > 0 ? VZ.dayOfMs(Number(item.created)) : '';
 M.isVideo = item => typeOf(item).startsWith('video/');
 M.label = item => item.name || '이름 없는 녹음';
 M.sourceLabel = s => ({practice:'연습', record:'연습', lesson:'레슨', import:'가져옴'})[s] || '연습';

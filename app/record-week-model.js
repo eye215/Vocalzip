@@ -1,18 +1,24 @@
 /* 기록 탭 (rec1, 2026-11-27): the week strip, the day's title and its one gray summary line. Pure functions: no DOM,
- * no storage, nothing written. Weeks run Sunday–Saturday like the month grid; a week is named after the month of its
- * Wednesday ("11월 첫째 주" = the first week whose Wednesday is in November). */
+ * no storage, nothing written. Weeks run Monday–Sunday everywhere (owner decision D2, 2026-11-30: the same week as 오늘
+ * and 성장), the month grid too; a week is named after the month of its Thursday, its middle day ("11월 첫째 주" = the
+ * first week whose Thursday is in November). */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.VzipRecordWeek=api;})(globalThis,()=>{
 'use strict';
-const DOW='일월화수목금토',ORDINAL=['첫째','둘째','셋째','넷째','다섯째'];
+const DOW='일월화수목금토',WEEK_DOW='월화수목금토일',ORDINAL=['첫째','둘째','셋째','넷째','다섯째'];
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 function parse(key){
  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key||''));if(!m)return null;
  const d=new Date(+m[1],+m[2]-1,+m[3]);return d.getMonth()===+m[2]-1?d:null;
 }
 const addDays=(key,n)=>{const d=parse(key);d.setDate(d.getDate()+n);return ymd(d);};
-const weekStart=key=>addDays(key,-parse(key).getDay());
+const weekStart=key=>addDays(key,-((parse(key).getDay()+6)%7));
 const weekDays=key=>{const start=weekStart(key);return Array.from({length:7},(_,i)=>addDays(start,i));};
 const yearPrefix=(d,thisYear)=>thisYear&&d.getFullYear()!==thisYear?d.getFullYear()+'년 ':'';
+/** The month grid: the Monday on or before the 1st, and how many days to draw (whole weeks covering the month). */
+function monthDays(month){
+ const first=month+'-01',start=weekStart(first),d=parse(first),last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+ const lead=(d.getDay()+6)%7;return Array.from({length:Math.ceil((lead+last)/7)*7},(_,i)=>addDays(start,i));
+}
 /** "11월 첫째 주" (with the year when it is not this year). */
 function weekLabel(key,thisYear){
  const mid=parse(addDays(weekStart(key),3));
@@ -56,5 +62,5 @@ function summary({lessons=0,stages=0,voiceCheck=false,practices=0,practiceMinute
  return [lessons?'레슨 '+lessons:'',stages?'무대 '+stages:'',voiceCheck?'보이스 체크 완료':'',
   practices?'연습 '+(practiceMinutes>0?duration(practiceMinutes):practices+'개'):'',recordings?'녹음 '+recordings:''].filter(Boolean).join(' · ');
 }
-return {parse,ymd,addDays,weekStart,weekDays,weekLabel,dayTitle,moveWeek,moveMonth,ring,lessonMinutes,duration,summary};
+return {DOW,WEEK_DOW,parse,ymd,addDays,weekStart,weekDays,monthDays,weekLabel,dayTitle,moveWeek,moveMonth,ring,lessonMinutes,duration,summary};
 });

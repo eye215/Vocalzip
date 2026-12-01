@@ -15,7 +15,7 @@ const VIEW_KEY = 'vzip_range_view', VIEWS = [['flow', '달별 흐름'], ['compar
 const store = () => { try { return window.VzipAccountScope?.storage || window.localStorage; } catch { return null; } };
 let view = (() => { try { return store()?.getItem(VIEW_KEY) === 'compare' ? 'compare' : 'flow'; } catch { return 'flow'; } })();
 const setView = next => { view = next === 'compare' ? 'compare' : 'flow'; try { store()?.setItem(VIEW_KEY, view); } catch {} };
-const today = () => D.koreaDay(Date.now());              // the series runs to this month in Korea
+const today = () => V.today();                           // the series runs to this month (the person's time zone)
 const chosen = () => R.GROUPS.map(([id]) => id).filter(id => !off.has(id));
 /** The model for the list in hand. all:true ignores the chips (the month row always counts every kind). */
 const modelOf = (items, {all = false} = {}) => R.build(V.growthDataset(items || []).forRange(), {today:today(), groups:all ? undefined : chosen()});

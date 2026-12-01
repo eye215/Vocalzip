@@ -16,7 +16,7 @@ VZ.taskRow = t => {
   const lesson = VZ.taskLessons(t).map(id => VZ.db.lessons.find(l => l.id === id)).filter(Boolean)[0];
   const tally = VZ.taskTally(t), practiced = tally.sessions;
   const period = VZ.taskPeriod(t), late = VZ.taskOverdue(t);
-  return '<div class="item ' + (done ? 'done' : '') + '"><button type="button" class="check" role="checkbox" aria-checked="' + done + '" data-task-check="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 완료"><i class="ph' + (done ? '-fill ph-check-circle' : ' ph-circle') + '"></i></button><button type="button" class="item-main" data-task="' + esc(t.id) + '" style="border:0;background:none;text-align:left;padding:0;min-height:44px"><span class="item-title" style="display:block">' + esc(t.title) + '</span><span class="item-sub" style="display:flex;align-items:center;gap:6px"><span class="ellipsis" style="min-width:0">' + esc([period ? '기간 ' + period : '', VZ.songTitle(VZ.taskSongId(t)), t.source==='ai-candidate'?'AI 후보에서 직접 추가':'', !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : '', practiced ? tally.reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '연결 없음') + '</span>' + (late ? '<span class="badge warn" style="flex:none">기간 지남</span>' : '') + '</span></button>' + (done ? '' : '<button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + t.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + t.id)) + '" aria-label="' + esc(t.title) + ' 따라 하기">따라 하기</a>') + '</div>';
+  return '<div class="item ' + (done ? 'done' : '') + '"><button type="button" class="check" role="checkbox" aria-checked="' + done + '" data-task-check="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 완료"><i class="ph' + (done ? '-fill ph-check-circle' : ' ph-circle') + '"></i></button><button type="button" class="item-main" data-task="' + esc(t.id) + '" style="border:0;background:none;text-align:left;padding:0;min-height:44px"><span class="item-title" style="display:block">' + esc(t.title) + '</span><span class="item-sub" style="display:flex;align-items:center;gap:6px"><span class="ellipsis" style="min-width:0">' + esc([period ? '기간 ' + period : '', VZ.taskSongId(t) ? VZ.songName(VZ.taskSongId(t)) : '', t.source==='ai-candidate'?'AI 후보에서 직접 추가':'', !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && VZ.taskLessons(t).length ? VZ.MISSING.lesson : '', practiced ? tally.reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '연결 없음') + '</span>' + (late ? '<span class="badge warn" style="flex:none">기간 지남</span>' : '') + '</span></button>' + (done ? '' : '<button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + t.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + t.id)) + '" aria-label="' + esc(t.title) + ' 따라 하기">따라 하기</a>') + '</div>';
 };
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-task-check]');
@@ -178,7 +178,7 @@ document.addEventListener('click', async e => {
 const lessonFeedbackLabel = l => l.feedback?.trim() || VZ.lessonSongIds(l).some(id => l.songFeedback?.[id]?.trim()) ? '피드백 작성' : '피드백 미작성';
 const lessonNoteIcon = '<svg class="vz-lesson-note-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>';
 const lessonRecordTitle = l => [VZ.dateLabel(l.date),VZ.timeRange(l)||'시간 미정'].filter(Boolean).join(' · ');
-const lessonRecordSub = l => [l.place,VZ.lessonSongIds(l).map(VZ.songTitle).filter(Boolean).join(', ')||'곡 미정',lessonFeedbackLabel(l)].filter(Boolean).join(' · ');
+const lessonRecordSub = l => [l.place,VZ.lessonSongIds(l).map(VZ.songTitle).filter(Boolean).join(', ')||VZ.MISSING.song,lessonFeedbackLabel(l)].filter(Boolean).join(' · ');
 VZ.lessonRow = l => {
   const st=VZ.lessonStatus(l),late=st==='scheduled'&&l.date&&l.date<VZ.today();
   return '<a class="item" href="#/lesson/'+esc(l.id)+'"><span class="avatar">'+lessonNoteIcon+'</span><span class="item-main"><span class="item-title">'+esc(lessonRecordTitle(l))+'</span><span class="item-sub">'+esc(lessonRecordSub(l))+'</span></span>'+(late?'<span class="badge warn">결과 미기록</span>':VZ.statusBadge(st))+'<i class="ph ph-caret-right chev"></i></a>';
@@ -361,7 +361,10 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const map = new Map(), add = (d, k, x) => { if (!d) return; if (!map.has(d)) map.set(d, {l:[], p:[], rl:[], rp:[], rs:[], ps:[]}); map.get(d)[k].push(x); };
     // Registered productions (나의 공연) stand on their session days, or their run when no session is entered.
     for (const [d, list] of perfDays()) list.forEach(p => add(d, 'ps', p));
-    VZ.db.lessons.forEach(l => add(l.date, 'l', l)); VZ.db.practices.forEach(p => add(p.date, 'p', p));
+    VZ.db.lessons.forEach(l => add(l.date, 'l', l));
+    // live(practices): one row per id (a record saved twice shows and counts once) and no deleted rows — the day's
+    // ring and total are the same minutes 오늘 and 성장 add up (app/practice-time-model.js).
+    window.VzipPracticeTime.live(VZ.db).forEach(p => add(p.date, 'p', p));
     // Only recordings that are not inside a lesson/practice record stand on their own day (as lesson or practice recordings).
     media.forEach(m => { const o = M.owner(m); if (!o.lesson && !o.practice) add(M.dateOf(m), {performance:'rs', lesson:'rl'}[M.occasion(m)] || 'rp', m); });
     return map;
@@ -379,7 +382,9 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
   const dayButton = (key, e, {out = false} = {}) => {
     const d = VZ.parseYmd(key), today = VZ.today(), selected = key === calDay;
     const lessons = (e?.l || []).filter(l => VZ.lessonStatus(l) !== 'cancelled').length + (e?.rl.length || 0), stages = (e?.ps.length || 0) + (e?.rs.length || 0);
-    const practices = (e?.p || []).filter(p => !VZ.practiceHidden?.(p)), practiced = practices.length + (e?.rp.length || 0);
+    // The ring marks a practice day (D2: a session of at least 1 minute) or takes waiting on their own; a day with only a
+    // 30-second 보이스 체크 has no ring — its record is still in the day below.
+    const practices = (e?.p || []).filter(p => !VZ.practiceHidden?.(p)), practiced = practices.filter(window.VzipPracticeTime.counts).length + (e?.rp.length || 0);
     const minutes = practices.reduce((n, p) => n + (VZ.practiceMinutes(p) || 0), 0), ratio = W.ring(minutes, target());
     const has = [lessons ? 'lesson' : '', stages ? 'stage' : '', practiced ? 'practice' : ''].filter(Boolean);
     const label = [VZ.dateLabel(key), lessons ? '레슨' : '', stages ? '무대' : '', practiced ? '연습' + (minutes > 0 ? ' ' + W.duration(minutes) : '') : '', key === today ? '오늘' : ''].filter(Boolean).join(', ');
@@ -396,15 +401,10 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     view.setAttribute('aria-expanded', String(month)); view.querySelector('span').textContent = month ? '한 주 보기' : '한 달 보기';
     // 오늘 only when today is not already the chosen day in view.
     main.querySelector('[data-today]').hidden = calDay === VZ.today();
-    let html = '<div class="rt-dows" aria-hidden="true">' + '일월화수목금토'.split('').map(d => '<span>' + d + '</span>').join('') + '</div><div class="rt-days">';
-    if (month) {
-      const [y, m] = calMonth.split('-').map(Number), first = new Date(y, m - 1, 1), start = new Date(y, m - 1, 1 - first.getDay());
-      for (let i = 0; i < 42; i++) {
-        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), key = VZ.ymd(d);
-        if (i >= 35 && d.getMonth() !== m - 1) break;
-        html += dayButton(key, map.get(key), {out:d.getMonth() !== m - 1});
-      }
-    } else for (const key of W.weekDays(calDay)) html += dayButton(key, map.get(key));
+    // Weeks run Monday–Sunday, in the strip and in the month (D2: the same week as 오늘 and 성장).
+    let html = '<div class="rt-dows" aria-hidden="true">' + W.WEEK_DOW.split('').map(d => '<span>' + d + '</span>').join('') + '</div><div class="rt-days">';
+    if (month) { for (const key of W.monthDays(calMonth)) html += dayButton(key, map.get(key), {out:key.slice(0, 7) !== calMonth}); }
+    else for (const key of W.weekDays(calDay)) html += dayButton(key, map.get(key));
     grid.innerHTML = html + '</div>';
   };
   const chip = (inner, attrs = '') => '<button type="button" class="rt-chip"' + attrs + '>' + inner + '</button>';
@@ -424,7 +424,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     const lessons = e.l.sort(VZ.lessonSort), activeLessons = lessons.filter(l => VZ.lessonStatus(l) !== 'cancelled');
     const lessonItem = l => {
       const st = VZ.lessonStatus(l), songs = VZ.lessonSongIds(l).map(VZ.songTitle).filter(Boolean).join(', '), mins = W.lessonMinutes(l);
-      const line = [VZ.timeRange(l) ? l.startTime : '시간 미정', songs || '곡 미정', st === 'done' ? '' : VZ.statusLabel[st]].filter(Boolean).join(' · ');
+      const line = [VZ.timeRange(l) ? l.startTime : '시간 미정', songs || VZ.MISSING.song, st === 'done' ? '' : VZ.statusLabel[st]].filter(Boolean).join(' · ');
       const note = (l.feedback || '').trim().split('\n')[0] || lessonFeedbackLabel(l);
       const recs = use(files((l.recordings || []).map(r => r.id))), work = (VZ.db.assignments || []).filter(t => t && !gone.has(t.id) && VZ.taskLessons(t).includes(l.id)).length;
       return '<div class="rt-item rt-big" data-kind="lesson" data-status="' + esc(st) + '"><span class="rt-badge">' + rtIcon.lesson + '</span><div class="rt-body"><a class="rt-main" href="#/lesson/' + esc(l.id) + '">' + top2([l.teacher, l.place].filter(Boolean).join(' · ') || '레슨', mins ? VZ.minutes(mins) : '') + sub(line) + '<span class="rt-note">' + esc(note.slice(0, 80)) + '</span></a>' +
@@ -509,7 +509,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
   const drawSummary = () => {
     summaryHost.hidden = !calSummaryOpen; chart?.setAttribute('aria-expanded', String(calSummaryOpen));
     if (!calSummaryOpen) { if (summaryHost._csTimer) { clearInterval(summaryHost._csTimer); summaryHost._csTimer = null; } summaryHost.replaceChildren(); return; }
-    VZ.calendarSummary.render(summaryHost, {db:VZ.db, media, month:calMonth, dateOf:M.dateOf, titleOf:VZ.songTitle, esc, error:M.cloudError()});
+    VZ.calendarSummary.render(summaryHost, {db:VZ.db, media, month:calMonth, dateOf:M.dateOf, titleOf:VZ.songTitle, esc, error:M.cloudError(), today:VZ.today()});
   };
   const draw = () => { const map = byDay(); drawSummary(); drawGrid(map); drawDay(map); };
   const pick = key => { calPicked = true; calDay = key; calMonth = key.slice(0, 7); draw(); };

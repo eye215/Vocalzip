@@ -62,10 +62,12 @@ test('condition: one dot a day with the day\'s last 보이스 체크 rating; a c
   assert.deepEqual([none.avg, none.word, none.checkedDays], [null, '', 0]);
 });
 
-test('mix: 곡 and 기본기 from entered minutes, 녹음 from the recordings\' length, only inside the elapsed span', () => {
+// 2026-11-30 (Phase 1, T1-15): the total is practice minutes only (곡 + 기본기); 녹음 is a reference line outside it
+// (before: total 44 = 30 + 12 + 2 minutes of recording length).
+test('mix: 곡 and 기본기 from entered minutes, 녹음 from the recordings\' length as a reference outside the total', () => {
   const db = {practices:[{id:'a', date:'2026-11-02', minutes:30, songId:'s1'}, {id:'b', date:'2026-11-03', minutes:12, practiceMode:'training'}, {id:'c', date:'2026-10-30', minutes:50}]};
   const m = G.mix(db, [{date:'2026-11-02', seconds:120}, {date:'2026-11-03', seconds:'x'}, {date:'2026-11-20', seconds:600}], SPAN);
-  assert.deepEqual(m, {song:30, basic:12, rec:2, total:44});
+  assert.deepEqual(m, {song:30, basic:12, rec:2, total:42});
 });
 
 test('oneLine: the measures that changed and the practice change, in plain Korean; the change line when nothing moved', () => {

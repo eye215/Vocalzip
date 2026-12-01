@@ -411,7 +411,7 @@ VZ.writePractice = (d, f, existing = null, extra = {}) => {
  * person's words: show it as "where it was recorded" and keep only the memo the person wrote. Display only; the stored
  * memo is never changed. */
 const PRACTICE_SOURCES = ['오늘의 연습', '보이스 체크', '따라 하기', '노래 연습실', '목표', '추천 연습'];
-VZ.practiceTitle = p => p.practiceMode === 'training' ? [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '보컬 트레이닝' : VZ.songTitle(p.songId) || (p.practiceMode === 'song' ? '곡 연습' : [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '연습');
+VZ.practiceTitle = p => p.practiceMode === 'training' ? [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '보컬 트레이닝' : VZ.songTitle(p.songId) || (p.songId ? VZ.MISSING.song : p.practiceMode === 'song' ? '곡 연습' : [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '연습');
 VZ.practiceSource = p => {
   const raw = String(p?.memo || ''), m = raw.match(/^\[([^\]]+)\]\s*/), tag = m && PRACTICE_SOURCES.includes(m[1]) ? m[1] : '';
   let memo = tag ? raw.slice(m[0].length) : raw;
@@ -434,7 +434,8 @@ VZ.practiceRow = (p, opts) => {
 };
 VZ.practiceDetail = id => {
   const p = VZ.db.practices.find(x => x.id === id); if (!p) return;
-  const tasks = (p.completed || []).map(id => { const t = VZ.db.assignments.find(a => a.id === id); return t && [t.title + ' ' + window.VzipPracticeTime.homeworkRepetitions(p, id) + '회', p.assignmentNotes?.[id] || ''].filter(Boolean).join(' — '); }).filter(Boolean);
+  // A homework that was deleted keeps its line as 삭제된 숙제 (the link in the record is kept; display only).
+  const tasks = (p.completed || []).map(id => { const t = VZ.db.assignments.find(a => a.id === id); return [(t ? t.title : VZ.MISSING.homework) + ' ' + window.VzipPracticeTime.homeworkRepetitions(p, id) + '회', p.assignmentNotes?.[id] || ''].filter(Boolean).join(' — '); });
   const src = VZ.practiceSource(p);
   // 오늘의 연습: the AI 청취 코멘트 kept on a step of the set (app/practice-set.js, its 녹음 step), shown with the step's name.
   const coach = (Array.isArray(p.dailySet?.items) ? p.dailySet.items : []).filter(x => x && typeof x.aiCoach === 'string' && x.aiCoach.trim());
@@ -500,7 +501,7 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
   // #/record?goal=<id>: the take is for one of today's goals (app/goal-routines.js links it when it is saved).
   const goal = lessonId ? null : VZ.recordGoal?.(r.query.get('goal') || '');
   return '<div class="stack vz-record-screen">' +
-    (lessonId ? '<div class="badge accent" style="justify-self:start">레슨 녹음 · ' + esc(VZ.dateLabel(VZ.db.lessons.find(l => l.id === lessonId)?.date)) + '</div>' : '') +
+    (lessonId ? '<div class="badge accent" style="justify-self:start">레슨 녹음 · ' + esc((l => l ? VZ.dateLabel(l.date) : VZ.MISSING.lesson)(VZ.db.lessons.find(l => l.id === lessonId))) + '</div>' : '') +
     (goal ? '<div class="vz-record-goal" data-record-goal><i class="ph ph-target" aria-hidden="true"></i><span class="vz-record-goal-text">목표: ' + esc(goal.title || '목표') + '</span><button type="button" class="icon-btn" data-goal-detach aria-label="목표 연결 빼기"><i class="ph ph-x" aria-hidden="true"></i></button></div>' : '') +
     '<button type="button" class="card flat item" data-pick-song><span class="avatar"><i class="ph ph-music-note"></i></span><span class="item-main"><span class="item-sub">연결 곡</span><span class="item-title" data-song-name>' + esc(VZ.songTitle(songId) || '곡 미지정') + '</span><span class="item-sub vz-record-song-meta" data-song-meta>' + esc(songMeta) + '</span></span><i class="ph ph-caret-down chev"></i></button>' +
     '<button type="button" class="vz-record-score" data-record-score hidden><i class="ph ph-music-notes" aria-hidden="true"></i><span>악보 보며 녹음</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +

@@ -6,11 +6,12 @@
  *       week: Monday–Sunday (Korea), as 주간 요약 (app/weekly-summary-model.js monday); month: the calendar month;
  *       all: no bounds (from = to = '') and nothing before it.
  *   VzipGrowthMonth.done(db, media, {from, to, prev, today})
- *     → {minutes, days, recordings, voiceCheckDays, lessons, points:{runs, kept, missed}, previous:{minutes, days} | null}
+ *     → {minutes, count, days, recordings, voiceCheckDays, lessons, points:{runs, kept, missed}, previous:{minutes, count, days} | null}
  *
  * The rules are 주간 요약's (app/weekly-summary-model.js build), for any span:
  *   연습 시간   the minutes the person entered on practice records (app/practice-time-model.js entries: one row per id,
  *              manual minutes first, never a recording's length), days up to today only; 연습한 날 = days with minutes.
+ *   연습 n회    the records with at least 1 minute of actual practice, one per id (D2; shorter ones are not counted).
  *   녹음        recordings not in the deleted list, by their day (recorded date, else the Korea day they were made).
  *   보이스 체크  days with a 매일 보이스 체크 recording.
  *   레슨        lessons not cancelled, up to today ("한 것": a lesson booked for later is not counted yet).
@@ -45,11 +46,11 @@ function period(kind, today) {
 }
 const live = (db, key) => { const gone = new Set(list(db?.deleted?.[key]).map(String)); return list(db?.[key]).filter(x => x && typeof x === 'object' && !gone.has(String(x.id))); };
 const within = (d, from, to) => isDay(d) && (!from || d >= from) && (!to || d <= to);
+// 연습 시간 · 연습 n회 · 연습한 날 of a span: the one definition (app/practice-time-model.js period; D2 count = records
+// with at least 1 minute after dedup by id).
 function practice(db, from, to, today) {
-  const rows = Time.entries(Time.records(live(db, 'practices'))).filter(e => isDay(e.date) && e.date <= today && within(e.date, from, to));
-  const byDay = new Map();
-  for (const e of rows) byDay.set(e.date, (byDay.get(e.date) || 0) + e.minutes);
-  return {minutes:rows.reduce((n, e) => n + e.minutes, 0), days:[...byDay.values()].filter(n => n > 0).length};
+  const p = Time.period(db, {from, to, today});
+  return {minutes:p.minutes, count:p.count, days:p.days};
 }
 /**
  * db: the app data. media: recordings {id, recordedDate, created, voiceCheck} (the screen passes every recording of
@@ -64,7 +65,7 @@ function done(db = {}, media = [], {from = '', to = '', prev = null, today} = {}
   const lessons = live(db, 'lessons').filter(l => l.status !== 'cancelled' && l.status !== 'canceled' && isDay(l.date) && l.date <= today && within(l.date, from, to)).length;
   const runs = live(db, 'scoreAnnotations').filter(r => r.kind === 'score-point-run' && r.results && typeof r.results === 'object' && isDay(r.date) && r.date <= today && within(r.date, from, to));
   const marks = runs.flatMap(r => Object.values(r.results));
-  return {minutes:p.minutes, days:p.days, recordings:items.length, voiceCheckDays:new Set(items.filter(x => x.m.voiceCheck).map(x => x.date)).size, lessons,
+  return {minutes:p.minutes, count:p.count, days:p.days, recordings:items.length, voiceCheckDays:new Set(items.filter(x => x.m.voiceCheck).map(x => x.date)).size, lessons,
     points:{runs:runs.length, kept:marks.filter(v => v === 'kept').length, missed:marks.filter(v => v === 'missed').length},
     previous:prev && isDay(prev.from) ? practice(db, prev.from, prev.to, today) : null};
 }

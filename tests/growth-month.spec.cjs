@@ -541,13 +541,17 @@ test('older addresses lead to where their content is now, and 뒤로 is what it 
   await expect(page).toHaveURL(/#\/home$/);
 });
 
-test('연습 시간 자세히 starts with 연습 구성 (곡 · 기본기 · 녹음한 길이), said as what each is, for its own period', async ({page}) => {
+// 2026-11-30 (Phase 1, T1-15): 합계 is practice minutes only (곡 + 기본기); 녹음한 길이 is a reference line outside it.
+test('연습 시간 자세히 starts with 연습 구성 (곡 · 기본기, 녹음한 길이 as a reference), said as what each is, for its own period', async ({page}) => {
   await boot(page, {hash:'#/practice-stats'});
   const mix = page.locator('[data-gm-section="mix"]');
   await expect(mix.locator('h2')).toHaveText('이번 주 연습 구성');
-  await expect(mix.locator('[data-gm-mix] .gm-mix-bar span')).toHaveText([/^곡 · \d+%$/, /^기본기 · \d+%$/, /^녹음한 길이 · \d+%$/]);
+  await expect(mix.locator('[data-gm-mix] .gm-mix-bar span')).toHaveText([/^곡 · \d+%$/, /^기본기 · \d+%$/]);
   await expect(mix.locator('[data-gm-mix-total]')).toHaveText(/^합계 /);
-  await expect(mix).toContainText('녹음한 길이는 녹음 파일의 길이예요');
+  await expect(mix.locator('[data-gm-mix-ref]')).toHaveText(/^녹음한 길이 .+ \(참고 · 합계에 넣지 않아요\)$/);
+  await expect(mix).toContainText('녹음한 길이는 녹음 파일의 길이라 연습 시간에 더하지 않아요');
+  // 합계 = the hero's 연습 시간 (the same minutes)
+  expect(await mix.locator('[data-gm-mix-total]').textContent()).toBe('합계 ' + (await page.locator('.stat-hero b').textContent()));
   expect(await page.evaluate(() => { const m = document.querySelector('[data-gm-section="mix"]'), h = document.querySelector('.stat-hero'); return !!(m.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
   await page.locator('[data-pd="month"]').click();
   await expect(page.locator('[data-gm-section="mix"] h2')).toHaveText('2026년 11월 연습 구성');
@@ -555,9 +559,10 @@ test('연습 시간 자세히 starts with 연습 구성 (곡 · 기본기 · 녹
   // above, and 레슨 · 레슨 지적 체크 · 보이스 체크 — the same numbers (VzipGrowthMonth.done).
   const done = await page.evaluate(async () => window.VzipGrowthMonth.done(VZ.db, await VZ.media.list(), {from:'2026-11-01', to:'2026-11-30', prev:null, today:VZ.today()}));
   expect(Math.round(done.minutes)).toBe(87);
-  expect(done).toMatchObject({days:7, recordings:24, voiceCheckDays:3, lessons:0, points:{runs:2, kept:1, missed:1}});
+  // 연습한 날 (D2, 2026-11-30): days with a session of at least 1 minute — 7 → 5 (two days hold only a 30-second 보이스 체크).
+  expect(done).toMatchObject({days:5, recordings:24, voiceCheckDays:3, lessons:0, points:{runs:2, kept:1, missed:1}});
   await expect(page.locator('.stat-hero b')).toHaveText('1시간 27분');
-  await expect(page.locator('.stat-hero')).toContainText('7일 연습');
+  await expect(page.locator('.stat-hero')).toContainText('5일 연습');
   await expect(page.locator('.stats-mini .stat').first().locator('b')).toHaveText('24개');
   await expect(page.locator('[data-ps-done-item="lessons"] b')).toHaveText('0번');
   await expect(page.locator('[data-ps-done-item="points"] b')).toHaveText('2번');

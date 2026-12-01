@@ -34,7 +34,7 @@
 (function(root,factory){
 'use strict';
 const node=typeof module==='object'&&module.exports;
-const api=factory(()=>root.VzipGrowthMetrics||(node?require('./growth-metrics-model.js'):null));
+const api=factory(()=>root.VzipGrowthMetrics||(node?require('./growth-metrics-model.js'):null),()=>root.VzipLocalDay||(node?require('./local-day.js'):null));
 if(node)module.exports=api;
 else{
  root.VzipGrowthDataset=api;
@@ -64,7 +64,7 @@ else{
   V.growthDataset.verdictRule=api.verdictRule;
  }
 }
-})(typeof self!=='undefined'?self:globalThis,metrics=>{
+})(typeof self!=='undefined'?self:globalThis,(metrics,localDayApi)=>{
 'use strict';
 const VERSIONS=[1,2];                       // the analysis versions the growth rules read
 const isDay=s=>/^\d{4}-\d{2}-\d{2}/.test(String(s||''));
@@ -73,9 +73,12 @@ const day=s=>isDay(s)?String(s).slice(0,10):'';
 /** Calendar day in Korea (UTC+9, no DST) of a millisecond timestamp; '' when there is none. */
 const KST=9*3600000;
 const koreaDay=ms=>{const n=Number(ms);return ms!=null&&ms!==''&&Number.isFinite(n)&&n>0?new Date(n+KST).toISOString().slice(0,10):'';};
-/** A recording's day: the date it was recorded on when it has one, otherwise the Korea day of its `created` time —
- * the same on every device, wherever it is (as 주간 요약 always did). '' when it has neither. */
-const dateOf=m=>/^\d{4}-\d{2}-\d{2}$/.test(m?.recordedDate||'')?m.recordedDate:koreaDay(m?.created);
+/** The day of a timestamp in the person's time zone (settings.timeZone, else the device's: app/local-day.js). Korea
+ * when that module is not there (the rule before 2026-11-30). Display only: never written back. */
+const localDay=ms=>{const L=typeof localDayApi==='function'?localDayApi():null;return L?L.dayOf(ms):koreaDay(ms);};
+/** A recording's day: the date it was recorded on when it has one (never recomputed), otherwise the day of its
+ * `created` time in the person's time zone. '' when it has neither. */
+const dateOf=m=>/^\d{4}-\d{2}-\d{2}$/.test(m?.recordedDate||'')?m.recordedDate:localDay(m?.created);
 /** The reliability of a take: a version the growth rules read, trusted by the analyser's own check (passed in). */
 const reliable=(a,check)=>VERSIONS.includes(a?.v)&&!!check?.(a);
 /** The one shape of a take. `ok` is given by the caller only where a screen has its own rule (the A/B table). */
@@ -226,5 +229,5 @@ function build(media,db={},env={}){
  };
  return ds;
 }
-return {VERSION:2,VERSIONS,RULES,REASONS,build,take,reliable,day,decide,dateOf,koreaDay,verdictRule};
+return {VERSION:2,VERSIONS,RULES,REASONS,build,take,reliable,day,decide,dateOf,koreaDay,localDay,verdictRule};
 });

@@ -110,13 +110,17 @@ function build(db={},options={}){
   // Daily time target from onboarding/settings. Without it the model keeps the 30-minute fallback for past days only.
   const defaultDailyTarget=minutes(options.defaultDailyTargetMinutes);
   // Every view uses performed practice time; standalone recording lengths are never added.
-  const entries=Array.isArray(options.timeEntries)?options.timeEntries:practices.map(p=>({date:p.date,minutes:practiceMinutes(p)}));
-  for(const p of entries){if(p.kind==='recording'||!parse(p.date)||p.date>today)continue;const actual=p.ref?practiceMinutes(p.ref):minutes(p.minutes)||0;totals.set(p.date,(totals.get(p.date)||0)+actual)}
+  // Without the app's entries: live(practices) — one row per id, deleted ids left out (app/practice-time-model.js).
+  const entries=Array.isArray(options.timeEntries)?options.timeEntries:Time.entries(Time.live(db));
+  // practiced: the day holds at least one counted session (D2: >= 1 minute after dedup; app/practice-time-model.js) —
+  // the day dot, 연속 and "n일" read it; the minutes still add every entry.
+  const practiced=new Set();
+  for(const p of entries){if(p.kind==='recording'||!parse(p.date)||p.date>today)continue;const actual=p.ref?practiceMinutes(p.ref):minutes(p.minutes)||0;totals.set(p.date,(totals.get(p.date)||0)+actual);if(actual>=Time.COUNT_MIN_MINUTES)practiced.add(p.date)}
   const days=Array.from({length:7},(_,i)=>{
     const date=shift(start,i),actual=totals.get(date)||0,goal=target(plans,'day',date)??(defaultDailyTarget>0?defaultDailyTarget:date<today?30:null),ratio=goal>0?actual/goal*100:null;
-    const state=date>today?'future':actual===0?'empty':!(goal>0)?'unplanned':ratio<100?'partial':ratio<=120?'met':'high';
+    const state=date>today?'future':!practiced.has(date)?'empty':!(goal>0)?'unplanned':ratio<100?'partial':ratio<=120?'met':'high';
     const dayGoals=allGoals.filter(g=>g.date===date),goalsComplete=dayGoals.length>0&&dayGoals.every(g=>g.completed===true);
-    return {date,label:labels[parse(date).getDay()],minutes:actual,targetMinutes:goal,ratio,state,today:date===today,
+    return {date,label:labels[parse(date).getDay()],minutes:actual,practiced:practiced.has(date),targetMinutes:goal,ratio,state,today:date===today,
       goalCount:dayGoals.length,goalsComplete,timeMet:goal>0&&actual>=goal};
   });
   // Where the week target comes from, so the UI can say it: 'week' = this week's own plan, 'daily' = the settings
@@ -130,8 +134,8 @@ function build(db={},options={}){
   const actualMinutes=days.reduce((n,d)=>n+d.minutes,0);
   // The label belongs to the displayed week. Start at its latest practiced day,
   // then count consecutive calendar dates even when the run crosses Monday.
-  let cursor=days.slice().reverse().find(d=>d.minutes>0)?.date,streak=0;
-  while(cursor&&(totals.get(cursor)||0)>0){streak++;cursor=shift(cursor,-1)}
+  let cursor=days.slice().reverse().find(d=>d.practiced)?.date,streak=0;
+  while(cursor&&practiced.has(cursor)){streak++;cursor=shift(cursor,-1)}
   const goals=visibleGoals(unique(db.dailyGoals).filter(g=>g.date===today).map((g,i)=>({...copy(g),_index:i})))
     .sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0)||a._index-b._index).map(g=>{delete g._index;return g});
   const completed=goals.filter(g=>g.completed===true).length;
