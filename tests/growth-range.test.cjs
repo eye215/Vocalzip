@@ -7,6 +7,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const D = require('../app/growth-dataset.js');
+// Timestamp-only recordings are dated in the person's time zone (app/local-day.js, 2026-11-30); this data is read in Korea.
+const LocalDay = require('../app/local-day.js');
+LocalDay.setZone('Asia/Seoul');
 const R = require('../app/growth-range-model.js');
 const FIX = require('./growth-characterization.fixture.cjs');
 const REAL = require('./growth-range-reallike.fixture.cjs');
@@ -309,7 +312,9 @@ test('unreliable and unanalysed recordings are left out with the reason and the 
   assert.equal(R.valuesText(noLow), '자주 닿은 최고음 G5');
 });
 
-test('dates: the recorded date, else the Korea day the recording was made; a month ends at midnight in Korea', () => {
+// 2026-11-30 (T1-12, owner decision): a recording without a recorded date is dated in the person's time zone (setting, else
+// device) — before, always Korea. Korea gives what it gave; another zone moves only that timestamp-only take.
+test('dates: the recorded date, else the day the recording was made in the person\'s zone; a month ends at that midnight', () => {
   const made = iso => ({recordedDate:'', created:Date.parse(iso)});
   const media = [
     rec('', v2('G3', 'A4'), made('2026-10-31T14:59:59Z')),              // 10/31 23:59 in Korea
@@ -317,16 +322,16 @@ test('dates: the recorded date, else the Korea day the recording was made; a mon
     rec('2026-10-05', v2('F3', 'G4'), {created:Date.parse('2026-11-20T03:00:00Z')}),   // the recorded date wins over the save time
     rec('', v2('C3', 'B5'), {created:0})                                // no date at all: in no month, and said
   ];
-  const tz = process.env.TZ;
   try {
-    for (const zone of ['Asia/Seoul', 'UTC', 'America/Los_Angeles']) {
-      process.env.TZ = zone;
+    for (const [zone, months, notes] of [['Asia/Seoul', [['2026-10', 2], ['2026-11', 1]], ['F3', 'A4', 'B4']],
+      ['UTC', [['2026-10', 3]], ['A3', 'G4', null]], ['America/Los_Angeles', [['2026-10', 3]], ['A3', 'G4', null]]]) {
+      LocalDay.setZone(zone);
       const m = model(media);
-      assert.deepEqual(m.months.map(x => [x.month, x.n]), [['2026-10', 2], ['2026-11', 1]], zone);
-      assert.deepEqual([month(m, '2026-10').low.note, month(m, '2026-10').high.note, month(m, '2026-11').high.note], ['F3', 'A4', 'B4'], zone);
+      assert.deepEqual(m.months.map(x => [x.month, x.n]), months, zone);
+      assert.deepEqual([month(m, '2026-10').low.note, month(m, '2026-10').high.note, month(m, '2026-11')?.high.note ?? null], notes, zone);
       assert.deepEqual(m.left, {'no-date':1}, zone); assert.equal(m.all.n, 3, zone);
     }
-  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+  } finally { LocalDay.setZone('Asia/Seoul'); }
 });
 
 test('the plain-words line: first vs last month of the latest 3 months, only when both have 3+ recordings', () => {

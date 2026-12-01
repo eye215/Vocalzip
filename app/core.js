@@ -144,11 +144,16 @@ VZ.uid = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Ma
 VZ.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
 VZ.ymd = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-VZ.today = () => VZ.ymd(new Date());
+// "Today" is the day in the person's time zone: settings.timeZone when set, else the device's (app/local-day.js).
+// It moves only what today and the period boundaries are; stored dates are never recomputed from it.
+window.VzipLocalDay?.useSettings(() => db?.settings?.timeZone);
+VZ.today = () => window.VzipLocalDay ? window.VzipLocalDay.today() : VZ.ymd(new Date());
+/** The day shown for a record that has only a timestamp (display only — never written back). */
+VZ.dayOfMs = ms => window.VzipLocalDay ? window.VzipLocalDay.dayOf(ms) : Number(ms) > 0 ? VZ.ymd(new Date(Number(ms))) : '';
 VZ.parseYmd = s => { const [y, m, d] = String(s || '').split('-').map(Number); return y ? new Date(y, (m || 1) - 1, d || 1) : null; };
 const DOW = ['일','월','화','수','목','금','토'];
 VZ.dateLabel = (s, withYear) => { const d = VZ.parseYmd(s); if (!d) return '날짜 미상'; return (withYear || d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '년 ' : '') + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')'; };
-VZ.msLabel = ms => Number.isFinite(ms) && ms > 0 ? VZ.dateLabel(VZ.ymd(new Date(ms))) : '날짜 미상';
+VZ.msLabel = ms => Number.isFinite(ms) && ms > 0 ? VZ.dateLabel(VZ.dayOfMs(ms)) : '날짜 미상';
 VZ.daysBetween = (a, b) => Math.round((VZ.parseYmd(b) - VZ.parseYmd(a)) / 86400000);
 VZ.relDay = s => { const n = VZ.daysBetween(VZ.today(), s); if (!Number.isFinite(n)) return ''; return n === 0 ? '오늘' : n === 1 ? '내일' : n === -1 ? '어제' : n > 0 ? n + '일 후' : -n + '일 전'; };
 VZ.dday = s => { const n = VZ.daysBetween(VZ.today(), s); return n === 0 ? 'D-DAY' : n > 0 ? 'D-' + n : 'D+' + -n; };
@@ -178,7 +183,13 @@ VZ.taskLessons = t => t.lessonIds || (t.lessonId ? [t.lessonId] : []);
 VZ.taskSongId = t => t.songId || VZ.taskLessons(t).map(id => db.lessons.find(l => l.id === id)?.songId).find(Boolean) || '';
 // Recording length is evidence, not performed practice time. Legacy stored minutes remain a fallback.
 VZ.practiceMinutes = p => window.VzipPracticeTime.actualMinutes(p);
-VZ.timeEntries = (_media = []) => window.VzipPracticeTime.entries(db.practices);
+// live(practices): one row per id, deleted ids left out — the one definition every time total and count uses.
+VZ.timeEntries = (_media = []) => window.VzipPracticeTime.entries(window.VzipPracticeTime.live(db));
+/** Practice count (D2): deduped practice records with at least 1 minute of actual practice. */
+VZ.practiceCount = rows => window.VzipPracticeTime.practiceCount(rows);
+/** One wording for a reference whose record is gone (display only; the reference itself is kept). */
+VZ.MISSING = Object.freeze({homework:'삭제된 숙제', lesson:'삭제된 레슨', song:'곡 미지정'});
+VZ.songName = id => VZ.songTitle(id) || VZ.MISSING.song;
 VZ.sumMinutes = entries => entries.reduce((a, e) => a + e.minutes, 0);
 VZ.addSong = (title, show = '') => {
   title = String(title || '').trim();

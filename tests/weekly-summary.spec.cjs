@@ -226,7 +226,7 @@ test('image and text export work offline and make no network request',async({pag
   await expect(s.locator('[data-ws-share-state]')).toHaveText('요약을 복사했어요.');
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain('VOCAL.zip 주간 요약');
-  expect(text).toContain('연습 시간 1시간 · 연습한 날 3/7일');
+  expect(text).toContain('연습 시간 1시간 · 연습 3회 · 연습한 날 3/7일'); // 연습 n회 added 2026-11-30 (D2 practice count)
   expect(text).toContain('[성장]');
   expect(text).toContain('This Is the Moment: 음정 정확도 좋아진 방향');
   await context.setOffline(false);

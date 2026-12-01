@@ -158,6 +158,13 @@ async function collect(page, monthKeys) {
 // (녹음 하나 분석 → a recording's screen, 소리 길 흔적 → 단계, 발성 정밀 리포트 · MR로 다시 분석 → 곡 분석, 귀와 숫자 →
 // 듣고 고르기) are gone from it, and 보관함 counts the kept monthly reports too now: the rows still there with the same
 // meaning must say what they said.
+// 시간·횟수·주 통일 (Phase 1, 2026-11-30), on purpose: 주간 요약 gained the 연습 n회 stat and its song rows count sessions with
+// at least 1 minute (owner decision D2; 보컬 트레이닝 "2분 · 3회" → "2분 · 0회": three 30-second 보이스 체크 rows). The day of a
+// timestamp-only recording now follows the person's time zone (settings.timeZone, else the device's — T1-12): the Korea
+// run is unchanged apart from the count; the UTC run dates b4 on 11/8 (its UTC day) instead of Korea's 11/9, which moved
+// the UTC 월별 comparison line, 주간 요약 weeks and 곡 카드 dates. Only those entries were retaken (head lines kept).
+// 연습한 날 · 연속 follow the count's rule (D2, the same day): a day needs a session of at least 1 minute — 주간 요약 11/9 – 15:
+// 연습한 날 4 → 2, 연속 6 → 4 (11/11 and 11/12 hold only a 30-second 보이스 체크).
 const LAB_KEPT = ['precision', 'basis'];
 const leaves = v => v == null || typeof v !== 'object' ? 1 : Object.values(v).reduce((n, x) => n + leaves(x), 0);
 for (const [zone, label] of [['Asia/Seoul', 'Korea time'], ['UTC', 'UTC']]) test.describe(label, () => {

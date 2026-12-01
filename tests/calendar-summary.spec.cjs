@@ -22,15 +22,20 @@ async function boot(page){
 // 기록 (rec1, 2026-11-27): the month summary is folded behind the header's chart button; the calendar opens as a week.
 const openSummary=async page=>{const chart=page.locator('#top [data-cal-chart]');await chart.click();await expect(chart).toHaveAttribute('aria-expanded','true');};
 const openMonth=async page=>{await page.locator('[data-cal-view]').click();await expect(page.locator('.rt-cal')).toHaveAttribute('data-view','month');};
+// 2026-11-30 (Phase 1, T1-14 · T1-16, owner decision D2): the big numbers are the home's — all practice minutes (the
+// 100-minute 트레이닝 row too) and records with at least 1 minute as 회; 곡 연습 time and 녹음 n개 are their own line
+// (before: 46분 · 6회 — song rows only, and a recording without its own record was one 회).
 test('one-line month totals and a clean song strip rotate the top five',async({page})=>{
  await boot(page);const card=page.locator('.calendar-summary');
  await expect(card).toHaveCount(0);await openSummary(page);
  // 곡 녹음 → 연습 시간: 'four' (song D, 1 minute, no time entered for D that day) counts as practice; 'free' does not (A has 30 minutes entered).
  await page.evaluate(()=>VZ.recordingTime?.run());
  await expect.poll(()=>page.evaluate(()=>VZ.db.practices.filter(p=>p.practiceTimeSource==='recording').map(p=>[p.songId,p.minutes]))).toEqual([['d',1]]);
- await expect(card.locator('[data-month-minutes]')).toHaveText('46분');
- // 'free' (song A) belongs to A's record that day (2026-11-23): shown under it, no 회 of its own — 6, not 7.
+ await expect(card.locator('[data-month-minutes]')).toHaveText('2시간 26분');
+ // p1 · b1–b3 · train · the automatic 1-minute row of D = 6; recordings are not 회 (their own line: 5).
  await expect(card.locator('[data-month-count]')).toHaveText('6회');
+ await expect(card.locator('[data-month-song-minutes]')).toHaveText('곡 연습 46분');
+ await expect(card.locator('[data-month-recordings]')).toHaveText('녹음 5개');
  await expect(card.locator('.cs-heading')).toHaveCSS('flex-wrap','nowrap');
  await expect(card.locator('.cs-spotlight')).toHaveAttribute('data-cs-song','a');
  await expect(card.locator('.cs-spotlight')).toHaveCSS('background-color','rgb(241, 237, 248)');
@@ -53,7 +58,8 @@ test('one-line month totals and a clean song strip rotate the top five',async({p
  expect((await card.boundingBox()).height).toBeLessThan(230);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.evaluate(date=>VZ.change(d=>{d.songs.push({id:'e',title:'노래 E'});d.practices.push({id:'e1',date,songId:'e',minutes:2});}),day);
- await expect(card.locator('[data-month-minutes]')).toHaveText('48분');
+ await expect(card.locator('[data-month-minutes]')).toHaveText('2시간 28분');
+ await expect(card.locator('[data-month-count]')).toHaveText('7회');
  await expect(card.locator('[data-cs-position], [data-cs-metric], .cs-ranking-head')).toHaveCount(0);
  await expect(card.locator('.cs-spotlight')).toHaveAttribute('data-cs-song','a');
  await page.mouse.move(0,0);await page.evaluate(()=>document.activeElement?.blur());
@@ -62,10 +68,10 @@ test('one-line month totals and a clean song strip rotate the top five',async({p
  await expect(card.locator('[data-month-minutes]')).toHaveText('2시간');
  await expect(card.locator('[data-month-count]')).toHaveText('1회');
  await page.getByRole('button',{name:'다음 달',exact:true}).click();await page.getByRole('button',{name:'다음 달',exact:true}).click();
- await expect(card).toContainText('이 달의 노래 연습 기록이 없어요.');
+ await expect(card).toContainText('이 달의 곡 연습 기록이 없어요.');
  await page.getByRole('button',{name:'오늘',exact:true}).click();
  await page.evaluate(date=>VZ.change(d=>d.practices.push({id:'added',date,songId:'b',minutes:13})),day);
- await expect(page.locator('[data-month-minutes]')).toHaveText('1시간 1분');
+ await expect(page.locator('[data-month-minutes]')).toHaveText('2시간 41분');
  // The chart button folds it away again.
  await page.locator('#top [data-cal-chart]').click();await expect(page.locator('[data-calendar-summary]')).toBeHidden();
 });
@@ -105,10 +111,11 @@ test('Actual practice time keeps calendar counts while using only entered minute
  await page.evaluate(()=>VZ.recordingTime?.run());
  await expect.poll(()=>page.evaluate(()=>VZ.db.practices.some(p=>p.practiceTimeSource==='recording'))).toBe(true);
  await openSummary(page);
- await expect(page.locator('[data-month-minutes]')).toHaveText('46분');
+ await expect(page.locator('[data-month-minutes]')).toHaveText('2시간 26분'); // all practice minutes (D2, 2026-11-30)
  await expect(page.locator('[data-month-count]')).toHaveText('6회');
  await page.evaluate(()=>VZ.change(d=>{d.practices.find(p=>p.id==='p1').manualMinutes=12;}));
- await expect(page.locator('[data-month-minutes]')).toHaveText('28분');
+ await expect(page.locator('[data-month-minutes]')).toHaveText('2시간 8분');
+ await expect(page.locator('[data-month-song-minutes]')).toHaveText('곡 연습 28분');
  await expect(page.locator('[data-month-count]')).toHaveText('6회');
  expect(await page.evaluate(()=>VZ.db.practices.find(p=>p.id==='p1').minutes)).toBe(30);
 });

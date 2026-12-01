@@ -5,6 +5,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../app/growth-dataset.js');
+// The day of a timestamp-only record follows the person's time zone (app/local-day.js, owner decision 2026-11-30):
+// this file's data is the owner's, read in Korea time.
+const LocalDay = require('../app/local-day.js');
+LocalDay.setZone('Asia/Seoul');
 const G = require('../app/growth-metrics-model.js');
 const {MEDIA, DB, v2} = require('./growth-characterization.fixture.cjs');
 // The analyser's own check, as the app passes it (app/analysis.js VZ.analysisReliable) — given to the module, never
@@ -149,8 +153,8 @@ test('pure and never stale: nothing is changed, and a new build reads the record
   assert.deepEqual(ids(ds.pick({room:true, training:true, video:false})), ids(ds.pick('songList')).filter(id => !['dc', 'dv'].includes(id)));   // the rule before part C
 });
 
-test('a recording without a recorded date is dated by the Korea day it was made, on every device (step 2, part B)', () => {
-  // 2026-11-08 16:30 UTC is Monday 01:30 in Korea: the 9th, whatever the device's time zone is.
+test('a recording without a recorded date is dated by the day it was made in the person\'s time zone (2026-11-30; before: always Korea)', () => {
+  // 2026-11-08 16:30 UTC is Monday 01:30 in Korea (the 9th) and Sunday 08:30 in Los Angeles (the 8th).
   const made = Date.parse('2026-11-08T16:30:00Z');
   assert.equal(D.dateOf({created:made}), '2026-11-09');
   assert.equal(D.koreaDay(Date.parse('2026-10-31T14:59:59Z')), '2026-10-31');           // 23:59 in Korea
@@ -158,11 +162,12 @@ test('a recording without a recorded date is dated by the Korea day it was made,
   assert.equal(D.dateOf({recordedDate:'2026-10-02', created:made}), '2026-10-02');      // the recorded date always wins
   assert.equal(D.dateOf({recordedDate:'', created:0}), ''); assert.equal(D.dateOf({}), ''); assert.equal(D.dateOf(null), '');
   assert.equal(D.dateOf({recordedDate:'어제', created:made}), '2026-11-09');
-  // The module's own default (no app functions): the same rule, so b4 has its Korea day and a8 has none.
   const ds = D.build(MEDIA, DB, {reliable});
   assert.equal(ds.row('b4').date, '2026-11-09'); assert.equal(ds.row('a8').date, ''); assert.equal(ds.row('a6').date, '2026-11-10');
-  // The answer does not depend on the process time zone.
-  const tz = process.env.TZ;
-  try { for (const zone of ['UTC', 'America/Los_Angeles', 'Asia/Seoul']) { process.env.TZ = zone; assert.equal(D.dateOf({created:made}), '2026-11-09', zone); } }
-  finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+  try {
+    LocalDay.setZone('America/Los_Angeles');
+    assert.equal(D.dateOf({created:made}), '2026-11-08');
+    assert.equal(D.dateOf({recordedDate:'2026-10-02', created:made}), '2026-10-02');    // a stored date never moves
+  } finally { LocalDay.setZone('Asia/Seoul'); }
+  assert.equal(D.dateOf({created:made}), '2026-11-09');
 });

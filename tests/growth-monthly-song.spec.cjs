@@ -3,6 +3,8 @@
 // (same song, same analysis version, 판정 보류 shown as such), a month without the song said as such, and no sideways
 // scroll at 390 px. Fake data only.
 const {test, expect} = require('@playwright/test');
+// The app counts days in the device's time zone (설정 › 시간대, default the device); this spec's months are Korea months.
+test.use({timezoneId:'Asia/Seoul', locale:'ko-KR'});
 require('./legacy-session-mode.cjs')(test);
 const KEY = 'vocal-zip_mvp_v1';
 const stub = `window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'ui-test-user',email:'test@example.invalid'}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{access_token:'t'}}})},

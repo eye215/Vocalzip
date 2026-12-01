@@ -26,7 +26,7 @@ const SHOWN_VERDICTS = 3, SHOWN_SONGS = 4;
 let state = null;   // {host, items, opts, precision: undefined (reading) | null (no store) | results, player, serial}
 const owner = () => window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local';
 const referenceOf = songId => { const r = V.song(songId)?.vocalRange; return r && Number.isFinite(r.highMidi) ? r : null; };
-const today = () => window.VzipGrowthDataset?.koreaDay?.(Date.now()) || V.today();
+const today = () => V.today(); // the person's time zone (app/local-day.js)
 /** A take with its second measurement with the MR removed (analysis.mrAlt) as `alt`, when the growth `ok` rule trusts it. */
 const withAlt = t => { const alt = t?.a?.mrAlt; return alt && V.growthDataset.ok?.({analysis:alt}) ? {...t, alt} : t; };
 function songsOf(items, practice = false) {

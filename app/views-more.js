@@ -134,7 +134,7 @@ VZ.route('library', {title:'내 곡', tab:'songs', noSettings:true, actions:() =
   document.querySelector('[data-imp]').onclick = () => { if (VZ.openImportHub) VZ.openImportHub(); else VZ.nav('#/import-hub'); };
   main.querySelector('[data-library-search]').onclick=()=>VZ.collectionSearch('전체 녹음 검색','제목·곡·메모 검색',lib.q,value=>{const input=main.querySelector('[data-q]');input.value=value;input.dispatchEvent(new Event('input'));});
   const libraryFilter=main.querySelector('[data-library-filter]');
-  libraryFilter.onclick=()=>{const kind=main.querySelector('[data-kind]'),song=main.querySelector('[data-song]'),ym=VZ.ymd(new Date()).slice(0,7),months=[...new Set(media.map(m=>(M.dateOf(m)||'').slice(0,7)).filter(Boolean))].sort().reverse(),monthLabel=lib.month===''?'전체 기간':lib.month==='this'?'이번 달':monthTitle(lib.month);VZ.sheet({title:'전체 녹음 필터',body:'<div class="vz-choice-list"><button type="button" class="vz-choice" data-filter-kind>파일 형식 <span>'+esc(kind.selectedOptions[0]?.text||'파일 형식 전체')+' ›</span></button><button type="button" class="vz-choice" data-filter-song>곡 <span>'+esc(song.selectedOptions[0]?.text||'곡 전체')+' ›</span></button><button type="button" class="vz-choice" data-filter-month>기간 <span>'+esc(monthLabel)+' ›</span></button><button type="button" class="vz-choice" data-filter-reset>필터 초기화</button></div>',onMount:(sheet,close)=>{
+  libraryFilter.onclick=()=>{const kind=main.querySelector('[data-kind]'),song=main.querySelector('[data-song]'),ym=VZ.today().slice(0,7),months=[...new Set(media.map(m=>(M.dateOf(m)||'').slice(0,7)).filter(Boolean))].sort().reverse(),monthLabel=lib.month===''?'전체 기간':lib.month==='this'?'이번 달':monthTitle(lib.month);VZ.sheet({title:'전체 녹음 필터',body:'<div class="vz-choice-list"><button type="button" class="vz-choice" data-filter-kind>파일 형식 <span>'+esc(kind.selectedOptions[0]?.text||'파일 형식 전체')+' ›</span></button><button type="button" class="vz-choice" data-filter-song>곡 <span>'+esc(song.selectedOptions[0]?.text||'곡 전체')+' ›</span></button><button type="button" class="vz-choice" data-filter-month>기간 <span>'+esc(monthLabel)+' ›</span></button><button type="button" class="vz-choice" data-filter-reset>필터 초기화</button></div>',onMount:(sheet,close)=>{
     sheet.querySelector('[data-filter-kind]').onclick=()=>{close();VZ.collectionChoice('파일 형식',[...kind.options].map(o=>[o.value,o.text]),kind.value,value=>{kind.value=value;kind.dispatchEvent(new Event('change'));});};
     sheet.querySelector('[data-filter-song]').onclick=()=>{close();VZ.collectionChoice('곡 선택',[...song.options].map(o=>[o.value,o.text]),song.value,value=>{song.value=value;song.dispatchEvent(new Event('change'));});};
     sheet.querySelector('[data-filter-month]').onclick=()=>{close();VZ.collectionChoice('기간 선택',[['','전체 기간'],['this','이번 달'],...months.filter(m=>m!==ym).map(m=>[m,monthTitle(m)])],lib.month,value=>{lib.month=value;M.stopAll();draw();});};
@@ -287,7 +287,7 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
   main.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { period = b.dataset.pd; VZ.render(); });
   const host = main.querySelector('[data-g]');
   const draw = media => {
-    const db = VZ.db, today = new Date(), t = VZ.today();
+    const db = VZ.db, t = VZ.today(), today = VZ.parseYmd(t); // today in the person's time zone
     const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
     const from = period === 'week' ? VZ.ymd(monday) : period === '28' ? VZ.ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27)) : '';
     const inP = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && (period === 'month' ? d.slice(0, 7) === growthMonth : (!from || d >= from)) && d <= t;
@@ -302,11 +302,13 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
     main.querySelector('[data-month-prev]').disabled = growthMonth <= '1900-01';
     main.querySelector('[data-month-next]').onclick = () => moveMonth(1);
     main.querySelector('[data-month-next]').disabled = growthMonth >= t.slice(0, 7);
-    const ps = db.practices.filter(p => inP(p.date) && !window.VzipRecordingTime?.retired?.(p)); // a retired automatic row is not a practice
+    // live(practices): one row per id, deleted rows out (the rows every time total reads);
+    // a retired automatic recording-time row is not a practice (hotfix 2026-11-30).
+    const ps = window.VzipPracticeTime.live(db).filter(p => inP(p.date) && !window.VzipRecordingTime?.retired?.(p)), count = VZ.practiceCount(ps);
     // Only performed practice time; file counts and file durations stay separate.
     const all = VZ.timeEntries(media), es = all.filter(e => inP(e.date));
     const total = VZ.sumMinutes(es), fileTotal = VZ.sumMinutes(es.filter(e => e.kind === 'recording'));
-    const days = new Set(es.map(e => e.date)).size;
+    const days = window.VzipPracticeTime.practiceDays(ps).length; // 연습한 날 (D2): a counted session that day
     // Recordings in the deleted list are not counted (as every 성장 screen counts them, VzipGrowthMonth.done).
     const goneMedia = new Set((db.deleted?.media || []).map(String));
     const recs = [...new Map(media.filter(m => !goneMedia.has(String(m.id)) && inP(M.dateOf(m))).map(m => [m.id, m])).values()];
@@ -351,7 +353,7 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
 
     }
     const cmax = Math.max(1, ...cols.map(c => c[1]));
-    const trend = db.practices.filter(p => p.rating > 0 && inP(p.date)).sort((a, b) => a.date.localeCompare(b.date)).slice(-14);
+    const trend = ps.filter(p => p.rating > 0).sort((a, b) => a.date.localeCompare(b.date)).slice(-14);
     const label = period === 'month' ? growthMonth.replace('-', '년 ') + '월' : {week:'이번 주', '28':'최근 28일', all:'전체'}[period];
     const previousChart = host.querySelector('[data-chart-scroll]');
     const previousScroll = previousChart && previousChart.scrollWidth > previousChart.clientWidth && previousChart.scrollLeft < previousChart.scrollWidth - previousChart.clientWidth - 2 ? previousChart.scrollLeft : undefined;
@@ -366,12 +368,12 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
     const didHtml = did ? '<div class="stats stats-mini" data-ps-done><div class="stat" data-ps-done-item="lessons"><b>' + did.lessons + '번</b><span>레슨</span></div>' +
       '<div class="stat" data-ps-done-item="points"><b>' + did.points.runs + '번</b><span>레슨 지적 체크' + (did.points.runs ? '<small>지켰어요 ' + did.points.kept + ' · 놓쳤어요 ' + did.points.missed + '</small>' : '') + '</span></div>' +
       '<div class="stat" data-ps-done-item="voice-check"><b>' + did.voiceCheckDays + '일</b><span>보이스 체크</span></div></div>' : '';
-    host.innerHTML = mix + '<div class="stat stat-hero"><span class="stat-label">' + label + ' 연습 시간</span><b>' + VZ.minutes(total) + '</b><span class="small muted">' + days + '일 연습' + (fileTotal ? '<span data-file-time> · 녹음·파일 ' + VZ.minutes(fileTotal) + ' 포함</span>' : '') + '</span>' + compare + '</div>' +
+    host.innerHTML = mix + '<div class="stat stat-hero"><span class="stat-label">' + label + ' 연습 시간</span><b>' + VZ.minutes(total) + '</b><span class="small muted"><span data-ps-count>연습 ' + count + '회</span> · ' + days + '일 연습' + (fileTotal ? '<span data-file-time> · 녹음·파일 ' + VZ.minutes(fileTotal) + ' 포함</span>' : '') + '</span>' + compare + '</div>' +
       '<div class="stats stats-mini"><div class="stat"><b>' + recs.length + '개</b><span>녹음</span></div><div class="stat"><b>' + doneTasks.length + '개</b><span>완료한 숙제</span></div><div class="stat"><b>' + (avg === '–' ? '–' : '★' + avg) + '</b><span>평균 만족도</span></div><div class="stat"><b>' + VZ.minutes(allTotal) + '</b><span>누적 연습 시간</span></div></div>' + didHtml +
       '<h2 class="sec">' + chartTitle + ' <span class="small muted" style="font-weight:500">단위: 분</span></h2>' + (period === 'all' ? '<div class="growth-chart-nav"><button type="button" class="btn sm secondary" data-chart-prev aria-label="이전 주 보기">←</button><span class="small muted">좌우로 밀어 모든 주 보기</span><button type="button" class="btn sm secondary" data-chart-next aria-label="다음 주 보기">→</button></div>' : '') + '<div class="card growth-week-chart"><div class="growth-chart-scroll" data-chart-scroll tabindex="0" role="region" aria-label="주별 연습 그래프"><div class="week" data-growth-chart style="grid-template-columns:repeat(' + cols.length + ',minmax(0,1fr));' + (period === 'all' ? 'min-width:' + Math.max(1, cols.length) * 48 + 'px' : '') + '">' + cols.map(([k, v, date, now]) => '<div title="' + esc((date ? date + ' 주 · ' : '') + VZ.minutes(v)) + '"' + (now ? ' class="today"' : '') + '><span style="font-size:10px">' + (v ? Math.round(v) : '') + '</span><span class="col' + (v ? '' : ' zero') + '" style="height:' + Math.max(3, Math.round(v / cmax * 80)) + 'px"></span>' + k + '</div>').join('') + '</div></div></div>' +
-      '<h2 class="sec">곡별 연습량</h2><div class="seg growth-song-metric" role="group" aria-label="곡별 연습량 기준"><button type="button" data-song-metric="minutes" aria-pressed="' + (songMetric === 'minutes') + '">분</button><button type="button" data-song-metric="files" aria-pressed="' + (songMetric === 'files') + '">횟수(파일 수)</button></div><p class="small muted">' + (songMetric === 'files' ? '저장된 음원 파일 1개를 1회로 계산해요. 레슨·연습에 연결된 파일도 한 번만 세어요.' : '직접 입력한 실제 연습 시간만 합산해요. 녹음·파일 길이는 자동으로 더하지 않아요.') + '</p>' + (songRows.length ? '<div class="card bars">' + songRows.map(([k, v], i) => '<' + (VZ.song(k) ? 'a href="#/song/' + encodeURIComponent(k) + '"' : 'div') + ' class="bar' + (i >= 8 && !songsOpen ? ' more-hidden' : '') + '" data-song-stat="' + esc(k) + '"><span class="ellipsis" title="' + esc(k === '__train' ? '보컬 트레이닝' : k === '__none' ? '곡 미지정' : VZ.songTitle(k) || '삭제된 곡') + '">' + esc(k === '__train' ? '보컬 트레이닝' : k === '__none' ? '곡 미지정' : VZ.songTitle(k) || '삭제된 곡') + '</span><span class="track"><span class="fill" style="width:' + Math.round(v / max * 100) + '%;display:block"></span></span><span>' + (songMetric === 'files' ? v + '회' : v < 0.5 ? '1분 미만' : VZ.minutes(v)) + '</span></' + (VZ.song(k) ? 'a' : 'div') + '>').join('') + (songRows.length > 8 ? '<button type="button" class="btn ghost sm block" data-songs-more>' + (songsOpen ? '접기' : '나머지 ' + (songRows.length - 8) + '곡 더 보기') + '</button>' : '') + '</div>' : VZ.empty('chart-bar', label + ' 연습 기록이 없어요.', '<button type="button" class="btn sm" data-log>연습 기록하기</button>')) +
+      '<h2 class="sec">곡별 연습량</h2><div class="seg growth-song-metric" role="group" aria-label="곡별 연습량 기준"><button type="button" data-song-metric="minutes" aria-pressed="' + (songMetric === 'minutes') + '">분</button><button type="button" data-song-metric="files" aria-pressed="' + (songMetric === 'files') + '">녹음 수</button></div><p class="small muted">' + (songMetric === 'files' ? '저장된 녹음 파일의 개수예요. 연습 횟수와는 따로 세요. 레슨·연습에 연결된 파일도 한 번만 세어요.' : '직접 입력한 실제 연습 시간만 합산해요. 녹음·파일 길이는 자동으로 더하지 않아요.') + '</p>' + (songRows.length ? '<div class="card bars">' + songRows.map(([k, v], i) => '<' + (VZ.song(k) ? 'a href="#/song/' + encodeURIComponent(k) + '"' : 'div') + ' class="bar' + (i >= 8 && !songsOpen ? ' more-hidden' : '') + '" data-song-stat="' + esc(k) + '"><span class="ellipsis" title="' + esc(k === '__train' ? '보컬 트레이닝' : k === '__none' ? '곡 미지정' : VZ.songName(k)) + '">' + esc(k === '__train' ? '보컬 트레이닝' : k === '__none' ? '곡 미지정' : VZ.songName(k)) + '</span><span class="track"><span class="fill" style="width:' + Math.round(v / max * 100) + '%;display:block"></span></span><span>' + (songMetric === 'files' ? v + '개' : v < 0.5 ? '1분 미만' : VZ.minutes(v)) + '</span></' + (VZ.song(k) ? 'a' : 'div') + '>').join('') + (songRows.length > 8 ? '<button type="button" class="btn ghost sm block" data-songs-more>' + (songsOpen ? '접기' : '나머지 ' + (songRows.length - 8) + '곡 더 보기') + '</button>' : '') + '</div>' : VZ.empty('chart-bar', label + ' 연습 기록이 없어요.', '<button type="button" class="btn sm" data-log>연습 기록하기</button>')) +
       '<h2 class="sec">만족도 추이 <span class="small muted" style="font-weight:500">연습 별점 · 최근 ' + trend.length + '개</span></h2>' + (trend.length >= 2 ? '<div class="card"><div class="week rating-trend" style="grid-template-columns:repeat(' + trend.length + ',minmax(0,1fr))">' + trend.map(p => '<div title="' + esc(p.date) + ' ★' + p.rating + '"><span class="rating-val">★' + p.rating + '</span><span class="col" style="height:' + p.rating * 14 + 'px"></span>' + Number(p.date.slice(5, 7)) + '/' + Number(p.date.slice(8)) + '</div>').join('') + '</div></div>' : '<p class="small muted" style="margin:0 4px">만족도를 기록한 연습이 2개 이상이면 추이를 보여 드려요.</p>') +
-      '<h2 class="sec">기록 요약</h2><div class="card small" style="display:grid;gap:6px">' + summary(ps, recs, doneTasks, label, es) + '</div>' +
+      '<h2 class="sec">기록 요약</h2><div class="card small" style="display:grid;gap:6px">' + summary(ps, recs, doneTasks, label, es, count) + '</div>' +
       '<div class="btn-row" style="margin-top:16px"><a class="btn secondary" href="#/vocal-lab"><i class="ph ph-waveform"></i>곡 분석</a><a class="btn secondary" href="#/library"><i class="ph ph-waveform"></i>전체 녹음</a></div>';
     const scroll = host.querySelector('[data-chart-scroll]');
     if (period === 'all') scroll.scrollLeft = previousScroll ?? scroll.scrollWidth;
@@ -381,11 +383,12 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
     host.querySelector('[data-songs-more]')?.addEventListener('click', () => { songsOpen = !songsOpen; draw(media); });
     host.querySelector('[data-log]')?.addEventListener('click', () => VZ.practiceSheet());
   };
-  function summary(ps, recs, tasks, label, es) {
+  function summary(ps, recs, tasks, label, es, count) {
     if (!ps.length && !recs.length) return '<span class="muted">' + label + ' 기록이 아직 없어요. 녹음하거나 연습을 기록하면 요약이 생겨요.</span>';
     const lines = [];
     const train = ps.filter(p => p.practiceMode === 'training').reduce((a, p) => a + VZ.practiceMinutes(p), 0), song = ps.filter(p => p.practiceMode !== 'training').reduce((a, p) => a + VZ.practiceMinutes(p), 0);
-    if (ps.length) lines.push(label + ' ' + ps.length + '번 연습했어요 (곡 연습 ' + VZ.minutes(song) + ', 트레이닝 ' + VZ.minutes(train) + ').');
+    // 연습 n회 = records with at least 1 minute (D2); shorter ones are listed but not counted.
+    if (ps.length) lines.push(label + ' ' + count + '번 연습했어요 (곡 연습 ' + VZ.minutes(song) + ', 트레이닝 ' + VZ.minutes(train) + ').');
 
     const top = [...es.reduce((m, e) => e.songId ? m.set(e.songId, (m.get(e.songId) || 0) + e.minutes) : m, new Map())].sort((a, b) => b[1] - a[1])[0];
     if (top && VZ.songTitle(top[0])) lines.push('가장 많이 연습한 곡은 “' + VZ.songTitle(top[0]) + '”이에요.');
@@ -401,11 +404,30 @@ VZ.route('practice-stats', {title:'연습 시간', back:true, tab:'growth', rend
 }});
 
 /* ---------- 설정 ---------- */
+/* 시간대 (owner decision 2026-11-30): which day "today" is, and where weeks and months start and end. Stored as the
+ * optional settings.timeZone (an IANA name); without it the device's zone is used. Stored dates of records never change. */
+const timeZoneLabel = () => { const L = window.VzipLocalDay, set = L?.valid(VZ.db.settings?.timeZone) ? VZ.db.settings.timeZone : ''; return set ? set : '기기 시간대 (' + (L?.deviceZone() || 'UTC') + ')'; };
+const timeZoneSheet = main => {
+  const L = window.VzipLocalDay; if (!L) return;
+  const current = L.valid(VZ.db.settings?.timeZone) ? VZ.db.settings.timeZone : '', device = L.deviceZone();
+  let zones = []; try { zones = Intl.supportedValuesOf?.('timeZone') || []; } catch { zones = []; }
+  zones = [...new Set([...zones, 'Asia/Seoul', 'UTC', device, ...(current ? [current] : [])])].filter(z => L.valid(z)).sort();
+  VZ.sheet({title:'시간대', body:'<form id="time-zone-form"><label class="field"><span>오늘·이번 주·이번 달을 이 시간대로 셀게요</span><select name="zone" data-time-zone-select><option value="">기기 시간대 (' + VZ.esc(device) + ')</option>' +
+    zones.map(z => '<option value="' + VZ.esc(z) + '"' + (z === current ? ' selected' : '') + '>' + VZ.esc(z) + '</option>').join('') + '</select></label><p class="small muted">이미 저장된 기록의 날짜는 바뀌지 않아요.</p></form>',
+    foot:'<button type="submit" form="time-zone-form" class="btn block">저장</button>', onMount:(el, close) => {
+      el.querySelector('form').onsubmit = e => { e.preventDefault(); const value = e.target.elements.namedItem('zone').value;
+        if (value && !L.valid(value)) return;
+        const ok = VZ.change(db => { db.settings ||= {}; if (value) db.settings.timeZone = value; else delete db.settings.timeZone; }, {silent:true});
+        if (!ok) return; close();
+        const sub = main.querySelector('[data-time-zone-label]'); if (sub) sub.textContent = timeZoneLabel();
+        VZ.softRender(); VZ.toast('시간대를 저장했어요.'); };
+    }});
+};
 VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true, render() {
   return '<div class="vz-settings">' +
     '<section class="vz-settings-account" aria-label="로그인 계정"><div class="vz-settings-cloud" data-cloud></div><span class="vz-sync-summary" data-sync-summary aria-hidden="true"></span></section>' +
     '<section class="vz-journey" aria-label="나의 노래 기록"><div class="vz-journey-content" data-journey><strong>기록을 불러오는 중이에요</strong></div></section>' +
-    '<section class="vz-settings-section" data-settings-group="practice"><h2>연습</h2><div class="list icons vz-settings-list"><button type="button" class="item" data-daily-target><i class="ph ph-clock"></i><span class="item-main"><span class="item-title">하루 연습 목표 시간</span><span class="item-sub">현재 '+ VZ.esc(VZ.db.settings?.dailyTargetMinutes ?? window.vzipCloudUserDailyTarget?.() ?? 30) +'분 · 언제든 바꿀 수 있어요</span></span><i class="ph ph-caret-right chev"></i></button><button type="button" class="item" data-cats><i class="ph ph-tag"></i><span class="item-main"><span class="item-title">트레이닝 항목</span><span class="item-sub">발성·호흡 연습 분류</span></span><i class="ph ph-caret-right chev"></i></button></div></section>' +
+    '<section class="vz-settings-section" data-settings-group="practice"><h2>연습</h2><div class="list icons vz-settings-list"><button type="button" class="item" data-daily-target><i class="ph ph-clock"></i><span class="item-main"><span class="item-title">하루 연습 목표 시간</span><span class="item-sub">현재 '+ VZ.esc(VZ.db.settings?.dailyTargetMinutes ?? window.vzipCloudUserDailyTarget?.() ?? 30) +'분 · 언제든 바꿀 수 있어요</span></span><i class="ph ph-caret-right chev"></i></button><button type="button" class="item" data-time-zone><i class="ph ph-globe"></i><span class="item-main"><span class="item-title">시간대</span><span class="item-sub" data-time-zone-label>' + VZ.esc(timeZoneLabel()) + '</span></span><i class="ph ph-caret-right chev"></i></button><button type="button" class="item" data-cats><i class="ph ph-tag"></i><span class="item-main"><span class="item-title">트레이닝 항목</span><span class="item-sub">발성·호흡 연습 분류</span></span><i class="ph ph-caret-right chev"></i></button></div></section>' +
     '<section class="vz-settings-section" data-settings-group="analysis"><h2>분석</h2><div class="list icons vz-settings-list" data-auto-analysis></div></section>' +
     '<section class="vz-settings-section" data-settings-group="files"><h2>파일·저장</h2><div class="list icons vz-settings-list"><a class="item" href="#/processing-log" data-file-status-link><i class="ph ph-files"></i><span class="item-main"><span class="item-title">처리 내역</span><span class="item-sub" data-file-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/storage"><i class="ph ph-hard-drives"></i><span class="item-main"><span class="item-title">저장 공간</span><span class="item-sub" data-storage-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/library-tidy" data-tidy-settings><i class="ph ph-broom"></i><span class="item-main"><span class="item-title">녹음 정리</span><span class="item-sub">짧은 것·소리 없는 것·같은 날 여러 번 · 골라서 지우기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="recover.html" data-recover><i class="ph ph-magnifying-glass"></i><span class="item-main"><span class="item-title">녹음 찾기 (이 기기)</span><span class="item-sub">기기에 남은 녹음을 모두 보고 파일로 저장 · 삭제 없음</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/data-export" data-export-link><i class="ph ph-download-simple"></i><span class="item-main"><span class="item-title">내 데이터 내보내기</span><span class="item-sub">기록 JSON·CSV와 녹음·악보 원본 파일 · 기록 불러오기</span></span><i class="ph ph-caret-right chev"></i></a>' + (VZ.goodnotesScores?.().length ? '<button type="button" class="item" data-clear-goodnotes><i class="ph ph-notebook"></i><span class="item-main"><span class="item-title">굿노트에서 가져온 악보 지우기</span><span class="item-sub">' + VZ.goodnotesScores().length + '개 · 직접 올린 PDF 악보는 그대로</span></span><i class="ph ph-caret-right chev"></i></button>' : '') + '</div></section>' +
     '<section class="vz-settings-section" data-settings-group="more"><h2>공유·점검</h2><div class="list icons vz-settings-list"><a class="item" href="#/shares" data-shares-link><i class="ph ph-link"></i><span class="item-main"><span class="item-title">공유 중인 링크</span><span class="item-sub">녹음 공유 링크 보기·끊기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/bt-test" data-bt-test-link><i class="ph ph-speaker-high"></i><span class="item-main"><span class="item-title">녹음 중 블루투스 시험</span><span class="item-sub">녹음할 때 소리가 어디서 나오는지 확인</span></span><i class="ph ph-caret-right chev"></i></a></div></section>' +
@@ -419,6 +441,7 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
       const sub=main.querySelector('[data-daily-target] .item-sub');if(sub)sub.textContent='현재 '+value+'분 · 언제든 바꿀 수 있어요';
       VZ.softRender();VZ.toast('하루 목표 시간을 저장했어요.');}};
   }});
+  main.querySelector('[data-time-zone]').onclick = () => timeZoneSheet(main);
   const journey = main.querySelector('[data-journey]');
   const drawJourney = media => {
     if (!journey.isConnected) return;

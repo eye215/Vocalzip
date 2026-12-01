@@ -1,14 +1,24 @@
 // 기록 탭 week strip / day line (app/record-week-model.js): pure, nothing written.
 const test=require('node:test'),assert=require('node:assert/strict');
 const W=require('../app/record-week-model.js');
-test('weeks run Sunday–Saturday and are named after their Wednesday',()=>{
- assert.deepEqual(W.weekDays('2026-11-04'),['2026-11-01','2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07']);
+// 2026-11-30 (Phase 1, T1-11, owner decision D2): weeks run Monday–Sunday, as on 오늘 and 성장 (before: Sunday–Saturday,
+// named after the Wednesday). A week is named after its Thursday, its middle day.
+test('weeks run Monday–Sunday and are named after their Thursday',()=>{
+ assert.deepEqual(W.weekDays('2026-11-04'),['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07','2026-11-08']);
+ assert.equal(W.weekStart('2026-11-08'),'2026-11-02'); // a Sunday ends its week
+ assert.equal(W.weekStart('2026-11-30'),'2026-11-30'); // a Monday starts one
  assert.equal(W.weekLabel('2026-11-04',2026),'11월 첫째 주');
  assert.equal(W.weekLabel('2026-11-27',2026),'11월 넷째 주');
- // Sep 27 – Oct 3: Wednesday is Sep 30 → September's fifth week; the next week is October's first.
- assert.equal(W.weekLabel('2026-10-02',2026),'9월 다섯째 주');
- assert.equal(W.weekLabel('2026-10-05',2026),'10월 첫째 주');
+ // Sep 28 – Oct 4: Thursday is Oct 1 → October's first week; Oct 5 – 11 is its second.
+ assert.equal(W.weekLabel('2026-10-02',2026),'10월 첫째 주');
+ assert.equal(W.weekLabel('2026-10-05',2026),'10월 둘째 주');
  assert.equal(W.weekLabel('2025-11-04',2026),'2025년 11월 첫째 주');
+ assert.equal(W.WEEK_DOW,'월화수목금토일');
+});
+test('the month grid starts on the Monday on or before the 1st and covers whole weeks',()=>{
+ const nov=W.monthDays('2026-11');assert.equal(nov[0],'2026-10-26');assert.equal(nov.at(-1),'2026-12-06');assert.equal(nov.length,42);
+ const feb=W.monthDays('2027-02');assert.equal(feb[0],'2027-02-01');assert.equal(feb.length,28); // Feb 2027 starts on a Monday
+ assert.equal(W.monthDays('2026-06')[0],'2026-06-01');
 });
 test('day title and moving by week or month',()=>{
  assert.equal(W.dayTitle('2026-11-04',2026),'11월 4일 수요일');

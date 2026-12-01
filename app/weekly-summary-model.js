@@ -1,4 +1,4 @@
-/* VOCAL.zip 주간 요약 — pure week model (Monday–Sunday, Korea time). Read-only: never changes db or media.
+/* VOCAL.zip 주간 요약 — pure week model (Monday–Sunday, in the person's time zone: app/local-day.js). Read-only: never changes db or media.
  * Practice time is the performed time of practice records only (app/practice-time-model.js): recording length is
  * never added, and a record saved twice (same id) counts once. Growth uses app/growth-metrics-model.js periodReport
  * (this week's takes vs earlier takes of the same song); the highest note (range) and passaggio are never judged.
@@ -8,9 +8,10 @@
  const api=factory(node?require('./practice-time-model.js'):root.VzipPracticeTime,
   node?require('./growth-metrics-model.js'):root.VzipGrowthMetrics,
   node?require('./goal-routines.js'):root.VzipGoalRoutines,
-  node?require('./growth-dataset.js'):root.VzipGrowthDataset);
+  node?require('./growth-dataset.js'):root.VzipGrowthDataset,
+  node?require('./local-day.js'):root.VzipLocalDay);
  if(node)module.exports=api;else root.VzipWeeklySummary=api;
-})(globalThis,(Time,G,R,D)=>{
+})(globalThis,(Time,G,R,D,L)=>{
 'use strict';
 const DAY=86400000,KST=9*3600000;
 const list=v=>Array.isArray(v)?v:[];
@@ -20,10 +21,13 @@ const isDate=s=>{
 };
 /** Calendar day in Korea (UTC+9, no DST) of a millisecond timestamp. */
 const kstDate=ms=>{const n=Number(ms);return ms!=null&&ms!==''&&Number.isFinite(n)&&n>0?new Date(n+KST).toISOString().slice(0,10):'';};
+/** The day of a timestamp in the person's time zone (settings, else device); Korea without app/local-day.js. */
+const localDate=ms=>L?L.dayOf(ms):kstDate(ms);
 const shift=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*DAY).toISOString().slice(0,10);
 const monday=d=>shift(d,-((new Date(Date.parse(d+'T00:00:00Z')).getUTCDay()+6)%7));
-/** A recording's day: its explicit recorded date wins, otherwise its creation time in Korea. */
-const mediaDate=m=>isDate(m?.recordedDate)?m.recordedDate:kstDate(m?.created);
+/** A recording's day: its stored recorded date wins (never recomputed), otherwise the day of its creation time in the
+ * person's time zone (display only). */
+const mediaDate=m=>isDate(m?.recordedDate)?m.recordedDate:localDate(m?.created);
 const live=(db,key)=>{const gone=new Set(list(db?.deleted?.[key]));return Time.records(db?.[key]).filter(r=>!gone.has(r.id));};
 const text=v=>String(v??'').replace(/\s+/g,' ').trim();
 const snippet=(v,n=80)=>{const t=text(v);return t.length>n?t.slice(0,n-1)+'…':t;};
@@ -67,7 +71,7 @@ function bounds(db,media,today){
  * (optional, tolerant).
  */
 function build(db={},media=[],options={}){
- const today=isDate(options.today)?options.today:kstDate(options.now??Date.now());
+ const today=isDate(options.today)?options.today:localDate(options.now??Date.now());
  const range=bounds(db,media,today);
  let start=monday(isDate(options.weekStart)?options.weekStart:today);
  if(start>range.last)start=range.last;
@@ -81,10 +85,13 @@ function build(db={},media=[],options={}){
  const totals=new Map();for(const e of entries)totals.set(e.date,(totals.get(e.date)||0)+e.minutes);
  const sumRange=(a,b)=>entries.filter(e=>e.date>=a&&e.date<=b).reduce((n,e)=>n+e.minutes,0);
  const days=Array.from({length:7},(_,i)=>{const date=shift(start,i);return {date,minutes:totals.get(date)||0,future:date>today,today:date===today};});
- const minutes=days.reduce((n,d)=>n+d.minutes,0),practisedDays=days.filter(d=>d.minutes>0).length;
- const prevMinutes=sumRange(prevStart,prevEnd),prevDays=new Set(entries.filter(e=>e.date>=prevStart&&e.date<=prevEnd).map(e=>e.date)).size;
- let cursor=days.slice().reverse().find(d=>d.minutes>0)?.date,streak=0;
- while(cursor&&(totals.get(cursor)||0)>0){streak++;cursor=shift(cursor,-1);}
+ // 연습한 날 and 연속 (D2): days with at least one counted session (>= 1 minute, deduped) — app/practice-time-model.js.
+ const practised=new Set(Time.practiceDays(practices.filter(p=>isDate(p.date)&&p.date<=today)));
+ for(const d of days)d.practiced=practised.has(d.date);
+ const minutes=days.reduce((n,d)=>n+d.minutes,0),practisedDays=days.filter(d=>d.practiced).length;
+ const prevMinutes=sumRange(prevStart,prevEnd),prevDays=[...practised].filter(d=>d>=prevStart&&d<=prevEnd).length;
+ let cursor=days.slice().reverse().find(d=>d.practiced)?.date,streak=0;
+ while(cursor&&practised.has(cursor)){streak++;cursor=shift(cursor,-1);}
  const plans=live(db,'practicePlans'),plan=(period,date)=>Time.number(plans.find(p=>p.id===period+':'+date&&p.period===period&&p.date===date)?.targetMinutes);
  let target=plan('week',start);
  if(target==null){const daily=days.map(d=>plan('day',d.date));if(daily.every(v=>v!=null))target=daily.reduce((a,b)=>a+b,0);}
@@ -92,11 +99,14 @@ function build(db={},media=[],options={}){
  for(const e of entries.filter(e=>inWeek(e.date))){
   const key=e.training?'training:':'song:'+(e.songId||'');
   const row=bySong.get(key)||{songId:e.training?'':e.songId||'',training:e.training,minutes:0,sessions:0};
-  row.minutes+=e.minutes;row.sessions++;bySong.set(key,row);
+  // sessions = practice count (D2): a record counts with at least 1 minute; shorter ones only add their minutes.
+  row.minutes+=e.minutes;if(Time.counts(e.ref))row.sessions++;bySong.set(key,row);
  }
  const topSongs=[...bySong.values()].sort((a,b)=>b.minutes-a.minutes||b.sessions-a.sessions||String(a.songId).localeCompare(String(b.songId))).slice(0,3)
-  .map(r=>({...r,title:r.training?'보컬 트레이닝':r.songId?songTitle(r.songId)||'삭제된 곡':'곡 미지정'}));
- const practice={minutes,days:practisedDays,streak,daysList:days,previous:{minutes:prevMinutes,days:prevDays},
+  .map(r=>({...r,title:r.training?'보컬 트레이닝':songTitle(r.songId)||'곡 미지정'}));
+ // 연습 n회 of the week (D2): live records with at least 1 minute, up to today (app/practice-time-model.js period).
+ const count=Time.period(db,{from:start,to:end,today}).count;
+ const practice={minutes,count,days:practisedDays,streak,daysList:days,previous:{minutes:prevMinutes,days:prevDays},
   delta:minutes-prevMinutes,target,ratio:target>0?Math.round(minutes/target*100):null,topSongs};
 
  /* 목표 */
@@ -126,7 +136,7 @@ function build(db={},media=[],options={}){
   // Recordings made this week that have an analysis. The analysis time (analysis.at) is not used: the server
   // re-analyses older recordings in bulk, and those are not this week's work.
   analyses:weekItems.filter(m=>m.analysis&&(m.analysis.v||m.analysis.metrics)).length,
-  newSongs:songs.filter(s=>inWeek(kstDate(s.created))).map(s=>({id:s.id,title:text(s.title)}))};
+  newSongs:songs.filter(s=>inWeek(localDate(s.created))).map(s=>({id:s.id,title:text(s.title)}))};
 
  /* 성장: this week's takes of a song vs its earlier takes; at most 3 songs */
  const reference=id=>{const r=songs.find(s=>s.id===id)?.vocalRange;return r&&Number.isFinite(r.highMidi)?r:null;};
@@ -136,7 +146,7 @@ function build(db={},media=[],options={}){
  const growthSongs=[...new Set(takes.filter(m=>inWeek(m.date)).map(m=>m.songId))];
  const reports=G&&options.growth!==false?growthSongs.map(songId=>{
   const before=takes.filter(t=>t.songId===songId&&t.date<start).map(takeOf),after=takes.filter(t=>t.songId===songId&&inWeek(t.date)).map(takeOf);
-  const title=songTitle(songId)||'삭제된 곡';
+  const title=songTitle(songId)||'곡 미지정';
   if(!before.length)return {songId,title,rank:0,lines:[],hold:'no-earlier',holdText:G.holdText('no-earlier')};
   const report=G.periodReport(before,after,{reference:reference(songId)});
   const rows=JUDGED.map(id=>report[id]).filter(Boolean),compared=rows.filter(x=>COMPARED.includes(x.state));
@@ -159,7 +169,7 @@ function build(db={},media=[],options={}){
   return {id:l.id,date:l.date,startTime:l.startTime||'',status:l.status||'done',songs:ids.map(id=>songTitle(id)).filter(Boolean),
    feedback:snippet(l.feedback||songFeedback||''),homework:assignments.filter(t=>taskLessons(t).includes(l.id)).map(t=>snippet(t.title,60))};
  });
- const newHomework=assignments.filter(t=>inWeek(kstDate(t.created))||taskLessons(t).some(id=>lessonIds.has(id))).map(t=>({id:t.id,title:snippet(t.title,60)}));
+ const newHomework=assignments.filter(t=>inWeek(localDate(t.created))||taskLessons(t).some(id=>lessonIds.has(id))).map(t=>({id:t.id,title:snippet(t.title,60)}));
 
  /* Optional sections: only when the data exists */
  const checks=weekItems.filter(m=>m.voiceCheck);
@@ -189,7 +199,7 @@ function lines(s){
  out.push({kind:'title',text:'VOCAL.zip 주간 요약'});
  out.push({kind:'meta',text:s.start.slice(0,4)+'년 '+rangeLabel(s)+(s.current?' (이번 주)':'')});
  out.push({kind:'head',text:'연습'});
- out.push({kind:'body',text:'연습 시간 '+minutesLabel(p.minutes)+' · 연습한 날 '+p.days+'/7일'+(p.streak>1?' · '+p.streak+'일 연속':'')});
+ out.push({kind:'body',text:'연습 시간 '+minutesLabel(p.minutes)+' · 연습 '+p.count+'회 · 연습한 날 '+p.days+'/7일'+(p.streak>1?' · '+p.streak+'일 연속':'')});
  out.push({kind:'body',text:'지난주 대비 '+(p.previous.minutes||p.minutes?signed(p.delta):'기록 없음')+(p.target>0?' · 주간 목표 '+minutesLabel(p.target)+'의 '+p.ratio+'%':' · 주간 목표 미설정')});
  for(const x of p.topSongs)out.push({kind:'item',text:x.title+' '+minutesLabel(x.minutes)+' ('+x.sessions+'회)'});
  out.push({kind:'head',text:'목표'});
@@ -213,5 +223,5 @@ function lines(s){
  return out;
 }
 const toText=s=>lines(s).map(l=>l.kind==='head'?'\n['+l.text+']':l.kind==='item'?'· '+l.text:l.text).join('\n').trim();
-return {VERSION:1,KST,kstDate,monday,shift,mediaDate,isDate,bounds,build,lines,toText,rangeLabel,minutesLabel,signed,CATEGORIES,practiceSetKey};
+return {VERSION:1,KST,kstDate,localDate,monday,shift,mediaDate,isDate,bounds,build,lines,toText,rangeLabel,minutesLabel,signed,CATEGORIES,practiceSetKey};
 });

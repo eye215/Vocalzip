@@ -1909,16 +1909,17 @@ test('Growth month filters, file-count units and every-week horizontal chart rem
   expect(weeks.width).toBeGreaterThan(weeks.card * .8);
   expect(Math.min(...weeks.cols)).toBeGreaterThanOrEqual(40);
   await expect(page.locator('[data-song-stat="s1"]')).toContainText('30분');
-  await page.getByRole('button',{name:'횟수(파일 수)',exact:true}).click();
-  await expect(page.locator('[data-song-stat="s1"]')).toContainText('2회');
-  await expect(page.locator('[data-song-stat="s2"]')).toContainText('1회');
+  // 2026-11-30 (D2): the file metric is 녹음 수 (n개) — a recording is not a practice 회 any more.
+  await page.getByRole('button',{name:'녹음 수',exact:true}).click();
+  await expect(page.locator('[data-song-stat="s1"]')).toContainText('2개');
+  await expect(page.locator('[data-song-stat="s2"]')).toContainText('1개');
   await page.getByRole('button',{name:'다음 달 통계',exact:true}).click();
   await expect(page.getByRole('combobox',{name:'조회 월'})).toHaveValue(current);
   await expect(page.locator('[data-song-stat="s1"]')).toHaveCount(0);
-  await expect(page.locator('[data-song-stat="s2"]')).toContainText('1회');
+  await expect(page.locator('[data-song-stat="s2"]')).toContainText('1개');
   await expect(page.getByRole('button',{name:'다음 달 통계',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'전체',exact:true}).click();
-  await expect(page.locator('[data-song-stat="s1"]')).toContainText('2회'); // practice records aren't file counts
+  await expect(page.locator('[data-song-stat="s1"]')).toContainText('2개'); // files are counted as 녹음 n개, never as practice 회 (D2)
   await expect(page.locator('[data-growth-chart]>div')).not.toHaveCount(8);
   const chart = await page.locator('[data-chart-scroll]').evaluate(el => ({count:el.firstElementChild.children.length,scroll:el.scrollLeft,width:el.clientWidth,total:el.scrollWidth,bottoms:[...el.firstElementChild.children].map(x=>Math.round(x.getBoundingClientRect().bottom))}));
   expect(chart.count).toBeGreaterThan(20);
@@ -2385,7 +2386,8 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   // v5 settings groups: each row sits in the one group it belongs to (docs/design/VOCALZIP_DESIGN_SYSTEM_V5_2026-11-20.md).
   const rows = async g => (await page.locator('[data-settings-group="' + g + '"] .item-title').allTextContents()).map(s => s.trim());
   // 노래 연습실 opens from 오늘 › 연습하기 only (one door for the things you do), not from 설정 too.
-  expect(await rows('practice')).toEqual(['하루 연습 목표 시간', '트레이닝 항목']);
+  // 시간대 (2026-11-30, owner decision T1-12): the one row that sets which day "today" is.
+  expect(await rows('practice')).toEqual(['하루 연습 목표 시간', '시간대', '트레이닝 항목']);
   await expect(page.locator('.vz-settings a[href="#/practice-room"]')).toHaveCount(0);
   expect((await rows('files')).filter(s => !s.startsWith('굿노트'))).toEqual(['처리 내역', '저장 공간', '녹음 정리', '녹음 찾기 (이 기기)', '내 데이터 내보내기']);
   expect(await rows('more')).toEqual(['공유 중인 링크', '녹음 중 블루투스 시험']);
@@ -3124,7 +3126,7 @@ test('Actual practice time excludes recording length across growth, calendar and
  await expect(page.locator('.stat').filter({hasText:'전체 연습 시간'})).toContainText('25분');
  await expect(page.locator('[data-file-time]')).toHaveCount(0);
  await page.locator('[data-song-metric="files"]').click();
- await expect(page.locator('[data-song-stat="s1"]')).toContainText('2회');
+ await expect(page.locator('[data-song-stat="s1"]')).toContainText('2개'); // 녹음 수 (D2, 2026-11-30)
  await page.goto('/#/song/s1');await expect(page.locator('[data-summary]')).toContainText('연습 25분');
  await page.goto('/#/calendar');await page.locator('#top [data-cal-chart]').click();await expect(page.locator('[data-month-minutes]')).toHaveText('25분');
  expect((await data(page)).practices[0]).toMatchObject({minutes:30,manualMinutes:25,mediaSeconds:300});

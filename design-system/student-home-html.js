@@ -448,7 +448,8 @@ export async function createFloatingHome(opts={}){
   for(const item of (week.days||[]).slice(0,7)){
    const day=dayPrototype.cloneNode(true),minutes=num(item.minutes),future=item.state==="future",planned=Number(item.targetMinutes)>0;
    const rate=planned?minutes/Number(item.targetMinutes)*100:item.ratio!=null&&Number.isFinite(Number(item.ratio))?Number(item.ratio):null;
-   const level=future?"future":minutes===0?"missed":rate==null||rate<100?"partial":rate<=120?"done":"exceeded";
+   // A day counts as practised with one session of at least 1 minute (D2; week.days[].practiced from the model).
+   const level=future?"future":minutes===0||item.practiced===false?"missed":rate==null||rate<100?"partial":rate<=120?"done":"exceeded";
    const weekday=item.date?new Date(item.date+"T12:00:00").getDay():-1;
    day.className=[item.today?"vz-today":"",weekday===6?"vz-saturday":"",weekday===0?"vz-sunday":""].filter(Boolean).join(" ");day.dataset.date=item.date||"";day.dataset.state=item.state||level;day.dataset.today=String(Boolean(item.today));
    const label=[item.date,(item.label||"")+"요일",item.today?"오늘":"",future?"예정":Math.round(minutes)+"분 연습",rate==null?"목표 미설정":(planned?"목표 "+Math.round(Number(item.targetMinutes))+"분, ":"")+"달성률 "+Math.round(rate)+"%",item.goalCount?(item.goalsComplete?"목표 모두 완료":"목표 "+item.goalCount+"개 중 미완료"):"목표 목록 미설정","일정 보기"].filter(Boolean).join(", ");
@@ -488,12 +489,14 @@ export async function createFloatingHome(opts={}){
   paintRing(num(t.minutes),dayTarget);
   const d=opts.today?new Date(opts.today+"T12:00:00"):new Date();
   dateLine.textContent=(d.getMonth()+1)+"월 "+d.getDate()+"일 "+"일월화수목금토"[d.getDay()]+"요일";
+  // A practised day (D2): some minutes and, when the model says so, a session of at least 1 minute (days[].practiced).
+  const practisedDay=x=>num(x.minutes)>0&&x.practiced!==false;
   // 연속: counted back from this week's latest practised day (it can reach into last week, then "이번 주" is not said).
-  const days=(week.days||[]).slice(0,7),on=days.map(x=>num(x.minutes)>0),streak=num(week.streak);
+  const days=(week.days||[]).slice(0,7),on=days.map(practisedDay),streak=num(week.streak);
   let inWeek=0;for(let i=on.lastIndexOf(true);i>=0&&on[i];i--)inWeek++;
   const lead=streak?(streak<=inWeek?"이번 주 ":""):"이번 주 ",strong=streak?"연속 "+streak+"일":on.filter(Boolean).length+"일",tail=streak?"":" 연습";
   stripText.replaceChildren(...[lead,el("b",strong),tail].filter(Boolean));weekStrip.dataset.streak=String(streak);
-  stripDots.replaceChildren(...days.map(x=>{const cell=el("span");cell.dataset.date=x.date||"";cell.dataset.practiced=String(num(x.minutes)>0);cell.dataset.today=String(!!x.today);cell.append(el("small",x.label||""),el("i"));return cell;}));
+  stripDots.replaceChildren(...days.map(x=>{const cell=el("span");cell.dataset.date=x.date||"";cell.dataset.practiced=String(practisedDay(x));cell.dataset.today=String(!!x.today);cell.append(el("small",x.label||""),el("i"));return cell;}));
   weekStrip.setAttribute("aria-label",(lead+strong+tail).trim()+", 이번 주 연습 "+duration(actual)+(target?", 목표 "+duration(target)+", 달성률 "+percent+"%":", 목표 없음")+", 자세히 보기");
  };
  host.updateWeek(opts.week||{});if(opts.thisWeek)host.updateThisWeek(opts.thisWeek);

@@ -5,6 +5,8 @@
 // still opening its own screen or leading into the new tabs, counts shown as they are (분석 전 is said, never a made-up
 // result). Fake data only.
 const {test, expect} = require('@playwright/test');
+// The app counts days in the device's time zone (설정 › 시간대, default the device); this spec's months are Korea months.
+test.use({timezoneId:'Asia/Seoul', locale:'ko-KR'});
 require('./legacy-session-mode.cjs')(test);
 const {period, openReport} = require('./growth-me-helpers.cjs');
 const KEY = 'vocal-zip_mvp_v1';

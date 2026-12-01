@@ -36,10 +36,10 @@ const markSeen=week=>{try{if(seen()<week)store()?.setItem(seenKey(),week);}catch
 const build=(items,weekStart,{practice=false,...extra}={})=>W.build(V.db,plain(items,practice),{weekStart,voiceCheckLines,...extra});
 
 /* ---------- home row ---------- */
-/** "지난주 요약" in the home summary rows: Monday to Wednesday (Korea time) after a week with any record, until opened. */
+/** "지난주 요약" in the home summary rows: Monday to Wednesday (the person's time zone) after a week with any record, until opened. */
 V.weeklySummaryHomeRow=()=>{
  try{
-  const today=W.kstDate(Date.now()),weekday=(new Date(Date.parse(today+'T00:00:00Z')).getUTCDay()+6)%7;
+  const today=V.today(),weekday=(new Date(Date.parse(today+'T00:00:00Z')).getUTCDay()+6)%7;
   if(weekday>2)return null;
   const last=W.shift(W.monday(today),-7);
   if(seen()>=last)return null;
@@ -63,7 +63,7 @@ function hero(s){
  const label='요일별 연습 시간: '+p.daysList.map((d,i)=>dayNames[i]+' '+W.minutesLabel(d.minutes)).join(', ');
  return '<section class="ws-card ws-hero" aria-label="연습 요약">'+
   '<div class="ws-hero-top"><div><span class="ws-label">연습 시간</span><strong class="ws-metric" data-ws-minutes>'+e(W.minutesLabel(p.minutes))+'</strong></div>'+
-  '<dl class="ws-stats"><div><dt>연습한 날</dt><dd data-ws-days>'+p.days+'<small>/7일</small></dd></div><div><dt>연속</dt><dd>'+p.streak+'<small>일</small></dd></div></dl></div>'+
+  '<dl class="ws-stats"><div><dt>연습</dt><dd data-ws-count>'+p.count+'<small>회</small></dd></div><div><dt>연습한 날</dt><dd data-ws-days>'+p.days+'<small>/7일</small></dd></div><div><dt>연속</dt><dd>'+p.streak+'<small>일</small></dd></div></dl></div>'+
   '<p class="ws-compare"><span>'+e(compare)+'</span><span>'+e(target)+'</span></p>'+
   (p.target>0?'<div class="ws-meter" role="meter" aria-label="주간 목표 달성률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.min(100,p.ratio)+'"><i style="width:'+Math.min(100,p.ratio)+'%"></i></div>':'')+
   '<ol class="ws-bars" role="img" aria-label="'+e(label)+'">'+bars+'</ol>'+

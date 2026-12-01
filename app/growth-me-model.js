@@ -11,8 +11,9 @@
  *                            average over the elapsed days for the small line, against the previous span's average
  *   condition(db, media, span) 목 상태: one dot a day (the 보이스 체크 self-rating 1–5 of that day, or checked without a
  *                            rating), the average rating and its word
- *   mix(db, takes, span)     이 달 연습 구성: 곡 (entered minutes, not 트레이닝) · 기본기 (entered 트레이닝 minutes) · 녹음 (the
- *                            length of the span's recordings) — each said as what it is
+ *   mix(db, takes, span)     이 달 연습 구성: 곡 (entered minutes, not 트레이닝) · 기본기 (entered 트레이닝 minutes); total = 곡 +
+ *                            기본기 only (the practice time every screen shows). 녹음 (the length of the span's recordings) is
+ *                            a reference beside it, never part of the total
  *   oneLine({better, worse, practice, kind, fallback}) 이 달 한마디: one or two short sentences from the measures that
  *                            changed and the practice change; the fallback (달라진 한 줄) when nothing moved
  *   stats(values, direction) 처음 · 평균 · 최고 (the best in the measure's own direction) · 개수
@@ -75,7 +76,9 @@ function practice(db={},span={},prev=null){
   const days=elapsed(span),rows=entries(db),byDay=new Map();
   for(const e of rows)byDay.set(e.date,(byDay.get(e.date)||0)+e.minutes);
   let sum=0;const line=days.map((d,i)=>{sum+=byDay.get(d)||0;return {date:d,minutes:byDay.get(d)||0,avg:sum/(i+1)};});
-  const total=sum,avg=days.length?total/days.length:0,practised=days.filter(d=>(byDay.get(d)||0)>0).length;
+  // 연습한 날 (D2): a day with at least one counted session (>= 1 minute, deduped) — app/practice-time-model.js practiceDays.
+  const T=time(),on=new Set(T?T.practiceDays(T.records(live(db,'practices'))):[]);
+  const total=sum,avg=days.length?total/days.length:0,practised=days.filter(d=>on.has(d)).length;
   let before=null;
   if(prev&&isDay(prev.from)&&isDay(prev.to)){const pd=daysOf(prev.from,prev.to);const t=pd.reduce((n,d)=>n+(byDay.get(d)||0),0);before={total:t,avg:pd.length?t/pd.length:0};}
   const delta=before?Math.round(avg)-Math.round(before.avg):null;
@@ -98,7 +101,8 @@ function mix(db={},takes=[],span={}){
   const days=new Set(elapsed(span));let song=0,basic=0,rec=0;
   for(const e of entries(db))if(days.has(e.date)){if(e.training)basic+=e.minutes;else song+=e.minutes;}
   for(const t of list(takes))if(days.has(t?.date)&&Number.isFinite(Number(t.seconds))&&Number(t.seconds)>0)rec+=Number(t.seconds)/60;
-  return {song,basic,rec,total:song+basic+rec};
+  // The total is practice minutes only (P4: a recording's length is never practice time); rec is a reference line.
+  return {song,basic,rec,total:song+basic};
 }
 /** 이/가 · 은/는 after a word: the first form after a final consonant. */
 function josa(word,withFinal,without){const c=String(word||'').trim().slice(-1).charCodeAt(0);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28?withFinal:without;}

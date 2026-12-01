@@ -204,6 +204,7 @@
 .gm-mix-bar span.on{color:#fff}
 .gm-mix-row>b{flex:none;min-width:72px;text-align:right;font-size:13px;line-height:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .gm-mix-note{margin:0;color:#7D8597;font-size:12px;line-height:18px}
+.gm-mix-ref{margin:0;color:#4B5563;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
 /* The rows */
 .gm-rows{min-width:0;padding:2px 16px}
 .gm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:12px 0;border:0;border-bottom:1px solid #F3EEFC;background:none;color:#101828;font:inherit;text-align:left;text-decoration:none;list-style:none;cursor:pointer}

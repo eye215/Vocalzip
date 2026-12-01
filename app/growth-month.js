@@ -31,7 +31,7 @@ const e = V.esc;
 const PRACTICE_KEY = 'vzip:growth-practice', SONG_KEY = 'vzip:monthly-growth-song';
 const load = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const save = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch {} };
-const todayOf = () => window.VzipGrowthDataset?.koreaDay?.(Date.now()) || V.today();
+const todayOf = () => V.today(); // the person's time zone (app/local-day.js)
 const PERIODS = [['week', '주'], ['month', '월'], ['all', '전체']];
 const WORDS = {
   week:{done:'이번 주에 한 것', then:'그 주에 한 것', compare:'그 주 기록', changes:'지난주와 비교', last:'지난주', step:'주'},
@@ -744,13 +744,16 @@ V.growthMixHtml = (items, span, title = '연습 구성') => {
   let x = null;
   try { x = ME.mix(V.db, (items || []).filter(m => m && !gone.has(String(m.id))).map(m => ({date:V.growthDataset.dateOf(m), seconds:m.durationSeconds})), span); } catch (error) { console.error(error); }
   const time = n => GM.minutesText(Math.round(n));
-  const bars = x && x.total > 0 ? [['song', '곡', x.song], ['basic', '기본기', x.basic], ['rec', '녹음한 길이', x.rec]].map(([key, label, n]) => {
+  // 합계 = 곡 + 기본기, the practice minutes every screen shows (P4). 녹음한 길이 is its own reference line, outside it.
+  const bars = x && x.total > 0 ? [['song', '곡', x.song], ['basic', '기본기', x.basic]].map(([key, label, n]) => {
     const pct = Math.round(n / x.total * 100);
-    return '<div class="gm-mix-row" data-gm-mix="' + key + '"><div class="gm-mix-bar"><i style="width:' + pct + '%"></i><span' + (pct >= 30 && key !== 'rec' ? ' class="on"' : '') + '>' + label + ' · ' + pct + '%</span></div><b>' + time(n) + '</b></div>';
-  }).join('') : '<p class="gm-empty" data-gm-mix-empty>이 기간에 적은 연습 시간이나 녹음이 아직 없어요.</p>';
+    return '<div class="gm-mix-row" data-gm-mix="' + key + '"><div class="gm-mix-bar"><i style="width:' + pct + '%"></i><span' + (pct >= 30 ? ' class="on"' : '') + '>' + label + ' · ' + pct + '%</span></div><b>' + time(n) + '</b></div>';
+  }).join('') : '';
+  const rec = x && x.rec > 0 ? '<p class="gm-mix-ref" data-gm-mix-ref>녹음한 길이 ' + time(x.rec) + ' (참고 · 합계에 넣지 않아요)</p>' : '';
+  const body = bars || rec ? bars + rec : '<p class="gm-empty" data-gm-mix-empty>이 기간에 적은 연습 시간이나 녹음이 아직 없어요.</p>';
   return '<section class="gm-card gm-mix" data-gm-section="mix" aria-labelledby="gm-mix-title"><header class="gm-card-head"><h2 id="gm-mix-title">' + e(title) + '</h2>' +
-    (x && x.total > 0 ? '<span data-gm-mix-total>합계 ' + time(x.total) + '</span>' : '') + '</header>' + bars +
-    '<p class="gm-mix-note">곡·기본기는 직접 적은 연습 시간, 녹음한 길이는 녹음 파일의 길이예요.</p></section>';
+    (x && x.total > 0 ? '<span data-gm-mix-total>합계 ' + time(x.total) + '</span>' : '') + '</header>' + body +
+    '<p class="gm-mix-note">곡·기본기는 직접 적은 연습 시간이에요. 녹음한 길이는 녹음 파일의 길이라 연습 시간에 더하지 않아요.</p></section>';
 };
 const here = () => document.querySelector('[data-growth-month]') && view?.host?.isConnected ? view : null;
 // A recording added or analysed meanwhile: everything again, at the same period.

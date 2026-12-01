@@ -79,7 +79,7 @@ const dayOf = m => window.VzipGrowthDataset?.dateOf(m) ?? M.dateOf(m);
 /* ---------- 곡: one verdict per song (성장 개편 안 B, phase 3) ---------- */
 // The 연습 녹음 포함 switch is ONE device setting for 이번 달 (app/growth-month.js), this list and 곡 하나 (app/vocal-lab.js).
 const PRACTICE_KEY = 'vzip:growth-practice';
-const todayOf = () => window.VzipGrowthDataset?.koreaDay?.(Date.now()) || V.today();
+const todayOf = () => V.today(); // the person's time zone (app/local-day.js)
 /** A song's verdict as every 성장 screen says it: the takes of VzipGrowthDataset.verdictRule({practice}) (through
  * app/growth-changes-ui.js songTakes, so a second measurement with the MR removed counts as it does there), judged by
  * app/growth-song-model.js. Nothing is stored. */
