@@ -519,3 +519,5 @@ body .score-ink-sheet.score-ink-compact .sheet-head [data-ink-other-scores]{flex
 .score-ink-memo-bar [data-ink-memo-paste]{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:44px;font-size:13px;padding:0 14px;border:1px solid #dfc7ff;border-radius:12px;background:#f5efff;color:var(--vz-color-accent,#7a32f5);font-weight:700;white-space:nowrap}
 .score-ink-memo-bar [data-ink-memo-paste] i{font-size:18px}
 .score-ink-memo-bar [data-ink-memo-paste][hidden]{display:none}
+/* 라이트화면: the score viewer opened from the dark recorder (app/score-ink.js lightTheme) reads in the light theme. */
+body.vz-record-mode>.sheet-back[data-vz-theme]{color-scheme:light;color:var(--vz-color-ink)}

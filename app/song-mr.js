@@ -140,6 +140,7 @@ const justAdded=new Set();
 /* options.reanalyze (the song page only): under the list, one quiet line that recordings are not measured again by
  * themselves when an MR is added, with the MR로 다시 분석 button (app/mr-reanalyze.js); it asks right after a file MR
  * was added here. */
+/** options.add: the MR 추가 sheet opens at once (MR 올리기 in the score viewer, app/score-audio.js). */
 V.renderSongMR=(host,song,options={})=>{
  const reanalyze=()=>{const slot=host.querySelector('[data-mr-reanalyze]');if(slot)V.mrReanalyze?.prompt(slot,song,{added:justAdded.has(song.id),onDone:()=>{justAdded.delete(song.id);reanalyze();}});};
  const draw=()=>{
@@ -202,6 +203,7 @@ V.renderSongMR=(host,song,options={})=>{
   }
  };
  draw();
+ if(options.add&&host.isConnected)add(song,kind=>{if(kind==='file')justAdded.add(song.id);draw();});
 };
 /* AR 레퍼런스 links (songs[].arLinks: {id, label, url}): a web address to listen to or watch, opened in the browser.
  * Each link has its own small sheet (add / edit) and a menu (수정 · 삭제), like the MR list above. */

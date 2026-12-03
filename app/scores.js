@@ -195,7 +195,8 @@ async function omrStates(host, list) {
   }
 }
 /** The complete PDF row opens the integrated viewer; secondary actions remain independent. */
-VZ.renderScores = (host, song) => {
+/** options.add: the PDF 올리기 sheet opens at once (악보 올리기 from the 🎲 룰렛, app/song-roulette.js). */
+VZ.renderScores = (host, song, options = {}) => {
  const draw=()=>{
   const list=scoresOf(song.id),keys=songKeys(song.id);
   if(list.length){
@@ -219,5 +220,6 @@ VZ.renderScores = (host, song) => {
   omrStates(host,list);
  };
  draw();
+ if(options.add)uploadSheet(song,draw);
 };
 })();
