@@ -1707,14 +1707,24 @@ VZ.openScoreInk=(songId,scoreId)=>{
   audioBar?.destroy()?.catch?.(()=>{});audioBar=null;measures?.destroy();measures=null;
   closed=true;memoEdit=null;visionController?.abort();clearTimeout(performanceTimer);clearTimeout(prepareTimer);prepareTask?.cancel();prepared.clear();closeThumbnails();clearSelection();invalidateExport();document.removeEventListener('fullscreenchange',nativeFullscreenChanged);if(document.fullscreenElement===el)document.exitFullscreen?.().catch(()=>{});controller.abort();resizeObserver?.disconnect();clearTimeout(resizeTimer);cancelAnimationFrame(frame);resetGestures();renderTask?.cancel();loadingTask?.destroy()?.catch?.(()=>{});doc?.destroy()?.catch?.(()=>{});
   if(canvas){canvas.width=0;canvas.height=0;}cleanupHook();window.removeEventListener('vzip:auth-changed',changed);window.removeEventListener('vzip:data-changed',changed);
+  lightWatch?.disconnect();lightWatch=null;
   if(VZ.scoreInkBeforeOutside===outside)delete VZ.scoreInkBeforeOutside;
   window.removeEventListener('beforeunload',unload);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('paste',pasteEvent);window.removeEventListener('online',uploadPictures);
   for(const p of pictures.values())if(p.url)URL.revokeObjectURL(p.url);pictures.clear();pictureNodes.clear();VZ.setGuard(null);
+ }
+ let lightWatch=null;
+ function lightTheme(){
+  if(!document.body.classList.contains('vz-record-mode'))return;
+  const mark=()=>{for(const back of document.querySelectorAll('body>.sheet-back:not([data-vz-theme])'))back.dataset.vzTheme='student';};
+  mark();lightWatch=new MutationObserver(mark);lightWatch.observe(document.body,{childList:true});
  }
  function unload(event){selectionEnd();finishStroke();memoEditEnd();if(pending){event.preventDefault();event.returnValue='';}}
  function hidden(){if(document.visibilityState==='hidden'){selectionEnd();finishStroke();memoEditEnd();}}
  sheet=VZ.sheet({title:VZ.songTitle?.(songId)||score.title||score.fileName||'악보',label:'악보 개인 필기',body,foot:'<button type="button" class="btn block" data-ink-done>완료</button>',onClose:cleanup,onMount:(node)=>{
   el=node;el.classList.add('score-ink-sheet');
+  // 라이트화면 (owner, 2026-12-03: "악보보기 한다고 하면 라이트화면쓰자"): opened from the dark recorder (body.vz-record-mode,
+  // 악보 보며 녹음), the viewer and the sheets it opens take the app's light student theme, as everywhere else.
+  lightTheme();
   // The recording bar asks the microphone outside the browser's fullscreen (app/score-audio.js micFront).
   VZ.scoreInkBeforeOutside=outside;
   // Quick samples sit below the whole toolbar, independent of fullscreen toolbar layout.

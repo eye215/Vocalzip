@@ -771,6 +771,12 @@ body .sheet-page #practice-log .vz-practice-same .chip{justify-self:start;min-he
 .vz-roulette.landed .vz-roulette-window span{color:#fff}
 .vz-roulette-result{margin:0;min-height:22px;text-align:center;font-weight:700;color:var(--accent,#7A32F5)}
 .vz-roulette-actions{display:grid;gap:8px}
+.vz-roulette-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.vz-roulette-more[hidden]{display:none}
+.vz-roulette-more>button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:0 12px;border:0;border-radius:14px;background:#F3ECFF;color:#6E3FD1;font:inherit;font-size:14px;line-height:20px;font-weight:700;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vz-roulette-more>button i{font-size:18px}
+.vz-roulette-more>button span{overflow:hidden;text-overflow:ellipsis}
+.vz-roulette-more>button:active{background:#E9DDFF}
 @keyframes vz-roulette-pop{0%{transform:scale(.94)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.vz-roulette.landed .vz-roulette-window{animation:none}}
 /* 녹음 정리 (app/library-tidy.js) */

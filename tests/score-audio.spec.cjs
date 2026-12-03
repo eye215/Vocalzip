@@ -147,11 +147,16 @@ test('a YouTube MR opens in place but cannot be recorded with; no MR leaves only
   await expect(bar.locator('iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/abcdefghijk/);
   await button(bar, '재생').click();
   await expect(bar.locator('iframe')).toHaveCount(0);
+  await expect(button(bar, 'MR 올리기')).toHaveCount(0);
   bar = await open(page, {tracks:[]});
-  await expect(button(bar, '재생')).toBeDisabled();
+  // No MR: 재생 has nothing to play, so its place takes the person to the song's MR upload (레퍼런스 탭 › MR 추가).
+  await expect(button(bar, '재생')).toHaveCount(0);
   await expect(button(bar, '재생+녹음')).toBeDisabled();
   await expect(button(bar, '녹음')).toBeEnabled();
   await expect(bar.locator('[data-score-audio-hint]')).toContainText('레퍼런스 탭');
+  await page.evaluate(() => { VZ.nav = h => window.__log.push('nav:' + h); });
+  await button(bar, 'MR 올리기').click();
+  expect(await log(page)).toContain('nav:#/song/s1?tab=ar&add=mr');
 });
 
 test('several MRs: a file MR is picked first and the choice switches the MR', async ({page}) => {

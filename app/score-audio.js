@@ -150,7 +150,9 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
       opts = p && (p.start || p.cuts) ? '<button type="button" class="score-audio-btn score-audio-opts" data-score-audio-opts aria-haspopup="dialog" aria-label="재생 옵션' + (says ? ': ' + esc(says) : '') + '" title="재생 옵션"' + (p.need ? ' data-need' : '') + ' data-lit="' + lit + '">' +
         '<i class="ph ph-sliders-horizontal" aria-hidden="true"></i>' + (!p.need && p.start?.short ? '<span>' + esc(p.start.short) + '</span>' : '') + '</button>' : '';
       html = select + '<div class="score-audio-row' + (opts ? ' has-opts' : '') + '">' +
-        pill('play', t?.kind === 'youtube' ? 'youtube-logo' : 'play', '재생', t && !s.busy ? '' : ' disabled') +
+        // No MR for the song: 재생 has nothing to play, so its place takes the person to the song's MR upload (owner,
+        // 2026-12-03: "악보화면에서 mr 없으면 mr 업로드 하는 쪽으로"). 녹음 works as before.
+        (list.length ? pill('play', t?.kind === 'youtube' ? 'youtube-logo' : 'play', '재생', t && !s.busy ? '' : ' disabled') : pill('mr-add', 'upload-simple', 'MR 올리기', VZ.song(songId) && !s.busy ? '' : ' disabled')) +
         pill('rec', 'microphone', '녹음', canRecord && !s.busy ? '' : ' disabled') +
         pill('mrrec', 'microphone-stage', '재생+녹음', canRecord && file && !s.busy ? '' : ' disabled') + opts + '</div>';
     }
@@ -171,6 +173,9 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     const preview = bar.querySelector('[data-score-audio-preview]');
     if (preview && s.take) { s.preview?.destroy?.(); s.preview = M.player(preview, {id:'score-take', name:'방금 녹음', type:s.take.res.type, blob:s.take.res.blob, durationSeconds:s.take.res.durationSeconds}, {}); }
     on('play', () => t?.kind === 'youtube' ? toggleYoutube(t) : playMr(t));
+    // The song's 레퍼런스 tab with its MR 추가 sheet open (app/views-main.js &add=mr). Leaving closes the viewer the usual
+    // way (unsaved handwriting asks first; a take not saved yet is kept, see destroy).
+    on('mr-add', () => { const to = '#/song/' + encodeURIComponent(songId) + '?tab=ar&add=mr'; if (VZ.nav) VZ.nav(to); else location.hash = to; });
     on('rec', () => startRecording(false));
     on('mrrec', () => startRecording(true));
     on('pause', pause);
@@ -185,7 +190,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     on('opts', () => { const p = planNow(), b = bar.querySelector('[data-score-audio-opts]'); if (p?.need) p.explain?.(b); else p?.open?.(b); });
     if (s.mode === 'mrrec') liveHint();
     else if (s.mode === 'idle' && t?.kind === 'youtube') hint('유튜브 MR은 재생만 돼요. 재생+녹음은 업로드한 MR 파일로 할 수 있어요.');
-    else if (s.mode === 'idle' && !t) hint('MR은 곡의 레퍼런스 탭에서 추가할 수 있어요.');
+    else if (s.mode === 'idle' && !t) hint('이 곡에 MR이 없어요. MR 올리기를 누르면 곡의 레퍼런스 탭에서 올릴 수 있어요.');
     else if (s.mode === 'idle' && !M?.canRecord?.()) hint('이 브라우저는 녹음을 지원하지 않아요.');
   }
   /** While a take runs with the MR: what it needs to know, and which cut stretches are being jumped over. */

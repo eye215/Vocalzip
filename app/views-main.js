@@ -505,6 +505,8 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
     (goal ? '<div class="vz-record-goal" data-record-goal><i class="ph ph-target" aria-hidden="true"></i><span class="vz-record-goal-text">목표: ' + esc(goal.title || '목표') + '</span><button type="button" class="icon-btn" data-goal-detach aria-label="목표 연결 빼기"><i class="ph ph-x" aria-hidden="true"></i></button></div>' : '') +
     '<button type="button" class="card flat item" data-pick-song><span class="avatar"><i class="ph ph-music-note"></i></span><span class="item-main"><span class="item-sub">연결 곡</span><span class="item-title" data-song-name>' + esc(VZ.songTitle(songId) || '곡 미지정') + '</span><span class="item-sub vz-record-song-meta" data-song-meta>' + esc(songMeta) + '</span></span><i class="ph ph-caret-down chev"></i></button>' +
     '<button type="button" class="vz-record-score" data-record-score hidden><i class="ph ph-music-notes" aria-hidden="true"></i><span>악보 보며 녹음</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+    // 휴대폰으로 녹음 (app/record-handoff.js; not on a phone): a song chosen here on the iPad is recorded on the phone.
+    '<div class="vz-record-handoff" data-record-handoff-slot hidden></div>' +
     '<section class="rec-stage" aria-label="녹음기" data-phase="idle"><h2 class="rec-heading">녹음 준비</h2><div class="rec-time" aria-live="off">0:00</div><div class="rec-wave-wrap"><div class="rec-wave-idle" aria-hidden="true"></div><canvas class="rec-wave" aria-hidden="true"></canvas></div>' +
     '<div class="rec-controls"><button type="button" class="rec-side" data-cancel disabled><i class="ph ph-x"></i>취소</button><div class="rec-primary"><button type="button" class="rec-main" data-main aria-label="녹음 시작"><i class="ph ph-microphone"></i></button></div><button type="button" class="rec-side" data-pause disabled><i class="ph ph-pause"></i><span>일시정지</span></button></div>' +
     '<div class="rec-status" role="status" data-status>버튼을 누르면 바로 녹음이 시작돼요.</div></section>' +
@@ -529,7 +531,15 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
   // nothing is being recorded here, so leaving never cuts a take.
   const scoreBtn = $('[data-record-score]');
   const scoresOf = id => (VZ.song(id)?.scores || []).filter(s => !s.deleted && s.r2Key);
-  const paintScore = () => { scoreBtn.hidden = !VZ.openScoreInk || !scoresOf(state.songId).length; scoreBtn.disabled = !!state.session; };
+  // 휴대폰으로 녹음 for the song set here (owner, 2026-12-03: the 🎲 룰렛 lands on the iPad, the iPhone records): not
+  // while a take runs here, and never on a phone (the button is empty there).
+  const handoff = $('[data-record-handoff-slot]');
+  const paintHandoff = () => {
+    const html = state.songId && VZ.song(state.songId) ? VZ.recordHandoffButton?.(state.songId) || '' : '';
+    if (handoff.dataset.song !== state.songId) { handoff.innerHTML = html; handoff.dataset.song = state.songId; }
+    handoff.hidden = !html || !!state.session;
+  };
+  const paintScore = () => { scoreBtn.hidden = !VZ.openScoreInk || !scoresOf(state.songId).length; scoreBtn.disabled = !!state.session; paintHandoff(); };
   scoreBtn.onclick = async () => {
     if (state.session) { VZ.toast('녹음을 마친 뒤 악보를 열 수 있어요.'); return; }
     const list = scoresOf(state.songId); if (!list.length) return;
@@ -546,6 +556,7 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
     stage.querySelector('.rec-heading').textContent=phase==='recording'?'녹음 중':phase==='paused'?'일시정지':'녹음 준비';
     picker.disabled=recording||phase==='review';
     scoreBtn.disabled=recording;
+    handoff.hidden=recording||!handoff.innerHTML;
     mainBtn.classList.toggle('recording', recording);
     mainBtn.innerHTML = recording ? '<i class="ph-fill ph-stop"></i>' : '<i class="ph ph-microphone"></i>';
     mainBtn.setAttribute('aria-label', recording ? '녹음 종료' : '녹음 시작');
@@ -855,6 +866,9 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
     const s = VZ.song(r.params[0]); if (!s) return;
     // The ?tab= of the address is read once (render): a reload or 뒤로 opens the song as usual afterwards.
     if (r.query?.has('tab')) { try { history.replaceState(history.state, '', '#/song/' + encodeURIComponent(s.id)); } catch {} }
+    // &add=score / &add=mr (with ?tab=scores / ?tab=ar): the tab opens with its upload sheet — 악보 올리기 from the 🎲 룰렛
+    // (app/song-roulette.js) and MR 올리기 from the score viewer (app/score-audio.js). Once, on arriving.
+    let adding = r.query?.get('add') || '';
     document.querySelector('.vz-collection-record')?.setAttribute('href','#/record?song='+encodeURIComponent(s.id));
     // `s` is the song as it was when this screen opened. Synced data replaces VZ.db, so anything shown or saved reads the
     // current song by id; for a song deleted on another device the screen says so instead of writing it back.
@@ -1007,7 +1021,8 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
         const current = VZ.song(s.id) || s;
         // MR files, AR links (each with its own sheet and menu: app/song-mr.js) and the original recording for note comparison.
         body.innerHTML = '<div data-song-mr></div><div data-song-ar-links></div><div data-song-ar-file></div>';
-        VZ.renderSongMR?.(body.querySelector('[data-song-mr]'),current,{reanalyze:true});
+        VZ.renderSongMR?.(body.querySelector('[data-song-mr]'),current,{reanalyze:true,add:adding === 'mr'});
+        if (adding === 'mr') adding = '';
         VZ.renderSongArLinks?.(body.querySelector('[data-song-ar-links]'),current);
         VZ.renderSongAr?.(body.querySelector('[data-song-ar-file]'),current);
         VZ.mediaSelection?.hideSongAction();
@@ -1016,7 +1031,8 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       if (songTab === 'scores') {
         // The score list keeps its own host; the reference range (악보 기준 음역) sits below it.
         body.innerHTML = '<div data-score-list></div><div data-vocal-range></div>';
-        if (VZ.renderScores) VZ.renderScores(body.querySelector('[data-score-list]'), VZ.song(s.id) || s);
+        if (VZ.renderScores) VZ.renderScores(body.querySelector('[data-score-list]'), VZ.song(s.id) || s, {add:adding === 'score'});
+        if (adding === 'score') adding = '';
         VZ.vocalRangeCard?.(body.querySelector('[data-vocal-range]'), VZ.song(s.id) || s);
       }
       else if (songTab === 'lyrics') {
