@@ -59,14 +59,14 @@ async function boot(page, value = seed(), {time = NOW, hash = '#/home'} = {}) {
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!window.VZ?.db && typeof window.VZ?.change === 'function' && !!window.VZ.levels && !!window.VZ.dailySet)).toBe(true);
 }
-/** A record with every state on the 단계 page: 음정 measured from the 1st (past 기준 맞추는 중, step 1 earned), 지속음 from
- * the 12th (9일째), 음역 not measured yet, the other five without an exercise; two badges; points from sets, records,
+/** A record with every state on the 단계 page: 음정 measured from the 1st (past 기준 맞추는 중, step 1 earned), 지속음 on
+ * the 19th and 20th only (2 of the 3 times of 기준 맞추는 중), 음역 not measured yet, the other five without an exercise; two badges; points from sets, records,
  * 보이스 체크 and a 레슨 지적 체크 today. */
 function rich() {
   const practices = [];
   for (let n = 1; n <= 20; n++) {
     if ([5, 9, 13].includes(n)) continue;
-    practices.push(setRow(day(n), {pitch:n % 4 === 0 ? 5 : n % 3 === 0 ? 3 : 4, sd:n >= 12 ? (n % 2 ? 16 : 11) : null, hold:6, range:null, left:n !== 20 && n % 7 === 0}));
+    practices.push(setRow(day(n), {pitch:n % 4 === 0 ? 5 : n % 3 === 0 ? 3 : 4, sd:n >= 19 ? (n % 2 ? 16 : 11) : null, hold:6, range:null, left:n !== 20 && n % 7 === 0}));
   }
   for (const n of [2, 6, 11, 17, 20]) practices.push({id:'voice-check:v' + n, date:day(n), minutes:.5, manualMinutes:.5, practiceTimeSource:'voice-check', practiceMode:'training', songId:'', voiceCheck:{v:1}, created:1});
   for (const n of [3, 8, 15, 20]) practices.push({id:'m' + n, date:day(n), minutes:25, manualMinutes:25, practiceTimeSource:'manual', practiceMode:'song', songId:'s1', created:2});

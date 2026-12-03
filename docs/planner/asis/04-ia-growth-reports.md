@@ -294,7 +294,7 @@ flowchart LR
 | 귀와 숫자 | 들어 본 평가와 숫자 움직임이 같은 쪽인지 | `ear-agreement-model.js build` | 사용 가능한 평가 3개 이상(`MIN_VERDICTS`) |
 | 정밀 리포트 비교 | 같은 엔진·과제·모음·환경·음량·clean·범위·음높이 ±100cent·음량 ±3이면 비교 | `precision-report-model.js compare` | 추세는 비교 가능한 날짜 3개 이상(`trend`) |
 | 큰 단계 Lv | 꾸준함 점수(세트 30, 시작 10, 기록 10, 보이스 체크 5, 곡 녹음 5, 지적 체크 10+…, 하루 60 상한) | `levels-model.js POINTS` | 도달한 최고 Lv는 내려가지 않음(저장) |
-| 기본기 단계 | 8영역(호흡·음정·지속음·소리 길·음역·고음·비브라토·리듬) × 5단계 | `levels-model.js SKILLS`, 세트 `measures[]` | 서로 다른 2일 충족(`RULES.days`), 첫 측정 후 14일은 "기준 맞추는 중", 유지 = 최근 14일 |
+| 기본기 단계 | 8영역(호흡·음정·지속음·소리 길·음역·고음·비브라토·리듬) × 5단계 | `levels-model.js SKILLS`, 세트 `measures[]` | 서로 다른 2일 충족(`RULES.days`), 처음 3번 잴 때까지는 "기준 맞추는 중"(`RULES.calibrationTimes`, 2026-12-03 전에는 첫 측정 후 14일), 유지 = 최근 14일 |
 | 로드맵(손볼 곳) | 최근 녹음 중앙값이 선을 넘은 영역, 없으면 기본기 초점 | `roadmap-model.js build`, `practice-tips.js` | 믿을 만한 녹음 3개 이상(`MIN_TAKES`), 최대 2개 |
 
 ### 5.3 연결 id

@@ -1,6 +1,6 @@
 // 기본기 단계 · 호흡 / 리듬 / 비브라토 (app/daily-measure-model.js → app/levels-model.js): what the three measuring
 // exercises of 오늘의 연습 read from the mic, checked on made-up signals (generated arrays: no audio, no person), and the
-// steps those numbers give in the levels table — 3 different days, 기준 맞추는 중 for 14 days, steps never taken away.
+// steps those numbers give in the levels table — 2 different days, 기준 맞추는 중 until measured 3 times, steps never taken away.
 const test = require('node:test'), assert = require('node:assert/strict');
 const M = require('../app/daily-measure-model.js'), L = require('../app/levels-model.js'), D = require('../app/daily-set-model.js'), VP = require('../app/voice-path-model.js');
 const day = n => L.shift('2026-11-01', n - 1);
@@ -262,17 +262,18 @@ test('비브라토 steps: appears at the end → 3 s regular → on the cue → 
 });
 
 /* ---------- the rules of 단계, with these numbers ---------- */
-test('2 different days, 기준 맞추는 중 for 14 days, steps never taken away — for the new areas too', () => {
+test('2 different days, 기준 맞추는 중 until measured 3 times, steps never taken away — for the new areas too', () => {
   const hiss = s => M.breathMeasure([{seconds:s, even:null}]);
   // 22 s on the 2nd (twice) and 5th: two different days are needed (RULES.days, 3 until 2026-11-30), the same day twice counts once.
   const rows = [{...setRow(day(2), [hiss(21)]), id:'practice-set:a'}, {...setRow(day(2), [hiss(23)]), id:'practice-set:b'}];
   let data = db(rows);
-  assert.equal(L.skill(data, 'breath', {today:day(2)}).state, 'calibrating');
-  assert.deepEqual(L.award(data, {today:day(20)}), []);                       // only one day
+  const a = L.skill(data, 'breath', {today:day(20)});
+  assert.deepEqual([a.state, a.times, a.timesLeft], ['calibrating', 2, 1]);   // measured twice: 기준 맞추는 중 (RULES.calibrationTimes 3)
+  assert.deepEqual(L.award(data, {today:day(20)}), []);                       // and only one day
+  // The 3rd time, 3 days later: 기준 맞추는 중 is over that day, and the two days give their steps (dated that day).
   data = db([...rows, setRow(day(5), [hiss(24)])]);
-  assert.deepEqual(L.award(data, {today:day(15)}), []);                       // still 기준 맞추는 중 (day 14 of 14)
   const won = L.award(data, {today:day(16)});
-  assert.deepEqual(won.map(x => [x.area, x.step, x.earned, x.days.map(d => d.date)]), [['breath', 1, day(16), [day(2), day(5)]], ['breath', 2, day(16), [day(2), day(5)]]]);
+  assert.deepEqual(won.map(x => [x.area, x.step, x.earned, x.days.map(d => d.date)]), [['breath', 1, day(5), [day(2), day(5)]], ['breath', 2, day(5), [day(2), day(5)]]]);
   assert.deepEqual(data.practicePlans.map(p => p.id), ['skill-step:breath:1', 'skill-step:breath:2']);
   // Later days that fall short take nothing away; "요즘도 유지 중" follows the last 14 days.
   for (let n = 16; n <= 40; n++) data.practices.push(setRow(day(n), [hiss(6)]));
@@ -280,6 +281,11 @@ test('2 different days, 기준 맞추는 중 for 14 days, steps never taken away
   assert.deepEqual([later.step, later.keeping], [2, false]);
   assert.deepEqual(L.award(data, {today:day(40)}), []);
   assert.equal(L.skill(data, 'breath', {today:day(40)}).recent[0].text, '가장 긴 스 6초');
+  // One 리듬 exercise writes a measure per round: that is still one time measured.
+  const rounds = [1, 2, 3].map(level => ({value:50, level, bpm:80, hit:95, extra:0, offset:0, method:'echo'}));
+  const rhythm = db([setRow(day(1), M.rhythmMeasures(rounds), 'rhythm-ta')]);
+  assert.equal(M.rhythmMeasures(rounds).length, 3);
+  assert.deepEqual(['state', 'times', 'timesLeft'].map(k => L.skill(rhythm, 'rhythm', {today:day(1)})[k]), ['calibrating', 1, 2]);
 });
 
 test('the words of a finished step (next step\'s line and the summary)', () => {

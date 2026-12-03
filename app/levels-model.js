@@ -11,17 +11,18 @@
  *        measures: [{area, kind?, value, unit, …fields of that measure}]
  *    and a step's criterion (SKILLS below) is a list of conditions on those fields. A step is earned when its
  *    criterion is met on RULES.days DIFFERENT days; an earned step is a stored row and is never removed. "요즘도 유지
- *    중" (met at least once in the last RULES.keepDays days) is derived each time. For the first RULES.calibrationDays
- *    days after an area's first measurement no step is awarded (기준 맞추는 중): the screen only says what the draft
- *    table would give. An area without a measuring exercise yet is listed as 준비 중; the day an exercise starts
+ *    중" (met at least once in the last RULES.keepDays days) is derived each time. Until an area has been measured
+ *    RULES.calibrationTimes times (finished exercises that measured it, on any days; 14 days from the first measurement
+ *    until 2026-12-03) no step is awarded (기준 맞추는 중): the screen only says what the draft table would give. An area without a measuring exercise yet is listed as 준비 중; the day an exercise starts
  *    writing measures for it, the same table applies with no change here.
  *    Guardrails: 음역 · 고음 count only notes held comfortably (RULES.comfortSeconds or longer, stable) — never a
  *    single highest or loudest note — and no step is given for volume.
  *
  * WHERE THINGS ARE KEPT — no new list, rows of practicePlans (synced, merged by id) with their own `kind`:
  *   {id:'level-state', kind:'level-state', v, level, reached:{[n]:date}, first:{[area]:date}, rangeBase?, updated}
- *        the highest 큰 단계 reached, the day each area was first measured (so the calibration window does not move
- *        when a record is deleted) and the first week's comfortable range (the 음역 baseline)
+ *        the highest 큰 단계 reached, the day each area was first measured (n일째; it does not move when a record is
+ *        deleted — 기준 맞추는 중 counts the times measured since 2026-12-03, not days from this one) and the first
+ *        week's comfortable range (the 음역 baseline)
  *   {id:'skill-step:<area>:<n>', kind:'skill-step', v, area, step, earned (date), days:[{date, value, unit}×RULES.days], created}
  *        one row per earned step, with the days that earned it (3 in the rows before 2026-11-30, 2 since)
  * 선생님 지적 배지 are read from the 레슨 지적 rows (scoreAnnotations kind 'score-point' with `retired`): nothing new. */
@@ -151,7 +152,7 @@ function level(db={},env={}){
  * 2. 기본기 단계
  *
  * ALL THRESHOLDS OF 기본기 ARE IN THIS ONE BLOCK (RULES and SKILLS).
- * THEY ARE A FIRST DRAFT, TO BE CALIBRATED: after the first two weeks of real measurements (기준 맞추는 중) the
+ * THEY ARE A FIRST DRAFT, TO BE CALIBRATED: after the first weeks of real measurements (기준 맞추는 중) the
  * numbers are to be moved so that the owner starts around step 2. Change numbers here only; the screens, the 기준표
  * and the tests of the rules read this table.
  *
@@ -171,7 +172,9 @@ const FAST_BPM=104;
 const RULES={
   days:2,            // a step needs its criterion on this many DIFFERENT days (3 until 2026-11-30: "기준 못 넘는 게 어려워")
   keepDays:14,       // 요즘도 유지 중: met at least once in the last this many days
-  calibrationDays:14,// 기준 맞추는 중: no step is awarded for this many days from an area's first measurement
+  calibrationTimes:3,// 기준 맞추는 중: no step is awarded until an area has been measured this many times — finished exercises
+                     // that measured it (a 리듬 exercise writes one measure per round: still one time), on any days
+                     // (14 days from the first measurement until 2026-12-03; owner: "3번하면 나오게")
   baselineDays:7,    // 음역: the comfortable range of the first this many days is "my start"
   comfortSeconds:2,  // 음역 · 고음: a note counts only when held this long, stable (inside the exercise's tolerance)
   recent:5           // how many recent values a screen lists
@@ -317,15 +320,17 @@ function fromHold(exercise,notes){
   }
   return out;
 }
-/** Every usable measure of the finished items of the sets up to `today`, oldest first: {…measure, date, at}. */
+/** Every usable measure of the finished items of the sets up to `today`, oldest first: {…measure, date, at, item}
+ * (`item`: which finished exercise wrote it, so the times an area was measured are counted per exercise, not per row). */
 function measurements(db={},{today=''}={}){
   const out=[];
   for(const p of live(db,'practices')){
     if(!isObj(p.dailySet)||!isDate(p.date)||(today&&p.date>today))continue;
-    for(const item of list(p.dailySet.items)){
-      if(!isObj(item)||item.state!=='done')continue;
-      for(const raw of list(item.measures)){const m=cleanMeasure(raw);if(m)out.push({...m,date:p.date,at:Number(p.created)||0,exercise:String(item.exercise||'')});}
-    }
+    list(p.dailySet.items).forEach((item,i)=>{
+      if(!isObj(item)||item.state!=='done')return;
+      const key=String(p.id??p.date+'@'+(Number(p.created)||0))+'#'+i;
+      for(const raw of list(item.measures)){const m=cleanMeasure(raw);if(m)out.push({...m,date:p.date,at:Number(p.created)||0,exercise:String(item.exercise||''),item:key});}
+    });
   }
   return out.sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at);
 }
@@ -359,7 +364,9 @@ function context(db={},env={}){
     return [...seen.values()];
   };
   const stepOf=id=>Math.max(0,...(earned.get(id)?.keys()||[]));
-  return {today,state:st,byArea,earned,first,base,fields,meets,daysMet,stepOf};
+  /** The times an area was measured (finished exercises that measured it), oldest first: [date]. */
+  const times=id=>{const seen=new Map();for(const m of byArea.get(id)||[])if(!seen.has(m.item))seen.set(m.item,m.date);return [...seen.values()];};
+  return {today,state:st,byArea,earned,first,base,fields,meets,daysMet,stepOf,times};
 }
 const RHYTHM_WORDS={1:'4분음표',2:'8분음표·쉼표',3:'셋잇단·당김음'};
 /** A measure in plain words. */
@@ -378,15 +385,15 @@ function valueText(a,m){
 /**
  * One area. {id, title, sub, line, unit, note, limit (what cannot be measured yet, said plainly), by (exercise ids that measure it now), soon,
  *   state: 'soon' (no measuring exercise yet) | 'ready' (can be measured, not yet) | 'calibrating' | 'step',
- *   first, day (n일째), daysLeft (of 기준 맞추는 중), estimate (what the draft table gives on the records so far),
+ *   first, day (n일째), times (finished exercises that measured it so far), timesLeft (of 기준 맞추는 중), estimate (what the draft table gives on the records so far),
  *   step (earned, 0–5), keeping (요즘도 유지 중; null without a step), earned:[{step, date, days}],
  *   next: {step, say, soon, count (different days met, at most RULES.days), need, days, due (met, awarded at the next
  *          finished set)} | null,
  *   recent:[{date, text}], steps:[{step, say, soon, state:'earned'|'next'|'later', date}], measured (days)}
  */
 function areaOf(c,a){
-  const ms=c.byArea.get(a.id)||[],first=c.first(a.id),step=c.stepOf(a.id),rows=c.earned.get(a.id)||new Map();
-  const day=first?dayNumber(c.today)-dayNumber(first)+1:0,calibrating=!!first&&step===0&&day<=RULES.calibrationDays;
+  const ms=c.byArea.get(a.id)||[],first=c.first(a.id),step=c.stepOf(a.id),rows=c.earned.get(a.id)||new Map(),times=c.times(a.id).length;
+  const day=first?dayNumber(c.today)-dayNumber(first)+1:0,calibrating=!!first&&step===0&&times<RULES.calibrationTimes;
   // "재는 연습 준비 중" for a step: its own exercise is still to come (and it was never met), or the area has none at all yet.
   const soonOf=(s,n)=>s.soon?(c.daysMet(a,n).length?'':s.soon):(!a.by.length&&!ms.length?a.soon||'':'');
   const dates=[...new Set(ms.map(m=>m.date))];
@@ -403,7 +410,7 @@ function areaOf(c,a){
   for(const raw of ms.slice().reverse()){const key=raw.date+'|'+(raw.kind||'');if(seen.has(key))continue;seen.add(key);recent.push({date:raw.date,text:valueText(a,c.fields(raw)),value:raw.value});if(recent.length>=RULES.recent)break;}
   return {id:a.id,title:a.title,sub:a.sub||'',line:a.line,how:a.how||'',unit:a.unit,note:a.note||'',limit:a.limit||'',by:a.by.slice(),soon:a.soon||'',
     state:step?'step':first?(calibrating?'calibrating':'step'):a.by.length?'ready':'soon',
-    first,day,daysLeft:calibrating?RULES.calibrationDays-day+1:0,estimate,step,keeping,measured:dates.length,
+    first,day,times,timesLeft:calibrating?RULES.calibrationTimes-times:0,estimate,step,keeping,measured:dates.length,
     earned:[...rows.values()].sort((x,y)=>x.step-y.step).map(r=>({step:r.step,date:isDate(r.earned)?r.earned:'',days:list(r.days)})),
     next,recent,
     steps:a.steps.map((s,i)=>({step:i+1,say:s.say,soon:soonOf(s,i+1),state:i<step?'earned':i===step?'next':'later',date:isDate(rows.get(i+1)?.earned)?rows.get(i+1).earned:''})),
@@ -508,14 +515,14 @@ function focus(db={},env={},{isOn=()=>true}={}){
 }
 /**
  * The steps that can be awarded now: [{area, title, step, earned, days}]. None while an area is in 기준 맞추는 중; a
- * step only after the one under it. Days measured during 기준 맞추는 중 count, so awarding starts by itself when the
- * window ends.
+ * step only after the one under it. Days measured during 기준 맞추는 중 count, so awarding starts by itself with the
+ * RULES.calibrationTimes-th time (a step met before then is dated that day).
  */
 function awardable(db={},env={}){
   const c=context(db,env),out=[];
   for(const a of SKILLS){
     const first=c.first(a.id);if(!first)continue;
-    const opens=shift(first,RULES.calibrationDays);if(c.today<opens)continue;
+    const opens=c.times(a.id)[RULES.calibrationTimes-1];if(!opens||c.today<opens)continue;
     for(let n=c.stepOf(a.id)+1;n<=STEPS;n++){
       const days=c.daysMet(a,n);if(days.length<RULES.days)break;
       const used=days.slice(0,RULES.days),last=used.at(-1).date;
@@ -586,10 +593,10 @@ function sheetText(db={},env={}){
   L.push('이름: '+LEVELS.map(x=>'Lv'+x.n+' '+x.name).join(' · '),'');
   L.push('■ 기본기 단계 — 오늘의 연습에서 목소리만으로 하는 연습으로 재요');
   L.push('규칙: 기준을 서로 다른 '+RULES.days+'일에 채우면 그 단계가 돼요. 한 번 된 단계는 내려가지 않아요.');
-  L.push('      최근 '+RULES.keepDays+'일 안에 한 번 더 채우면 "요즘도 유지 중"이에요. 처음 재고 '+RULES.calibrationDays+'일 동안은 기준 맞추는 중이라 단계를 정하지 않아요.');
+  L.push('      최근 '+RULES.keepDays+'일 안에 한 번 더 채우면 "요즘도 유지 중"이에요. 처음 '+RULES.calibrationTimes+'번 잴 때까지는 기준 맞추는 중이라 단계를 정하지 않아요.');
   L.push('      음역·고음은 편하게 '+RULES.comfortSeconds+'초 넘게 유지한 음만 세요 (가장 높은 한 음, 큰 소리는 세지 않아요). 소리 크기로 주는 단계는 없어요.','');
   for(const a of areas){
-    const now=a.state==='soon'?'재는 연습을 준비 중':a.state==='ready'?'아직 재지 않았어요':a.state==='calibrating'?'기준 맞추는 중 · '+a.day+'일째'+(a.estimate?' · 지금 기록으로는 '+a.estimate+'단계쯤':''):
+    const now=a.state==='soon'?'재는 연습을 준비 중':a.state==='ready'?'아직 재지 않았어요':a.state==='calibrating'?'기준 맞추는 중 · '+a.times+'/'+RULES.calibrationTimes+'번'+(a.estimate?' · 지금 기록으로는 '+a.estimate+'단계쯤':''):
       (a.step?a.step+'단계'+(a.keeping?' · 요즘도 유지 중':''):'아직 1단계 전');
     L.push('['+a.title+(a.sub?'('+a.sub+')':'')+'] '+now);
     for(const s of a.steps)L.push('  '+s.step+'단계: '+s.say+(s.state==='earned'?'  ✓'+(s.date?' '+s.date:''):'')+(s.soon?'  (재는 연습 준비 중)':''));
