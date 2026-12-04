@@ -120,11 +120,11 @@ function tile(a,rm){
   let big,small,ghost=0;
   if(a.state==='step'){big='<strong>'+a.step+' / '+L.STEPS+'<small>단계</small></strong>';
     small=a.next?.due?'다음 연습을 마치면 '+a.next.step+'단계':a.step?(a.keeping?'요즘도 유지 중':'최근 '+L.RULES.keepDays+'일엔 기록이 없어요'):'아직 1단계 전이에요';}
-  else if(a.state==='calibrating'){big='<strong class="is-word">기준 맞추는 중</strong>';small=a.day+'일째'+(a.estimate?' · 지금은 '+a.estimate+'단계쯤':'');ghost=a.estimate;}
+  else if(a.state==='calibrating'){big='<strong class="is-word">기준 맞추는 중</strong>';small=a.times+'/'+L.RULES.calibrationTimes+'번 쟀어요'+(a.estimate?' · 지금은 '+a.estimate+'단계쯤':'');ghost=a.estimate;}
   // Not measured yet: one quiet word (UI 정리 2차) — the card's line above already says where it is measured.
   else if(a.state==='ready'){big='<strong class="is-word">아직</strong>';small='';}
   else{big='<strong class="is-word">준비 중</strong>';small='재는 연습을 준비 중이에요';}
-  const said=a.state==='step'?a.step+'단계'+(a.keeping?', 요즘도 유지 중':''):a.state==='calibrating'?'기준 맞추는 중 '+a.day+'일째':a.state==='ready'?'아직 재지 않았어요':'재는 연습을 준비 중이에요';
+  const said=a.state==='step'?a.step+'단계'+(a.keeping?', 요즘도 유지 중':''):a.state==='calibrating'?'기준 맞추는 중, '+L.RULES.calibrationTimes+'번 중 '+a.times+'번 쟀어요':a.state==='ready'?'아직 재지 않았어요':'재는 연습을 준비 중이에요';
   // 내 로드맵's word for the area, when the recordings say something about it (손볼 곳 · 괜찮아요).
   const rs=rm?.state||'',word=['fix','ok'].includes(rs)?RM_WORD()[rs]:'';
   return '<li><a class="lv-tile" href="#/levels/'+a.id+'" data-area="'+a.id+'" data-state="'+a.state+'"'+(rs?' data-rm-area="'+esc(a.id)+'" data-rm-state="'+esc(rs)+'"':'')+(a.keeping?' data-keeping':'')+
@@ -218,9 +218,9 @@ function areaHtml(a){
     if(a.state==='step')return '<p class="lv-state" data-lv-state>'+(a.step?'<strong>'+a.step+'단계</strong>예요':'아직 <strong>1단계 전</strong>이에요')+'</p>'+
       (a.step?'<p class="lv-keepline" data-lv-keeping="'+(a.keeping?'yes':'no')+'">'+(a.keeping?'<i class="ph ph-check-circle" aria-hidden="true"></i>요즘도 유지 중 · 최근 '+L.RULES.keepDays+'일 안에 이 기준을 채웠어요':
         '최근 '+L.RULES.keepDays+'일 안에는 이 기준을 채운 기록이 없어요. 단계는 그대로예요.')+'</p>':'');
-    if(a.state==='calibrating')return '<p class="lv-state" data-lv-state><strong>기준 맞추는 중</strong> · '+a.day+'일째</p>'+
+    if(a.state==='calibrating')return '<p class="lv-state" data-lv-state><strong>기준 맞추는 중</strong> · '+a.times+'/'+L.RULES.calibrationTimes+'번 쟀어요</p>'+
       '<p class="lv-estimate" data-lv-estimate>'+(a.estimate?'지금 기록으로는 '+a.estimate+'단계쯤이에요':'지금 기록으로는 아직 1단계 전이에요')+'</p>'+
-      '<p class="lv-note">처음 '+L.RULES.calibrationDays+'일 동안은 재기만 하고 단계는 정하지 않아요. '+a.daysLeft+'일 뒤부터 단계가 정해져요.</p>';
+      '<p class="lv-note">처음 '+L.RULES.calibrationTimes+'번은 재기만 하고 단계는 정하지 않아요. '+a.timesLeft+'번 더 재면 단계가 정해져요.</p>';
     if(a.state==='ready')return '<p class="lv-state" data-lv-state>아직 재지 않았어요</p><p class="lv-note">오늘의 연습에서 아래 연습을 '+(exerciseNames(a).some(e=>e.mic&&!e.timed)?'마이크를 켜고 ':'')+'하면 재기 시작해요.</p>';
     return '<p class="lv-state" data-lv-state>재는 연습을 준비 중이에요</p><p class="lv-note">준비 중인 연습 · '+esc(a.soon)+'</p>';
   })();

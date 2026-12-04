@@ -274,12 +274,12 @@ test('“스~” 길게 with the mic: asked once, the stopwatch times it, the mi
   expect(Object.keys(all).filter(k => /measure|level|skill|breath/i.test(k) && k !== 'skillRatings')).toEqual([]);
   expect(all.skillRatings ?? []).toEqual([]);
   expect(JSON.stringify(all)).not.toMatch(/blob|audio\/|\.wav|\.m4a/);                   // no audio kept
-  // 단계: 호흡 is measured now — 기준 맞추는 중, day 1, the draft table gives step 2.
+  // 단계: 호흡 is measured now — 기준 맞추는 중, 1 of the 3 times, the draft table gives step 2.
   await page.clock.resume();
   await to(page, '#/levels');
   await expect(host(page).locator('[data-lv-skills] .lv-basis')).toContainText('호흡은 시간은 타이머로, 세기는 마이크가 들릴 때 재요');
   await expect(tile(page, 'breath')).toHaveAttribute('data-state', 'calibrating');
-  await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 2단계쯤');
+  await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('1/3번 쟀어요 · 지금은 2단계쯤');
   await tile(page, 'breath').click();
   await expect(host(page).locator('[data-lv-recent] li').first()).toContainText(/가장 긴 스 2\d(\.\d)?초 · 세기 흔들림/);
   await expect(host(page).locator('[data-lv-exercise] li')).toHaveText(['“스~” 길게호흡 · 마이크 없이도 시간은 재요']);
@@ -422,7 +422,7 @@ test('“타” 따라 하기: listen a bar, say it back; onsets ±20 ms around 
   await page.clock.resume();
   await to(page, '#/levels');
   await expect(tile(page, 'rhythm')).toHaveAttribute('data-state', 'calibrating');
-  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 3단계쯤');
+  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('1/3번 쟀어요 · 지금은 3단계쯤');   // one exercise of several rounds is one time
 });
 
 test('“타” 따라 하기: 잘 맞췄어요 after a round follows the next 리듬 step (0단계 → 1단계: 0.12초 · 70 %)', async ({page}) => {
@@ -500,13 +500,13 @@ test('롱톤 비브라토: straight for 4 s, vibrato on the cue at two pitches �
   await page.clock.resume();
   await to(page, '#/levels');
   await expect(tile(page, 'vibrato')).toHaveAttribute('data-state', 'calibrating');
-  await expect(tile(page, 'vibrato').locator('[data-tile-sub]')).toHaveText('1일째 · 지금은 4단계쯤');
+  await expect(tile(page, 'vibrato').locator('[data-tile-sub]')).toHaveText('1/3번 쟀어요 · 지금은 4단계쯤');
 });
 
 test('2 different days: today\'s hiss is the second day of 호흡 1단계 — kept and told once after saving; two runs on one day count once', async ({page}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width:390, height:844});
-  // 호흡 measured since the 1st (기준 맞추는 중 is over): 6 s on the 1st (under 8 s), and twice on the 3rd (7 s, 9 s) — one day.
+  // 호흡 measured 3 times (기준 맞추는 중 is over): 6 s on the 1st (under 8 s), and twice on the 3rd (7 s, 9 s) — one day.
   const hiss = s => [{area:'breath', kind:'hiss', value:s, unit:'초', tries:2}];
   await boot(page, seed({practicePlans:[prefs('hiss')], practices:[runRow(day(1), 'breath-hiss', hiss(6)), runRow(day(3), 'breath-hiss', hiss(7), 'a'), runRow(day(3), 'breath-hiss', hiss(9), 'b')]}));
   expect(L.skill(await db(page), 'breath', {today:TODAY}).next).toEqual(expect.objectContaining({step:1, count:1, due:false}));
@@ -580,7 +580,7 @@ test('“스~” 길게 without the mic (마이크 없이 타이머로 하기): 
 
 test('단계: 호흡 · 비브라토 · 리듬 show their real state, the area page says the exercise and the next criterion; no sideways scroll at 390 and 820', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
-  // 호흡 measured for 3 days from the 1st (1단계 kept), 리듬 since the 15th (기준 맞추는 중), 비브라토 not yet.
+  // 호흡 measured for 3 days from the 1st (1단계 kept), 리듬 twice, two rounds each (2 of the 3 times: 기준 맞추는 중), 비브라토 not yet.
   const hiss = s => [{area:'breath', kind:'hiss', value:s, unit:'초', even:2.6, evenSeconds:s, tries:2}];
   const rhythm = v => [{area:'rhythm', kind:'rhythm', value:v, unit:'ms', level:1, bpm:80, hit:94, extra:0, offset:140, method:'median'}, {area:'rhythm', kind:'rhythm', value:v + 12, unit:'ms', level:2, bpm:80, hit:85, extra:1, offset:150, method:'median'}];
   const value = seed({practices:[runRow(day(1), 'breath-hiss', hiss(14)), runRow(day(2), 'breath-hiss', hiss(15)), runRow(day(4), 'breath-hiss', hiss(17)), runRow(day(18), 'breath-hiss', hiss(19)),
@@ -593,7 +593,7 @@ test('단계: 호흡 · 비브라토 · 리듬 show their real state, the area p
   // 15 s (2단계 since 2026-11-30) met on the 2nd, 4th and 18th: due — given at the next finished set (the kept 1단계 stays).
   await expect(tile(page, 'breath').locator('[data-tile-sub]')).toHaveText('다음 연습을 마치면 2단계');
   await expect(tile(page, 'rhythm').locator('strong')).toHaveText('기준 맞추는 중');
-  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('6일째 · 지금은 2단계쯤');   // eighths at 59–64 ms: within 90 ms since 2026-11-30
+  await expect(tile(page, 'rhythm').locator('[data-tile-sub]')).toHaveText('2/3번 쟀어요 · 지금은 2단계쯤');   // eighths at 59–64 ms: within 90 ms since 2026-11-30
   await expect(tile(page, 'vibrato').locator('strong')).toHaveText('아직');
   await expect(tile(page, 'vibrato').locator('[data-tile-sub]')).toHaveText('');
   for (const area of ['breath', 'pitch', 'sustain', 'path', 'range', 'high', 'vibrato', 'rhythm']) await expect(tile(page, area).locator('strong')).not.toHaveText('준비 중');
@@ -749,7 +749,7 @@ test('사이렌: hear the bottom and the top, glide up and back on “우~”; a
   await page.clock.resume();
   await to(page, '#/levels');
   await expect(tile(page, 'path')).toHaveAttribute('data-state', 'calibrating');
-  await expect(tile(page, 'path').locator('[data-tile-sub]')).toHaveText(/^1일째 · 지금은 [23]단계쯤$/); // 11.x–12 semitones: 2 under an octave, 3 at one
+  await expect(tile(page, 'path').locator('[data-tile-sub]')).toHaveText(/^1\/3번 쟀어요 · 지금은 [23]단계쯤$/); // 11.x–12 semitones: 2 under an octave, 3 at one
 });
 
 test('맨 위 음 유지: the top of the comfortable range and just under it, 2 s each, the top on 아 · 에 · 이 — kept for 고음 (in the octave played)', async ({page}) => {

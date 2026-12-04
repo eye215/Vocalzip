@@ -122,9 +122,10 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   await expect(tile(page, 'pitch').locator('[data-tile-sub]')).toHaveText('다음 연습을 마치면 2단계');
   await expect(tile(page, 'pitch')).toHaveAccessibleName('음정, 1단계, 요즘도 유지 중, 자세히 보기');
   expect(await tile(page, 'pitch').locator('.lv-pips i.is-on').count()).toBe(1);
-  // 기준 맞추는 중: the day count and what the draft table gives; no step.
+  // 기준 맞추는 중: how many of the 3 times are measured and what the draft table gives; no step.
   await expect(tile(page, 'sustain').locator('strong')).toHaveText('기준 맞추는 중');
-  await expect(tile(page, 'sustain').locator('[data-tile-sub]')).toHaveText('9일째 · 지금은 2단계쯤');
+  await expect(tile(page, 'sustain').locator('[data-tile-sub]')).toHaveText('2/3번 쟀어요 · 지금은 2단계쯤');
+  await expect(tile(page, 'sustain')).toHaveAccessibleName('지속음, 기준 맞추는 중, 3번 중 2번 쟀어요, 자세히 보기');
   expect(await tile(page, 'sustain').locator('.lv-pips i.is-on').count()).toBe(0);
   expect(await tile(page, 'sustain').locator('.lv-pips i.is-ghost').count()).toBe(2);
   // Can be measured, not yet: every area has its measuring exercise now (소리 길 · 고음 too), said so.
@@ -207,13 +208,13 @@ test('an area: the next step in plain words, "2번 중 n번 했어요", how clos
   await host(page).getByRole('button', {name:'오늘의 연습 편집'}).click();
   await expect(page).toHaveURL(/#\/practice-set$/);
   await expect(page.locator('.pset-plan')).toContainText('음감');
-  // 기준 맞추는 중: the day, the draft level, and that no step is given yet.
+  // 기준 맞추는 중: the times measured, the draft level, and that no step is given yet (one more time and it is).
   await to(page, '#/levels/sustain');
   const cal = host(page).locator('[data-lv-area="sustain"]');
   await expect(cal).toHaveAttribute('data-state', 'calibrating');
-  await expect(cal.locator('[data-lv-state]')).toHaveText('기준 맞추는 중 · 9일째');
+  await expect(cal.locator('[data-lv-state]')).toHaveText('기준 맞추는 중 · 2/3번 쟀어요');
   await expect(cal.locator('[data-lv-estimate]')).toHaveText('지금 기록으로는 2단계쯤이에요');
-  await expect(cal).toContainText('처음 14일 동안은 재기만 하고 단계는 정하지 않아요. 6일 뒤부터 단계가 정해져요.');
+  await expect(cal).toContainText('처음 3번은 재기만 하고 단계는 정하지 않아요. 1번 더 재면 단계가 정해져요.');
   await expect(host(page).locator('[data-lv-next] [data-lv-progress]')).toHaveText('2번 중 2번 했어요');
   await expect(host(page).locator('[data-lv-next]')).toContainText('기준 맞추는 중에는 세기만 하고 단계는 올리지 않아요.');
   await expect(host(page).locator('[data-lv-next] [data-lv-close-line]')).toHaveText('오늘 최고 11 cent · 기준을 넘었어요 · 2/2일');
@@ -324,7 +325,7 @@ test('기준표 보기: the whole table and my numbers as plain text, 복사 cop
   const text = await sheet.locator('[data-lv-sheet-text]').innerText();
   expect(text).toBe(L.sheetText(value, {today:TODAY}));
   for (const part of ['큰 단계', '지금: Lv 3 · ' + L.LEVELS[2].name + ' · 549점 · 다음 단계까지 51점', '하루 최대 60점', '[음정] 1단계 · 요즘도 유지 중', '다음 2단계: 2번 중 2번 했어요',
-    '[지속음] 기준 맞추는 중 · 9일째 · 지금 기록으로는 2단계쯤', '[호흡] 아직 재지 않았어요', '[리듬] 아직 재지 않았어요', '[소리 길(연결)] 아직 재지 않았어요', '5단계: 빠른 박자(1분에 104번)에서 셋잇단음과 당김음을 0.04초 안으로 맞춰요', '내 기록: 11.20 흔들림 11 cent · 6초'])
+    '[지속음] 기준 맞추는 중 · 2/3번 · 지금 기록으로는 2단계쯤', '처음 3번 잴 때까지는 기준 맞추는 중', '[호흡] 아직 재지 않았어요', '[리듬] 아직 재지 않았어요', '[소리 길(연결)] 아직 재지 않았어요', '5단계: 빠른 박자(1분에 104번)에서 셋잇단음과 당김음을 0.04초 안으로 맞춰요', '내 기록: 11.20 흔들림 11 cent · 6초'])
     expect(text).toContain(part);
   // Numbers only: no ids, no song titles, no badge words.
   for (const hidden of ['practice-set:', 'point:', 'This Is the Moment', '턱 내리기', 'ui-test-user', 'test@example']) expect(text).not.toContain(hidden);
@@ -359,8 +360,8 @@ async function startSet(page) {
 test('a finished set that completes the second day of a step: the step is kept, the level too, and both are told once after saving', async ({page}) => {
   test.setTimeout(90000);
   await page.setViewportSize({width:390, height:844});
-  // 음정 measured on the 1st (4 of 5 held) and the 2nd (2: under the criterion): one of the two days of step 1, and the
-  // 14 days of 기준 맞추는 중 are over. 80 points so far (a finished set and a record on each day): today's set makes 110 — Lv 2.
+  // 음정 measured on the 1st (4 of 5 held) and the 2nd (2: under the criterion): one of the two days of step 1, and
+  // today's set is its 3rd time, which ends 기준 맞추는 중. 80 points so far (a finished set and a record on each day): today's set makes 110 — Lv 2.
   const value = seed({practicePlans:[{...ONLY_EAR}], practices:[1, 2].flatMap(n => [setRow(day(n), {pitch:n === 1 ? 4 : 2, sd:null, range:null}),
     {id:'m' + n, date:day(n), minutes:20, manualMinutes:20, practiceTimeSource:'manual', practiceMode:'song', songId:'s1', created:2}])});
   await boot(page, value);
@@ -462,7 +463,7 @@ test('the kept level and the earned steps follow the account: a sync both ways, 
   await sync(phone, await db(page));
   await expect(host(phone).locator('[data-lv-num]')).toHaveText('Lv 3');
   await expect(tile(phone, 'pitch').locator('strong')).toHaveText('1 / 5단계');
-  expect((await plans(phone, 'skill-step')).map(p => [p.id, p.earned, p.days.length])).toEqual([['skill-step:pitch:1', day(15), 2]]);
+  expect((await plans(phone, 'skill-step')).map(p => [p.id, p.earned, p.days.length])).toEqual([['skill-step:pitch:1', day(3), 2]]); // met on the 1st and 2nd: dated the 3rd time
   expect((await plans(phone, 'level-state')).map(p => [p.level, p.first.pitch])).toEqual([[3, day(1)]]);
   // On the phone the practice records are deleted and a 지속음 step is earned (written as a set save writes it).
   await phone.evaluate(row => VZ.change(d => { d.practices = []; d.practicePlans.push(row); }), {id:'skill-step:sustain:1', kind:'skill-step', v:1, area:'sustain', step:1, earned:TODAY, days:[{date:day(4), value:12, unit:'cent'}, {date:day(5), value:14, unit:'cent'}, {date:day(6), value:11, unit:'cent'}], created:5});

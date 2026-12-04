@@ -125,7 +125,7 @@ test('a step is earned only when its criterion is met on 2 DIFFERENT days (RULES
   assert.deepEqual(L.award(old, env()), []);
   assert.equal(JSON.stringify(old), before);
   // Two steps at once when the higher criterion was met on two days too (in order: 1 before 2).
-  const both = db([day(1), day(2)].map(d => set(d, [pitch(5)])));
+  const both = db([day(1), day(2), day(3)].map(d => set(d, [pitch(5)])));
   assert.deepEqual(L.award(both, env()).map(x => x.step), [1, 2]);
   // A step measured by another exercise (5음 스케일) is not passed over by the held notes…
   assert.equal(L.skill(both, 'pitch', env()).step, 2);
@@ -159,38 +159,51 @@ test('an earned step is never removed; 요즘도 유지 중 is the last 14 days'
   assert.equal(L.skill(db(), 'pitch', env()).keeping, null); // no step: nothing to keep
 });
 
-test('기준 맞추는 중: no step for 14 days from the first measurement, the draft level is said, then awarding starts by itself', () => {
-  const data = db([day(7), day(8), day(9), day(10)].map(d => set(d, [sustain(11, 6)])));
-  // The 20th is the 14th day: still measuring.
+test('기준 맞추는 중: no step until an area is measured 3 times, the draft level is said, then awarding starts by itself', () => {
+  assert.equal(L.RULES.calibrationTimes, 3);    // 14 days from the first measurement until 2026-12-03 ("3번하면 나오게")
+  // 지속음 measured on the 7th and 8th (criterion of step 2 met on both days): two times, still measuring — however long after.
+  const data = db([day(7), day(8)].map(d => set(d, [sustain(11, 6)])));
   let a = L.skill(data, 'sustain', env(day(20)));
-  assert.deepEqual([a.state, a.first, a.day, a.daysLeft, a.step, a.estimate, a.next.due], ['calibrating', day(7), 14, 1, 0, 2, false]);
+  assert.deepEqual([a.state, a.first, a.day, a.times, a.timesLeft, a.step, a.estimate, a.next.due], ['calibrating', day(7), 14, 2, 1, 0, 2, false]);
   assert.deepEqual(L.awardable(data, env(day(20))), []);
   assert.deepEqual(L.award(data, env(day(20))), []);
   assert.deepEqual(data.practicePlans, []);
   // The draft level follows the table: 4초·30 cent is step 1, 6초·30 cent step 2 (easier since 2026-11-30), an
   // 8-second hold within 20 cent would be step 3, within 12 step 4.
-  const est = m => L.skill(db([day(7), day(8), day(9)].map(d => set(d, [m]))), 'sustain', env(day(12))).estimate;
+  const est = m => L.skill(db([day(7), day(8)].map(d => set(d, [m]))), 'sustain', env(day(12))).estimate;
   assert.deepEqual([est(sustain(31, 6)), est(sustain(30, 4)), est(sustain(28, 6)), est(sustain(24, 8)), est(sustain(18, 8)), est(sustain(12, 8))], [0, 1, 2, 2, 3, 4]);
   // With fewer than two measured days the estimate uses the days there are.
   assert.equal(L.skill(db([set(day(7), [sustain(15, 6)])]), 'sustain', env(day(7))).estimate, 2);
-  // The 21st is the 15th day: the same records now earn their steps — nothing else had to happen.
-  a = L.skill(data, 'sustain', env(day(21)));
-  assert.deepEqual([a.state, a.day, a.next.due], ['step', 15, true]);
+  // The 3rd time (the 10th, even under the criterion): the same records now earn their steps — nothing else had to happen.
+  data.practices.push(set(day(10), [sustain(40, 4)]));
+  a = L.skill(data, 'sustain', env(day(10)));
+  assert.deepEqual([a.state, a.day, a.times, a.timesLeft, a.next.due], ['step', 4, 3, 0, true]);
   const fresh = L.award(data, env(day(21)));
-  assert.deepEqual(fresh.map(x => [x.area, x.step, x.earned]), [['sustain', 1, day(21)], ['sustain', 2, day(21)]]); // earned when the window ended, not before
+  assert.deepEqual(fresh.map(x => [x.area, x.step, x.earned]), [['sustain', 1, day(10)], ['sustain', 2, day(10)]]); // dated the 3rd time, not the 8th (when met) nor today
   assert.equal(L.skill(data, 'sustain', env(day(21))).step, 2);
-  // Each area has its own window: 음정 first measured on the 15th is still in it on the 21st.
-  data.practices.push(...[day(15), day(16), day(17)].map(d => set(d, [pitch(5)], {id:'p' + d})));
-  assert.equal(L.skill(data, 'pitch', env(day(21))).state, 'calibrating');
+  // Times, not days: three times on one day end 기준 맞추는 중, but a step still needs 2 different days.
+  const oneDay = db(['a', 'b', 'c'].map(id => set(day(7), [sustain(11, 6)], {id})));
+  a = L.skill(oneDay, 'sustain', env(day(7)));
+  assert.deepEqual([a.state, a.times, a.step, a.next.count, a.next.due], ['step', 3, 0, 1, false]);
+  assert.deepEqual(L.award(oneDay, env(day(7))), []);
+  // Each area has its own count: 음정 measured twice (15th, 16th) is still measuring on the 21st.
+  data.practices.push(...[day(15), day(16)].map(d => set(d, [pitch(5)], {id:'p' + d})));
+  assert.deepEqual(['state', 'times', 'timesLeft'].map(k => L.skill(data, 'pitch', env(day(21)))[k]), ['calibrating', 2, 1]);
   assert.deepEqual(L.award(data, env(day(21))), []);
-  // The first-measured day is kept, so deleting the first record does not start the window again.
+  // The first-measured day is kept (for n일째); a deleted record no longer counts as a time, until a step is earned —
+  // an earned step stays, with its row unchanged.
   const kept = db([day(1), day(2), day(3)].map(d => set(d, [pitch(4)])));
   L.keep(kept, env(day(3)));
   assert.equal(kept.practicePlans.find(p => p.id === 'level-state').first.pitch, day(1));
+  const deleted = {...kept, deleted:{practices:['practice-set:' + day(1)]}};
+  assert.equal(L.skill(deleted, 'pitch', env(day(16))).first, day(1));
+  assert.deepEqual(['state', 'times'].map(k => L.skill(deleted, 'pitch', env(day(16)))[k]), ['calibrating', 2]);
+  assert.deepEqual(L.award(kept, env(day(3))).map(x => [x.step, x.earned]), [[1, day(3)]]);
+  const row = JSON.stringify(kept.practicePlans.find(p => p.id === 'skill-step:pitch:1'));
   kept.deleted.practices = ['practice-set:' + day(1)];
-  assert.equal(L.skill(kept, 'pitch', env(day(16))).first, day(1));
-  assert.equal(L.skill(kept, 'pitch', env(day(16))).state, 'step');
-  assert.equal(L.skill({...kept, practicePlans:[]}, 'pitch', env(day(15))).state, 'calibrating'); // without the kept day it would
+  assert.deepEqual([L.skill(kept, 'pitch', env(day(16))).state, L.skill(kept, 'pitch', env(day(16))).step], ['step', 1]);
+  assert.deepEqual(L.award(kept, env(day(16))), []);
+  assert.equal(JSON.stringify(kept.practicePlans.find(p => p.id === 'skill-step:pitch:1')), row);
 });
 
 test('음역: only notes held comfortably count, the first week is the start, steps are semitones beyond it', () => {
@@ -254,10 +267,11 @@ test('every area has a measuring exercise now (none is 준비 중), and a measur
     ['rhythm', {area:'rhythm', kind:'rhythm', value:55, unit:'ms', level:2, bpm:80, hit:90}, 2]
   ];
   for (const [id, m, steps] of future) {
-    const data = db([day(1), day(2), day(3)].map(d => set(d, [m])));
-    const early = L.skill(data, id, env(day(3)));
-    assert.deepEqual([early.state, early.estimate, early.recent.length], ['calibrating', steps, 3], id);
+    const data = db([day(1), day(2)].map(d => set(d, [m])));
+    const early = L.skill(data, id, env(day(14)));
+    assert.deepEqual([early.state, early.estimate, early.recent.length], ['calibrating', steps, 2], id);
     assert.deepEqual(L.award(data, env(day(14))), [], id);
+    data.practices.push(set(day(15), [m]));
     assert.deepEqual(L.award(data, env(day(15))).map(x => x.step), Array.from({length:steps}, (_, i) => i + 1), id);
     const a = L.skill(data, id, env(day(15)));
     assert.deepEqual([a.state, a.step, a.keeping, a.next.soon], ['step', steps, true, ''], id);
@@ -368,7 +382,7 @@ test('1·2단계 are easier (2026-11-30, "기준 못 넘는 게 어려워"); 3�
 test('easier criteria: a history that missed the old ones earns the steps on the next award; earned rows never drop or change', () => {
   // 지속음 at 26 cent on two days (4 s) and a row of 1단계 kept from before; 호흡 14 s on two days.
   const sustain26 = sustain(26, 4), hiss = v => ({area:'breath', kind:'hiss', value:v, unit:'초', tries:2});
-  const data = db([set(day(1), [sustain26, hiss(14)]), set(day(2), [sustain26, hiss(14)])]);
+  const data = db([set(day(1), [sustain26, hiss(14)]), set(day(2), [sustain26, hiss(14)]), set(day(3), [sustain26, hiss(14)])]);
   const kept = {id:'skill-step:rhythm:3', kind:'skill-step', v:1, area:'rhythm', step:3, earned:day(1), days:[{date:day(1), value:30, unit:'ms'}], created:1};
   data.practicePlans.push(kept);
   const fresh = L.award(data, env());
