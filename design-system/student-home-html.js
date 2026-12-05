@@ -452,7 +452,7 @@ export async function createFloatingHome(opts={}){
   }));
   issueLine.hidden=!list.length;
  };
- host.updateIssues(opts.issues);
+ host.updateIssues(opts.issueRows);
  const shortDate=date=>{const parts=String(date||"").split("-");return parts.length===3?Number(parts[1])+"."+Number(parts[2]):"";};
 /* 주간 연습 card (week rings, arrows, swipe): the approved card, kept for tablets where there is room beside the
   * summary. Phones have the week's days at the top instead. */
