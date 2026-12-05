@@ -373,7 +373,7 @@ export async function createFloatingHome(opts={}){
   grid.replaceChildren(...bars.map(a=>{
    const cell=el("button",null,"vz-area"),bar=el("span",null,"vz-area-bar"),fill=el("i");
    cell.type="button";cell.dataset.homeArea=a.id;cell.dataset.state=a.state;cell.dataset.step=String(a.step);cell.dataset.focus=String(a.focus);
-   cell.dataset.fill=String(Math.round(a.fill*100));cell.setAttribute("aria-label",a.label+(a.focus?", 오늘 기본기":""));
+   cell.dataset.fill=String(Math.round(a.fill*100));cell.setAttribute("aria-label",a.label);
    bar.setAttribute("aria-hidden","true");fill.style.width=Math.round(a.fill*100)+"%";bar.append(fill);
    const said=el("span",a.short,"vz-area-said");said.setAttribute("aria-hidden","true");
    cell.append(el("span",a.title,"vz-area-name"),bar,said);cell.onclick=()=>opts.onLevelArea?.(a.id);return cell;
