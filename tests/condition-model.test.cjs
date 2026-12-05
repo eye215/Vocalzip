@@ -152,7 +152,7 @@ test('forbidden words: none in any guidance sentence', () => {
   assert.match(C.TEXT.rest, /쉬어 가도 좋아요/); assert.match(C.TEXT.light, /강도를 낮춰 보세요/);
 });
 test('forbidden words: none anywhere in the condition and journal sources', () => {
-  for (const file of ['app/condition-model.js', 'app/journal-model.js', 'app/journal.js', 'design-system/home-quick-html.js']) {
+  for (const file of ['app/condition-model.js', 'app/journal-model.js', 'app/journal.js', 'design-system/home-quick.js']) {
     const p = path.join(__dirname, '..', file);
     if (!fs.existsSync(p)) continue;
     const src = fs.readFileSync(p, 'utf8');

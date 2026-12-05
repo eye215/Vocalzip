@@ -245,6 +245,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    }
    if(!host.isConnected)return;
    host.replaceChildren(root);applyTheme();
+   // 빠른 실행 (다이어리 T2-09): its own block and file (design-system/home-quick.js, app/journal.js VZ.diary.attachHome).
+   try{V.diary?.attachHome?.(root);}catch(error){console.error(error);}
    // 오늘의 연습 asked for (V.homeShow): once now that home is drawn, and again after the recordings are read (the cards
    // above may have changed height meanwhile).
    const wanted=practiceWanted();

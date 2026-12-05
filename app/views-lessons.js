@@ -485,7 +485,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     // 지난 녹음 묶기 (app/past-link.js): a past day with takes that can join its records — the way in, under its card.
     const linkable = body && calDay < VZ.today() ? VZ.pastLink?.countOn(media, calDay) || 0 : 0;
     const pastLink = linkable ? '<a class="rt-pastlink" href="#/past-link?day=' + esc(calDay) + '" data-rt-pastlink><span>이 날 녹음 ' + linkable + '개를 기록에 묶을 수 있어요</span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '';
-    dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + '</div>' +
+    dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + (calDay <= VZ.today() ? '<a class="rt-day-open" href="#/plan/day/' + esc(calDay) + '" data-day-open>이 날 보기 · 일지</a>' : '') + '</div>' +
       (body ? '<div class="rt-card" data-no-media-select>' + body + pastLink + '<div class="vz-overlap-day" data-overlap-day></div></div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
     // 같은 연습 겹침 (app/practice-overlap.js): a line at the bottom of the card only when the day has one; nothing else changes.
     VZ.overlap?.mountDay?.(dayHost.querySelector('[data-overlap-day]'), calDay);

@@ -1,0 +1,119 @@
+/* 다이어리 (Phase 2): 기록 › 일 #/plan/day, 일지 쓰기 #/journal, 컨디션 #/condition (app/journal.js), and the two optional
+ * parts of the practice sheet (시간 모름, 구간·체크리스트). Uses the app's tokens; 44px+ touch targets; no fixed widths. */
+.vz-day, .vz-jr, .vz-cd { display:grid; gap:12px; min-width:0; }
+.vz-day h3, .vz-jr h3, .vz-cd h3 { margin:0; font-size:16px; font-weight:700; letter-spacing:-.02em; }
+.vz-day .card, .vz-jr .card, .vz-cd .card { margin:0; }
+.vz-jr-muted { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
+.vz-jr-hint { margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.45; }
+.vz-jr-date { margin:0; color:var(--ink-2); font-weight:700; font-size:15px; }
+.vz-src { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background:var(--surface-2); color:var(--ink-2); font-size:12px; font-weight:600; white-space:nowrap; text-decoration:none; }
+.vz-src.is-link { background:var(--accent-soft); color:var(--accent-ink); }
+.vz-src.is-lesson { min-height:32px; background:var(--vz-category-lesson-soft, var(--accent-soft)); color:var(--ink); }
+
+/* 기록 › 일 */
+.vz-day-nav { display:grid; grid-template-columns:44px 1fr 44px; align-items:center; gap:8px; }
+.vz-day-nav h2 { margin:0; text-align:center; font-size:17px; font-weight:700; }
+.vz-day-nav .icon-btn { width:44px; height:44px; display:grid; place-items:center; }
+.vz-day-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.vz-day-card { display:grid; gap:10px; }
+.vz-day-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; }
+.vz-day-link { display:inline-flex; align-items:center; min-height:44px; margin:-6px 0; color:var(--accent-ink); font-weight:700; font-size:14px; text-decoration:none; }
+.vz-day-total { margin:0; color:var(--ink-2); font-size:14px; font-weight:600; }
+.vz-day-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.vz-jr-rows { display:grid; gap:6px; }
+.vz-jr-row { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; min-height:48px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font:inherit; text-align:left; text-decoration:none; cursor:pointer; }
+.vz-jr-row span { font-weight:700; font-size:15px; overflow-wrap:anywhere; }
+.vz-jr-row small { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.vz-rec-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.vz-rec-chips:empty { display:none; }
+.vz-rec-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:40px; padding:6px 12px; border-radius:999px; background:var(--surface-2); color:var(--ink); text-decoration:none; font-size:14px; }
+.vz-rec-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.vz-rec-chip small { color:var(--muted); font-variant-numeric:tabular-nums; }
+.vz-jr-memo { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
+.vz-jr-links { display:flex; flex-direction:column; gap:4px; margin:0; }
+.vz-jr-links a { overflow-wrap:anywhere; color:var(--accent-ink); }
+.vz-day-card p { margin:0; }
+
+/* faces (빠른 입력) */
+.vz-faces { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:4px; margin:0; padding:0; border:0; }
+.vz-face { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; min-height:68px; padding:4px 0; border:0; background:none; color:var(--ink-2); font:inherit; font-size:12px; font-weight:600; line-height:1.2; text-align:center; word-break:keep-all; cursor:pointer; }
+.vz-face i { display:grid; place-items:center; width:48px; height:48px; border-radius:50%; background:var(--surface-2); border:2px solid transparent; }
+.vz-face svg { width:30px; height:30px; color:var(--accent-ink); }
+.vz-face[aria-pressed="true"] { color:var(--accent-ink); font-weight:800; }
+.vz-face[aria-pressed="true"] i { background:var(--accent-soft); border-color:var(--accent); }
+.vz-face[data-suggested="true"] i { border:2px dashed var(--accent); }
+.vz-face:disabled { opacity:.55; cursor:not-allowed; }
+.vz-face-note { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:0; font-size:13px; color:var(--muted); line-height:1.45; }
+.vz-face-note b { color:var(--accent-ink); }
+.vz-face-note[data-tone="low"] b { color:var(--danger); }
+.vz-face-note a { display:inline-flex; align-items:center; min-height:44px; margin:-10px 0; color:var(--accent-ink); font-weight:700; }
+.vz-guide { margin:0; padding:10px 12px; border-radius:12px; background:var(--surface-2); color:var(--ink); font-size:14px; line-height:1.5; }
+
+/* checklist */
+.vz-checks { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
+.vz-check { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-height:44px; }
+.vz-check.is-faded .vz-check-text { color:var(--muted); }
+.vz-check.is-done .vz-check-text { text-decoration:line-through; color:var(--muted); }
+.vz-check-box { flex:none; display:grid; place-items:center; width:44px; height:44px; margin:0 -6px; border:0; background:none; cursor:pointer; }
+.vz-check-box i { display:grid; place-items:center; width:24px; height:24px; border-radius:7px; border:2px solid var(--line); color:transparent; font-size:15px; }
+.vz-check-box[aria-checked="true"] i { background:var(--accent); border-color:var(--accent); color:#fff; }
+.vz-check-box:disabled { cursor:not-allowed; opacity:.55; }
+.vz-check-text { flex:1 1 120px; min-width:0; overflow-wrap:anywhere; font-size:15px; }
+.vz-check-x { width:44px; height:44px; border:0; background:none; color:var(--muted); cursor:pointer; }
+.vz-check-add { display:flex; gap:8px; margin-top:6px; }
+.vz-check-add input { flex:1; min-width:0; min-height:44px; }
+
+/* 일지 쓰기 */
+.vz-jr-done > summary, .vz-cd-group > summary { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; list-style:none; }
+.vz-jr-done > summary::-webkit-details-marker, .vz-cd-group > summary::-webkit-details-marker { display:none; }
+.vz-jr-done[open] > summary i, .vz-cd-group[open] > summary i { transform:rotate(180deg); }
+.vz-jr-done { display:grid; gap:10px; }
+.vz-jr-sub { margin:8px 0 0; font-size:14px; color:var(--ink-2); }
+.vz-jr-form { display:grid; gap:12px; }
+.vz-jr-sat { border:0; display:grid; gap:8px; }
+.vz-jr-sat legend { float:left; width:100%; padding:0; margin-bottom:8px; font-weight:700; }
+.vz-jr-sat legend small, .vz-jr-field small, .vz-cd-label small { color:var(--muted); font-weight:500; }
+.vz-scale { display:grid; grid-template-columns:repeat(auto-fit, minmax(52px, 1fr)); gap:6px; }
+.vz-scale button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:0; min-height:52px; padding:4px 2px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; line-height:1.2; word-break:keep-all; cursor:pointer; }
+.vz-scale button b { font-size:15px; }
+.vz-scale button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); font-weight:700; }
+.vz-choice button { min-height:44px; font-size:14px; }
+.vz-jr-field { display:grid; gap:6px; }
+.vz-jr-field textarea, .vz-jr-field input { width:100%; box-sizing:border-box; }
+.vz-jr-count { justify-self:end; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.vz-jr-count[data-full="true"] { color:var(--danger); font-weight:700; }
+.vz-jr-tomorrow { justify-self:start; }
+.vz-jr-error { margin:0; color:var(--danger); font-size:14px; font-weight:600; }
+.vz-jr-error:empty { display:none; }
+.vz-jr-foot { position:sticky; bottom:calc(var(--nav-h, 64px) + var(--safe-b, 0px) + 8px); z-index:2; }
+.vz-jr-delete { display:flex; justify-content:center; }
+.danger-text { color:var(--danger) !important; }
+
+/* 컨디션 자세히 */
+.vz-cd-slots { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+.vz-cd-slot { display:grid; place-items:center; min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-weight:700; text-decoration:none; }
+.vz-cd-slot[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); }
+.vz-cd-form { display:grid; gap:12px; }
+.vz-cd-group { display:grid; gap:10px; }
+.vz-cd-field { display:grid; gap:6px; margin-top:10px; }
+.vz-cd-label { font-size:14px; font-weight:700; color:var(--ink-2); }
+.vz-step { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.vz-step button { min-width:44px; min-height:44px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font:inherit; cursor:pointer; }
+.vz-step output { min-width:48px; text-align:center; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; }
+.vz-step .vz-step-clear { padding:0 10px; font-size:13px; color:var(--muted); }
+.vz-step .vz-step-clear[hidden] { display:none; }
+.vz-cd-recent { font-size:14px; color:var(--ink-2); }
+.vz-cd-tools { display:flex; justify-content:flex-end; }
+.vz-care { display:grid; gap:8px; scroll-margin-top:72px; }
+.vz-care[hidden] { display:none; }
+
+/* 기록 › 달력 day head: the way into the day page */
+.rt-day-open { display:inline-flex; align-items:center; min-height:44px; color:var(--accent-ink); font-weight:700; font-size:14px; text-decoration:none; }
+
+/* practice sheet (FR-J-03 · FR-J-04) */
+.vz-practice-unknown { display:flex; align-items:center; gap:8px; min-height:44px; margin-top:6px; font-size:14px; }
+.vz-practice-unknown input { width:22px; height:22px; accent-color:var(--accent); }
+.vz-practice-extra { margin:4px 0 14px; }
+.vz-practice-extra > summary { min-height:44px; display:flex; align-items:center; font-weight:700; cursor:pointer; }
+.vz-practice-measures { display:flex; align-items:center; gap:8px; margin:6px 0 12px; }
+.vz-practice-measures input { width:84px; min-height:44px; }
