@@ -144,7 +144,7 @@ function build(src = {}) {
       card('하루 돌아보기: 일지 · 컨디션', ['오늘 화면의 얼굴 ' + faces.length + '개(' + faces.join(' · ') + ') 중 하나를 누르면 오늘의 컨디션이 남아요.',
         '일지 쓰기는 그날 연습과 녹음을 저절로 불러와요. 메모 · 만족도 · 내일 목표만 적으면 돼요.'], {kind:'faces', items:faces}, [faces.length])
     ],
-    try:{label:'오늘 컨디션 남겨 보기', text:'지금 목 상태에 맞는 얼굴 하나를 눌러 보세요. 오늘의 컨디션이 남으면 6장이 끝나요.', go:'#/home', target:{sel:'[data-face]', root:'home'}, done:{kind:'record', key:'conditions'}}};
+    try:{label:'오늘 컨디션 남겨 보기', text:'지금 목 상태에 맞는 얼굴 하나를 눌러 보세요. 오늘의 컨디션이 남으면 6장이 끝나요.', go:'#/home', target:{sel:'[data-hq-faces]:not([hidden])', alt:'[data-hq="condition"]', root:'home'}, done:{kind:'record', key:'conditions'}}};
 
   /* ---- 7. 성장 읽기 ---- */
   const ch7 = {n:7, id:'growth', title:'성장 읽기', minutes:1, lead:'성장 탭은 같은 조건으로 잰 것끼리만 견줘요.',

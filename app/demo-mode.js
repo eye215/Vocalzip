@@ -92,7 +92,8 @@ const setInert = on => {
 const remove = () => {
   if (!host) return false;
   try { frame?.contentWindow?.stop?.(); } catch {}
-  host.remove(); host = null; frame = null;
+  // Cleared before the element goes: removing it unloads the frame, whose pagehide calls lost() at once.
+  const gone = host; host = null; frame = null; gone.remove();
   setInert(false); document.body.classList.remove('vz-demo-open');
   return true;
 };

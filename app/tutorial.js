@@ -86,7 +86,7 @@ const newest = rows => rows.slice().sort((a, b) => (Number(b.updatedAt) || 0) - 
 /** Where the action happens for this person: {hash, sel, root, text}. A chapter whose screen needs a song or a lesson first
  * says so and lights the button that makes one. */
 function where(ch) {
-  const t = ch.try, base = {hash:t.go, sel:t.target.sel, root:t.target.root || '', text:t.text};
+  const t = ch.try, base = {hash:t.go, sel:t.target.sel, alt:t.target.alt || '', root:t.target.root || '', text:t.text};
   if (t.go === 'song') {
     const song = newest(live('songs'));
     return song ? {...base, hash:'#/song/' + encodeURIComponent(song.id)} : {hash:'#/songs', sel:'[data-add-song]', root:'', text:'먼저 곡을 하나 추가해 보세요. 그 곡 화면의 “녹음 시작”으로 녹음하면 ' + ch.n + '장이 끝나요.'};
@@ -106,12 +106,14 @@ async function tryIt(n) {
   const w = where(ch);
   spot?.close?.(); spot = null;
   VZ.nav(w.hash);
-  let root = null;
-  if (w.root === 'home') root = await wait(() => { const h = document.querySelector('.vz-student-home'); return h?.shadowRoot?.querySelector(w.sel) ? h : null; });
-  else await wait(() => document.querySelector(w.sel));
+  // The thing to light, or its alternative when it is closed right now (오늘's faces open from 오늘의 컨디션).
+  let root = null, sel = w.sel;
+  const found = scope => scope?.querySelector(w.sel) ? w.sel : w.alt && scope?.querySelector(w.alt) ? w.alt : '';
+  if (w.root === 'home') root = await wait(() => { const h = document.querySelector('.vz-student-home'); const s = found(h?.shadowRoot); if (s) sel = s; return s ? h : null; });
+  else await wait(() => { const s = found(document); if (s) sel = s; return s; });
   if (location.hash.split('?')[0] !== w.hash.split('?')[0]) return; // the person went somewhere else meanwhile
   if (!VZ.spotlight?.show) { VZ.toast(w.text); return; }
-  spot = VZ.spotlight.show({target:w.sel, root, text:w.text, onClose:() => { spot = null; later(400); }});
+  spot = VZ.spotlight.show({target:sel, root, text:w.text, onClose:() => { spot = null; later(400); }});
 }
 
 /* ---------- drawing ---------- */
