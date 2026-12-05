@@ -70,7 +70,7 @@ test('내 곡 › 녹음: five recordings or fewer hide the type tabs, 찾기, �
   await boot(page, {...fresh(2), hash:'#/library'});
   const view = page.locator('#view');
   await expect(view.locator('[data-l] .lib-month')).toHaveCount(1);
-  for (const sel of ['.vz-library-tabs', '.vz-review-fallback', '[data-backup]', '.lib-summary a[href="#/processing-log"]', '[data-select-mode]']) {
+  for (const sel of ['.vz-library-tabs', '.vz-review-fallback', '[data-backup]', '.lib-summary a[href="#/processing-log"]', '.lib-selection-tools']) {
     await expect(view.locator(sel), sel).toHaveAttribute('data-onb-few', '');
     await expect(view.locator(sel), sel).toBeHidden();
   }

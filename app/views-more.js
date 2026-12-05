@@ -164,7 +164,7 @@ VZ.route('library', {title:'내 곡', tab:'songs', noSettings:true, actions:() =
     // 새 계정 화면 정리 (app/onboarding.js): 5 recordings or fewer — the type tabs, 찾기, 기기에만 있는 파일, 처리 내역 and
     // 선택 wait. An account with more looks exactly as before (nothing is set on it).
     const few = !!VZ.fewRecordings?.();
-    for (const el of main.querySelectorAll('.vz-library-tabs,.vz-review-fallback,[data-backup],.lib-summary a[href="#/processing-log"],[data-select-mode]')) if (few || el.hasAttribute('data-onb-few')) el.toggleAttribute('data-onb-few', few);
+    for (const el of main.querySelectorAll('.vz-library-tabs,.vz-review-fallback,[data-backup],.lib-summary a[href="#/processing-log"],.lib-selection-tools')) if (few || el.hasAttribute('data-onb-few')) el.toggleAttribute('data-onb-few', few);
     main.querySelector('[data-library-search]').setAttribute('aria-pressed',String(!!lib.q.trim()));
     const q = lib.q.trim().toLowerCase();
     const list = media.filter(m => (lib.kind === 'all' || (lib.kind === 'video') === M.isVideo(m)) && (lib.category === 'all' || M.recordingCategory(m) === lib.category) &&

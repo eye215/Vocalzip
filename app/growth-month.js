@@ -390,7 +390,7 @@ function freshLevelNote(lv) {
   if (!V.newAccount?.()) return '';
   const P = window.VzipLevels?.POINTS;
   return '<p class="gme-fresh-note" data-gme-fresh-note>칸은 기본기를 하고 잰 만큼 차요.' +
-    (lv && P ? ' 점수는 오늘의 연습을 끝내면 ' + P.set + '점, 연습 기록 ' + P.record + '점, 곡 녹음·보이스 체크 ' + P.recording + '점씩 쌓여요 (하루 ' + P.dayCap + '점까지).' : '') + '</p>';
+    (lv && P ? ' 점수는 오늘의 연습을 끝내면 ' + P.set + '점, 연습 기록 ' + P.record + '점, 곡 녹음 ' + P.recording + '점, 보이스 체크 ' + P.voiceCheck + '점씩 쌓여요 (하루 ' + P.dayCap + '점까지).' : '') + '</p>';
 }
 /** 새 계정 (app/onboarding.js): "첫 변화까지 녹음 n/3" — the same song three times lets 처음 ↔ 최근 say something. */
 function firstChangeHtml(v) {
