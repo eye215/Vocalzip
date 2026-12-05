@@ -860,7 +860,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       // 큰 정리 2번: the song's growth in ONE line — its 한마디 (the verdict every 성장 screen shares) · 곡 분석 › (the song screen;
       // the 녹음 tab's link has the same words and goes to the same page).
       '<a class="vz-song-hero-btn" href="#/growth-song/' + encodeURIComponent(s.id) + '" data-song-hero-growth><i class="ph ph-chart-line-up" aria-hidden="true"></i><span data-song-growth-word hidden></span><span>곡 분석</span><i class="ph ph-caret-right" aria-hidden="true"></i></a></div>' +
-      '<div data-repertoire></div><div data-score-points></div><div class="seg song-tabs" role="tablist">' + tabs.map(([k, v]) => '<button type="button" role="tab" data-tab="' + k + '" aria-pressed="' + (songTab === k) + '" aria-selected="' + (songTab === k) + '"><span>' + v + '</span></button>').join('') + '</div><div data-body></div>';
+      '<div data-repertoire></div><div data-score-points></div><div data-song-issues></div><div class="seg song-tabs" role="tablist">' + tabs.map(([k, v]) => '<button type="button" role="tab" data-tab="' + k + '" aria-pressed="' + (songTab === k) + '" aria-selected="' + (songTab === k) + '"><span>' + v + '</span></button>').join('') + '</div><div data-body></div>';
   },
   async mount(main, r) {
     const s = VZ.song(r.params[0]); if (!s) return;
@@ -1085,6 +1085,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
     if (returning) requestAnimationFrame(() => { if (body.isConnected) window.scrollTo(0, back.y || 0); });
     // 레슨 지적 체크 (app/score-points.js): its card redraws itself.
     VZ.scorePoints?.card(main.querySelector('[data-score-points]'), s.id);
+    VZ.lessonIssues?.songCard(main.querySelector('[data-song-issues]'), s.id); // 이 곡에서 지적받은 문제 (app/issues.js), redraws itself
     // Data from another device arrives as vzip:data-changed. This screen is not re-rendered in the background (selection,
     // open tab), so it redraws itself in place, unless that would interrupt typing, an open sheet, a selection or playback:
     // then the title is refreshed now and the list on its next draw.

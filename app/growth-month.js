@@ -365,6 +365,8 @@ function tilesHtml(v) {
 }
 /* 단계: the level chip and the eight 기본기 chips with five segments, as 오늘 shows them (VZ.levels) */
 const areaSaid = a => a.state === 'step' ? (a.step ? a.step + '단계' : '아직 1단계 전') : a.state === 'calibrating' ? '기준 맞추는 중' : a.state === 'soon' ? '준비 중' : '아직';
+/** 레슨 지적: how many problems in each status (app/issues.js draws it; '' when there is none or it is not loaded). */
+const issuesHtml = () => { try { return V.lessonIssues?.growthCard?.() || ''; } catch (error) { console.error(error); return ''; } };
 function levelHtml() {
   let lv = null, areas = [];
   try { lv = V.levels?.now?.() || ME?.lv?.(V.db, V.today()) || null; areas = V.levels?.areas?.() || []; } catch (error) { console.error(error); }
@@ -616,7 +618,7 @@ function paint(v) {
     try { v.o = ME ? overview(v) : null; } catch (error) { console.error(error); v.o = null; }
     if (v.page === 'summary') {
       v.next = v.ready ? nextModel(v) : undefined;
-      html += (v.o ? wordHtml(v) + changedHtml(v) + nextHtml(v) + tilesHtml(v) : '') + levelHtml() + DISCLAIMER;
+      html += (v.o ? wordHtml(v) + changedHtml(v) + nextHtml(v) + tilesHtml(v) : '') + levelHtml() + issuesHtml() + DISCLAIMER;
     } else {
       html += (v.o ? metricsHtml(v) + whereHtml(v) + rangeHtml(v) : '') +
         '<p class="gm-foot" data-gm-foot>숫자는 측정값이에요. 선생님 평가가 아니에요. <a href="#/growth-basis" data-gm-basis-link>분석 기준 ' + chevS + '</a></p>';
@@ -767,6 +769,8 @@ window.addEventListener('vzip:data-changed', () => {
   try { if (ME) v.o = overview(v); } catch (error) { console.error(error); }
   if (v.o) swap('[data-gm-section="tiles"]', tilesHtml(v));
   swap('[data-gm-section="level"]', levelHtml());
+  // 레슨 지적 (app/issues.js): a card that was not there yet (the first problem made elsewhere) waits for the next draw.
+  swap('[data-gm-section="lesson-issues"]', issuesHtml());
   paintNext(v);
 });
 })();

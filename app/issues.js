@@ -474,6 +474,11 @@ function homeRows() {
 /** 내 곡 › 곡 상세: this song's problems (not hidden when 안정화, shown last), up to five. */
 function songCard(host, songId) {
   if (!host) return;
+  if (!host.dataset.issWired) { // the song screen is not re-rendered on sync or on a save elsewhere: redraw in place
+    host.dataset.issWired = '1';
+    const again = () => { if (!host.isConnected) { window.removeEventListener('vzip:data-changed', again); return; } songCard(host, songId); };
+    window.addEventListener('vzip:data-changed', again);
+  }
   const list = IM.ofSong(VZ.db, songId, opts());
   if (!list.length) { host.innerHTML = ''; return; }
   host.innerHTML = '<section class="card iss-song" data-iss-song aria-labelledby="iss-song-title"><div class="iss-card-head"><h2 id="iss-song-title">이 곡에서 지적받은 문제</h2>' + (list.length > 5 ? '<a href="#/issues?song=' + encodeURIComponent(songId) + '">모두 ' + list.length + '</a>' : '') + '</div>' +

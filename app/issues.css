@@ -1,0 +1,164 @@
+/* 레슨 지적 누적 추적 (app/issues.js): 레슨 정리 on the lesson screen, 문제 상세 #/issue/<id>, 문제 목록 #/issues,
+ * 다음 레슨 준비, and the small cards (내 곡 song page, 성장 요약). Uses the app tokens (design-system/tokens.css).
+ * Every control is a 44px target; long Korean text wraps by word (keep-all) and nothing is wider than the screen. */
+.iss-lesson,.iss-detail{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.iss-lesson>h2.sec{margin-bottom:0}
+.iss-hint{margin:0;word-break:keep-all}
+.iss-h3{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin:14px 0 0;font-size:15px;line-height:22px;font-weight:700;color:var(--ink)}
+.iss-h3 .badge{margin-right:auto}
+.iss-link{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+.iss-link.small{font-size:13px}
+
+/* points */
+.iss-points{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.iss-point{display:grid;gap:8px;min-width:0;padding:14px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.iss-point-top{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.iss-rank{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;margin-top:2px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.iss-rank.sm{width:20px;height:20px;margin:0 6px 0 0;font-size:11px;vertical-align:1px}
+.iss-point-text{flex:1;min-width:0;min-height:44px;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:24px;font-weight:650;text-align:left;word-break:keep-all;cursor:pointer}
+.iss-point-meta{margin:-4px 0 0 36px;word-break:keep-all}
+.iss-point-sev{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.iss-sev{display:flex;gap:0}
+.iss-sev button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.iss-sev button i{display:block;width:16px;height:16px;border-radius:99px;border:2px solid var(--accent);background:transparent}
+.iss-sev button[aria-pressed="true"] i{background:var(--accent)}
+.iss-sev button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:12px}
+.iss-point-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.iss-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+.iss-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iss-chip i{flex:none;font-size:17px}
+a.iss-chip{border-color:transparent;background:var(--accent-soft);color:var(--accent)}
+.iss-chip-ask{border-style:dashed;color:var(--accent)}
+.iss-move{display:inline-flex;margin-left:auto}
+
+/* solutions and trials */
+.iss-group{display:grid;gap:8px;min-width:0}
+.iss-group-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.iss-group-head a{min-width:0;color:var(--ink);font-weight:700;text-decoration:none;word-break:keep-all}
+.iss-group>.btn{justify-self:start}
+.iss-sols{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.iss-sols.card{padding:4px 16px}
+.iss-sol{display:grid;gap:6px;min-width:0;padding:12px 0}
+.iss-sol+.iss-sol{border-top:1px solid var(--line)}
+.iss-sol>.btn{justify-self:start}
+.iss-sol-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.iss-sol-text{min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:22px;font-weight:600;text-align:left;word-break:keep-all;cursor:pointer}
+.iss-sol-rate{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.iss-trials,.iss-after{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.iss-trials li,.iss-after li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:44px;padding:4px 0;border-top:1px dashed var(--line)}
+.iss-after.card{padding:4px 16px}
+.iss-after li:first-child{border-top:0}
+.iss-trial-date{flex:none;min-width:52px;color:var(--ink-2);font-size:13px;font-variant-numeric:tabular-nums}
+.iss-trial-note{flex-basis:100%;word-break:keep-all}
+.iss-after-text{display:grid;flex:1 1 140px;min-width:0}
+.iss-after-text strong{font-size:14px;font-weight:600;word-break:keep-all}
+.iss-result{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:700;white-space:nowrap}
+.iss-result i{font-size:14px}
+.iss-result.ok{background:var(--ok-soft);color:var(--ok)}
+.iss-result.accent{background:var(--accent-soft);color:var(--accent)}
+.iss-result.warn{background:var(--warn-soft);color:var(--warn)}
+.iss-result.danger{background:var(--danger-soft);color:var(--danger)}
+.iss-media{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-height:32px;padding:0 10px;border-radius:99px;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iss-media.gone{color:var(--ink-3)}
+.iss-media-row{display:flex;flex-wrap:wrap;gap:6px}
+
+/* sheets */
+.iss-quote{margin:0 0 12px;padding:10px 14px;border-left:3px solid var(--accent);border-radius:0 12px 12px 0;background:var(--accent-soft);color:var(--ink);font-weight:600;word-break:keep-all}
+.iss-pick{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 14px}
+.iss-pick>span{flex-basis:100%}
+.iss-pick .chip{max-width:100%;height:auto;min-height:40px;padding:8px 12px;text-align:left;white-space:normal;word-break:keep-all}
+.iss-fieldset{min-width:0;margin:0 0 14px;padding:0;border:0}
+.iss-fieldset legend{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:0}
+.iss-radios{display:flex;flex-wrap:wrap;gap:6px}
+.iss-radio{position:relative;display:inline-flex;max-width:100%}
+.iss-radio input{position:absolute;opacity:0;width:1px;height:1px}
+.iss-radio span{display:inline-grid;align-content:center;min-height:44px;min-width:44px;padding:4px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink-2);font-size:14px;font-weight:600;text-align:center;word-break:keep-all;cursor:pointer}
+.iss-radio span small{display:block;color:var(--ink-3);font-size:12px;font-weight:500}
+.iss-radio input:checked+span{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.iss-radio input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.iss-current{display:grid;gap:4px;margin-bottom:12px}
+.iss-current>.btn{justify-self:start}
+.iss-pick-go{flex:none;color:var(--accent);font-size:13px;font-weight:700}
+.iss-others{margin-top:10px}
+.iss-others>summary{display:flex;align-items:center;min-height:44px;color:var(--ink-2);font-size:14px;font-weight:600;cursor:pointer}
+.iss-status-list .item[aria-pressed="true"]{background:var(--accent-soft)}
+.iss-status-list .item .ph-check{color:var(--accent);font-size:18px}
+.iss-history{display:grid;gap:6px;margin:6px 0 0;padding:0;list-style:none;font-size:14px}
+
+/* 문제 상세 */
+.iss-head{display:grid;gap:10px}
+.iss-head-row{display:flex;align-items:flex-start;gap:6px}
+.iss-title{flex:1;min-width:0;margin:6px 0 0;font-size:20px;line-height:28px;font-weight:800;letter-spacing:-.02em;word-break:keep-all}
+.iss-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.iss-chips a.badge{min-height:28px;text-decoration:none}
+.iss-status-btn{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 6px 0 0;border:0;background:none;color:var(--ink-2);cursor:pointer}
+.iss-status-btn .badge{font-size:14px;padding:4px 12px}
+.iss-numbers{margin:0;color:var(--ink-2);font-size:14px;line-height:21px;font-variant-numeric:tabular-nums;word-break:keep-all}
+.iss-numbers strong{color:var(--ink)}
+.iss-head [data-iss-silent],.iss-silent{color:var(--warn)}
+.iss-ask{display:grid;gap:10px;border:1px solid var(--warn);background:var(--warn-soft)}
+.iss-ask p{margin:0;word-break:keep-all}
+.iss-sev-card{display:grid;gap:6px}
+.iss-sev-svg{display:block;width:100%;height:auto;max-height:160px}
+.iss-sev-card p{margin:0}
+.iss-timeline{display:grid;gap:12px}
+.iss-tl-lesson{display:grid;gap:4px;padding-left:12px;border-left:3px solid var(--accent-soft)}
+.iss-tl-lesson a{color:var(--accent)}
+.iss-tl-lesson ul{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:14px;word-break:keep-all}
+.iss-tl-lesson p{margin:0}
+.iss-tl-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding-left:12px;font-size:14px;word-break:keep-all}
+.iss-links{display:grid;gap:8px}
+.iss-links>p{margin:0}
+.iss-links .list{box-shadow:none;border:1px solid var(--line)}
+.iss-merged{display:grid;gap:10px}
+.iss-merged p{margin:0}
+.iss-manage{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.iss-manage .btn{flex:1 1 150px}
+
+/* 문제 목록 */
+.iss-focus{display:grid;gap:8px;margin-bottom:12px}
+.iss-focus p{margin:0;word-break:keep-all}
+.iss-focus-row{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.iss-focus-row>a{min-height:44px;display:flex;align-items:center;color:var(--ink);font-weight:600;text-decoration:none;word-break:keep-all}
+.iss-focus-row .btn-row{flex-wrap:wrap;align-items:center}
+.iss-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.iss-sort{margin-bottom:12px}
+.iss-sort button{padding:0 6px;font-size:13px;word-break:keep-all}
+.iss-row{flex-wrap:wrap}
+.iss-row .item-main{flex:1 1 180px}
+.iss-merged-toggle{margin-top:12px}
+[data-iss-loose] .item{flex-wrap:wrap}
+[data-iss-loose] .item .item-title{white-space:normal;word-break:keep-all}
+
+/* 다음 레슨 준비 */
+.iss-prep{display:grid;gap:12px}
+.iss-prep-group{display:grid;gap:2px}
+.iss-prep-group>strong{font-size:14px;margin-bottom:2px}
+.iss-prep-item{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px 0;font-size:14px;line-height:21px;word-break:keep-all;cursor:pointer}
+.iss-prep-item input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent)}
+.iss-prep-item small{display:block}
+.iss-prep-panel{margin:0 0 14px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.iss-prep-panel>summary{display:flex;align-items:center;min-height:48px;color:var(--accent);font-size:14px;font-weight:700;cursor:pointer}
+.iss-prep-panel[open]{padding-bottom:14px}
+.iss-prep-head{display:grid;gap:4px;margin-bottom:12px}
+.iss-prep-head p{margin:0}
+[data-iss-prep-page]{margin-bottom:12px}
+
+/* cards */
+.iss-song{display:grid;gap:8px;margin-top:16px}
+.iss-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.iss-card-head h2{margin:0;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em}
+.iss-card-head a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-size:14px;font-weight:600;text-decoration:none}
+.iss-card-rows{display:grid}
+.iss-card-row{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.iss-card-row:first-child{border-top:0}
+.iss-card-row>span:first-child{display:grid;flex:1;min-width:0}
+.iss-card-row strong{font-size:15px;line-height:22px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iss-card-row small{color:var(--ink-2);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iss-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.iss-counts li{display:grid;gap:2px;padding:10px 8px;border-radius:14px;background:#F7F5FB;text-align:center}
+.iss-counts strong{color:#101828;font-size:20px;line-height:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.iss-counts span{color:#667085;font-size:12px;line-height:16px;font-weight:600;word-break:keep-all}
+.iss-list-link{margin-top:12px}
+[data-iss-delete-note]{margin:8px 0 0;font-size:14px;line-height:21px;word-break:keep-all}
+@media (min-width:768px){.iss-counts{grid-template-columns:repeat(6,minmax(0,1fr))}}
