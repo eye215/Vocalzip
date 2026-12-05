@@ -9,7 +9,7 @@ require('./legacy-session-mode.cjs')(test, {approvedHome:true, onboarding:true})
 const F = require('./helpers/planner-fixture.cjs');
 const KEY = 'vocal-zip_mvp_v1';
 const stub = "window.__up=[];window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'ui-test-user',email:'test@example.invalid'}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{access_token:'t'}}})},\n storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'/x.wav'},error:null}),upload:async()=>({error:null}),remove:async()=>({error:null})})},\n rpc:async()=>({data:null,error:null}),from:()=>{const c={};for(const m of ['select','eq','is','in','order','range','limit','upsert','update','delete','maybeSingle'])c[m]=(...a)=>{if(m==='upsert')window.__up.push(a[0]);return c};c.then=r=>r({data:[],error:null});return c}})};";
-test.use({timezoneId:'Asia/Seoul', locale:'ko-KR'});
+test.use({timezoneId:'Asia/Seoul', locale:'ko-KR', ...(process.env.ONB_SHOTS ? {deviceScaleFactor:2} : {})});
 const NOW = '2026-12-05T10:00:00+09:00', TODAY = '2026-12-05';
 const SUMMARY = {v:2, metrics:{voicedSeconds:24, intonation:{meanAbsCents:23}, stability:{wobbleCents:7}, range:{main:{low:'C4', high:'E5'}}}, confidence:{pitchConfidence:.9}};
 
@@ -112,6 +112,9 @@ test('opens by itself on a new account; every screen in order; nothing is writte
   // 미리보기: the list 지금 시작 starts. No 앱 사용법 button without VZ.tutorial.
   const preview = await layer(page).locator('[data-onb-preview-step]').evaluateAll(els => els.map(e => e.dataset.onbPreviewStep));
   expect(preview.length).toBeGreaterThan(0);
+  // 먼저 해 볼 것 is the 추천 of its group today.
+  const first = (await row(page)).first;
+  expect(await page.evaluate(ex => VZ.dailySet.preview().steps.find(s => s.focus)?.exercise, first.exercise)).toBe(first.exercise);
   await expect(layer(page).locator('[data-onb-tutorial]')).toHaveCount(0);
   await shot(page, info, '09-step6-preview');
   await layer(page).locator('[data-onb-start]').click();
@@ -124,6 +127,11 @@ test('opens by itself on a new account; every screen in order; nothing is writte
   await page.evaluate(() => { location.hash = '#/home'; });
   await page.waitForTimeout(500);
   await expect(layer(page)).toHaveCount(0);
+  // 오늘 after the flow: 처음 일주일 with 첫 녹음 and 오늘의 연습 started; the week target is the one chosen.
+  await expect(page.locator('.vz-student-home [data-first-week]')).toBeVisible();
+  await expect(page.locator('.vz-student-home [data-fw-item="record"]')).toHaveAttribute('data-done', '');
+  await shot(page, info, '10-home-after-flow');
+  if (process.env.ONB_SHOTS && info.project.name === 'chromium-mobile') await page.screenshot({path:require('path').join(process.env.ONB_SHOTS, '10-home-after-flow-full.png'), fullPage:true});
   expect(errors).toEqual([]);
 });
 
@@ -280,7 +288,7 @@ test('오늘 › 처음 일주일: read from the records, 길잡이 on the thing
   await expect(card.locator('[data-fw-item="record"]')).toHaveAttribute('data-done', '');
   await expect(card.locator('[data-fw-item="score"]')).not.toHaveAttribute('data-done', '');
   await expect(card.locator('[data-fw-count]')).toContainText('1/6 · 6일 남았어요');
-  await shot(page, info, '10-home-after');
+  await shot(page, info, '10b-home-first-week');
   // 사용법 → its chapter (악보 → 4).
   await card.locator('[data-fw-item="score"] [data-fw-help]').click();
   expect(await page.evaluate(() => window.__chapter)).toBe(4);

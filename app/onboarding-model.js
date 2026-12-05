@@ -142,9 +142,10 @@ function firstPick(summary,levels={}){
   (Number.isFinite(wob)&&wob>=T.wob.shaky&&by('sustain','긴 음이 '+sign(wob)+' cent 흔들렸어요'))||
   (levels.focus?.exercise?{exercise:levels.focus.exercise,area:levels.focus.area,title:levels.focus.title||'',step:levels.focus.step||1,why:levels.focus.why||'다음 기본기 단계예요'}:null);
 }
-/** The first in its group on its own day only; a focus from the recordings (내 로드맵) still wins. → focus list | null. */
+/** The first in its group on its own day only; a focus from the recordings (내 로드맵 from:'recording') still wins, the
+ * 기본기 fallback (from:'skill') does not. → focus list | null. */
 function firstFocus(db,today,roadmapFocus){
- if(Array.isArray(roadmapFocus)&&roadmapFocus.length)return null;
+ if(list(roadmapFocus).some(f=>f?.from==='recording'))return null;
  const f=row(db)?.first;
  if(!isObj(f)||f.date!==today||!f.exercise)return null;
  return [{exercise:f.exercise,area:f.area||'',title:f.title||'',step:Number(f.step)||1,why:f.why||'처음 안내에서 고른 첫 연습이에요',from:'onboarding'}];

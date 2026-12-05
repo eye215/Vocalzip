@@ -74,7 +74,9 @@ test('먼저 해 볼 것: 음정 off → 음정 step, wobble → 지속음 step,
   const db = empty(); O.setFields(db, {first:{exercise:'breath-hiss', area:'breath', title:'호흡', step:1, date:'2026-12-05'}}, {now:NOW});
   assert.equal(O.firstFocus(db, '2026-12-05', null)[0].exercise, 'breath-hiss');
   assert.equal(O.firstFocus(db, '2026-12-06', null), null);
-  assert.equal(O.firstFocus(db, '2026-12-05', [{exercise:'x'}]), null);
+  // A focus from the recordings wins; the 기본기 fallback of 내 로드맵 (from:'skill') does not.
+  assert.equal(O.firstFocus(db, '2026-12-05', [{exercise:'x', from:'recording'}]), null);
+  assert.equal(O.firstFocus(db, '2026-12-05', [{exercise:'x', from:'skill'}])[0].exercise, 'breath-hiss');
 });
 
 test('stage: with a date → 나의 공연 row with kind (repertoire-model rules), songs linked; without a date → goal only', () => {

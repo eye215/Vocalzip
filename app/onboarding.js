@@ -271,10 +271,11 @@ function readAbout(){
 function onInput(e){
  if(!st)return;
  const t=e.target;
+ if(st.msg)say('');
  if(st.step===0&&st.sub==='stage'){
   if(t.name==='date'||t.name==='nodate'){readStage();const d=layer.querySelector('[name="date"]');if(d)d.disabled=st.stage.noDate;const b=layer.querySelector('[data-onb-dday]');if(b)b.textContent=ddayText();}
  }
- if(st.step===2&&t.name==='newSong'){st.rec.newSong=t.value;if(t.value.trim()&&st.rec.songId){st.rec.songId='';layer.querySelectorAll('[data-onb-song]').forEach(c=>c.setAttribute('aria-checked','false'));}}
+ if(st.step===2&&t.name==='newSong'){st.rec.newSong=t.value;if(t.value.trim())st.rec.songId='';layer.querySelectorAll('[data-onb-song]').forEach(c=>c.setAttribute('aria-checked',String(!t.value.trim()&&c.dataset.onbSong===st.rec.songId)));}
  if(st.step===5&&t.name==='firstSong')st.week.song=t.value;
 }
 function say(text){if(!st)return;st.msg=text||'';const p=layer?.querySelector('[data-onb-error]');if(p)p.textContent=st.msg;}
