@@ -125,7 +125,16 @@ function build(db={},options={}){
   });
   // Where the week target comes from, so the UI can say it: 'week' = this week's own plan, 'daily' = the settings
   // daily target on all seven days, 'days' = a sum that includes day plans (or the past-day fallback), null = none.
-  let targetMinutes=target(plans,'week',start),targetSource=targetMinutes!=null?'week':null;
+  let targetMinutes=target(plans,'week',start),targetSource=targetMinutes!=null?'week':null,targetCount=null;
+  // 주에 며칠 (처음 안내, 2026-12-05): a week row may carry targetCount (days a week). A later week with no row of its own
+  // keeps the newest earlier row that has one ('count'). Rows without targetCount change nothing.
+  const own=plans.find(p=>p.id==='week:'+start&&p.period==='week'&&p.date===start);
+  if(targetSource==='week'&&Number(own?.targetCount)>0)targetCount=Number(own.targetCount);
+  if(targetMinutes==null&&!own){
+    let carried=null;
+    for(const p of plans)if(p&&p.period==='week'&&parse(p.date)&&p.date<start&&Number(p.targetCount)>0&&minutes(p.targetMinutes)!=null&&(!carried||p.date>carried.date))carried=p;
+    if(carried){targetMinutes=minutes(carried.targetMinutes);targetSource='count';targetCount=Number(carried.targetCount);}
+  }
   if(targetMinutes==null&&days.every(d=>d.targetMinutes!=null)){
     targetMinutes=days.reduce((n,d)=>n+d.targetMinutes,0);
     targetSource=defaultDailyTarget>0&&days.every(d=>target(plans,'day',d.date)==null)?'daily':'days';
@@ -144,7 +153,7 @@ function build(db={},options={}){
   const latestSong=recentSong(db,practices,today)?.song;
   recommendationCandidates.push({title:latestSong?latestSong.title+' 한 번 연습하기':'호흡과 발성 연습하기',source:'recommendation',sourceId:latestSong?'song:'+latestSong.id:'basic:breathing'});
   return {today,goals,goalProgress:{total:goals.length,completed,ratio:goals.length?completed/goals.length*100:null},
-    week:{start,end:shift(start,6),current:start===monday(today),firstWeek:bounds.first,lastWeek:bounds.last,canPrevious:start>bounds.first,canNext:start<bounds.last,days,actualMinutes,targetMinutes,targetSource,dailyTargetMinutes:defaultDailyTarget>0?defaultDailyTarget:null,ratio:targetMinutes>0?actualMinutes/targetMinutes*100:null,streak},
+    week:{start,end:shift(start,6),current:start===monday(today),firstWeek:bounds.first,lastWeek:bounds.last,canPrevious:start>bounds.first,canNext:start<bounds.last,days,actualMinutes,targetMinutes,targetSource,dailyTargetMinutes:defaultDailyTarget>0?defaultDailyTarget:null,ratio:targetMinutes>0?actualMinutes/targetMinutes*100:null,streak,...(targetCount?{targetCount}:{})},
     stage:nextStage(db,today),lesson:nextLesson(db,today),recent:recentSong(db,practices,today),recommendationCandidates};
 }
 /** Call mutations inside VZ.change. updatedAt and tombstones belong to core/data-merge. */
@@ -214,7 +223,50 @@ function savePlan(db,input){
   if(has(input,'targetMinutes')||has(input,'weekTargetMinutes'))db.practicePlans=plans;
   return true;
 }
+/* 오늘 위쪽 A안 (owner, 2026-12-05: "위쪽은 a안"). What the summary card at the top of 오늘 says. Nothing is counted again
+ * here: x is today against its target as VzipTodayPractice.compute gives it (VZ.todayPractice — this model's week.days),
+ * week is build().week of this week, and a practised day is week.days[].practiced (D2: a session of at least 1 minute,
+ * app/practice-time-model.js). Pure. */
+const duration=value=>{const n=Math.max(0,Math.round(Number(value)||0));return n>=60?Math.floor(n/60)+'시간'+(n%60?' '+n%60+'분':''):n+'분';};
+/** → {minutes, targetMinutes, percent, fill (0–1 of the ring), met, left (minutes still to go), weekMinutes, ring ("55%"),
+ *  today ("오늘 35분 / 목표 1시간"), say ("25분 더 하면 오늘 목표 · 이번 주 1시간 21분" | "목표 달성 · 이번 주 …"),
+ *  days:[{date, label, today, practiced}] (Monday first)}. */
+function top(x,week){
+  const minutes=Math.max(0,Number(x?.minutes)||0),target=Number(x?.targetMinutes)>0?Number(x.targetMinutes):null;
+  const percent=target?(x.percent!=null&&Number.isFinite(Number(x.percent))?Number(x.percent):Math.round(minutes/target*100)):null;
+  // "목표 달성" from the percent the ring shows (100% or more), so the number and the words never disagree.
+  const met=target!=null&&percent>=100,left=target&&!met?Math.max(1,Math.round(target-minutes)):0;
+  const weekMinutes=Math.max(0,Number(week?.actualMinutes)||0);
+  const days=list(week?.days).slice(0,7).map(d=>({date:String(d?.date||''),label:String(d?.label||''),today:d?.today===true,
+    practiced:d?.practiced!==false&&(Number(d?.minutes)||0)>=Time.COUNT_MIN_MINUTES}));
+  return {minutes,targetMinutes:target,percent,fill:target?Math.min(1,minutes/target):0,met,left,weekMinutes,
+    ring:percent==null?'–':percent+'%',
+    today:'오늘 '+duration(minutes)+(target?' / 목표 '+duration(target):' · 목표 없음'),
+    say:[met?'목표 달성':target?duration(left)+' 더 하면 오늘 목표':'','이번 주 '+duration(weekMinutes)].filter(Boolean).join(' · '),
+    days};
+}
+/** The eight 기본기 of the 단계 block as small bars, from what 단계 shows (VZ.levels.areas(): app/levels-model.js skills).
+ * fill = how full the current step is: the days met toward the next step (next.count / next.need; all five earned: full);
+ * 기준 맞추는 중: the times measured of timesNeed (RULES.calibrationTimes). focus = the area of today's 기본기 focus.
+ * → [{id, title, state ('earned' | 'calibrating' | 'none'), step, fill, short, label, focus}]. Pure. */
+function levelBars(areas,{focus=''}={}){
+  return list(areas).filter(a=>a&&a.id).map(a=>{
+    const step=a.state==='step'?Math.max(0,Math.min(5,Number(a.step)||0)):0,state=step?'earned':a.state==='calibrating'?'calibrating':'none';
+    let fill=0,short,said;
+    if(a.state==='calibrating'){
+      const need=Number(a.timesNeed)>0?Number(a.timesNeed):3,times=Math.max(0,Math.min(need,Number(a.times)||0));
+      fill=times/need;short='기준 '+times+'/'+need;said='기준 맞추는 중, '+need+'번 중 '+times+'번 쟀어요';
+    }else if(a.state==='step'){
+      const need=Number(a.next?.need)||0,count=Math.max(0,Math.min(need,Number(a.next?.count)||0));
+      fill=a.next?(need?count/need:0):1;short=step?step+'단계':'1단계 전';
+      said=(step?step+'단계':'아직 1단계 전')+(a.next&&count?', '+a.next.step+'단계까지 '+need+'일 중 '+count+'일':'');
+    }else if(a.state==='soon'){short=said='준비 중';}
+    else short=said='아직';
+    const title=String(a.title||'');
+    return {id:String(a.id),title,state,step,fill,short,label:title+', '+said+', 자세히 보기',focus:!!focus&&a.id===focus};
+  });
+}
 // nextStage: also read by 내 곡's 무대 곡 card (app/views-main.js), so both say the same next stage.
-return {build,weekBounds,setGoal,savePlan,planSnapshot,keptGoal,nextStage};
+return {build,weekBounds,setGoal,savePlan,planSnapshot,keptGoal,nextStage,top,levelBars,duration};
 });
 

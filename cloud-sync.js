@@ -2,6 +2,7 @@
 (()=>{'use strict';
 const localStorage = window.VzipAccountScope?.storage || window.localStorage;
 
+if(window.VZIP_DEMO)return; // 체험 모드 (app/demo-sandbox.js): no account, no sync, nothing sent
 if(window.VZIP_DEVICE_SESSIONS_ENABLED&&!window.VzipAccountScope)return;
 const root=document.querySelector('#vzip-cloud-root');if(!root)return;
 const url='https://chxnbtiyuyhiywzeshis.supabase.co';
@@ -33,12 +34,19 @@ function updateAuthScreen(){document.getElementById('vzip-boot-cover')?.remove()
 
 // Signup also asks for the daily practice time (default 30 minutes); it is kept in the account metadata and
 // can be changed later in settings.
-authField('.vzip-auth-signup-fields')?.insertAdjacentHTML('beforeend','<label id="vzip-signup-goal" for="vzip-signup-minutes">하루 연습 목표 시간(분)<input id="vzip-signup-minutes" type="number" min="1" max="1440" inputmode="numeric" value="30" required><small>기본 30분 · 가입 후 설정에서 바꿀 수 있어요.</small></label>');
+authField('.vzip-auth-signup-fields')?.insertAdjacentHTML('beforeend','<label id="vzip-signup-goal" for="vzip-signup-minutes">하루 연습 목표 시간(분) · 선택<input id="vzip-signup-minutes" type="number" min="1" max="1440" inputmode="numeric" value="" placeholder="30"><small>비우면 30분 · 가입 후 처음 안내나 설정에서 정할 수 있어요.</small></label>');
 const status=$('#cloud-status');let client,user=null,ready=false,uploadTimer=null,busy=false;
 // The account whose records were merged with the cloud in this page's life (a sync that finished). 지난 녹음 복구
 // (app/recording-time.js) waits for it: it never runs on records that have not met the other devices' yet.
 // Never while the app is write-locked by a newer app's floor (sync/app-floor.js): floorGate() clears it on a block.
 let syncedOwner='',floorBlocked=false;window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id&&!floorBlocked;
+// 처음 안내 (2026-12-05): the first check of this account finished. A brand-new account on a fresh device never gets
+// vzip:cloud-synced (sync stops early when neither side has data), so the check itself is announced: checkedOwner is the
+// account whose cloud copy was read in this page's life, emptyOwner the one found empty on both sides. Writes nothing.
+let checkedOwner='',emptyOwner='';
+const announceChecked=(owner,empty)=>{const first=checkedOwner!==owner||(emptyOwner===owner)!==empty;checkedOwner=owner;emptyOwner=empty?owner:(emptyOwner===owner?'':emptyOwner);if(first)window.dispatchEvent(new CustomEvent('vzip:cloud-checked',{detail:{empty}}));};
+/** true: this account has no records here nor in the cloud (checked); false: it has some; null: not checked yet. */
+window.vzipCloudEmpty=()=>!user||checkedOwner!==user.id?null:emptyOwner===user.id;
 window.vzipCloudUserDailyTarget=()=>{const value=Number(user?.user_metadata?.daily_target_minutes);return Number.isInteger(value)&&value>=1&&value<=1440?value:null;};
 let sessionVerified=false,authGeneration=0,sessionChecking=false,activeSessionId=null,recoveryMode=false;
 const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipAccountScope?.owner||'';
@@ -297,7 +305,7 @@ async function sync({silent=false,reload=false}={}){
    if(press.active()&&redraws()){await press.released(PRESS_LIMIT);checkOwner();}
    if(bridge)await bridge.prepare(row,()=>({payload:localData(),dirty:!!localStorage.getItem('vzip_account_dirty')}),prepare);
    else prepare(localData());
-   if(!local&&!remote){say('아직 저장된 기록이 없어요.');return}
+   if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
    // Keep other accounts' unsynced archive data on this device; scope only the outbound payload.
    checkOwner();const payload=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
    if(remote&&Merge.same(payload,remote)){confirmed=remote;break;}
@@ -317,6 +325,7 @@ async function sync({silent=false,reload=false}={}){
   }
   checkOwner();localStorage.setItem('vzip_cloud_linked_user',user.id);ready=true;syncFailed=false;
   if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
+  announceChecked(syncOwner,false);
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}
@@ -1283,7 +1292,7 @@ authScreen.querySelectorAll('[data-auth-login]').forEach(button=>button.onclick=
 $('#cloud-change-email').onclick=()=>showAuthView('signup');
 const authRedirect=()=>location.origin+location.pathname;
 authScreen.querySelectorAll('[data-kakao]').forEach(button=>button.onclick=async()=>{if(button.closest('.vzip-auth-signup-card')&&boundOwner()){showAuthView('bound');return;}say('카카오 로그인으로 이동 중…');const {error}=await client.auth.signInWithOAuth({provider:'kakao',options:{redirectTo:authRedirect()}});if(error)say('카카오 로그인 실패: '+error.message)});
-$('#cloud-signup-submit').onclick=async()=>{if(boundOwner()){showAuthView('bound');return;}const email=$('#cloud-signup-email').value.trim(),password=$('#cloud-signup-password').value,confirmPassword=$('#cloud-signup-confirm').value;if(!email||!$('#cloud-signup-email').checkValidity())return say('올바른 이메일 주소를 입력해 주세요.');if(password.length<8)return say('비밀번호를 8자 이상 입력해 주세요.');if(password!==confirmPassword)return say('비밀번호가 일치하지 않아요.');const minutes=Number($('#vzip-signup-minutes')?.value??30);if(!Number.isInteger(minutes)||minutes<1||minutes>1440)return say('하루 목표 시간을 1분부터 1,440분 사이로 입력해 주세요.');say('계정 생성 중…');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:authRedirect(),data:{daily_target_minutes:minutes}}});if(error)return say('가입 실패: '+error.message);if(data.session)return say('✓ 가입 및 로그인 완료!');$('#cloud-verify-email').textContent=email;showAuthView('verify');say('확인 메일을 보냈어요. 메일의 링크로 가입을 완료해 주세요.')};
+$('#cloud-signup-submit').onclick=async()=>{if(boundOwner()){showAuthView('bound');return;}const email=$('#cloud-signup-email').value.trim(),password=$('#cloud-signup-password').value,confirmPassword=$('#cloud-signup-confirm').value;if(!email||!$('#cloud-signup-email').checkValidity())return say('올바른 이메일 주소를 입력해 주세요.');if(password.length<8)return say('비밀번호를 8자 이상 입력해 주세요.');if(password!==confirmPassword)return say('비밀번호가 일치하지 않아요.');const typed=String($('#vzip-signup-minutes')?.value??'').trim(),minutes=typed?Number(typed):null;if(typed&&(!Number.isInteger(minutes)||minutes<1||minutes>1440))return say('하루 목표 시간을 1분부터 1,440분 사이로 입력해 주세요.');say('계정 생성 중…');const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:authRedirect(),...(minutes?{data:{daily_target_minutes:minutes}}:{})}});if(error)return say('가입 실패: '+error.message);if(data.session)return say('✓ 가입 및 로그인 완료!');$('#cloud-verify-email').textContent=email;showAuthView('verify');say('확인 메일을 보냈어요. 메일의 링크로 가입을 완료해 주세요.')};
 $('#cloud-resend-signup').onclick=async()=>{const email=$('#cloud-verify-email').textContent;say('확인 메일 재발송 중…');const {error}=await client.auth.resend({type:'signup',email,options:{emailRedirectTo:authRedirect()}});say(error?'재발송 실패: '+error.message:'확인 메일을 다시 보냈어요.')};
 $('#cloud-reset').onclick=()=>showAuthView('recovery');
 const sendRecovery=async()=>{const field=$('#cloud-recovery-email'),email=field.value.trim();if(!email||!field.checkValidity())return say('올바른 이메일 주소를 입력해 주세요.');say('비밀번호 재설정 메일 요청 중…');const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:authRedirect()});if(error)return say('재설정 메일 발송 실패: '+error.message);$('#cloud-recovery-sent-email').textContent=email;showAuthView('recovery-sent');say('재설정 메일을 확인해 주세요.')};

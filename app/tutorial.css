@@ -1,0 +1,93 @@
+/* 앱 사용법 (#/guide, app/tutorial.js). Phone first: 16px gutters, nothing wider than the screen. */
+.vt{display:grid;gap:16px;padding-bottom:24px;min-width:0}
+.vt h2,.vt h3{margin:0;letter-spacing:-.02em}
+.vt p{margin:0}
+
+/* 목차 */
+.vt-hero{display:flex;align-items:center;gap:16px;padding:18px;border-radius:var(--radius,20px);background:var(--surface,#fff);border:1px solid var(--line,#ece8f4)}
+.vt-hero h2{font-size:19px;line-height:26px}
+.vt-hero p{color:var(--muted,#6b6380);font-size:14px;line-height:20px;margin-top:2px}
+.vt-ring{flex:none;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;align-content:center;background:conic-gradient(var(--accent,#7A32F5) var(--deg,0deg),var(--accent-soft,#F3ECFF) 0);position:relative}
+.vt-ring:before{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--surface,#fff)}
+.vt-ring b,.vt-ring small{position:relative;line-height:1}
+.vt-ring b{font-size:20px;color:var(--accent,#7A32F5)}
+.vt-ring small{font-size:11px;color:var(--muted,#6b6380);margin-top:2px}
+.vt-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.vt-list a{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border-radius:16px;background:var(--surface,#fff);border:1px solid var(--line,#ece8f4);color:inherit;text-decoration:none}
+.vt-list a:focus-visible{outline:2px solid var(--accent,#7A32F5);outline-offset:2px}
+.vt-num{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft,#F3ECFF);color:var(--accent,#7A32F5);font-weight:700;font-size:15px}
+.vt-num.is-done{background:var(--accent,#7A32F5);color:#fff}
+.vt-list-main{flex:1;min-width:0;display:grid;gap:2px}
+.vt-list-main b{font-size:16px;line-height:22px;font-weight:650}
+.vt-list-main small{color:var(--muted,#6b6380);font-size:12.5px;line-height:18px;overflow-wrap:anywhere}
+.vt-list a>.ph-caret-right{color:var(--muted,#6b6380)}
+.vt-demo{display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:var(--radius,20px);background:#FFF6CF;border:1px solid #F1DC84;color:#3D2E00}
+.vt-demo>i{font-size:24px;margin-top:2px}
+.vt-demo h3{font-size:16px;line-height:22px}
+.vt-demo p{font-size:14px;line-height:20px;margin:4px 0 10px}
+
+/* 장 */
+.vt-head{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}
+.vt-head p{grid-column:1/-1;color:var(--muted,#6b6380);font-size:14.5px;line-height:21px}
+.vt-kicker{font-size:13px;font-weight:650;color:var(--accent,#7A32F5)}
+.vt-state{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:var(--surface-2,#f3ecff);color:var(--muted,#6b6380);font-size:12.5px;font-weight:600;white-space:nowrap}
+.vt-state.is-done{background:#E5F6EC;color:#13703E}
+.vt-carousel{display:grid;gap:8px;min-width:0}
+.vt-cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 -16px;padding:2px 16px 6px;scroll-padding:0 16px}
+.vt-cards::-webkit-scrollbar{display:none}
+.vt-cards:focus-visible{outline:2px solid var(--accent,#7A32F5);outline-offset:-2px}
+.vt-card{position:relative;flex:0 0 100%;box-sizing:border-box;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;min-height:340px;padding:18px 18px 36px;border-radius:var(--radius,20px);background:var(--surface,#fff);border:1px solid var(--line,#ece8f4);box-shadow:0 2px 10px rgba(40,20,80,.05)}
+.vt-card h3{font-size:18px;line-height:25px}
+.vt-card p{font-size:15px;line-height:23px;color:var(--text,#1e1b2e);word-break:keep-all;overflow-wrap:anywhere}
+.vt-count{position:absolute;right:16px;bottom:12px;color:var(--muted,#6b6380);font-size:12px}
+.vt-carousel-nav{display:flex;align-items:center;justify-content:center;gap:12px}
+.vt-dots{display:flex;gap:6px}
+.vt-dots span{width:7px;height:7px;border-radius:50%;background:var(--line,#ddd6ea);transition:width .15s}
+.vt-dots span.on{width:18px;border-radius:4px;background:var(--accent,#7A32F5)}
+
+/* 카드 그림 */
+.vt-art{margin:0 0 4px}
+.vt-art-icon{display:grid;place-items:center;height:96px;border-radius:16px;background:var(--accent-soft,#F3ECFF);color:var(--accent,#7A32F5);font-size:48px}
+.vt-ruler{display:grid;gap:10px;padding:14px 12px 10px;border-radius:16px;background:var(--accent-soft,#F3ECFF)}
+.vt-ruler-bar{position:relative;height:10px;margin:22px 8px 0;border-radius:5px;background:linear-gradient(90deg,#2FA562 0%,#2FA562 28%,#E8B53A 55%,#E0653A 85%)}
+.vt-ruler-mark{position:absolute;top:-24px;transform:translateX(-50%);font-size:12px;color:var(--text,#1e1b2e)}
+.vt-ruler-mark:after{content:'';position:absolute;left:50%;top:18px;width:2px;height:16px;background:var(--text,#1e1b2e);transform:translateX(-50%)}
+.vt-ruler-key{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px;font-size:13px;line-height:18px}
+.vt-ruler-key b{display:inline-block;min-width:76px}
+.vt-steps,.vt-chain{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.vt-steps li{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 6px;border-radius:999px;background:var(--accent-soft,#F3ECFF);font-size:13.5px;font-weight:600}
+.vt-steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent,#7A32F5);color:#fff;font-size:12px}
+.vt-chain li{padding:6px 10px;border-radius:10px;background:var(--accent-soft,#F3ECFF);font-size:13.5px;font-weight:600}
+.vt-chain li:not(:last-child):after{content:'→';margin-left:8px;color:var(--muted,#6b6380)}
+.vt-chain li:last-child{background:#FDECE5;color:#9A3A12}
+.vt-table{width:100%;border-collapse:collapse;font-size:14px;border-radius:14px;overflow:hidden;background:var(--accent-soft,#F3ECFF)}
+.vt-table th,.vt-table td{padding:6px 12px;text-align:left;font-weight:500}
+.vt-table td{text-align:right;font-weight:700;color:var(--accent,#7A32F5)}
+.vt-table tr+tr th,.vt-table tr+tr td{border-top:1px solid rgba(122,50,245,.12)}
+.vt-levels{display:flex;align-items:flex-end;justify-content:space-around;gap:6px;height:128px;padding:10px 8px;border-radius:16px;background:var(--accent-soft,#F3ECFF)}
+.vt-level{display:grid;justify-items:center;gap:3px;font-size:12px}
+.vt-level-bar{width:34px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#9557FF,#7A32F5)}
+.vt-level small{color:var(--muted,#6b6380)}
+.vt-grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vt-grid li{display:grid;place-items:center;min-height:44px;padding:4px;border-radius:12px;background:var(--accent-soft,#F3ECFF);font-size:13px;font-weight:650;text-align:center;word-break:keep-all}
+.vt-dots-art{display:flex;gap:8px;justify-content:center;padding:14px;border-radius:16px;background:var(--accent-soft,#F3ECFF)}
+.vt-dots-art span{display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:600}
+.vt-dots-art i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--accent,#7A32F5);color:#fff;font-size:18px}
+.vt-faces{list-style:none;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.vt-faces li{display:grid;justify-items:center;gap:2px;padding:8px 2px;border-radius:12px;background:var(--accent-soft,#F3ECFF);font-size:11.5px;text-align:center;word-break:keep-all}
+.vt-faces i{font-size:28px;color:var(--accent,#7A32F5)}
+.vt-mine{margin:4px 0 8px;display:grid;gap:8px}
+.vt-mine div{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:var(--accent-soft,#F3ECFF)}
+.vt-mine dt{font-size:12.5px;color:var(--muted,#6b6380)}
+.vt-mine dd{margin:0;font-size:14px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}
+.vt-mine dd b{font-size:17px}
+.vt-card-mine .btn{align-self:flex-start}
+
+/* 직접 해 보기 */
+.vt-try{display:grid;gap:10px;padding:18px;border-radius:var(--radius,20px);background:linear-gradient(140deg,#F3ECFF,#FBF8FF);border:1.5px solid #D9C4FF}
+.vt-try h3{display:flex;align-items:center;gap:6px;font-size:17px;color:var(--accent,#7A32F5)}
+.vt-try p{font-size:15px;line-height:22px}
+.vt-try .btn{width:100%}
+.vt-pager{display:flex;justify-content:space-between;gap:12px}
+.vt-pager a{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--accent,#7A32F5);font-size:14px;font-weight:600;text-decoration:none;max-width:48%}
+.vt-pager a:last-child{margin-left:auto;text-align:right}

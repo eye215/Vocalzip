@@ -180,15 +180,24 @@ test('T1-08: registering changes nothing for the old 15 collections and keeps un
   // A side without the planner keys gets none added (no empty lists written by merge alone).
   for (const k of PLANNER) assert.equal(k in out, false, k);
 });
-test('T1-08: no app screen writes the planner collections yet (registration only)', () => {
+/* T1-08 → T2-03 / Phase 3 (2026-12-05): the planner collections are written only through their one model each —
+ * journals: app/journal-model.js, conditions: app/condition-model.js (screens app/journal.js call them inside VZ.change),
+ * issues and the trial rows of discoveries: app/issue-model.js (screens app/issues.js go through VzipIssueModel).
+ * skillRatings and the other discoveries are still written by nothing. */
+test('T2-03: only the registration files and the one model per planner feature mention the planner collections', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
-  const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root)].filter(f => /\.m?js$/.test(f));
+  const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root), ...fs.readdirSync(path.join(root, 'design-system')).map(f => 'design-system/' + f)].filter(f => /\.m?js$/.test(f));
   // app/storage-budget-model.js (1C, T1-07) only measures their size for #/storage (pure, reads; 0 until written).
-  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
+  const registration = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
+  const models = {journals:new Set(['app/journal-model.js']), conditions:new Set(['app/condition-model.js']),
+    issues:new Set(['app/issue-model.js']), discoveries:new Set(['app/issue-model.js'])};
   for (const f of files) {
-    if (allowed.has(f)) continue;
+    if (registration.has(f)) continue;
     const src = fs.readFileSync(path.join(root, f), 'utf8');
-    for (const k of PLANNER) assert.doesNotMatch(src, new RegExp('\\.' + k + '\\b|[\'"]' + k + '[\'"]'), f + ' mentions ' + k);
+    for (const k of PLANNER) {
+      if (models[k]?.has(f)) continue;
+      assert.doesNotMatch(src, new RegExp('\\.' + k + '\\b|[\'"]' + k + '[\'"]'), f + ' mentions ' + k);
+    }
   }
 });
 

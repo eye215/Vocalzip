@@ -114,6 +114,9 @@ function fresh(own,skip){
   const today=V.today(),kept=todayEdit(today);own||=kept.own;skip=list(skip||kept.skip);
   // 내 로드맵's focus (what the recordings show to fix) goes first in its groups (app/roadmap.js).
   let focus=null;try{focus=V.roadmap?.()?.focus||null;}catch{}
+  // 처음 안내's 먼저 해 볼 것 (app/onboarding-model.js firstFocus): first in its group on the day it was chosen only; a
+  // focus from the recordings above still wins (its 기본기 fallback does not).
+  try{focus=window.VzipOnboarding?.firstFocus?.(V.db,today,focus)||focus;}catch{}
   const built=D.build(V.db,{today,recentSongId:recentSongId(),voiceCheck:!!V.voiceCheck?.open,...(own?{own}:{}),...(skip.length?{skip}:{}),...(focus?.length?{focus}:{})});
   const slot=built.template?.slot||'';
   return {today,steps:built.steps,own:built.own,skip,base:built.base,slot,prefs:built.prefs};
@@ -166,13 +169,16 @@ function startNow(steps,date){
   persist();changed();
 }
 V.dailySet={
-  /** The card's button: 시작하기 / 이어서 하기 / 기록 저장하기 / 한 번 더 하기. */
-  go(){
+  /** Today's list as 시작하기 would start it ({today, steps}), or null when a set is in hand. Reading it writes nothing.
+   * 처음 안내's 미리보기 shows it and passes it back to go(), so what was shown is what starts. */
+  preview(){load();if(session)return null;const f=fresh();return {today:f.today,steps:f.steps};},
+  /** The card's button: 시작하기 / 이어서 하기 / 기록 저장하기 / 한 번 더 하기. planned: a preview() of today. */
+  go(planned){
     load();
     if(!session){
       // The free timer runs: said where the button was (the card shows the Error's message).
       if(V.freeTimer?.running?.())throw Error('타이머가 돌아가는 중이에요. 타이머를 멈춘 뒤에 시작해 주세요.');
-      try{const f=fresh();if(!f.steps.length)return;startNow(f.steps,f.today);}catch(error){console.error(error);V.toast('오늘의 연습을 시작하지 못했어요.','error');return;}
+      try{const f=planned&&planned.today===V.today()&&Array.isArray(planned.steps)&&planned.steps.length?planned:fresh();if(!f.steps.length)return;startNow(f.steps,f.today);}catch(error){console.error(error);V.toast('오늘의 연습을 시작하지 못했어요.','error');return;}
     }
     if(routeName()==='practice-set')paint();else V.nav('#/practice-set');
   },

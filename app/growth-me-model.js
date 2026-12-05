@@ -80,7 +80,9 @@ function practice(db={},span={},prev=null){
   const T=time(),on=new Set(T?T.practiceDays(T.records(live(db,'practices'))):[]);
   const total=sum,avg=days.length?total/days.length:0,practised=days.filter(d=>on.has(d)).length;
   let before=null;
-  if(prev&&isDay(prev.from)&&isDay(prev.to)){const pd=daysOf(prev.from,prev.to);const t=pd.reduce((n,d)=>n+(byDay.get(d)||0),0);before={total:t,avg:pd.length?t/pd.length:0};}
+  // No practice dated on or before the previous span's end (a first-month account): there is nothing to compare with, so
+  // no "지난달보다 늘었어요" line (owner, 2026-12-05).
+  if(prev&&isDay(prev.from)&&isDay(prev.to)&&rows.some(e=>e.date<=prev.to)){const pd=daysOf(prev.from,prev.to);const t=pd.reduce((n,d)=>n+(byDay.get(d)||0),0);before={total:t,avg:pd.length?t/pd.length:0};}
   const delta=before?Math.round(avg)-Math.round(before.avg):null;
   return {days:days.length,practised,total,avg,line,before,delta,trend:delta==null?null:delta>0?'up':delta<0?'down':'same'};
 }

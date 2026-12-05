@@ -4,7 +4,7 @@
 const localStorage = window.VzipAccountScope?.storage || window.localStorage;
 
 const KEY = 'vocal-zip_mvp_v1';
-// The last five are the planner's (T1-08 등록 릴리스): read as empty lists, stamped and tombstoned like the rest. Nothing writes them yet.
+// The last five are the planner's (T1-08 등록 릴리스): read as empty lists, stamped and tombstoned like the rest. journals and conditions are written by app/journal-model.js · app/condition-model.js (Phase 2); the other three by nothing yet.
 const ARRAYS = ['categories', 'songs', 'lessons', 'assignments', 'practices', 'comparisonReports', 'performances', 'dailyGoals', 'practicePlans', 'videoFeedback', 'scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports', 'journals', 'conditions', 'discoveries', 'skillRatings', 'issues'];
 const DEFAULTS = {categories:[{id:'c1',name:'발성',items:['립트릴','허밍','패사지오']},{id:'c2',name:'호흡',items:['복식호흡','호흡 유지']},{id:'c3',name:'곡 연습',items:['음정 교정','프레이징','감정 표현']}],songs:[],lessons:[],assignments:[],practices:[],comparisonReports:[]};
 const VZ = window.VZ = {version:'6.0'};

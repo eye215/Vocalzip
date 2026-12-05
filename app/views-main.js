@@ -163,7 +163,7 @@ VZ.recPracticeBlock = (card, {songId, date, mediaId}) => {
   // The take's length counts as soon as the list has it (app/recording-time.js runs after a list read).
   Promise.resolve(M.list?.()).catch(() => {}).then(() => VZ.recordingTime?.run?.()).then(paint, paint);
 };
-VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = null, preset = null, homeworkId = ''} = {}) => {
+VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = null, preset = null, homeworkId = '', unknownTime = false} = {}) => {
   const db = VZ.db, p = practice;
   // 숙제 › 연습 기록 (1.0 점검): opened from a homework row, the sheet starts on that homework's song (or its training)
   // with "했어요" already chosen for it.
@@ -179,6 +179,12 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
   // 트레이닝 분류 3단계: 분류 › 세부 항목 › 세부 항목 2. Each level can add a new entry that is kept for next time.
   const level = (label, name, opts, placeholder) => '<label class="field"><span>' + label + '</span><select name="' + name + '" data-level>' + opts + '</select><input type="text" name="' + name + '__new" maxlength="40" placeholder="' + placeholder + '" hidden style="margin-top:8px"></label>';
   const initialMinutes = p ? VZ.practiceMinutes(p) : preset?.minutes || 30;
+  /* 다이어리 (Phase 2, FR-J-03 · FR-J-04): opened from a journal (unknownTime), a session may be saved with 시간 모름 —
+   * 0 minutes of its own, so time total and count stay as they were. 구간 (마디) and a small checklist are optional fields
+   * of the same record; left empty they are not written, and a record without them is unchanged. */
+  const savedUnknown = !!(p && p.practiceTimeSource === 'manual' && Number(p.manualMinutes) === 0), timeUnknown = !!unknownTime || savedUnknown;
+  const seg = p?.segment?.measures || {}, checks = Array.isArray(p?.checklist) ? p.checklist : [];
+  const extraOpen = !!(seg.from || checks.length);
   const quick = VZ.PRACTICE_MINUTE_CHIPS.map(n => '<button type="button" data-min="' + n + '" aria-pressed="' + (Number(initialMinutes) === n) + '">' + n + '분</button>').join('');
   const stars = [1, 2, 3, 4, 5].map(n => '<button type="button" data-star="' + n + '" aria-label="만족도 ' + n + '" aria-pressed="' + ((p?.rating || 0) >= n) + '"><i class="' + ((p?.rating || 0) >= n ? 'ph-fill' : 'ph') + ' ph-star" aria-hidden="true"></i></button>').join('');
   let draft = null;
@@ -187,9 +193,12 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
     '<div data-song-part>' + VZ.songSelect('song', p?.songId || songId) + '<div class="vz-practice-same" data-same-day hidden></div></div>' +
     '<div data-train-part><label class="field"><span>훈련 내용</span><select name="recommendation" data-recommendation><option value="">다음 연습 또는 직접 입력 선택</option><option value="__custom">직접 입력</option></select></label><div class="vz-practice-recommendation" data-recommendation-info hidden></div><div data-custom-training hidden>' + level('분류', 'category', catOpts, '새 분류 이름 (예: 고음)') + level('세부 항목', 'detail', '', '새 세부 항목 (예: 립트릴)') + level('세부 항목 2 <span class="small muted">(선택)</span>', 'detail2', '', '새 항목 (예: 저음 5도)') + '</div></div>' +
     '<label class="field vz-practice-date"><span>기록 날짜 <span class="req">*</span></span><input type="date" name="date" required value="' + esc(p?.date || date) + '"></label>' +
-    '<div class="vz-practice-time"><label for="vz-practice-minutes">연습 시간 <span class="req">*</span></label><div class="vz-practice-time-value"><button type="button" data-minute-step="-5" aria-label="연습 시간 5분 줄이기"><i class="ph ph-minus" aria-hidden="true"></i></button><div><input id="vz-practice-minutes" type="number" name="minutes" inputmode="numeric" min="1" max="1440" required value="' + initialMinutes + '" aria-label="연습 시간(분)"><span>분</span></div><button type="button" data-minute-step="5" aria-label="연습 시간 5분 늘리기"><i class="ph ph-plus" aria-hidden="true"></i></button></div><div class="vz-practice-minutes" role="group" aria-label="연습 시간 빠른 선택">' + quick + '</div></div>' +
+    '<div class="vz-practice-time"><label for="vz-practice-minutes">연습 시간 <span class="req">*</span></label><div class="vz-practice-time-value"><button type="button" data-minute-step="-5" aria-label="연습 시간 5분 줄이기"><i class="ph ph-minus" aria-hidden="true"></i></button><div><input id="vz-practice-minutes" type="number" name="minutes" inputmode="numeric" min="1" max="1440" required value="' + initialMinutes + '" aria-label="연습 시간(분)"><span>분</span></div><button type="button" data-minute-step="5" aria-label="연습 시간 5분 늘리기"><i class="ph ph-plus" aria-hidden="true"></i></button></div><div class="vz-practice-minutes" role="group" aria-label="연습 시간 빠른 선택">' + quick + '</div>' + (timeUnknown ? '<label class="vz-practice-unknown"><input type="checkbox" name="timeUnknown"' + (savedUnknown ? ' checked' : '') + '> 시간 모름 <span class="small muted">(합계·횟수에 들어가지 않아요)</span></label>' : '') + '</div>' +
     '<fieldset class="vz-practice-rating"><legend>만족도</legend><div class="stars">' + stars + '</div></fieldset>' +
     '<label class="field"><span>메모 <span class="small muted">(선택)</span></span><textarea name="memo" maxlength="5000" placeholder="오늘 연습에서 느낀 점">' + esc(p?.memo || preset?.memo || '') + '</textarea></label>' +
+    '<details class="vz-practice-extra" data-practice-extra' + (extraOpen ? ' open' : '') + '><summary>구간·체크리스트 <span class="small muted">(선택)</span></summary>' +
+      '<div class="vz-practice-measures" data-measures><span>마디</span><input type="number" name="measureFrom" inputmode="numeric" min="1" max="9999" value="' + esc(seg.from || '') + '" aria-label="시작 마디"><span>–</span><input type="number" name="measureTo" inputmode="numeric" min="1" max="9999" value="' + esc(seg.to || '') + '" aria-label="끝 마디"></div>' +
+      '<label class="field"><span>체크리스트 <span class="small muted">(한 줄에 하나, 10개까지)</span></span><textarea name="checklist" rows="3" maxlength="900" placeholder="예: 후렴 숨 위치">' + esc(checks.map(c => c.text).join('\n')) + '</textarea></label></details>' +
     '<div data-hw-host></div><div data-media-pick></div></form>',
     foot:'<button type="submit" form="practice-log" class="btn block">' + (p ? '수정 저장' : '연습 기록 저장') + '</button>',
     onMount:async (el, close) => {
@@ -326,6 +335,9 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
       el.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { form.minutes.value = b.dataset.min; syncMinutes(); });
       el.querySelectorAll('[data-minute-step]').forEach(b => b.onclick = () => { form.minutes.value = Math.max(1, Math.min(1440, (Number(form.minutes.value) || 0) + Number(b.dataset.minuteStep))); syncMinutes(); });
       form.minutes.addEventListener('input', syncMinutes);
+      const unknownBox = form.elements.timeUnknown;
+      const syncUnknown = () => { if (!unknownBox) return; const off = unknownBox.checked; form.minutes.disabled = off; form.minutes.required = !off; el.querySelectorAll('[data-min],[data-minute-step]').forEach(b => b.disabled = off); };
+      unknownBox?.addEventListener('change', syncUnknown); syncUnknown();
       el.querySelectorAll('[data-star]').forEach(b => b.onclick = () => { const n = +b.dataset.star; rating = rating === n ? null : n; el.querySelectorAll('[data-star]').forEach(x => { const active = rating >= +x.dataset.star; x.setAttribute('aria-pressed', String(active)); x.querySelector('i').className = (active ? 'ph-fill' : 'ph') + ' ph-star'; }); });
       // Offer recordings from the same day to link (recordings never add to practice time).
       const pickHost = el.querySelector('[data-media-pick]');
@@ -349,8 +361,15 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
       form.date.addEventListener('change', drawPick); drawPick();
       form.onsubmit = e => {
         e.preventDefault();
-        const minutes = Number(form.minutes.value);
-        if (!(minutes > 0)) { VZ.toast('연습 시간을 1분 이상 입력해 주세요.', 'error'); form.minutes.focus(); return; }
+        const unknown = !!form.elements.timeUnknown?.checked;
+        const minutes = unknown ? 0 : Number(form.minutes.value);
+        // 구간·체크리스트 (FR-J-04): checked before anything is written.
+        const from = Number(form.measureFrom.value) || 0, to = Number(form.measureTo.value) || 0;
+        if ((from || to) && !(from >= 1 && (!to || to >= from))) { VZ.toast('마디는 시작 마디가 끝 마디보다 작거나 같아야 해요.', 'error'); form.measureFrom.focus(); return; }
+        const checkLines = form.checklist.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        if (checkLines.length > 10) { VZ.toast('체크리스트는 10개까지예요.', 'error'); form.checklist.focus(); return; }
+        if (checkLines.some(x => x.length > 80)) { VZ.toast('체크리스트 한 줄은 80자까지예요.', 'error'); form.checklist.focus(); return; }
+        if (!unknown && !(minutes > 0)) { VZ.toast('연습 시간을 1분 이상 입력해 주세요.', 'error'); form.minutes.focus(); return; }
         if (current === 'training' && !recSelect.value) { VZ.toast('훈련 내용을 선택해 주세요.', 'error'); recSelect.focus(); return; }
         let sid = '';
         if (current === 'song') { sid = VZ.readSong(form, 'song'); if (sid === null) return; }
@@ -371,7 +390,9 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
         const training = current === 'training';
         const fields = {date:form.date.value, minutes, mode:current, songId:sid, catId:training ? catId : '', catName:training ? catName : '', detail, detail2,
           recommendation:training ? chosenRecommendation : null, rating, memo:form.memo.value, completed, assignmentReps, assignmentNotes,
-          mediaIds:[...selected], mediaSeconds:p?.mediaSeconds || 0};
+          mediaIds:[...selected], mediaSeconds:p?.mediaSeconds || 0,
+          segment:from ? {...(p?.segment || {}), measures:{from, to:to || from}} : p?.segment?.measures ? (({measures, ...rest}) => Object.keys(rest).length ? rest : null)(p.segment) : p?.segment || null,
+          checklist:checkLines.map((text, i) => { const was = checks.find(c => c.text === text); return {id:was?.id || 'c' + (i + 1) + '-' + Date.now().toString(36), text, done:was?.done === true}; })};
         const ok = VZ.change(d => { VZ.writePractice(d, fields, p); });
         if (ok) { draft?.clear(); close(); VZ.toast(p ? '연습 기록을 수정했어요.' : '연습 기록을 저장했어요.'); window.dispatchEvent(new Event('vzip:practice-saved')); }
       };
@@ -401,10 +422,16 @@ VZ.writePractice = (d, f, existing = null, extra = {}) => {
     if (detail && detail2) { c.sub ||= {}; c.sub[detail] ||= []; if (!c.sub[detail].includes(detail2)) c.sub[detail].push(detail2); }
   }
   const entry = VZ.practiceEntry(f);
+  // Optional fields (FR-J-03 · FR-J-04): set when given, removed when given empty, untouched when the caller has none of
+  // them (the free timer, older callers).
+  const optional = {};
+  if ('segment' in f) optional.segment = f.segment && Object.keys(f.segment).length ? f.segment : undefined;
+  if ('checklist' in f) optional.checklist = f.checklist?.length ? f.checklist : undefined;
+  const apply = row => { Object.assign(row, entry); for (const [k, v] of Object.entries(optional)) { if (v === undefined) delete row[k]; else row[k] = v; } return row; };
   d.practices ||= [];
-  if (existing) { Object.assign(d.practices.find(x => x.id === existing.id) || {}, entry); return existing.id; }
+  if (existing) { const row = d.practices.find(x => x.id === existing.id); if (row) apply(row); return existing.id; }
   const id = extra.id || VZ.uid();
-  d.practices.push({id, ...entry, ...(extra.created ? {created:extra.created} : {})});
+  d.practices.push(apply({id, ...entry, ...(extra.created ? {created:extra.created} : {})}));
   return id;
 };
 /* Practice rows made by a practice screen start their memo with a tag ("[오늘의 연습] 롱톤"). The tag is a source, not the
@@ -860,7 +887,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       // 큰 정리 2번: the song's growth in ONE line — its 한마디 (the verdict every 성장 screen shares) · 곡 분석 › (the song screen;
       // the 녹음 tab's link has the same words and goes to the same page).
       '<a class="vz-song-hero-btn" href="#/growth-song/' + encodeURIComponent(s.id) + '" data-song-hero-growth><i class="ph ph-chart-line-up" aria-hidden="true"></i><span data-song-growth-word hidden></span><span>곡 분석</span><i class="ph ph-caret-right" aria-hidden="true"></i></a></div>' +
-      '<div data-repertoire></div><div data-score-points></div><div class="seg song-tabs" role="tablist">' + tabs.map(([k, v]) => '<button type="button" role="tab" data-tab="' + k + '" aria-pressed="' + (songTab === k) + '" aria-selected="' + (songTab === k) + '"><span>' + v + '</span></button>').join('') + '</div><div data-body></div>';
+      '<div data-repertoire></div><div data-score-points></div><div data-song-issues></div><div class="seg song-tabs" role="tablist">' + tabs.map(([k, v]) => '<button type="button" role="tab" data-tab="' + k + '" aria-pressed="' + (songTab === k) + '" aria-selected="' + (songTab === k) + '"><span>' + v + '</span></button>').join('') + '</div><div data-body></div>';
   },
   async mount(main, r) {
     const s = VZ.song(r.params[0]); if (!s) return;
@@ -1085,6 +1112,7 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
     if (returning) requestAnimationFrame(() => { if (body.isConnected) window.scrollTo(0, back.y || 0); });
     // 레슨 지적 체크 (app/score-points.js): its card redraws itself.
     VZ.scorePoints?.card(main.querySelector('[data-score-points]'), s.id);
+    VZ.lessonIssues?.songCard(main.querySelector('[data-song-issues]'), s.id); // 이 곡에서 지적받은 문제 (app/issues.js), redraws itself
     // Data from another device arrives as vzip:data-changed. This screen is not re-rendered in the background (selection,
     // open tab), so it redraws itself in place, unless that would interrupt typing, an open sheet, a selection or playback:
     // then the title is refreshed now and the list on its next draw.
