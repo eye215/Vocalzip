@@ -7,7 +7,8 @@
 (() => {
 'use strict';
 const CSS = `
-.vz-hq{grid-column:1/-1;box-sizing:border-box;display:grid;gap:12px;margin:0 0 14px;padding:16px;border-radius:20px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.04),0 8px 24px rgba(59,15,140,.06);color:var(--vz-color-ink,#101828);font-family:inherit}
+.vz-hq{grid-column:1/-1;box-sizing:border-box;display:grid;gap:12px;margin:0 4px 12px;padding:16px;border-radius:20px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.04),0 8px 24px rgba(59,15,140,.06);color:var(--vz-color-ink,#101828);font-family:inherit}
+@media (min-width:768px){.vz-hq{margin:0 0 16px}}
 .vz-hq *{box-sizing:border-box}
 .vz-hq-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .vz-hq-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:64px;padding:8px 4px;border:0;border-radius:16px;background:#F4EFFC;color:#3B1A85;font:inherit;font-size:13px;line-height:1.2;font-weight:700;letter-spacing:-.02em;text-align:center;word-break:keep-all;cursor:pointer;-webkit-tap-highlight-color:transparent}
