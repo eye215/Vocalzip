@@ -152,7 +152,7 @@ function journalSummary(j) {
   if (j.links?.length) rows.push('<p class="vz-jr-links">' + j.links.map(l => '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label || l.url) + '</a>').join('') + '</p>');
   return rows.join('') || '<p class="vz-jr-muted">메모 항목만 있어요.</p>';
 }
-VZ.route('plan', {title:'하루 기록', back:true, tab:'calendar', tabFrom:['home'],
+VZ.route('plan', {title:'하루 기록', back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'],
   render(r) {
     if (r.params[0] !== 'day') return '<p class="muted">기록으로 이동하는 중…</p>';
     return '<div class="vz-day" data-day-page="' + dayOf(r.params[1]) + '">' + dayHtml(dayOf(r.params[1])) + '</div>';
@@ -201,7 +201,7 @@ function journalHtml(date) {
     '</form>' +
     (j && !off ? '<div class="vz-jr-delete"><button type="button" class="btn ghost danger-text" data-jr-delete>일지 지우기</button></div>' : '');
 }
-VZ.route('journal', {title:'일지 쓰기', back:true, tab:'calendar', tabFrom:['home'], noAutoRefresh:true,
+VZ.route('journal', {title:'일지 쓰기', back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'], noAutoRefresh:true,
   render(r) { const date = dayOf(r.params[0] === 'today' ? '' : r.params[0]); return '<div class="vz-jr" data-journal-page="' + date + '">' + journalHtml(date) + '</div>'; },
   async mount(main, r) {
     const date = dayOf(r.params[0] === 'today' ? '' : r.params[0]), host = main.querySelector('[data-journal-page]');
@@ -314,7 +314,7 @@ function careHtml(date, showAll, view = VZ.db) {
     '<ul class="vz-checks">' + C.CARE.map(c => { const done = items.some(x => x.id === 'care-' + c.key && x.done); return '<li class="vz-check' + (done ? ' is-done' : '') + '"><button type="button" class="vz-check-box" role="checkbox" aria-checked="' + done + '" data-care-key="' + c.key + '"' + (off ? ' disabled' : '') + ' aria-label="' + esc(c.text) + '"><i class="ph ph-check" aria-hidden="true"></i></button><span class="vz-check-text">' + esc(c.text) + '</span></li>'; }).join('') + '</ul>' +
     '<p class="vz-jr-hint">고른 항목은 이 날 일지의 체크리스트에 남아요.</p>';
 }
-VZ.route('condition', {title:'컨디션', back:true, tab:'calendar', tabFrom:['home'], noAutoRefresh:true,
+VZ.route('condition', {title:'컨디션', back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'], noAutoRefresh:true,
   render(r) { const date = dayOf(r.params[0]), slot = SLOTS.includes(r.query.get('slot')) ? r.query.get('slot') : 'day'; return '<div class="vz-cd" data-condition-page="' + date + '" data-slot="' + slot + '">' + conditionHtml(date, slot) + '</div>'; },
   mount(main, r) {
     const date = dayOf(r.params[0]), slot = SLOTS.includes(r.query.get('slot')) ? r.query.get('slot') : 'day';
