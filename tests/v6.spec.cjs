@@ -2384,7 +2384,8 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   await expect(page.locator('[data-sync-summary]')).toBeVisible();
   // 알림 (app/push-handoff.js) shows only on the sites its server answers (tests/push-handoff.spec.cjs covers it).
   const headings = await page.locator('.vz-settings-section h2').allTextContents();
-  expect(headings.map(h => h.trim())).toEqual(['연습', '분석', '파일·저장', '공유·점검']);
+  // 도움말 (app/tutorial.js, 2026-12-05): 앱 사용법 and 체험 모드, before 연습.
+  expect(headings.map(h => h.trim())).toEqual(['도움말', '연습', '분석', '파일·저장', '공유·점검']);
   // v5 settings groups: each row sits in the one group it belongs to (docs/design/VOCALZIP_DESIGN_SYSTEM_V5_2026-11-20.md).
   const rows = async g => (await page.locator('[data-settings-group="' + g + '"] .item-title').allTextContents()).map(s => s.trim());
   // 노래 연습실 opens from 오늘 › 연습하기 only (one door for the things you do), not from 설정 too.
@@ -2393,6 +2394,7 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   await expect(page.locator('.vz-settings a[href="#/practice-room"]')).toHaveCount(0);
   expect((await rows('files')).filter(s => !s.startsWith('굿노트'))).toEqual(['처리 내역', '저장 공간', '녹음 정리', '녹음 찾기 (이 기기)', '내 데이터 내보내기']);
   expect(await rows('more')).toEqual(['공유 중인 링크', '녹음 중 블루투스 시험']);
+  expect(await rows('guide')).toEqual(['앱 사용법', '체험 모드']);
   await expect(page.locator('.vz-settings-account [data-cloud]')).toBeVisible();
   await expect(page.locator('#cloud-upload')).toBeHidden();
   await expect(page.locator('#cloud-logout')).toBeVisible(); // 로그아웃 is a plain row, not inside the folded tools
