@@ -2,6 +2,7 @@
 (()=>{'use strict';
 const localStorage = window.VzipAccountScope?.storage || window.localStorage;
 
+if(window.VZIP_DEMO)return; // 체험 모드 (app/demo-sandbox.js): no account, no sync, nothing sent
 if(window.VZIP_DEVICE_SESSIONS_ENABLED&&!window.VzipAccountScope)return;
 const root=document.querySelector('#vzip-cloud-root');if(!root)return;
 const url='https://chxnbtiyuyhiywzeshis.supabase.co';
