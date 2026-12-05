@@ -428,9 +428,10 @@ VZ.diary = {
       onCare:() => VZ.nav('#/condition/' + date() + '?slot=day#care')
     });
     const update = () => { if (block.el.isConnected) block.update({...faceState(date()), faces:C.FACES, off:!writesOn(), offText:OFF, open}); };
-    const target = shadow.querySelector('.vz-col-main') || shadow.querySelector('main') || shadow.firstElementChild;
-    if (!target) return null;
-    target.prepend(block.el);
+    // Just before the main column, in home's <main>: on phones it is the block above 오늘의 연습; on tablets it spans both
+    // columns (grid-column 1/-1), so the two columns still start side by side.
+    const column = shadow.querySelector('.vz-col-main'), target = shadow.querySelector('main') || shadow.firstElementChild;
+    if (column) column.before(block.el); else if (target) target.prepend(block.el); else return null;
     update();
     const changed = () => { if (!block.el.isConnected) { window.removeEventListener('vzip:data-changed', changed); return; } update(); };
     window.addEventListener('vzip:data-changed', changed);
