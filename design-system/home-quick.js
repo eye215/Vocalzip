@@ -28,8 +28,8 @@ const CSS = `
 .vz-hq-note[hidden]{display:none}
 .vz-hq-note b{color:#3B1A85;font-weight:700}
 .vz-hq-note[data-tone="low"] b{color:#B42318}
-.vz-hq-link{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0;padding:0 2px;border:0;background:none;color:#5B1FC2;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-.vz-hq-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#F2EFF7;color:#475467;font-size:12px;font-weight:600}
+.vz-hq .vz-hq-link{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0;padding:0 2px;border:0;background:none;color:#5B1FC2 !important;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.vz-hq .vz-hq-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#F2EFF7;color:#475467;font-size:12px;font-weight:600}
 `;
 const svg = body => '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 const ICON = {
