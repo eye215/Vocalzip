@@ -156,7 +156,7 @@ test('처음 일주일: items from the records, stage items, hidden after ✕, w
   assert.equal(O.firstWeek(db, {now:NOW}), null);
   O.reach(db, 6, {now:NOW});
   let w = O.firstWeek(db, {now:NOW, media:[]});
-  assert.deepEqual(w.items.map(x => [x.key, x.done, x.chapter]), [['record', false, 1], ['set', false, 2], ['again', false, 4], ['score', false, 4], ['journal', false, 2], ['review', false, 6]]);
+  assert.deepEqual(w.items.map(x => [x.key, x.done, x.chapter]), [['record', false, 1], ['set', false, 2], ['again', false, 4], ['score', false, 4], ['journal', false, 6], ['review', false, 6]]);
   db.songs.push({id:'s1', title:'A', scores:[{id:'sc'}]});
   db.lessons.push({id:'l1', date:'2026-12-04', status:'done'});
   db.practices.push({id:'practice-set:x', date:'2026-12-05', dailySet:{v:1}});

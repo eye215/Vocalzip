@@ -21,7 +21,8 @@
   const node = typeof module === 'object' && module.exports;
   const req = (path, name) => { try { return node ? require(path) : root[name]; } catch { return null; } };
   const deps = () => ({help:req('./metric-help.js', 'VzipMetricHelp')?.HELP, levels:req('./levels-model.js', 'VzipLevels'),
-    daily:req('./daily-set-model.js', 'VzipDailySet'), issue:req('./issue-model.js', 'VzipIssueModel'), condition:req('./condition-model.js', 'VzipCondition')});
+    daily:req('./daily-set-model.js', 'VzipDailySet'), issue:req('./issue-model.js', 'VzipIssueModel'), condition:req('./condition-model.js', 'VzipCondition'),
+    onboarding:req('./onboarding-model.js', 'VzipOnboardingModel')});
   const api = factory(deps);
   if (node) module.exports = api; else root.VzipTutorial = api;
 })(typeof self !== 'undefined' ? self : globalThis, deps => {
@@ -45,7 +46,7 @@ const card = (title, lines, art, vals = []) => ({title, lines:lines.filter(Boole
  * Returns [{n, id, title, minutes, lead, cards, try:{label, text, go, target:{sel, root?}, done:{kind, …}}}].
  */
 function build(src = {}) {
-  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issue || d.issue, C = src.condition || d.condition;
+  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issue || d.issue, C = src.condition || d.condition, O = src.onboarding || d.onboarding;
   if (!H || !L || !D || !I || !C) fail('모델을 불러오지 못했어요');
   const P = L.POINTS, R = L.RULES, S = L.SKILLS, E = L.EASE;
 
@@ -164,6 +165,10 @@ function build(src = {}) {
       card('나의 공연에 적어 두기', ['내 곡 › 나의 공연 › 공연 등록에 이름과 날짜를 적어요. 회차 · 배역 · 자료는 나중에 채워도 돼요.', '오늘 화면 “다가오는 일”에 레슨과 공연이 D-day로 보여요.'], {kind:'icon', icon:'ticket'}),
       card('공연 ' + D.PERFORMANCE_DAYS + '일 전부터 공연 연습', ['공연이 ' + D.PERFORMANCE_DAYS + '일 안에 있으면 오늘의 연습 마지막 곡 단계가 “' + perf.name + '”로 바뀌어요.', perf.text],
         {kind:'icon', icon:'microphone-stage'}, [D.PERFORMANCE_DAYS]),
+      // 남은 기간 계획: the phases the 처음 안내 result shows (app/onboarding-model.js stagePlan), read, never retyped.
+      ...(() => { const plan = O?.stagePlan?.({kind:'audition', date:'2000-01-31'}, '2000-01-01'); if (!plan) return [];
+        return [card('남은 기간 계획', ['처음 안내에서 무대를 적으면 D-day와 함께 이렇게 나눠 보여 줘요.', ...plan.phases.map(x => x.when + ' ' + x.say + ': ' + x.text)],
+          {kind:'icon', icon:'calendar-check'}, plan.phases.map(x => numbersIn(x.when + x.text)))]; })(),
       card('목이 안 좋은 날은 소리 없이', ['보이스 체크에서 목 상태를 ' + restMax + ' 이하로 남긴 날은 곡 단계가 “' + refl.name + '”처럼 소리 내지 않는 과제로 바뀌어요.'], {kind:'icon', icon:'heart'}, [restMax])
     ],
     try:{label:'공연 등록해 보기', text:'“공연 등록”을 눌러 준비 중인 무대를 적어 보세요. 저장하면 8장이 끝나요.', go:'#/performances', target:{sel:'[data-new-show]'}, done:{kind:'record', key:'performances'}}};

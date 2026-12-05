@@ -50,7 +50,7 @@ const YEAR_GOALS=Object.freeze([
  * 안정 / ±12 흔들림). tests/onboarding-model.test.cjs checks they are still the ones written there. */
 const THRESHOLDS=Object.freeze({into:{great:10,ok:20,off:25},wob:{stable:8,shaky:12}});
 /** 처음 일주일 item → 앱 사용법 chapter (part C, VZ.tutorial.open). */
-const CHAPTERS=Object.freeze({record:1,set:2,again:4,score:4,journal:2,review:6,lesson:5,'stage-take':8,'stage-score':8});
+const CHAPTERS=Object.freeze({record:1,set:2,again:4,score:4,journal:6,review:6,lesson:5,'stage-take':8,'stage-score':8});
 
 /* ---------- reading ---------- */
 function row(db){return plan(db,ID);}
