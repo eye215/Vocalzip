@@ -21,7 +21,7 @@
   const node = typeof module === 'object' && module.exports;
   const req = (path, name) => { try { return node ? require(path) : root[name]; } catch { return null; } };
   const deps = () => ({help:req('./metric-help.js', 'VzipMetricHelp')?.HELP, levels:req('./levels-model.js', 'VzipLevels'),
-    daily:req('./daily-set-model.js', 'VzipDailySet'), issues:req('./issue-model.js', 'VzipIssueModel'), condition:req('./condition-model.js', 'VzipCondition')});
+    daily:req('./daily-set-model.js', 'VzipDailySet'), issue:req('./issue-model.js', 'VzipIssueModel'), condition:req('./condition-model.js', 'VzipCondition')});
   const api = factory(deps);
   if (node) module.exports = api; else root.VzipTutorial = api;
 })(typeof self !== 'undefined' ? self : globalThis, deps => {
@@ -41,11 +41,11 @@ const pick = (text, re, what) => { const m = String(text || '').match(re); if (!
 const card = (title, lines, art, vals = []) => ({title, lines:lines.filter(Boolean), art, vals:[...new Set(vals.flat(Infinity).map(v => String(v)))]});
 
 /**
- * The nine chapters. src (for tests): {help, levels, daily, issues, condition} — the models; each defaults to the app's.
+ * The nine chapters. src (for tests): {help, levels, daily, issue, condition} — the models; each defaults to the app's.
  * Returns [{n, id, title, minutes, lead, cards, try:{label, text, go, target:{sel, root?}, done:{kind, …}}}].
  */
 function build(src = {}) {
-  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issues || d.issues, C = src.condition || d.condition;
+  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issue || d.issue, C = src.condition || d.condition;
   if (!H || !L || !D || !I || !C) fail('모델을 불러오지 못했어요');
   const P = L.POINTS, R = L.RULES, S = L.SKILLS, E = L.EASE;
 
@@ -144,7 +144,7 @@ function build(src = {}) {
       card('하루 돌아보기: 일지 · 컨디션', ['오늘 화면의 얼굴 ' + faces.length + '개(' + faces.join(' · ') + ') 중 하나를 누르면 오늘의 컨디션이 남아요.',
         '일지 쓰기는 그날 연습과 녹음을 저절로 불러와요. 메모 · 만족도 · 내일 목표만 적으면 돼요.'], {kind:'faces', items:faces}, [faces.length])
     ],
-    try:{label:'오늘 컨디션 남겨 보기', text:'지금 목 상태에 맞는 얼굴 하나를 눌러 보세요. 오늘의 컨디션이 남으면 6장이 끝나요.', go:'#/home', target:{sel:'[data-hq-faces]:not([hidden])', alt:'[data-hq="condition"]', root:'home'}, done:{kind:'record', key:'conditions'}}};
+    try:{label:'오늘 컨디션 남겨 보기', text:'지금 목 상태에 맞는 얼굴 하나를 눌러 보세요. 오늘의 컨디션이 남으면 6장이 끝나요.', go:'#/home', target:{sel:'[data-hq-faces]:not([hidden])', alt:'[data-hq="condition"]', root:'home'}, done:{kind:'record', key:C.KEY}}};
 
   /* ---- 7. 성장 읽기 ---- */
   const ch7 = {n:7, id:'growth', title:'성장 읽기', minutes:1, lead:'성장 탭은 같은 조건으로 잰 것끼리만 견줘요.',

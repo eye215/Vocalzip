@@ -1,12 +1,13 @@
 /* 체험 모드의 예시 학생 (docs/planner/12-처음안내-사용법-사양.md, Part C): about three months of INVENTED records that end on
  * the day the demo is opened — songs, lessons, an audition, 오늘의 연습 runs with their 기본기 measures, song practice,
  * 보이스 체크, homework, lesson points grouped into problems (the “턱 힘” example of 앱 사용법 5장) with solutions and
- * trials, journals and conditions, and recording METADATA with measurements (no audio file exists for any of them).
+ * trials, a 다이어리 of the last weeks, and recording METADATA with measurements (no audio file exists for any of them).
  * Pure: no DOM, storage or network; also loaded by the Node tests (tests/demo-data.test.cjs). Nothing here is a real
  * person, lesson or recording. Used ONLY inside the sandboxed demo frame (app/demo-sandbox.js, app/demo-mode.js).
  *
  *   build({today})            → {db, media}  the base records (deterministic for a given today)
- *   enrich(db, {IM, L, today}) → db          adds what the app's own models write: the lesson points, problems, status
+ *   enrich(db, {IM, L, JM, CM, today}) → db  adds what the app's own models write: the 다이어리 (app/journal-model.js,
+ *                                           app/condition-model.js), the lesson points, problems, status
  *                                           rows, solutions and trials (app/issue-model.js writers) and the earned
  *                                           기본기 steps and level state (app/levels-model.js award / keep). Called in
  *                                           the demo frame once those models are loaded, on the in-memory copy only. */
@@ -120,19 +121,28 @@ function build({today} = {}) {
   db.dailyGoals.push({id:'demo-g-hw', date:today, title:'“멈” 롱톤 8초 × 5', source:'homework', sourceId:'demo-hw-long', completed:false, order:0, demo:true});
   db.dailyGoals.push({id:'demo-g-own', date:today, title:'Defying Gravity 1절 녹음', source:'personal', songId:'demo-s-gravity', completed:false, order:1, demo:true});
 
-  // 다이어리: the last three weeks — a condition most days, a journal every other day.
-  for (let i = 20; i >= 1; i--) {
-    const d = shift(today, -i);
-    if (i % 4 !== 3) db.conditions.push({id:'condition:' + d + ':day', date:d, phase:'day', throat:Math.max(2, Math.min(5, 3 + Math.round((rand() - .3) * 2))), created:at(d, 22), demo:true});
-    if (i % 2 === 0) db.journals.push({id:'journal:' + d, date:d, satisfaction:3 + (i % 3 ? 1 : 0),
-      memo:['후렴 앞에서 숨을 미리 채웠더니 끝까지 갔다', '턱에 손가락 대고 롱톤, 고음에서 덜 들렸다', '목이 좀 무거워서 허밍만 길게', '오디션 곡 1절을 처음부터 끝까지 불러 봤다'][i % 4],
-      nextGoal:['2절 고음 앞 숨 위치', '“멈” 롱톤 8초', '사이렌 한 옥타브'][i % 3], created:at(d, 22, 30), demo:true});
-  }
   return {db, media};
+}
+/** 다이어리 of the last three weeks — a condition most days, a journal every other day. Written in enrich() through
+ * app/condition-model.js and app/journal-model.js (the one writer of each), as the screens do. */
+function diary(today) {
+  const rand = rng(dayNo(today) + 7), out = [];
+  for (let i = 20; i >= 1; i--) {
+    const d = shift(today, -i), throat = Math.max(2, Math.min(5, 3 + Math.round((rand() - .3) * 2)));
+    out.push({date:d, throat:i % 4 !== 3 ? throat : null, at:at(d, 22),
+      journal:i % 2 === 0 ? {satisfaction:3 + (i % 3 ? 1 : 0), memo:['후렴 앞에서 숨을 미리 채웠더니 끝까지 갔다', '턱에 손가락 대고 롱톤, 고음에서 덜 들렸다', '목이 좀 무거워서 허밍만 길게', '오디션 곡 1절을 처음부터 끝까지 불러 봤다'][i % 4],
+        nextGoal:['2절 고음 앞 숨 위치', '“멈” 롱톤 8초', '사이렌 한 옥타브'][i % 3]} : null});
+  }
+  return out;
 }
 
 /** The rows the app's own models write (see the header). Changes db in place and returns it. */
-function enrich(db, {IM, L, today} = {}) {
+function enrich(db, {IM, L, JM, CM, today} = {}) {
+  // 다이어리 through its models (the face tap and the journal save).
+  for (const x of diary(today)) {
+    if (x.throat && CM) CM.quick(db, x.date, x.throat, {now:x.at});
+    if (x.journal && JM) JM.save(db, x.date, x.journal, {now:x.at + 1800e3});
+  }
   if (!IM || !L) return db;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today || ''))) today = ymdLocal(new Date());
   const lessons = db.lessons.filter(l => l.status === 'done');
@@ -164,7 +174,7 @@ function enrich(db, {IM, L, today} = {}) {
   // A point of the last lesson not grouped yet.
   point('demo-p7', les(-1), '2절 가사 발음을 또렷하게', 'demo-s-gravity', 2);
   // Rows written above carry their time as updatedAt (as a save would).
-  for (const k of ['issues', 'discoveries', 'scoreAnnotations']) for (const row of db[k]) row.updatedAt ??= row.created || row.at || 1;
+  for (const rows of Object.values(db)) if (Array.isArray(rows)) for (const row of rows) if (row && typeof row === 'object') row.updatedAt ??= row.created || row.at || 1;
   // 기본기: the steps the measures earned and the level reached, as levels.js keeps them.
   try { const env = {today}; L.award(db, env, {now:at(today, 9)}); L.keep(db, env); } catch {}
   return db;

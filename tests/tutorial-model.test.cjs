@@ -92,7 +92,7 @@ test('changing a model changes the cards (no number is typed in the course)', ()
   const cond = {...C, FACES:['나쁨', '보통', '좋음']};
   assert.match(allText(T.build({condition:cond})[5]), /얼굴 3개\(나쁨 · 보통 · 좋음\)/);
   const iss = {...I, MIN_TRIALS:5};
-  assert.ok(allText(T.build({issues:iss})[4]).includes('5번 모이면'));
+  assert.ok(allText(T.build({issue:iss})[4]).includes('5번 모이면'));
   // 오늘의 연습: one more 곡 step day.
   const daily = {...D, PERFORMANCE_DAYS:21};
   assert.ok(allText(T.build({daily})[7]).includes('21일'));

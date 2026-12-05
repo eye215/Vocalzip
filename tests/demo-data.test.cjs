@@ -4,21 +4,23 @@ const assert = require('node:assert/strict');
 const Demo = require('../app/demo-data.js');
 const IM = require('../app/issue-model.js');
 const L = require('../app/levels-model.js');
+const JM = require('../app/journal-model.js');
+const CM = require('../app/condition-model.js');
 
 const TODAY = '2026-12-05';
-const full = () => { const b = Demo.build({today:TODAY}); Demo.enrich(b.db, {IM, L, today:TODAY}); return b; };
+const full = () => { const b = Demo.build({today:TODAY}); Demo.enrich(b.db, {IM, L, JM, CM, today:TODAY}); return b; };
 const ids = db => Object.entries(db).filter(([, v]) => Array.isArray(v)).flatMap(([k, v]) => v.map(x => [k, String(x?.id)]));
 
 test('three months of records that end today, the same for the same day', () => {
-  const a = Demo.build({today:TODAY}), b = Demo.build({today:TODAY});
-  assert.deepEqual(a, b);
+  assert.deepEqual(Demo.build({today:TODAY}), Demo.build({today:TODAY}));
+  const a = full();
   assert.equal(a.db.songs.length, 3);
   const dates = [...a.db.practices.map(p => p.date), ...a.media.map(m => m.recordedDate)].filter(Boolean).sort();
   assert.ok(dates[0] >= Demo.shift(TODAY, -Demo.DAYS), dates[0]);
   assert.ok(dates.at(-1) <= TODAY);
   assert.ok(dates[0] <= Demo.shift(TODAY, -80), 'about three months');
   // Every area the tutorial talks about has something to show.
-  for (const k of ['songs', 'lessons', 'assignments', 'practices', 'performances', 'journals', 'conditions', 'dailyGoals']) assert.ok(a.db[k].length > 0, k);
+  for (const k of ['songs', 'lessons', 'assignments', 'practices', 'performances', JM.KEY, CM.KEY, 'dailyGoals']) assert.ok(a.db[k].length > 0, k);
   assert.ok(a.db.practices.some(p => p.dailySet), '오늘의 연습 runs');
   assert.ok(a.db.practices.some(p => p.voiceCheck), '보이스 체크');
   assert.ok(a.db.lessons.some(l => l.status === 'scheduled' && l.date > TODAY), 'a next lesson');
@@ -55,6 +57,10 @@ test('the app’s own models read it: problems, 기본기 steps, a level', () =>
   const m2 = media.filter(m => m.analysis?.v >= 2).sort((a, b) => a.created - b.created);
   assert.ok(m2.length >= 20);
   assert.ok(m2.at(-1).analysis.metrics.intonation.meanAbsCents < m2[0].analysis.metrics.intonation.meanAbsCents);
+  // 다이어리 written by its models: a condition most days, a journal every other day, all before today.
+  assert.ok(db[JM.KEY].length >= 8 && db[CM.KEY].length >= 12);
+  assert.ok([...db[JM.KEY], ...db[CM.KEY]].every(r => r.date < TODAY && r.updatedAt));
+  assert.ok(db[CM.KEY].every(r => r.id === CM.idOf(r.date, 'day') && r.throat >= 1 && r.throat <= 5));
   // Each build starts fresh (enrich wrote only into its own copy).
   assert.equal(Demo.build({today:TODAY}).db.practicePlans.length, 0);
 });

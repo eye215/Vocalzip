@@ -44,7 +44,7 @@ if (window.VZIP_DEMO === true) {
   try {
     const D = window.VzipDemoData, db = VZ.db;
     if (D && db && !db.practicePlans.some(p => p?.id === 'level-state')) {
-      D.enrich(db, {IM:window.VzipIssueModel, L:window.VzipLevels, today:VZ.today()});
+      D.enrich(db, {IM:window.VzipIssueModel, L:window.VzipLevels, JM:window.VzipJournal, CM:window.VzipCondition, today:VZ.today()});
       window.localStorage.setItem(D.KEY, JSON.stringify(db)); // the frame's in-memory store (app/demo-sandbox.js)
     }
   } catch (error) { console.error(error); }
