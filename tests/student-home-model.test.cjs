@@ -454,3 +454,72 @@ test('a new personal goal may name its song (목표로 넣기 from a score memo)
   M.savePlan(db,{date:today,goals:build(db).goals.map(g=>g.id==='a'?{...g,songId:'s9'}:g)});
   assert.deepEqual(db.dailyGoals.map(g=>[g.id,g.songId]),[['a',undefined],['memo','s1'],['hand',undefined]]);
 });
+
+/* 오늘 위쪽 A안 (2026-12-05): top / levelBars — what the summary card and the 단계 block say, from the numbers the
+ * existing models give (VzipTodayPractice.compute, build().week, levels-model skills). Fake rows only. */
+{
+const T=require('../app/today-practice.js');
+const L=require('../app/levels-model.js');
+const TODAY='2026-11-18'; // a Wednesday
+const row=(id,date,minutes,extra={})=>({id,date,manualMinutes:minutes,minutes,songId:'s1',practiceMode:'song',...extra});
+const summary=(db,opts={})=>{const o={today:TODAY,defaultDailyTargetMinutes:60,...opts};return M.top(T.compute(db,{date:TODAY,...o}),M.build(db,o).week);};
+
+test('A안 top: the ring percent, 오늘 n분 / 목표 and the line say the models\' numbers',()=>{
+  const db={practices:[row('a','2026-11-16',30),row('b','2026-11-17',16),row('c',TODAY,35)]};
+  const s=summary(db);
+  assert.equal(s.minutes,35);assert.equal(s.targetMinutes,60);assert.equal(s.percent,58);assert.equal(s.ring,'58%');
+  assert.equal(s.today,'오늘 35분 / 목표 1시간');
+  assert.equal(s.say,'25분 더 하면 오늘 목표 · 이번 주 1시간 21분');
+  assert.equal(s.met,false);assert.equal(s.left,25);assert.ok(Math.abs(s.fill-35/60)<1e-9);
+  // Monday first; practised days filled, today marked.
+  assert.deepEqual(s.days.map(d=>d.label),['월','화','수','목','금','토','일']);
+  assert.deepEqual(s.days.map(d=>d.practiced),[true,true,true,false,false,false,false]);
+  assert.deepEqual(s.days.map(d=>d.today),[false,false,true,false,false,false,false]);
+  // Same numbers as the shared helper and the week model (no second counting).
+  const x=T.compute(db,{date:TODAY,today:TODAY,defaultDailyTargetMinutes:60});
+  assert.equal(s.percent,x.percent);assert.equal(s.weekMinutes,M.build(db,{today:TODAY,defaultDailyTargetMinutes:60}).week.actualMinutes);
+});
+test('A안 top: 목표 달성 from 100% on, the ring stays full past it',()=>{
+  for(const [minutes,ring,say] of [[60,'100%','목표 달성 · 이번 주 1시간'],[95,'158%','목표 달성 · 이번 주 1시간 35분']]){
+    const s=summary({practices:[row('t',TODAY,minutes)]});
+    assert.equal(s.ring,ring);assert.equal(s.met,true);assert.equal(s.fill,1);assert.equal(s.left,0);assert.equal(s.say,say);
+  }
+  // 59.7 of 60 rounds to 100%: the words follow the number shown.
+  const near=summary({practices:[row('t',TODAY,59.7)]});
+  assert.equal(near.ring,'100%');assert.equal(near.say.startsWith('목표 달성'),true);
+});
+test('A안 top: a new account, a day without a target, and a day under 1 minute',()=>{
+  const empty=summary({},{defaultDailyTargetMinutes:30});
+  assert.equal(empty.ring,'0%');assert.equal(empty.today,'오늘 0분 / 목표 30분');assert.equal(empty.say,'30분 더 하면 오늘 목표 · 이번 주 0분');
+  assert.equal(empty.fill,0);assert.deepEqual(empty.days.filter(d=>d.practiced),[]);
+  const none=summary({practices:[row('t',TODAY,12)]},{defaultDailyTargetMinutes:0});
+  assert.equal(none.targetMinutes,null);assert.equal(none.ring,'–');assert.equal(none.today,'오늘 12분 · 목표 없음');assert.equal(none.say,'이번 주 12분');
+  // D2: a 30-second 보이스 체크 alone is not a practised day (its minutes still add).
+  const short=summary({practices:[row('v',TODAY,.5,{practiceMode:'training',songId:''})]});
+  assert.equal(short.days.find(d=>d.today).practiced,false);
+  assert.equal(M.top({minutes:0},{days:[{date:TODAY,label:'수',minutes:0,practiced:true}]}).days[0].practiced,false);
+});
+test('A안 level bars: 단계 order, how full the current step is, 기준 맞추는 중 n/3 and the focus',()=>{
+  const areas=[
+    {id:'breath',title:'호흡',state:'ready',step:0,times:0,timesNeed:3,next:{step:1,count:0,need:2}},
+    {id:'pitch',title:'음정',state:'step',step:1,times:9,timesNeed:3,next:{step:2,count:1,need:2}},
+    {id:'sustain',title:'지속음',state:'calibrating',step:0,times:2,timesNeed:3,next:{step:1,count:1,need:2}},
+    {id:'path',title:'소리 길',state:'soon',step:0,times:0,timesNeed:3,next:{step:1,count:0,need:2}},
+    {id:'range',title:'음역',state:'step',step:0,times:3,timesNeed:3,next:{step:1,count:0,need:2}},
+    {id:'high',title:'고음',state:'step',step:5,times:20,timesNeed:3,next:null}];
+  const bars=M.levelBars(areas,{focus:'sustain'});
+  assert.deepEqual(bars.map(b=>[b.id,b.state,b.fill,b.short,b.focus]),[
+    ['breath','none',0,'아직',false],['pitch','earned',.5,'1단계',false],['sustain','calibrating',2/3,'기준 2/3',true],
+    ['path','none',0,'준비 중',false],['range','none',0,'1단계 전',false],['high','earned',1,'5단계',false]]);
+  assert.deepEqual(bars.map(b=>b.label),['호흡, 아직, 자세히 보기','음정, 1단계, 2단계까지 2일 중 1일, 자세히 보기',
+    '지속음, 기준 맞추는 중, 3번 중 2번 쟀어요, 자세히 보기','소리 길, 준비 중, 자세히 보기','음역, 아직 1단계 전, 자세히 보기','고음, 5단계, 자세히 보기']);
+  assert.deepEqual(M.levelBars(null),[]);
+});
+test('A안 level bars from the levels model itself: a new account has eight empty bars and one focus',()=>{
+  const skills=L.skills({},{today:TODAY}).map(a=>({...a,timesNeed:L.RULES.calibrationTimes}));
+  const focus=L.focus({},{today:TODAY});
+  const bars=M.levelBars(skills,{focus:focus?.area});
+  assert.equal(bars.length,8);assert.deepEqual(bars.map(b=>b.fill),Array(8).fill(0));
+  assert.equal(bars.filter(b=>b.focus).length,focus?1:0);
+});
+}
