@@ -115,8 +115,8 @@ function fresh(own,skip){
   // 내 로드맵's focus (what the recordings show to fix) goes first in its groups (app/roadmap.js).
   let focus=null;try{focus=V.roadmap?.()?.focus||null;}catch{}
   // 처음 안내's 먼저 해 볼 것 (app/onboarding-model.js firstFocus): first in its group on the day it was chosen only; a
-  // focus from the recordings above still wins.
-  if(!focus?.length){try{focus=window.VzipOnboarding?.firstFocus?.(V.db,today,focus)||focus;}catch{}}
+  // focus from the recordings above still wins (its 기본기 fallback does not).
+  try{focus=window.VzipOnboarding?.firstFocus?.(V.db,today,focus)||focus;}catch{}
   const built=D.build(V.db,{today,recentSongId:recentSongId(),voiceCheck:!!V.voiceCheck?.open,...(own?{own}:{}),...(skip.length?{skip}:{}),...(focus?.length?{focus}:{})});
   const slot=built.template?.slot||'';
   return {today,steps:built.steps,own:built.own,skip,base:built.base,slot,prefs:built.prefs};

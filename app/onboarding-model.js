@@ -7,7 +7,8 @@
  *        step: the last screen reached (0–6); first: the 먼저 해 볼 것 {exercise, area, title, date} (오늘의 연습 puts it
  *        first in its group on that date only, app/practice-set.js); goal: what is being prepared {kind, title?, date?,
  *        songIds?, performanceId?}; tips: {songs|calendar|growth: ms} the first-visit lines closed; reviewAt: 주간 돌아보기
- *        opened from 처음 일주일 (there is no record of having read a week).
+ *        opened from 처음 일주일 (there is no record of having read a week); mediaId / mediaFrom ('record' | 'voice-check'):
+ *        the 첫 녹음; firstSongId: the song typed at 5단계.
  *   practicePlans {id:'identity', kind:'identity', why, dreamRoles:[{show, role}], teacherName}
  *   practicePlans {id:'year:<YYYY>', kind:'year-goal', year, goals:[{id:'onboarding:<key>', title}]}
  *   practicePlans {id:'week:<monday>', period:'week', date, targetMinutes:days×minutes, targetCount:days}  (fields added
@@ -57,8 +58,15 @@ function identity(db){return plan(db,IDENTITY);}
 function yearGoals(db,year){return plan(db,yearId(year));}
 /** Recordings that count: the merged list (device + cloud), the deleted ones left out. */
 function liveMedia(db,media){const gone=new Set(list(db?.deleted?.media).map(String));return list(media).filter(m=>isObj(m)&&m.id!=null&&!gone.has(String(m.id)));}
-/** A new account: no song, no practice and no recording (the merged list). */
-function isEmpty(db,media){return !live(db,'songs').length&&!live(db,'practices').length&&!liveMedia(db,media).length;}
+/** A new account: no song, no practice and no recording (the merged list). r (the onboarding row): what this flow made
+ * itself (its stage songs, first song, its recording and that recording's 보이스 체크) does not count, so a flow left
+ * part-way still resumes. */
+function isEmpty(db,media,r=null){
+ const songs=new Set([...list(r?.goal?.songIds),r?.firstSongId].filter(Boolean).map(String)),mediaId=r?.mediaId?String(r.mediaId):'';
+ return !live(db,'songs').some(s=>!songs.has(String(s.id)))&&
+  !live(db,'practices').some(p=>!(mediaId&&String(p.id)==='voice-check:'+mediaId))&&
+  !liveMedia(db,media).some(m=>String(m.id)!==mediaId);
+}
 /**
  * Whether the flow opens by itself on 오늘, and at which screen. Only after the first cloud check (checked) and only when
  * the recording list loaded (mediaOk: a failed list never counts as "no recordings"). Done (doneAt) never opens again by
@@ -69,7 +77,7 @@ function shouldOpen({db,media,mediaOk,checked}={}){
  if(!checked||!mediaOk)return null;
  const r=row(db);
  if(r?.doneAt)return null;
- if(!isEmpty(db,media))return null;
+ if(!isEmpty(db,media,r))return null;
  const step=Number.isInteger(r?.step)?Math.max(0,Math.min(STEPS-1,r.step)):0;
  return {step};
 }
@@ -134,9 +142,10 @@ function firstPick(summary,levels={}){
   (Number.isFinite(wob)&&wob>=T.wob.shaky&&by('sustain','긴 음이 '+sign(wob)+' cent 흔들렸어요'))||
   (levels.focus?.exercise?{exercise:levels.focus.exercise,area:levels.focus.area,title:levels.focus.title||'',step:levels.focus.step||1,why:levels.focus.why||'다음 기본기 단계예요'}:null);
 }
-/** The first in its group on its own day only; a focus from the recordings (내 로드맵) still wins. → focus list | null. */
+/** The first in its group on its own day only; a focus from the recordings (내 로드맵 from:'recording') still wins, the
+ * 기본기 fallback (from:'skill') does not. → focus list | null. */
 function firstFocus(db,today,roadmapFocus){
- if(Array.isArray(roadmapFocus)&&roadmapFocus.length)return null;
+ if(list(roadmapFocus).some(f=>f?.from==='recording'))return null;
  const f=row(db)?.first;
  if(!isObj(f)||f.date!==today||!f.exercise)return null;
  return [{exercise:f.exercise,area:f.area||'',title:f.title||'',step:Number(f.step)||1,why:f.why||'처음 안내에서 고른 첫 연습이에요',from:'onboarding'}];

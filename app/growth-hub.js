@@ -30,7 +30,8 @@ V.growthTabs = (active, side = '') => '<div class="growth-tabbar"><nav class="gr
   '<a href="' + href + '" data-growth-tab="' + key + '" data-growth-replace' + (key === active ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') + '</nav>' + side + '</div>';
 /** The header of the tabs: 리포트 (#/growth-report) and, on 요약 · 지표, the period pill (app/growth-month.js fills it). */
 const BARS = '<svg class="growth-top-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>';
-const header = (withPeriod = false) => '<a class="growth-top-pill" href="#/growth-report" data-growth-report-link>' + BARS + '<span>리포트</span></a>' +
+/* 새 계정 화면 정리 (app/onboarding.js): 리포트 opens after two weeks of records; a new account gets no pill. */
+const header = (withPeriod = false) => (V.newAccount?.() ? '' : '<a class="growth-top-pill" href="#/growth-report" data-growth-report-link>' + BARS + '<span>리포트</span></a>') +
   (withPeriod ? '<div class="gm-period-slot" data-gm-period-slot></div>' : '');
 /** Move between the tabs / periods of 성장 without adding a history entry. */
 const go = hash => { if (location.hash !== hash) location.replace(hash); };

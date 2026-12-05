@@ -120,6 +120,8 @@ try {
   fixed('VZIP_DEMO', true);
   fixed('VZIP_DEVICE_SESSIONS_ENABLED', false);
   fixed('VZIP_SNAPSHOT_REVISION_ENABLED', false);
+  // 처음 안내 (app/onboarding.js) is for the person's own new account, not for the example student.
+  fixed('VZIP_ONBOARDING_ENABLED', false);
   // No real auth library: the stub cannot connect, and the CDN script cannot put the real one in its place.
   const deadClient = () => { throw Error('체험 모드에서는 로그인하지 않아요.'); };
   Object.defineProperty(window, 'supabase', {configurable:false, enumerable:true, get:() => ({createClient:deadClient}), set:() => {}});

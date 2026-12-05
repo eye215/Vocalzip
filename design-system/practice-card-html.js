@@ -70,6 +70,8 @@ export const PRACTICE_CARD_CSS=String.raw`
 #vocalzip-refined-preview .vz-pc-tools{display:flex;flex:none;align-items:center;gap:0;margin-right:-5px;font-size:14px;color:#667085;}
 #vocalzip-refined-preview .vz-pc-tools>span{padding:0 2px;}
 #vocalzip-refined-preview .vz-pc-link{min-width:44px;min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:#667085;font-size:14px;line-height:20px;cursor:pointer;white-space:nowrap;}
+#vocalzip-refined-preview .vz-pc-sum{padding:0 6px 0 0;color:#475467;font-size:14px;font-weight:600;white-space:nowrap;}
+#vocalzip-refined-preview .vz-pc-mission:empty{display:none;}
 #vocalzip-refined-preview .vz-pc-link[data-set-pick]{min-width:44px;color:#5B1FC2;font-weight:800;}
 #vocalzip-refined-preview .vz-pc-timer{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 0 0 2px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;}
 #vocalzip-refined-preview .vz-pc-timer>span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#EFE8FC;color:#5B1FC2;}
@@ -180,6 +182,13 @@ export function createPracticeCard(opts={}){
  const goals=()=>(Array.isArray(model?.plan)?model.plan:[]).map(g=>pending.has(g.id)?{...g,done:pending.get(g.id)}:g);
  function head(){
   const t=model.timer,off=!!model.timerOff,blocked=model.timerBlocked||"";
+  // 새 계정 화면 정리 (model.simple, app/onboarding.js): "5개 · 약 12분 / 편집" — + 미션 and the timer wait until later.
+  if(model.simple&&!t){
+   const items=Array.isArray(model.set?.items)?model.set.items:[],mins=items.reduce((n,x)=>n+(Number(x.minutes)||0),0);
+   return '<div class="vz-pc-head" data-pc-simple><h2 id="vz-practice-title" class="vz-practice-title" tabindex="-1">오늘의 연습</h2><div class="vz-pc-tools">'+
+    (items.length?'<span class="vz-pc-sum" data-pc-sum>'+items.length+"개 · 약 "+esc(minutesText(mins))+'</span><span aria-hidden="true">/</span>':"")+
+    '<button type="button" class="vz-pc-link" data-set-pick data-k="pick" aria-label="오늘의 연습 편집">편집</button></div></div>';
+  }
   return '<div class="vz-pc-head"><h2 id="vz-practice-title" class="vz-practice-title" tabindex="-1">오늘의 연습</h2><div class="vz-pc-tools">'+
    '<button type="button" class="vz-pc-link" data-today-add-plan data-k="add-plan" aria-label="필수 미션 넣기">+ 미션</button><span aria-hidden="true">·</span>'+
    '<button type="button" class="vz-pc-link" data-set-pick data-k="pick" aria-label="오늘의 연습 편집">편집</button>'+
@@ -192,7 +201,7 @@ export function createPracticeCard(opts={}){
  function missions(items,look,current){
   const list=goals(),done=list.filter(g=>g.done).length;
   let top;
-  if(!list.length)top='<button type="button" class="vz-pc-empty" data-mission-empty data-k="mission-empty">필수 미션 없음 <span aria-hidden="true">·</span> <b>+ 미션</b></button>';
+  if(!list.length)top=model.simple?"":'<button type="button" class="vz-pc-empty" data-mission-empty data-k="mission-empty">필수 미션 없음 <span aria-hidden="true">·</span> <b>+ 미션</b></button>';
   else{
    const shown=showAll?list:list.slice(0,MAX_BOXES);
    top='<div class="vz-pc-mission-head"><p class="vz-pc-count" data-mission-count>필수 미션 <b>'+done+"</b><small>/"+list.length+"</small></p>"+
