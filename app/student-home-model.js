@@ -125,7 +125,16 @@ function build(db={},options={}){
   });
   // Where the week target comes from, so the UI can say it: 'week' = this week's own plan, 'daily' = the settings
   // daily target on all seven days, 'days' = a sum that includes day plans (or the past-day fallback), null = none.
-  let targetMinutes=target(plans,'week',start),targetSource=targetMinutes!=null?'week':null;
+  let targetMinutes=target(plans,'week',start),targetSource=targetMinutes!=null?'week':null,targetCount=null;
+  // 주에 며칠 (처음 안내, 2026-12-05): a week row may carry targetCount (days a week). A later week with no row of its own
+  // keeps the newest earlier row that has one ('count'). Rows without targetCount change nothing.
+  const own=plans.find(p=>p.id==='week:'+start&&p.period==='week'&&p.date===start);
+  if(targetSource==='week'&&Number(own?.targetCount)>0)targetCount=Number(own.targetCount);
+  if(targetMinutes==null&&!own){
+    let carried=null;
+    for(const p of plans)if(p&&p.period==='week'&&parse(p.date)&&p.date<start&&Number(p.targetCount)>0&&minutes(p.targetMinutes)!=null&&(!carried||p.date>carried.date))carried=p;
+    if(carried){targetMinutes=minutes(carried.targetMinutes);targetSource='count';targetCount=Number(carried.targetCount);}
+  }
   if(targetMinutes==null&&days.every(d=>d.targetMinutes!=null)){
     targetMinutes=days.reduce((n,d)=>n+d.targetMinutes,0);
     targetSource=defaultDailyTarget>0&&days.every(d=>target(plans,'day',d.date)==null)?'daily':'days';
@@ -144,7 +153,7 @@ function build(db={},options={}){
   const latestSong=recentSong(db,practices,today)?.song;
   recommendationCandidates.push({title:latestSong?latestSong.title+' 한 번 연습하기':'호흡과 발성 연습하기',source:'recommendation',sourceId:latestSong?'song:'+latestSong.id:'basic:breathing'});
   return {today,goals,goalProgress:{total:goals.length,completed,ratio:goals.length?completed/goals.length*100:null},
-    week:{start,end:shift(start,6),current:start===monday(today),firstWeek:bounds.first,lastWeek:bounds.last,canPrevious:start>bounds.first,canNext:start<bounds.last,days,actualMinutes,targetMinutes,targetSource,dailyTargetMinutes:defaultDailyTarget>0?defaultDailyTarget:null,ratio:targetMinutes>0?actualMinutes/targetMinutes*100:null,streak},
+    week:{start,end:shift(start,6),current:start===monday(today),firstWeek:bounds.first,lastWeek:bounds.last,canPrevious:start>bounds.first,canNext:start<bounds.last,days,actualMinutes,targetMinutes,targetSource,dailyTargetMinutes:defaultDailyTarget>0?defaultDailyTarget:null,ratio:targetMinutes>0?actualMinutes/targetMinutes*100:null,streak,...(targetCount?{targetCount}:{})},
     stage:nextStage(db,today),lesson:nextLesson(db,today),recent:recentSong(db,practices,today),recommendationCandidates};
 }
 /** Call mutations inside VZ.change. updatedAt and tombstones belong to core/data-merge. */
