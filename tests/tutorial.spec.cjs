@@ -108,5 +108,11 @@ test('직접 해 보기 for 5장 opens the latest lesson with “+ 지적 추가
   await expect(page.locator('[data-spot-bubble]')).toContainText('지적 추가');
   await page.locator('[data-spot-close]').click();
   await expect(page.locator('[data-spotlight]')).toHaveCount(0);
+  // Leaving the lit screen takes the line away with it.
+  await page.evaluate(() => { location.hash = '#/guide/5'; });
+  await page.locator('[data-guide-try-go]').click();
+  await expect(page.locator('[data-spot-bubble]')).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/guide'; });
+  await expect(page.locator('[data-spotlight]')).toHaveCount(0);
   expect(await row(page)).toBeNull();
 });

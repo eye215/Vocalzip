@@ -75,7 +75,9 @@ function complete(n) {
 }
 
 /* ---------- 직접 해 보기 ---------- */
-let spot = null;
+let spot = null, spotHash = '';
+// The line belongs to the screen it lights: leaving that screen closes it.
+window.addEventListener('hashchange', () => { if (spot && location.hash.split('?')[0] !== spotHash) { spot.close?.(); spot = null; } });
 const wait = (fn, ms = 4000) => new Promise(resolve => {
   const end = Date.now() + ms;
   const tick = () => { let v = null; try { v = fn(); } catch { v = null; } if (v || Date.now() > end) resolve(v || null); else setTimeout(tick, 80); };
@@ -113,6 +115,7 @@ async function tryIt(n) {
   else await wait(() => { const s = found(document); if (s) sel = s; return s; });
   if (location.hash.split('?')[0] !== w.hash.split('?')[0]) return; // the person went somewhere else meanwhile
   if (!VZ.spotlight?.show) { VZ.toast(w.text); return; }
+  spotHash = location.hash.split('?')[0];
   spot = VZ.spotlight.show({target:sel, root, text:w.text, onClose:() => { spot = null; later(400); }});
 }
 
