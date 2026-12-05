@@ -23,6 +23,7 @@ const ONLY = {
   vibrato:{off:{'voice-liptrill5':true, 'voice-hum':true, 'voice-mum':true, 'voice-high':true}, groupsOff:{loosen:true, breath:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
   scale:{off:{'ear-follow':true}, groupsOff:{loosen:true, breath:true, voice:true, rhythm:true, song:true, 'voice-check':true}},
   high:{off:{'voice-liptrill5':true, 'voice-hum':true, 'voice-mum':true, 'voice-vibrato':true}, groupsOff:{loosen:true, breath:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
+  breathS:{off:{'breath-hiss':true, 'breath-pulse':true}, groupsOff:{loosen:true, voice:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
   siren:{off:{'loosen-neck':true, 'loosen-liptrill':true, 'loosen-hum':true}, groupsOff:{breath:true, voice:true, ear:true, rhythm:true, song:true, 'voice-check':true}},
   // 화음 넣어 부르기 is off until chosen: chosen here (false), the other 음감 exercises resting.
   harmony:{off:{'ear-follow':true, 'ear-scale':true, 'ear-harmony':false}, groupsOff:{loosen:true, breath:true, voice:true, rhythm:true, song:true, 'voice-check':true}}
@@ -867,4 +868,43 @@ test('화음 without the mic: a timer — the lane shows the bars and a moving n
   const item = await todayItem(page, 'ear-harmony');
   expect(item).toEqual(expect.objectContaining({mode:'harmony', timer:true, parts:3}));
   expect(item.accuracy).toBeUndefined(); expect(item.measures).toBeUndefined();
+});
+
+/* 2026-12-05 (owner: "스 사이렌 이거도 난이도, 기록에 따라서 바껴야"): “스~” 길게 내쉬기 follows my “스~” 길게 record, and
+ * 사이렌's width grows with 소리 길's step — said in one green line on the step. */
+test('“스~” 길게 내쉬기: my best recent “스~” 25.2초 → 12 → 20 s in 2 s steps, said in the green line; no record → 8 → 16 s and no line', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  const hiss = s => [{area:'breath', kind:'hiss', value:s, unit:'초', tries:2}];
+  await boot(page, seed({practicePlans:[prefs('breathS')], practices:[runRow(day(10), 'breath-hiss', hiss(18)), runRow(day(12), 'breath-hiss', hiss(25.2))]}));
+  await expect(card(page)).toBeVisible();
+  await card(page).locator('[data-set-go]').click();
+  await expect(run(page)).toHaveAttribute('data-mode', 'breath');
+  await expect(run(page).locator('[data-run-adapt]')).toHaveText('내 “스~” 기록 25.2초에 맞춰 12초에서 20초까지 2초씩 늘려요');
+  await expect(run(page).locator('[data-run-sub]')).toHaveText('1 / 9번째 · 이번에는 12초 내쉬어요');
+  await noOverflow(page); await shot(page, '20-breath-adapt-390');
+  expect(page.__errors).toEqual([]);
+});
+
+test('“스~” 길게 내쉬기 with no “스~” record yet: the catalog\'s 8 → 16 s, no green line', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  await boot(page, seed({practicePlans:[prefs('breathS')]}));
+  await expect(card(page)).toBeVisible();
+  await card(page).locator('[data-set-go]').click();
+  await expect(run(page)).toHaveAttribute('data-mode', 'breath');
+  await expect(run(page).locator('[data-run-sub]')).toHaveText('1 / 9번째 · 이번에는 8초 내쉬어요');
+  await expect(run(page).locator('[data-run-adapt]')).toHaveCount(0);
+});
+
+test('사이렌 at 소리 길 2단계: an octave and more (G#3–A4 for this range, 12 s a glide), said in the green line', async ({page}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({width:390, height:844});
+  const step = n => ({id:'skill-step:path:' + n, kind:'skill-step', v:1, area:'path', step:n, earned:day(5 + n), days:[1, 2].map(d => ({date:day(d + n), value:6, unit:'반음'})), created:1});
+  await boot(page, seed({practicePlans:[prefs('siren'), step(1), step(2)]}));
+  expect(L.skill(await db(page), 'path', {today:TODAY}).step).toBe(2);
+  await startWithMic(page, 'siren');
+  await expect(run(page).locator('.dset-glide-low')).toHaveText('G#3');
+  await expect(run(page).locator('.dset-glide-top')).toHaveText('A4');
+  await expect(run(page).locator('[data-run-adapt]')).toHaveText('지금 단계에 맞춰 한 옥타브 넘게 올라갔다 내려와요');
+  await noOverflow(page); await shot(page, '21-siren-adapt-390');
+  expect(page.__errors).toEqual([]);
 });
