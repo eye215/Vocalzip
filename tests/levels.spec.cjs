@@ -425,10 +425,10 @@ test('a finished set that completes the second day of a step: the step is kept, 
   await page.clock.resume();
   await to(page, '#/home');
   await expect(chip(page)).toHaveText('Lv 2 · ' + L.LEVELS[1].name);
-  // The 기본기 chips beside it say the same as the tiles: 음정 1단계 (one segment filled), 음역 기준 맞추는 중.
+  // The 기본기 bars under it (A안 top, 2026-12-05) say the same as the tiles: 음정 1단계, 음역 기준 맞추는 중.
   const pitchChip = homeLine(page).locator('[data-home-area=pitch]');
-  await expect(pitchChip).toHaveAttribute('data-state', 'earned'); await expect(pitchChip.locator('.vz-chip-seg i.is-on')).toHaveCount(1);
-  await expect(pitchChip).toHaveAccessibleName('음정, 1단계, 자세히 보기');
+  await expect(pitchChip).toHaveAttribute('data-state', 'earned'); await expect(pitchChip.locator('.vz-area-said')).toHaveText('1단계');
+  await expect(pitchChip).toHaveAccessibleName('음정, 1단계, 2단계까지 2일 중 1일, 자세히 보기'); // the bar: half of the next step
   await expect(homeLine(page).locator('[data-home-area=range]')).toHaveAttribute('data-state', 'calibrating');
   await chip(page).click();
   await expect(tile(page, 'pitch').locator('strong')).toHaveText('1 / 5단계');
