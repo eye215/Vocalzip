@@ -142,7 +142,7 @@ test('no automatic resolving: 0–20 lessons without a mention propose nothing a
     assert.equal(M.current(d, 'issue:I1').status, 'practicing');
     // les-1205 is scheduled but its date passed: it counts as a lesson after the last mention.
     assert.equal(M.stats(d, 'issue:I1', {today}).silent, k + 1);
-    assert.ok(M.prep(d, {today}).issues.some(x => x.issueId === 'issue:I1'), 'still in prep');
+    assert.ok(M.prep(d, {today}).problems.some(x => x.issueId === 'issue:I1'), 'still in prep');
     assert.equal(JSON.stringify(d), before);
   }
   // The proposal function only ever returns 'relapsed'.
@@ -208,7 +208,7 @@ test('next-lesson prep: open problems, solutions that worked by rate, not-yet as
   M.addTrial(d, {target:s4.id, result:'not-yet', date:'2026-11-25'}, {now:at('2026-11-25')});
   const before = JSON.stringify(d);
   const p = M.prep(d, {today:'2026-11-29', homework:[{id:'asg-1', title:'롱톤 10초 × 5', sessions:2}]});
-  assert.deepEqual(p.issues.map(x => x.issueId), ['issue:I1', 'issue:I3']);
+  assert.deepEqual(p.problems.map(x => x.issueId), ['issue:I1', 'issue:I3']);
   assert.deepEqual(p.works.map(w => [w.solutionId, w.rate, w.n]), [[s2.id, 75, 4], [s4.id, null, 2]]);
   assert.deepEqual(p.questions.map(q => q.solutionId), [s4.id]);
   const text = M.prepText(p);
@@ -220,7 +220,7 @@ test('next-lesson prep: open problems, solutions that worked by rate, not-yet as
   assert.equal(JSON.stringify(d), before);
   // A 안정화 problem leaves the list.
   M.setStatus(d, 'issue:I3', 'stable', {now:at('2026-11-28')});
-  assert.deepEqual(M.prep(d, {today:'2026-11-29'}).issues.map(x => x.issueId), ['issue:I1']);
+  assert.deepEqual(M.prep(d, {today:'2026-11-29'}).problems.map(x => x.issueId), ['issue:I1']);
 });
 
 test('deleting: a problem takes its solutions, trials and status rows; its points stay unlinked; merged ones come back', () => {

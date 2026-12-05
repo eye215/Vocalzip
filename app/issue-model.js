@@ -227,25 +227,25 @@ function openOrder(data, {today = '', dayOf = localDay} = {}) {
     .map(r => ({id:r.id, last:stats(data, r.id, {today, dayOf}).last})).sort((a, b) => b.last.localeCompare(a.last) || (a.id < b.id ? -1 : 1)).map(x => x.id);
   return [...f, ...rest];
 }
-/** 다음 레슨 준비: {questions, issues, works, homework}. homework: [{id, title, sessions}] as the screen counts it
+/** 다음 레슨 준비: {questions, problems, works, homework}. homework: [{id, title, sessions}] as the screen counts it
  * (VzipPracticeTime.homeworkProgress). Nothing here is stored; the person writes lessons.prepMemo from it. */
 function prep(data, {today = '', dayOf = localDay, homework = []} = {}) {
   const order = openOrder(data, {today, dayOf});
-  const issues = order.map(id => { const r = issue(data, id), s = stats(data, id, {today, dayOf}); return {issueId:id, title:r.title, status:current(data, id).status, count:s.count, last:s.last, silent:s.silent}; });
+  const problems = order.map(id => { const r = issue(data, id), s = stats(data, id, {today, dayOf}); return {issueId:id, title:r.title, status:current(data, id).status, count:s.count, last:s.last, silent:s.silent}; });
   const works = [], questions = [];
   for (const id of order) for (const s of solutionsOf(data, id)) {
     if (s.rep.works) works.push({solutionId:s.id, issueId:id, text:s.text, rate:s.rep.rate, n:s.rep.n, works:s.rep.works});
     if (s.rep.last === 'not-yet') questions.push({solutionId:s.id, issueId:id, text:s.text, title:issue(data, id).title});
   }
   works.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.works - a.works || b.n - a.n);
-  return {questions, issues, works, homework:(homework || []).filter(h => h && h.title)};
+  return {questions, problems, works, homework:(homework || []).filter(h => h && h.title)};
 }
 const quote = t => '‘' + t + '’';
-/** One line per chosen item of prep() ({questions, issues, works, homework} of ids), for the 준비 메모. */
+/** One line per chosen item of prep() ({questions, problems, works, homework} of ids), for the 준비 메모. */
 function prepText(p, pick = null) {
   const on = (k, id) => !pick || (pick[k] || []).includes(id), lines = [];
   for (const q of p.questions) if (on('questions', q.solutionId)) lines.push('- 질문: ' + quote(q.text) + '가 아직 잘 안 돼요. 다른 방법이 있을까요? (' + q.title + ')');
-  for (const i of p.issues) if (on('issues', i.issueId)) lines.push('- 문제: ' + i.title + ' · ' + statusName(i.status) + ' · 누적 ' + i.count + '회');
+  for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- 문제: ' + i.title + ' · ' + statusName(i.status) + ' · 누적 ' + i.count + '회');
   for (const w of p.works) if (on('works', w.solutionId)) lines.push('- 보여 드리기: ' + quote(w.text) + (w.rate == null ? ' · 시도 ' + w.n + '회' : ' · 효과 있음 ' + w.rate + '%'));
   for (const h of p.homework) if (on('homework', h.id)) lines.push('- 숙제: ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
   return lines.join('\n');
