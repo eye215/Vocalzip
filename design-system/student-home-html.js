@@ -50,7 +50,10 @@ const adaptations=String.raw`
 #vocalzip-refined-preview .vz-ring{position:relative;flex:none;width:64px;height:64px;}
 #vocalzip-refined-preview .vz-ring-svg{display:block;width:64px;height:64px;}
 #vocalzip-refined-preview .vz-ring-bar{transition:stroke-dashoffset .5s ease;}
-@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-ring-bar{transition:none;}}
+#vocalzip-refined-preview .vz-tw{position:absolute;line-height:0;pointer-events:none;opacity:0;animation:vzTw 2.4s ease-in-out infinite;}
+#vocalzip-refined-preview .vz-tw svg{display:block;}
+@keyframes vzTw{0%,100%{opacity:0;transform:scale(.2) rotate(0deg)}45%{opacity:.55;transform:scale(1) rotate(30deg)}60%{opacity:.45;transform:scale(.85) rotate(40deg)}}
+@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-tw{animation:none;opacity:.4;transform:none;}#vocalzip-refined-preview .vz-ring-bar{transition:none;}}
 #vocalzip-refined-preview .vz-ring-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;line-height:1;color:var(--vz-color-ink,#101828);font-variant-numeric:tabular-nums;font-feature-settings:"tnum";white-space:nowrap;}
 #vocalzip-refined-preview .vz-ring-num b{font-size:17px;font-weight:800;letter-spacing:-.03em;}
 #vocalzip-refined-preview .vz-ring-num[data-digits="4"] b{font-size:14px;}
