@@ -257,3 +257,28 @@ test('T2-05: 연습 추가 from a journal can save 시간 모름 — 0 minutes, 
   expect(after).toEqual({minutes:was.reduce((n, p) => n + T.actualMinutes(p), 0), count:T.practiceCount(was)});
   if (total) await expect(page.locator('.vz-day-total').first()).toHaveText(total);
 });
+
+test('T2-12: 내보내기 says the diary text is in the file; the records JSON holds journals and conditions as stored', async ({page}) => {
+  await boot(page, '#/data-export', '2026-11-29T20:00:00+09:00', {change:d => {
+    d.journals = [{id:'journal:2026-11-24', date:'2026-11-24', memo:'내보낼 일지', created:1, futureField:{keep:true}}];
+    d.conditions = [{id:'condition:2026-11-24:day', date:'2026-11-24', phase:'day', throat:3, created:1}];
+  }});
+  await expect(page.locator('[data-export-diary]')).toContainText('일지·컨디션 본문');
+  const out = await page.evaluate(() => { const j = VZ.dataExport.recordsJson(null, 'x'); return {counts:[j.counts.journals, j.counts.conditions], journals:j.records.journals, conditions:j.records.conditions.length}; });
+  expect(out).toEqual({counts:[1, 1], journals:[{id:'journal:2026-11-24', date:'2026-11-24', memo:'내보낼 일지', created:1, futureField:{keep:true}}], conditions:1});
+});
+
+test('FR-X-17: saving over a journal another device changed meanwhile asks first; "저장된 일지 보기" keeps the typed text on this device', async ({page}) => {
+  await boot(page, '#/journal/2026-11-24', '2026-11-29T20:00:00+09:00', {change:d => { d.journals = [{id:'journal:2026-11-24', date:'2026-11-24', memo:'처음 일지', created:1, updatedAt:1}]; }});
+  await page.locator('textarea[name="memo"]').fill('이 기기에서 고친 일지');
+  // A sync brings the other device's newer copy while the page is open.
+  await page.evaluate(() => VZ.change(d => { d.journals[0].memo = '태블릿에서 고친 일지'; }, {silent:true}));
+  await page.locator('[data-jr-save]').click();
+  const sheet = page.locator('.sheet');
+  await expect(sheet).toContainText('다른 기기에서 고친 일지가 있어요');
+  await expect(sheet).toContainText('태블릿에서 고친 일지');
+  await sheet.getByRole('button', {name:'저장된 일지 보기'}).click();
+  expect((await db(page)).journals[0].memo).toBe('태블릿에서 고친 일지');
+  const drafts = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('vzip_field_draft_v1:') && k.includes('journal%3A2026-11-24')).map(k => JSON.parse(localStorage.getItem(k)).text));
+  expect(drafts).toContain('이 기기에서 고친 일지');
+});
