@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=hometop1-20261205';
+import {createFloatingHome} from './student-home-html.js?v=bundle1-20261205';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -115,6 +115,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  }
  /** 큰 단계 chip at the top (app/levels.js): "Lv 3 · 이름" and how far to the next level. Read-only. */
  const levelLine=()=>V.levels?.home?.()||null;
+ const issueRows=()=>{try{return V.lessonIssues?.homeRows?.()||[];}catch(error){console.error(error);return [];}}; // 레슨 지적 (app/issues.js)
  /** The eight 기본기 under it as bars, in the states 단계 shows (아직 · 기준 맞추는 중 n/3 · n단계). Read-only. */
  const levelAreas=()=>V.levels?.areas?.()||[];
  /** 오늘 기본기 (A안 top, 2026-12-05): the area of today's 기본기 focus, as 오늘의 연습 picks it. Read-only. */
@@ -236,7 +237,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     todayModel:todayModel(),todayCard:todayActions(()=>{refreshWeek();delete main.dataset.dirty;},()=>root?.updateToday?.(todayModel())),onWeekSummary:weekSheet,week:s.week,upcoming:upcomingCards(s),weekly:weeklyRow(),alerts:attentionItems(),recentSongs:todayPicks(s,files),
     onRecentSong:song=>nav('#/record?song='+encodeURIComponent(song.id)),
     onRandomSong:()=>{if(V.songRoulette)return V.songRoulette();const one=window.VzipSongPick?.random?.(V.db,{today:today(),media:(V.media.cached()||[]).map(m=>({songId:m?.songId,date:V.media?.dateOf?.(m)||''}))});if(!one)return;V.toast('오늘은 '+one.title+'!');nav('#/record?song='+encodeURIComponent(one.songId));},onWeek:()=>nav('#/calendar'),onDay:calendar,onRecord:source=>window.VzipRecordTransition?.open(source,'#/record')||nav('#/record'),onNavigate:id=>nav('#/'+id),
-    level:levelLine(),levelAreas:levelAreas(),levelFocus:levelFocus(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,
+    level:levelLine(),levelAreas:levelAreas(),levelFocus:levelFocus(),issues:issueRows(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,
     onWeekMove:delta=>{const week=state(files,selectedWeekStart).week;if(delta<0&&!week.canPrevious||delta>0&&!week.canNext)return;const d=V.parseYmd(week.start);d.setDate(d.getDate()+delta*7);selectedWeekStart=V.ymd(d);refreshWeek();},
     onStage:()=>s.stage?nav('#/show/'+encodeURIComponent(s.stage.id)):nav('#/performances'),
     onLesson:()=>s.lesson?nav('#/lesson/'+encodeURIComponent(s.lesson.id)):V.lessonSheet()});
@@ -253,7 +254,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    if(wanted)requestAnimationFrame(()=>{if(root.isConnected)root.showPractice();});
    // A check, a record, a submission or a set saved while home is open: the card, today and the week follow without
    // drawing home again.
-   const practiceChanged=()=>{if(root.isConnected){root.updateToday?.(todayModel());refreshWeek();root.updateLevel?.(levelLine(),levelAreas(),levelFocus());}};
+   const practiceChanged=()=>{if(root.isConnected){root.updateToday?.(todayModel());refreshWeek();root.updateLevel?.(levelLine(),levelAreas(),levelFocus());root.updateIssues?.(issueRows());}};
    // The free timer: its second only changes the time on the card; starting, stopping or a long gap draws the card again.
    let timerShape='';
    const timerChanged=()=>{
@@ -273,7 +274,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     await V.nextPractice?.loadPrecision?.();
     if(!root.isConnected||generation!==mediaGeneration)return;
     const fresh=state(files);
-    root.updateRecent(todayPicks(fresh,media));root.updateUpcoming(upcomingCards(fresh),weeklyRow());root.updateAlerts?.(attentionItems());root.updateToday?.(todayModel());root.updateLevel?.(levelLine(),levelAreas(),levelFocus());
+    root.updateRecent(todayPicks(fresh,media));root.updateUpcoming(upcomingCards(fresh),weeklyRow());root.updateAlerts?.(attentionItems());root.updateToday?.(todayModel());root.updateLevel?.(levelLine(),levelAreas(),levelFocus());root.updateIssues?.(issueRows());
    };
    const checkDate=()=>{if(root.isConnected&&today()!==lastDate){lastDate=today();V.softRender();}};
    const visible=()=>{if(document.visibilityState==='visible'){checkDate();if(root.isConnected)refreshMedia();}};

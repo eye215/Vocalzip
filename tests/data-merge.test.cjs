@@ -180,11 +180,13 @@ test('T1-08: registering changes nothing for the old 15 collections and keeps un
   // A side without the planner keys gets none added (no empty lists written by merge alone).
   for (const k of PLANNER) assert.equal(k in out, false, k);
 });
-test('T1-08: no app screen writes the planner collections yet (registration only)', () => {
+test('T1-08: only the registration files and the one model per planner feature mention the planner collections', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
   const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root)].filter(f => /\.m?js$/.test(f));
   // app/storage-budget-model.js (1C, T1-07) only measures their size for #/storage (pure, reads; 0 until written).
-  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
+  // app/issue-model.js (레슨 지적 누적 추적, Phase 3) is the one file that reads and writes `issues` and the `trial` rows
+  // of `discoveries`; its screens (app/issues.js) go through VzipIssueModel and never name the lists.
+  const allowed = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js', 'app/issue-model.js']);
   for (const f of files) {
     if (allowed.has(f)) continue;
     const src = fs.readFileSync(path.join(root, f), 'utf8');

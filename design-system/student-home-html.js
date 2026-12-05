@@ -23,7 +23,8 @@ const duration=value=>{const n=Math.round(num(value));return n>=60?Math.floor(n/
 /* Line icons drawn like the design's (24px grid, round caps); the 오늘 부를 곡 and 다가오는 일 blocks use them. */
 const ICON={chevron:'<path d="m9 5 7 7-7 7"/>',note:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
  dice:'<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/>',
- chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+ chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ stack:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'};
 function icon(body,{size=16,width=2}={}){const t=document.createElement("template");t.innerHTML='<svg width="'+size+'" height="'+size+'" style="width:'+size+'px;height:'+size+'px;stroke-width:'+width+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+body+'</svg>';return t.content.firstChild;}
 function el(tag,text,className){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(className)e.className=className;return e;}
 function action(element,label,fn){
@@ -127,6 +128,10 @@ const adaptations=String.raw`
 #vocalzip-refined-preview .vz-weekly-row strong{flex:none;font-size:14px;line-height:20px;font-weight:800;}
 #vocalzip-refined-preview .vz-weekly-row small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:var(--vz-color-ink-muted,#667085);}
 #vocalzip-refined-preview .vz-weekly-row>svg:last-child{flex:none;color:#98A2B3;}
+#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;box-sizing:border-box;min-width:0;margin:12px 4px 0;}
+#vocalzip-refined-preview .vz-issue-line[hidden]{display:none;}
+#vocalzip-refined-preview .vz-issue-row>span:nth-child(2){display:grid;flex:1;gap:0;min-width:0;}
+#vocalzip-refined-preview .vz-issue-row strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #vocalzip-refined-preview .vz-round-icon{display:grid;flex:none;place-items:center;width:36px;height:36px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;}
 #vocalzip-refined-preview .vz-round-icon svg{display:block;}
 #vocalzip-refined-preview .vz-pick-random{display:inline-flex;flex:none;align-items:center;min-height:44px;margin:-7px 0;padding:0;border:0;background:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
@@ -400,13 +405,16 @@ export async function createFloatingHome(opts={}){
  calLink.append("캘린더",icon(ICON.chevron,{size:12,width:2.2}));calLink.onclick=()=>opts.onCalendar?.();
  const upCards=el("div",null,"vz-up-cards");upHead.append(upTitle,calLink);upcoming.append(upHead,upCards);
  const weeklyLine=el("section",null,"vz-weekly-line");weeklyLine.setAttribute("aria-label","지난주 요약");weeklyLine.dataset.homeWeekly="";
+ /* 레슨 지적 (app/issues.js): up to three problems as slim rows like 지난주 요약, right under 오늘의 연습 (the main
+  * column, so the side column keeps its four parts); none: not shown. */
+ const issueLine=el("section",null,"vz-issue-line");issueLine.setAttribute("aria-label","레슨 지적");issueLine.dataset.homeIssues="";issueLine.hidden=true;
  const recentWrap=el("section",null,"vz-recent");recentWrap.setAttribute("aria-label","최근 곡");
  // The approved markup's 오늘의 목표 card only marks the place: 오늘의 연습 holds the goals now.
  const goalsCard=q(".vz-goals");goalsCard.after(upcoming,weeklyLine,recentWrap);
  // Two columns on wide screens (tablet landscape, desktop): 오늘의 연습 | 다가오는 일 + 오늘 부를 곡. On phones the
  // columns are display:contents, so the order and spacing stay exactly as before.
  const mainColumn=el("div",null,"vz-col vz-col-main"),sideColumn=el("div",null,"vz-col vz-col-side");
- section.before(mainColumn);mainColumn.append(practice);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,weekCard,recentWrap);
+ section.before(mainColumn);mainColumn.append(practice,issueLine);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,weekCard,recentWrap);
  /** One date card: {key, date (YYYY-MM-DD), label, badge (D-n), line, aria, action}. */
  const dateCard=item=>{
   const card=el("button",null,"vz-up-card");card.type="button";card.dataset.row=item.key||"";
@@ -432,6 +440,19 @@ export async function createFloatingHome(opts={}){
   }
  };
  host.updateUpcoming(opts.upcoming,opts.weekly||null);
+ /** rows: [{id, title, line, aria, action}] (at most three are shown). */
+ host.updateIssues=rows=>{
+  const list=(Array.isArray(rows)?rows:[]).filter(x=>x&&x.title).slice(0,3);
+  issueLine.replaceChildren(...list.map(item=>{
+   const row=el("button",null,"vz-weekly-row vz-issue-row"),round=el("span",null,"vz-round-icon"),words=el("span");row.type="button";row.dataset.homeIssue=item.id||"";
+   round.setAttribute("aria-hidden","true");round.append(icon(ICON.stack,{size:16,width:2}));
+   words.append(el("strong",item.title),el("small",item.line||""));
+   row.append(round,words,icon(ICON.chevron,{size:14,width:2}));
+   row.setAttribute("aria-label",item.aria||[item.title,item.line].filter(Boolean).join(", "));row.onclick=()=>item.action?.();return row;
+  }));
+  issueLine.hidden=!list.length;
+ };
+ host.updateIssues(opts.issues);
  const shortDate=date=>{const parts=String(date||"").split("-");return parts.length===3?Number(parts[1])+"."+Number(parts[2]):"";};
 /* 주간 연습 card (week rings, arrows, swipe): the approved card, kept for tablets where there is room beside the
   * summary. Phones have the week's days at the top instead. */
