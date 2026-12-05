@@ -139,12 +139,13 @@ const addMission = page => page.getByRole('button',{name:'필수 미션 넣기',
 // the week sheet. They replace the one-line 오늘 · 이번 주 summary row (and the date/streak/level line above the cards).
 const ring = page => page.locator('[data-home-ring]');
 const weekStrip = page => page.locator('[data-home-week]');
-const ringSay = page => page.locator('.vz-header [data-home-say]');
+// 오늘 위쪽 A안 (2026-12-05): the ring shows today's %, the line under 오늘 n분 / 목표 says what is left and this week's time.
+const ringSay = page => page.locator('.vz-sum [data-home-say]');
 const minutesOf = text => Number(text.match(/(\d+)시간/)?.[1]||0)*60+Number(text.match(/(\d+)분/)?.[1]||0);
 /** What the former 오늘 · 이번 주 row said ("오늘 12분 / 30분 · 이번 주 12분 / 목표 3시간"), read from the ring and the week's days. */
 async function expectTop(page, today, dayTarget, week, weekTarget) {
  await expect(ring(page)).toHaveAttribute('aria-label', new RegExp('^오늘 연습 '+today+(dayTarget?', 오늘 목표 '+dayTarget+', 달성률 \\d+%$':', 오늘 목표 없음$')));
- await expect(ring(page).locator('.vz-ring-num b')).toHaveText(String(minutesOf(today)));
+ await expect(ring(page).locator('.vz-ring-num b')).toHaveText(dayTarget?Math.round(minutesOf(today)/minutesOf(dayTarget)*100)+'%':'–');
  await expect(weekStrip(page)).toHaveAttribute('aria-label', new RegExp(', 이번 주 연습 '+week+', '+(weekTarget?'목표 '+weekTarget+', 달성률 \\d+%':'목표 없음')+', 자세히 보기$'));
 }
 // The 시간·녹음 sheet is the recorder's (a take made for a goal); on home the time is written inside the goal's row.
@@ -252,7 +253,7 @@ test('empty state removes all sample data and connects songs and goal setup',asy
  await expect(goals(page)).toHaveCount(0);await expect(page.locator('[data-home-today] [data-mission-empty]')).toHaveText('필수 미션 없음 · + 미션');
  await expect(page.locator('.vz-event')).toHaveCount(0);
  await expect(page.locator('.vz-up-card')).toHaveCount(0);await expect(page.locator('[data-home-upcoming]')).toBeHidden();await expect(page.locator('[data-home-weekly]')).toBeHidden();await expectTop(page,'0분','30분','0분','3시간 30분');
- await expect(ringSay(page)).toHaveText('30분만 더 하면 오늘 목표');
+ await expect(ringSay(page)).toHaveText('30분 더 하면 오늘 목표 · 이번 주 0분');
  await expect(page.locator('.vz-recent')).toBeHidden();await expect(page.locator('.vz-recent-pill')).toHaveCount(0);
  await expect(weekStrip(page).locator('.vz-week-strip-text')).toHaveText('이번 주 0일 연습');await expect(weekStrip(page)).toHaveAttribute('data-streak','0');
  await expect(weekStrip(page).locator('.vz-week-dots [data-practiced=true]')).toHaveCount(0);
@@ -325,7 +326,7 @@ test('daily time comes from onboarding/settings; tomorrow offers goals once with
  await boot(page,value);
  await expect(page.getByRole('dialog',{name:'오늘의 목표',exact:true})).toHaveCount(0);
  // No explicit plans: the day target is the 30-minute onboarding/settings default and the week target seven days of it.
- await expect(ring(page)).toHaveAccessibleName('오늘 연습 30분, 오늘 목표 30분, 달성률 100%');await expect(ringSay(page)).toHaveText('오늘 목표 달성!');
+ await expect(ring(page)).toHaveAccessibleName('오늘 연습 30분, 오늘 목표 30분, 달성률 100%');await expect(ringSay(page)).toHaveText('목표 달성 · 이번 주 30분');
  await expect(weekStrip(page)).toHaveAccessibleName('이번 주 연속 1일, 이번 주 연습 30분, 목표 3시간 30분, 달성률 14%, 자세히 보기');
  await page.evaluate(()=>{VZ.today=()=> '2026-11-05';VZ.render();});await ready(page);
  const automatic=page.getByRole('dialog',{name:'오늘의 목표',exact:true});await expect(automatic).toBeVisible();
@@ -349,17 +350,17 @@ test('settings changes the default daily target on home',async({page})=>{
  await sheet.getByRole('button',{name:'저장'}).click();
  await page.goto('/#/home');await ready(page);
  // Seven days of the new 45-minute default.
- await expect(ring(page)).toHaveAccessibleName('오늘 연습 30분, 오늘 목표 45분, 달성률 67%');await expect(ringSay(page)).toHaveText('15분만 더 하면 오늘 목표');
+ await expect(ring(page)).toHaveAccessibleName('오늘 연습 30분, 오늘 목표 45분, 달성률 67%');await expect(ringSay(page)).toHaveText('15분 더 하면 오늘 목표 · 이번 주 30분');
  await expect(weekStrip(page)).toHaveAccessibleName('이번 주 연속 1일, 이번 주 연습 30분, 목표 5시간 15분, 달성률 10%, 자세히 보기');
  expect((await db(page)).settings.dailyTargetMinutes).toBe(45);
 });
 test('the ring and the week\'s days show only today\'s and this week\'s actual practice time against the targets',async({page})=>{
  await boot(page);
  // Today against the 30-minute day in the ring (its number, its line), this week against 3시간 in the days' spoken name.
- for(const [minutes,actual,week,percent,say]of [[0,'0분','0%','0%','30분만 더 하면 오늘 목표'],[99,'1시간 39분','55%','330%','오늘 목표 달성!'],[180,'3시간','100%','600%','오늘 목표 달성!'],[240,'4시간','133%','800%','오늘 목표 달성!']]){
+ for(const [minutes,actual,week,percent,say]of [[0,'0분','0%','0%','30분 더 하면 오늘 목표 · 이번 주 0분'],[99,'1시간 39분','55%','330%','목표 달성 · 이번 주 1시간 39분'],[180,'3시간','100%','600%','목표 달성 · 이번 주 3시간'],[240,'4시간','133%','800%','목표 달성 · 이번 주 4시간']]){
   // Manual minutes win over stored minutes and recording length; tomorrow and last week never count.
   await page.evaluate(({minutes,date})=>VZ.change(d=>{d.practices=[{id:'boundary',date,manualMinutes:minutes,minutes:999,mediaSeconds:9999,songId:'s1'},{id:'tomorrow',date:'2026-11-05',manualMinutes:60,songId:'s1'},{id:'last-week',date:'2026-11-01',manualMinutes:45,songId:'s1'}];}),{minutes,date:TODAY});
-  await expect(ring(page).locator('.vz-ring-num b')).toHaveText(String(minutes));await expect(ringSay(page)).toHaveText(say);
+  await expect(ring(page).locator('.vz-ring-num b')).toHaveText(percent);await expect(ringSay(page)).toHaveText(say);
   await expect(ring(page)).toHaveAttribute('data-met',String(minutes>=30));
   await expect(ring(page)).toHaveAccessibleName('오늘 연습 '+actual+', 오늘 목표 30분, 달성률 '+percent);
   // The progress stroke: empty at 0, full from the target on.
@@ -369,7 +370,7 @@ test('the ring and the week\'s days show only today\'s and this week\'s actual p
  }
  await page.evaluate(()=>VZ.change(d=>{d.practicePlans=[];}));
  await expectTop(page,'4시간','30분','4시간','3시간 30분');await expect(ring(page)).toHaveAccessibleName('오늘 연습 4시간, 오늘 목표 30분, 달성률 800%');
- await expect(ring(page).locator('.vz-ring-num')).toHaveAttribute('data-digits','3');
+ await expect(ring(page).locator('.vz-ring-num')).toHaveAttribute('data-digits','4'); // 800%
  expect((await db(page)).practices.map(p=>[p.id,p.manualMinutes])).toEqual([['boundary',240],['tomorrow',60],['last-week',45]]);
 });
 test('four home navigation buttons (v4 IA) and floating recording reach existing routes',async({page})=>{
@@ -691,18 +692,19 @@ for(const width of [320,375])test('the top at '+width+'px: ring, date, line and 
  await expectTop(page,'12분','30분','1시간 2분','3시간 30분');
  await expect(ring(page)).toHaveAccessibleName('오늘 연습 12분, 오늘 목표 30분, 달성률 40%');
  await expect(row).toHaveAccessibleName('이번 주 연속 2일, 이번 주 연습 1시간 2분, 목표 3시간 30분, 달성률 30%, 자세히 보기');
- await expect(page.locator('.vz-header .vz-top-date')).toHaveText('11월 4일 수요일');await expect(ringSay(page)).toHaveText('18분만 더 하면 오늘 목표');
+ await expect(page.locator('.vz-header .vz-top-date')).toHaveText('11월 4일 수요일');await expect(ringSay(page)).toHaveText('18분 더 하면 오늘 목표 · 이번 주 1시간 2분');
  // Everything inside the screen, nothing clipped; the ring and the buttons do not overlap; the days row is a 44px target.
  const box=await page.locator('.vz-student-home').evaluate(host=>{
   const r=host.shadowRoot,rect=e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,height:b.height,width:b.width};};
-  return {brand:rect(r.querySelector('.vz-brand')),ring:rect(r.querySelector('.vz-ring')),words:rect(r.querySelector('.vz-top-words')),actions:rect(r.querySelector('.vz-header-actions')),strip:rect(r.querySelector('.vz-week-strip')),
-   text:rect(r.querySelector('.vz-week-strip-text')),dots:rect(r.querySelector('.vz-week-dots')),
-   clipped:[...r.querySelectorAll('.vz-top-date,.vz-top-say,.vz-week-strip-text')].filter(e=>e.scrollWidth>e.clientWidth+1).length};
+  return {date:rect(r.querySelector('.vz-top-date')),ring:rect(r.querySelector('.vz-ring')),words:rect(r.querySelector('.vz-sum-words')),actions:rect(r.querySelector('.vz-header-actions')),strip:rect(r.querySelector('.vz-week-strip')),
+   dots:rect(r.querySelector('.vz-week-dots')),
+   clipped:[...r.querySelectorAll('.vz-top-date,.vz-sum-today,.vz-top-say')].filter(e=>e.scrollWidth>e.clientWidth+1).length};
  });
- expect(box.ring.left).toBeGreaterThanOrEqual(12);expect(box.words.left).toBeGreaterThanOrEqual(box.ring.right);// The logo shares the first line with the bell and the gear; the ring and its words sit on the line below them.
- expect(box.brand.left).toBeGreaterThanOrEqual(12);expect(box.brand.right).toBeLessThanOrEqual(box.actions.left+1);expect(box.brand.height).toBeGreaterThanOrEqual(44);
+ // A안 (2026-12-05): the date shares the first line with the bell and the gear; the ring and its words sit in the card below them.
+ expect(box.ring.left).toBeGreaterThanOrEqual(12);expect(box.words.left).toBeGreaterThanOrEqual(box.ring.right);
+ expect(box.date.left).toBeGreaterThanOrEqual(12);expect(box.date.right).toBeLessThanOrEqual(box.actions.left+1);
  expect(box.ring.top).toBeGreaterThanOrEqual(box.actions.bottom-1);expect(box.words.right).toBeLessThanOrEqual(width);
- expect(box.actions.right).toBeLessThanOrEqual(width);expect(box.dots.right).toBeLessThanOrEqual(box.strip.right+1);expect(box.text.right).toBeLessThanOrEqual(box.dots.left);
+ expect(box.actions.right).toBeLessThanOrEqual(width);expect(box.dots.right).toBeLessThanOrEqual(box.strip.right+1);
  expect(box.strip.height).toBeGreaterThanOrEqual(44);expect(box.clipped).toBe(0);
  await noOverflow(page);
  // The days open a short sheet: the same numbers, and once, where 3시간 30분 comes from, with the way to change it.
@@ -1340,9 +1342,11 @@ test('shared colors, type hierarchy, cards and four-item dock (v4 IA) apply to r
 test('the top: the week\'s days show practised days and today, say the streak plainly and keep their height',async({page})=>{
  await boot(page);
  const strip=weekStrip(page),text=strip.locator('.vz-week-strip-text'),dots=strip.locator('.vz-week-dots>span');
- await expect(page.locator('.vz-logo')).toHaveCount(0);// The old wordmark is gone; the new logo (연보라 동그라미 + Vocalzip) leads the header's first line.
- await expect(page.locator('.vz-header .vz-brand')).toHaveAccessibleName('Vocalzip');await expect(page.locator('.vz-header .vz-brand-word')).toHaveText('Vocalzip');
+ // A안 (2026-12-05): the header is the date, the bell and the gear (the wordmark and the logo are gone). The streak is said in
+ // the days' button name (visually hidden words), not as a line of its own.
+ await expect(page.locator('.vz-logo,.vz-brand')).toHaveCount(0);
  await expect(page.locator('.vz-header .vz-top-date')).toHaveText('11월 4일 수요일');
+ await expect(page.locator('.vz-header-actions button')).toHaveCount(2);
  await expect(text).toHaveText('이번 주 연속 1일');await expect(text.locator('b')).toHaveText('연속 1일');await expect(text.locator('b')).toHaveCSS('color','rgb(91, 31, 194)');
  // Monday first, as the week model counts: 수 is today and practised (filled, ringed); the other days are pale.
  await expect(dots.locator('small')).toHaveText(['월','화','수','목','금','토','일']);
@@ -1365,56 +1369,47 @@ test('the top: the week\'s days show practised days and today, say the streak pl
  expect(Math.abs((await strip.boundingBox()).height-height)).toBeLessThanOrEqual(1);
  await strip.click();await expect(page.getByRole('dialog',{name:'이번 주 연습',exact:true})).toBeVisible();
 });
-test('the top: 단계 chips — 큰 단계 first, then the eight 기본기 in their states, each to its page; one scrolling row, no page overflow',async({page})=>{
+test('the top: 단계 block — the Lv chip, 오늘 기본기 and the eight 기본기 as a 4×2 grid of bars in their states, each to its page; no page overflow',async({page})=>{
  const value=seed();
- // 음정 measured twice (기준 맞추는 중) and 리듬 with two kept steps, as 단계 reads them (app/levels-model.js). Fake rows only.
+ // 음정 started on the 3rd (기준 맞추는 중, nothing measured yet) and 리듬 with two kept steps, as 단계 reads them (app/levels-model.js). Fake rows only.
  value.practicePlans.push({id:'level-state',kind:'level-state',level:1,reached:{},first:{pitch:'2026-11-03',rhythm:'2026-10-01'}},
   {id:'skill-step:rhythm:1',kind:'skill-step',area:'rhythm',step:1,earned:'2026-10-10',days:[]},{id:'skill-step:rhythm:2',kind:'skill-step',area:'rhythm',step:2,earned:'2026-10-20',days:[]});
  await boot(page,value);
- const areas=await page.evaluate(()=>VZ.levels.areas());
+ const areas=await page.evaluate(()=>VZ.levels.areas()),focus=await page.evaluate(()=>VZ.levels.focus());
  expect(areas.map(a=>a.id)).toEqual(['breath','pitch','sustain','path','range','high','vibrato','rhythm']);
- const row=page.locator('.vz-level-row'),chips=row.locator('.vz-chip'),said=a=>a.state==='step'?(a.step?a.step+'단계':'아직 1단계 전'):a.state==='calibrating'?'기준 맞추는 중':a.state==='soon'?'준비 중':'아직';
- await expect(chips).toHaveCount(9);
- await expect(chips.first()).toHaveAttribute('data-home-level','');await expect(chips.first()).toHaveText('Lv 1 · 첫 소리');
- await expect(chips.first().locator('.vz-chip-face')).toHaveCSS('color','rgb(255, 255, 255)');
- for(const [i,a] of areas.entries()){
-  const chip=chips.nth(i+1),state=a.state==='step'&&a.step?'earned':a.state==='calibrating'?'calibrating':'none';
-  await expect(chip).toHaveAttribute('data-home-area',a.id);await expect(chip).toHaveAttribute('data-state',state);
-  await expect(chip).toHaveText(a.title);await expect(chip).toHaveAccessibleName(a.title+', '+said(a)+', 자세히 보기');
-  await expect(chip.locator('.vz-chip-seg i')).toHaveCount(5);await expect(chip.locator('.vz-chip-seg i.is-on')).toHaveCount(state==='earned'?a.step:0);
+ const row=page.locator('.vz-level-row'),cells=row.locator('[data-home-area]'),chip=row.locator('[data-home-level]');
+ await expect(chip).toHaveText('Lv 1 · 첫 소리');await expect(chip.locator('.vz-chip-face')).toHaveCSS('color','rgb(255, 255, 255)');
+ await expect(row.locator('[data-home-focus]')).toHaveText(focus?'오늘 기본기: '+focus.title:'');
+ await expect(cells).toHaveCount(8);
+ const bars=await page.evaluate(({areas,focus})=>VzipStudentHomeModel.levelBars(areas,{focus:focus?.area||''}),{areas,focus});
+ for(const [i,b] of bars.entries()){
+  const cell=cells.nth(i);
+  await expect(cell).toHaveAttribute('data-home-area',b.id);await expect(cell).toHaveAttribute('data-state',b.state);
+  await expect(cell.locator('.vz-area-name')).toHaveText(b.title);await expect(cell.locator('.vz-area-said')).toHaveText(b.short);
+  await expect(cell).toHaveAccessibleName(b.label);await expect(cell).toHaveAttribute('data-focus',String(b.focus));await expect(cell).toHaveAttribute('data-fill',String(Math.round(b.fill*100)));
  }
- // The fixture rows give each look at least once.
- const looks=async state=>row.locator('.vz-chip[data-state='+state+'] .vz-chip-face').first().evaluate(e=>({bg:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color}));
  expect(areas.find(a=>a.id==='pitch').state).toBe('calibrating');expect(areas.find(a=>a.id==='rhythm')).toMatchObject({state:'step',step:2});
- expect(await looks('none')).toEqual({bg:'rgb(255, 255, 255)',color:'rgb(102, 112, 133)'});
- expect(await looks('calibrating')).toEqual({bg:'rgb(246, 241, 254)',color:'rgb(91, 31, 194)'});
- expect(await looks('earned')).toEqual({bg:'rgb(239, 232, 252)',color:'rgb(91, 31, 194)'});
- expect(await row.locator('[data-home-area=rhythm] .vz-chip-seg i').evaluateAll(l=>l.map(e=>getComputedStyle(e).backgroundColor))).toEqual(['rgb(122, 50, 245)','rgb(122, 50, 245)','rgb(230, 221, 246)','rgb(230, 221, 246)','rgb(230, 221, 246)']);
+ await expect(cells.nth(1).locator('.vz-area-said')).toHaveText('기준 0/3'); // started, not measured yet (3 times to go)await expect(cells.nth(7).locator('.vz-area-said')).toHaveText('2단계');
+ expect(await cells.nth(1).locator('.vz-area-bar i').evaluate(e=>getComputedStyle(e).backgroundColor)).toBe('rgb(201, 174, 251)');
  for(const width of widths){
   await page.setViewportSize({width,height:844});await noOverflow(page);
-  const r=await row.evaluate(e=>({scroll:e.scrollWidth>e.clientWidth,overflow:getComputedStyle(e).overflowX,bar:getComputedStyle(e).scrollbarWidth,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,first:e.querySelector('.vz-chip').getBoundingClientRect().left}));
-  expect(r).toEqual({scroll:true,overflow:'auto',bar:'none',left:0,right:width,first:20});
-  for(const chip of await chips.all()){const b=await chip.boundingBox();expect(b.height).toBeGreaterThanOrEqual(43.9);expect(b.width).toBeGreaterThanOrEqual(44);}
+  const tops=await cells.evaluateAll(l=>l.map(e=>Math.round(e.getBoundingClientRect().top)));expect(new Set(tops).size).toBe(2);
+  for(const target of [chip,...await cells.all()]){const b=await target.boundingBox();expect(b.height).toBeGreaterThanOrEqual(43.9);expect(b.width).toBeGreaterThanOrEqual(44);expect(b.x+b.width).toBeLessThanOrEqual(width);}
  }
  await page.setViewportSize({width:390,height:844});
- await chips.nth(2).click();await expect(page).toHaveURL(/#\/levels\/pitch$/);await expect(page.locator('[data-lv-area=pitch]')).toBeVisible();
- await page.goto('/#/home');await ready(page);await chips.first().click();await expect(page).toHaveURL(/#\/levels$/);
+ await cells.nth(1).click();await expect(page).toHaveURL(/#\/levels\/pitch$/);await expect(page.locator('[data-lv-area=pitch]')).toBeVisible();
+ await page.goto('/#/home');await ready(page);await chip.click();await expect(page).toHaveURL(/#\/levels$/);
 });
-test('the top: the ring twinkles softly and stops under reduced motion',async({page})=>{
+test('the top: a 64px ring with the gradient stroke, still under reduced motion',async({page})=>{
  await boot(page);
- const stars=page.locator('.vz-ring .vz-tw');
- await expect(stars).toHaveCount(5);
- const motion=()=>stars.evaluateAll(l=>l.map(e=>{const c=getComputedStyle(e);return {name:c.animationName,duration:parseFloat(c.animationDuration)};}));
- for(const m of await motion()){expect(m.name).toBe('vzTw');expect(m.duration).toBeGreaterThanOrEqual(2);expect(m.duration).toBeLessThanOrEqual(2.7);}
- expect(new Set((await stars.evaluateAll(l=>l.map(e=>getComputedStyle(e).animationDelay)))).size).toBe(5); // staggered
- const fills=await stars.evaluateAll(l=>l.map(e=>e.querySelector('path').getAttribute('fill')));for(const f of fills)expect(['#B892FF','#C9AEFB']).toContain(f);
- // The ring's colors: the pale track and the gradient stroke.
+ // A안 (2026-12-05): no sparkles around the smaller ring; its colors stay the pale track and the gradient stroke.
+ await expect(page.locator('.vz-ring .vz-tw')).toHaveCount(0);
+ expect(await ring(page).boundingBox()).toMatchObject({width:64,height:64});
  expect(await page.locator('.vz-ring circle').first().getAttribute('stroke')).toBe('#E9E0FB');
  expect(await page.locator('.vz-ring-bar').getAttribute('stroke')).toMatch(/^url\(#vz-ring-grad-\w+\) #7A32F5$/);
  expect(await page.locator('.vz-ring stop').evaluateAll(l=>l.map(e=>e.getAttribute('stop-color')))).toEqual(['#B07CFF','#7A32F5','#4E17B0']);
  await page.emulateMedia({reducedMotion:'reduce'});
- for(const m of await motion())expect(m.name).toBe('none');
- expect(await stars.first().evaluate(e=>Number(getComputedStyle(e).opacity))).toBeLessThanOrEqual(.55);
+ expect(await page.locator('.vz-ring-bar').evaluate(e=>getComputedStyle(e).transitionDuration)).toBe('0s');
 });
 test('Goal integrity rejects stale editor while retaining draft and latest check',async({page})=>{
  await boot(page);
@@ -1538,9 +1533,9 @@ test('tablets show the full 주간 연습 card under 다가오는 일 (rings, ar
  await page.setViewportSize({width:820,height:1180});await boot(page,value);const before=await db(page);
  const card=page.locator('.vz-col-side .vz-week'),row=weekStrip(page);
  await expect(card).toBeVisible();await expect(row).toBeVisible();await expect(page.locator('.vz-student-home [data-row=week]')).toHaveCount(0);
- // The top (ring, the week's days, the 단계 chips) spans the page above both columns.
- const span=await page.locator('.vz-student-home').evaluate(h=>{const r=h.shadowRoot,b=s=>r.querySelector(s).getBoundingClientRect();return {strip:b('.vz-week-strip'),main:b('.vz-col-main'),side:b('.vz-col-side')};});
- expect(span.strip.left).toBeLessThanOrEqual(span.main.left+9);expect(span.strip.right).toBeGreaterThanOrEqual(span.side.right-9);expect(span.strip.bottom).toBeLessThanOrEqual(span.main.top);
+ // The top (A안: the summary card | the 단계 block) sits above both columns, on their widths.
+ const span=await page.locator('.vz-student-home').evaluate(h=>{const r=h.shadowRoot,b=s=>r.querySelector(s).getBoundingClientRect();return {sum:b('.vz-sum'),lv:b('.vz-level-row'),main:b('.vz-col-main'),side:b('.vz-col-side')};});
+ expect(Math.abs(span.sum.left-span.main.left)).toBeLessThan(1.5);expect(Math.abs(span.lv.right-span.side.right)).toBeLessThan(1.5);expect(span.sum.bottom).toBeLessThanOrEqual(span.main.top);expect(span.lv.bottom).toBeLessThanOrEqual(span.side.top);
  await expect(card.locator('.vz-days>div')).toHaveCount(7);await expect(card.locator('.vz-time b')).toHaveText('30');
  await expect(card.locator('.vz-days>div[data-today=true]')).toHaveAttribute('data-date',TODAY);
  const order=await page.evaluate(()=>[...document.querySelector('.vz-student-home').shadowRoot.querySelector('.vz-col-side').children].map(e=>e.className.split(' ').find(c=>/^vz-(upcoming|weekly-line|week|recent)$/.test(c))));

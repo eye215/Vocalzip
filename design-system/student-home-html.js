@@ -23,7 +23,8 @@ const duration=value=>{const n=Math.round(num(value));return n>=60?Math.floor(n/
 /* Line icons drawn like the design's (24px grid, round caps); the 오늘 부를 곡 and 다가오는 일 blocks use them. */
 const ICON={chevron:'<path d="m9 5 7 7-7 7"/>',note:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
  dice:'<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/>',
- chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+ chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ stack:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'};
 function icon(body,{size=16,width=2}={}){const t=document.createElement("template");t.innerHTML='<svg width="'+size+'" height="'+size+'" style="width:'+size+'px;height:'+size+'px;stroke-width:'+width+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+body+'</svg>';return t.content.firstChild;}
 function el(tag,text,className){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(className)e.className=className;return e;}
 function action(element,label,fn){
@@ -33,68 +34,75 @@ function action(element,label,fn){
 }
 const adaptations=String.raw`
 /* v4 home (VOCALZIP_DESIGN_SYSTEM_V4_2026-11-12.md), redrawn in three steps (2026-11-27): the top, 오늘의 연습, 다가오는 일 · 오늘 부를 곡. */
-/* 오늘 위쪽 (home top, 2026-11-27): a ring of today's minutes with the date and one line beside it, the bell and the gear;
- * under a thin line the week's days (one button to the week sheet); then 큰 단계 and the eight 기본기 as chips. */
-#vocalzip-refined-preview .vz-header.vz-has-top{align-items:flex-start;gap:8px;min-height:0;margin:0;padding:8px 8px 14px;}
-#vocalzip-refined-preview .vz-header.vz-has-top{flex-wrap:wrap;align-items:center;row-gap:6px;}
-#vocalzip-refined-preview .vz-brand{order:0;display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:44px;}
-#vocalzip-refined-preview .vz-brand-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#EFE8FC;}
-#vocalzip-refined-preview .vz-brand-icon svg{width:18px;height:18px;stroke:#7A32F5;stroke-width:2.6;}
-#vocalzip-refined-preview .vz-brand-word{font-size:19px;line-height:1;font-weight:800;letter-spacing:-.02em;color:var(--vz-color-ink,#101828);}
-#vocalzip-refined-preview .vz-brand-word b{font-weight:800;color:#7A32F5;}
-#vocalzip-refined-preview .vz-has-top .vz-header-actions{order:1;}
-#vocalzip-refined-preview .vz-top{order:2;flex:1 0 100%;display:flex;align-items:center;gap:14px;min-width:0;}
-#vocalzip-refined-preview .vz-ring{position:relative;flex:none;width:84px;height:84px;}
-#vocalzip-refined-preview .vz-ring-svg{display:block;width:84px;height:84px;overflow:visible;}
-#vocalzip-refined-preview .vz-ring-bar{transition:stroke-dashoffset .5s ease;}
-#vocalzip-refined-preview .vz-ring-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;line-height:1;color:var(--vz-color-ink,#101828);font-variant-numeric:tabular-nums;font-feature-settings:"tnum";white-space:nowrap;}
-#vocalzip-refined-preview .vz-ring-num b{font-size:30px;font-weight:800;letter-spacing:-.03em;}
-#vocalzip-refined-preview .vz-ring-num[data-digits="3"] b{font-size:25px;}
-#vocalzip-refined-preview .vz-ring-num[data-digits="4"] b{font-size:20px;}
-#vocalzip-refined-preview .vz-ring-num small{margin-left:1px;font-size:13px;font-weight:700;}
-#vocalzip-refined-preview .vz-tw{position:absolute;line-height:0;pointer-events:none;opacity:0;animation:vzTw 2.4s ease-in-out infinite;}
-#vocalzip-refined-preview .vz-tw svg{display:block;}
-@keyframes vzTw{0%,100%{opacity:0;transform:scale(.2) rotate(0deg)}45%{opacity:.55;transform:scale(1) rotate(30deg)}60%{opacity:.45;transform:scale(.85) rotate(40deg)}}
-@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-tw{animation:none;opacity:.4;transform:none;}#vocalzip-refined-preview .vz-ring-bar{transition:none;}}
-#vocalzip-refined-preview .vz-top-words{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:1;min-width:0;}
-#vocalzip-refined-preview .vz-top-date{margin:0;font-size:19px;line-height:1.2;font-weight:800;letter-spacing:-.02em;color:var(--vz-color-ink,#101828);word-break:keep-all;}
-#vocalzip-refined-preview .vz-top-say{margin:0;font-size:14px;line-height:1.35;font-weight:400;color:var(--vz-color-ink-muted,#667085);word-break:keep-all;}
-#vocalzip-refined-preview .vz-top-say[data-met="true"]{color:#5B1FC2;font-weight:700;}
-#vocalzip-refined-preview button.vz-top-say{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0;padding:0;border:0;background:none;color:#5B1FC2;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer;}
-#vocalzip-refined-preview button.vz-top-say:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:8px;}
-#vocalzip-refined-preview .vz-has-top .vz-header-actions{flex:none;align-self:flex-start;gap:2px;margin:-3px -3px 0 0;}
+/* 오늘 위쪽 A안 (2026-12-05, owner: "오늘의 연습이랑 그아래는 가만히 두고 위쪽은 a안", the 단계 block "3번 안"): the header
+ * (the date, the bell, the gear), the summary card (a 64px ring of today's %, 오늘 n분 / 목표, one line with what is left
+ * and this week's time, this week's days) and the 단계 block (the Lv chip, 오늘 기본기, the eight 기본기 as a 4×2 grid of
+ * small bars). 오늘의 연습 and everything under it keep their own rules below, untouched. */
+#vocalzip-refined-preview .vz-header.vz-has-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;margin:0 0 4px;padding:0 0 0 8px;}
+#vocalzip-refined-preview .vz-top-date{flex:1;min-width:0;margin:0;font-size:20px;line-height:28px;font-weight:800;letter-spacing:-.02em;color:var(--vz-color-ink,#101828);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#vocalzip-refined-preview .vz-has-top .vz-header-actions{flex:none;gap:2px;margin:0 -3px 0 0;}
 #vocalzip-refined-preview .vz-has-top .vz-header-actions button{isolation:isolate;color:#344054;}
 #vocalzip-refined-preview .vz-has-top .vz-header-actions button::before{content:"";position:absolute;z-index:-1;inset:2px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.04),0 6px 18px rgba(59,15,140,.06);}
 #vocalzip-refined-preview .vz-has-top .vz-header-actions .vz-ui-icon{width:19px;height:19px;font-size:19px;}
-#vocalzip-refined-preview .vz-week-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:calc(100% - 16px);min-height:44px;margin:0 8px 5px;padding:12px 0 0;border:0;border-top:1px solid #ECE6F5;border-radius:0;background:none;color:var(--vz-color-ink-muted,#667085);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+#vocalzip-refined-preview .vz-hometop{display:flex;flex-direction:column;gap:12px;min-width:0;margin:0 4px 12px;}
+#vocalzip-refined-preview .vz-sum,#vocalzip-refined-preview .vz-level-row{box-sizing:border-box;min-width:0;margin:0;padding:16px;border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(59,15,140,.05),0 8px 24px rgba(59,15,140,.06);}
+#vocalzip-refined-preview .vz-sum-row{display:flex;align-items:center;gap:14px;min-width:0;}
+#vocalzip-refined-preview .vz-ring{position:relative;flex:none;width:64px;height:64px;}
+#vocalzip-refined-preview .vz-ring-svg{display:block;width:64px;height:64px;}
+#vocalzip-refined-preview .vz-ring-bar{transition:stroke-dashoffset .5s ease;}
+@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-ring-bar{transition:none;}}
+#vocalzip-refined-preview .vz-ring-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;line-height:1;color:var(--vz-color-ink,#101828);font-variant-numeric:tabular-nums;font-feature-settings:"tnum";white-space:nowrap;}
+#vocalzip-refined-preview .vz-ring-num b{font-size:17px;font-weight:800;letter-spacing:-.03em;}
+#vocalzip-refined-preview .vz-ring-num[data-digits="4"] b{font-size:14px;}
+#vocalzip-refined-preview .vz-ring-num[data-digits="5"] b{font-size:12px;}
+#vocalzip-refined-preview .vz-ring[data-met="true"] .vz-ring-num{color:#5B1FC2;}
+#vocalzip-refined-preview .vz-sum-words{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:1;min-width:0;}
+#vocalzip-refined-preview .vz-sum-today{margin:0;font-size:17px;line-height:24px;font-weight:800;letter-spacing:-.02em;color:var(--vz-color-ink,#101828);word-break:keep-all;}
+#vocalzip-refined-preview .vz-sum-today small{font-size:14px;font-weight:600;letter-spacing:0;color:var(--vz-color-ink-muted,#667085);}
+#vocalzip-refined-preview .vz-top-say{margin:0;font-size:14px;line-height:20px;font-weight:400;color:var(--vz-color-ink-muted,#667085);word-break:keep-all;}
+#vocalzip-refined-preview .vz-top-say b{color:#5B1FC2;font-weight:800;}
+#vocalzip-refined-preview .vz-say-part{white-space:nowrap;}
+#vocalzip-refined-preview button.vz-top-say{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0;padding:0;border:0;background:none;color:#5B1FC2;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer;}
+#vocalzip-refined-preview button.vz-top-say:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:8px;}
+#vocalzip-refined-preview .vz-week-strip{display:block;box-sizing:border-box;width:100%;min-height:44px;margin:14px 0 -4px;padding:12px 0 4px;border:0;border-top:1px solid #F0EAF8;border-radius:0;background:none;color:var(--vz-color-ink-muted,#667085);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 #vocalzip-refined-preview .vz-week-strip:focus-visible{outline:2px solid #DCC4FF;outline-offset:2px;border-radius:12px;}
-#vocalzip-refined-preview .vz-week-strip-text{min-width:0;font-size:14px;line-height:22px;color:var(--vz-color-ink-muted,#667085);white-space:nowrap;}
-#vocalzip-refined-preview .vz-week-strip-text b{color:#5B1FC2;font-size:16px;font-weight:800;}
-#vocalzip-refined-preview .vz-week-dots{display:flex;flex:none;gap:4px;}
-#vocalzip-refined-preview .vz-week-dots>span{display:flex;flex-direction:column;align-items:center;gap:4px;width:22px;}
+#vocalzip-refined-preview .vz-week-strip-text b{color:#5B1FC2;font-weight:800;}
+#vocalzip-refined-preview .vz-week-dots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;}
+#vocalzip-refined-preview .vz-week-dots>span{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;}
 #vocalzip-refined-preview .vz-week-dots small{font-size:13px;line-height:16px;font-weight:600;color:#7D8597;}
 #vocalzip-refined-preview .vz-week-dots i{display:block;width:9px;height:9px;border-radius:99px;background:#E6DDF6;}
 #vocalzip-refined-preview .vz-week-dots>[data-practiced="true"] small,#vocalzip-refined-preview .vz-week-dots>[data-today="true"] small{color:#5B1FC2;}
 #vocalzip-refined-preview .vz-week-dots>[data-today="true"] small{font-weight:800;}
 #vocalzip-refined-preview .vz-week-dots>[data-practiced="true"] i{background:var(--vz-gradient-primary,linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%));}
 #vocalzip-refined-preview .vz-week-dots>[data-today="true"] i{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #C9AEFB;}
-@media(max-width:374px){#vocalzip-refined-preview .vz-week-dots{gap:2px;}#vocalzip-refined-preview .vz-week-dots>span{width:18px;}}
-#vocalzip-refined-preview .vz-level-row{display:flex;gap:6px;margin:0 calc(-1 * var(--vz-page-gutter,12px)) 8px;padding:0 calc(var(--vz-page-gutter,12px) + 8px);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
-#vocalzip-refined-preview .vz-level-row::-webkit-scrollbar{display:none;}
-#vocalzip-refined-preview .vz-level-row::after{content:"";flex:none;width:calc(var(--vz-page-gutter,12px) + 2px);}
 #vocalzip-refined-preview .vz-level-row[hidden]{display:none;}
+#vocalzip-refined-preview .vz-lv-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 10px;margin:-7px 0 4px;}
+#vocalzip-refined-preview .vz-lv-focus{margin:0;font-size:14px;line-height:20px;color:var(--vz-color-ink-muted,#667085);white-space:nowrap;}
+#vocalzip-refined-preview .vz-lv-focus b{color:#5B1FC2;font-weight:800;}
+#vocalzip-refined-preview .vz-lv-focus[hidden]{display:none;}
 #vocalzip-refined-preview .vz-chip{display:flex;flex:none;align-items:center;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 #vocalzip-refined-preview .vz-chip[hidden]{display:none;}
-#vocalzip-refined-preview .vz-chip-face{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;height:30px;padding:0 10px;border:1px solid #ECE6F5;border-radius:99px;background:#fff;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:16px;font-weight:700;letter-spacing:0;white-space:nowrap;}
+#vocalzip-refined-preview .vz-chip-face{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;height:30px;padding:0 12px;border:1px solid transparent;border-radius:99px;background:var(--vz-gradient-primary,linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%));color:#fff;font-size:13px;line-height:16px;font-weight:800;letter-spacing:0;white-space:nowrap;}
 #vocalzip-refined-preview .vz-chip:focus-visible{outline:none;}
 #vocalzip-refined-preview .vz-chip:focus-visible .vz-chip-face{outline:2px solid #DCC4FF;outline-offset:2px;}
-#vocalzip-refined-preview .vz-chip-level .vz-chip-face{border-color:transparent;background:var(--vz-gradient-primary,linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%));color:#fff;font-weight:800;}
-#vocalzip-refined-preview .vz-chip[data-state="calibrating"] .vz-chip-face{border-color:#E3D6FB;background:#F6F1FE;color:#5B1FC2;}
-#vocalzip-refined-preview .vz-chip[data-state="earned"] .vz-chip-face{border-color:transparent;background:#EFE8FC;color:#5B1FC2;}
-#vocalzip-refined-preview .vz-chip-seg{display:inline-flex;gap:2px;}
-#vocalzip-refined-preview .vz-chip-seg i{display:block;width:6px;height:4px;border-radius:2px;background:#E6DDF6;}
-#vocalzip-refined-preview .vz-chip[data-state="calibrating"] .vz-chip-seg i{background:#D9C6FF;}
-#vocalzip-refined-preview .vz-chip-seg i.is-on{background:#7A32F5;}
+#vocalzip-refined-preview .vz-lv-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;}
+#vocalzip-refined-preview .vz-area{display:flex;flex-direction:column;align-items:stretch;gap:5px;box-sizing:border-box;min-width:0;min-height:56px;margin:0;padding:7px 4px 6px;border:0;border-radius:12px;background:none;color:var(--vz-color-ink,#101828);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+#vocalzip-refined-preview .vz-area[data-focus="true"]{background:#F6F1FE;}
+#vocalzip-refined-preview .vz-area:focus-visible{outline:2px solid #DCC4FF;outline-offset:1px;}
+#vocalzip-refined-preview .vz-area-name{min-width:0;font-size:13px;line-height:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#vocalzip-refined-preview .vz-area-bar{display:block;height:5px;border-radius:99px;background:#EFE8FC;overflow:hidden;}
+#vocalzip-refined-preview .vz-area-bar i{display:block;height:100%;border-radius:inherit;background:var(--vz-gradient-primary,linear-gradient(135deg,#9A5BFF 0%,#7A32F5 45%,#5B1FC2 100%));}
+#vocalzip-refined-preview .vz-area[data-state="calibrating"] .vz-area-bar i{background:#C9AEFB;}
+#vocalzip-refined-preview .vz-area-said{min-width:0;font-size:11px;line-height:14px;font-weight:600;color:#7D8597;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#vocalzip-refined-preview .vz-area[data-state="earned"] .vz-area-said,#vocalzip-refined-preview .vz-area[data-state="calibrating"] .vz-area-said{color:#5B1FC2;}
+#vocalzip-refined-preview .vz-area:active{transform:scale(.97);}
+@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-area:active{transform:none;}}
+@media(max-width:359px){#vocalzip-refined-preview .vz-sum,#vocalzip-refined-preview .vz-level-row{padding:14px;}#vocalzip-refined-preview .vz-sum-row{gap:12px;}#vocalzip-refined-preview .vz-sum-today{font-size:16px;}#vocalzip-refined-preview .vz-lv-grid{gap:2px 4px;}#vocalzip-refined-preview .vz-area{padding-inline:2px;}#vocalzip-refined-preview .vz-area-name{font-size:12px;}#vocalzip-refined-preview .vz-week-dots small{font-size:12px;}}
+/* Wide screens: the two cards side by side on the columns of 오늘의 연습 | 다가오는 일. */
+@media(min-width:768px){
+ #vocalzip-refined-preview .vz-hometop{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:20px;align-items:stretch;margin:0 0 16px;}
+ #vocalzip-refined-preview .vz-sum,#vocalzip-refined-preview .vz-level-row{padding:20px 22px;}
+}
 /* 다가오는 일 · 오늘 부를 곡 (home step 3, 2026-11-27): the blocks under 오늘의 연습, on the card's 16px gutter (the page's
  * 12px + 4px) with ~22px between sections. A section head is a 17px title with one light action on the right. */
 #vocalzip-refined-preview .vz-upcoming,#vocalzip-refined-preview .vz-weekly-line,#vocalzip-refined-preview .vz-recent{display:block;box-sizing:border-box;min-width:0;margin:22px 4px 0;}
@@ -120,6 +128,10 @@ const adaptations=String.raw`
 #vocalzip-refined-preview .vz-weekly-row strong{flex:none;font-size:14px;line-height:20px;font-weight:800;}
 #vocalzip-refined-preview .vz-weekly-row small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:var(--vz-color-ink-muted,#667085);}
 #vocalzip-refined-preview .vz-weekly-row>svg:last-child{flex:none;color:#98A2B3;}
+#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;box-sizing:border-box;min-width:0;margin:12px 4px 0;}
+#vocalzip-refined-preview .vz-issue-line[hidden]{display:none;}
+#vocalzip-refined-preview .vz-issue-row>span:nth-child(2){display:grid;flex:1;gap:0;min-width:0;}
+#vocalzip-refined-preview .vz-issue-row strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #vocalzip-refined-preview .vz-round-icon{display:grid;flex:none;place-items:center;width:36px;height:36px;border-radius:99px;background:#EFE8FC;color:#5B1FC2;}
 #vocalzip-refined-preview .vz-round-icon svg{display:block;}
 #vocalzip-refined-preview .vz-pick-random{display:inline-flex;flex:none;align-items:center;min-height:44px;margin:-7px 0;padding:0;border:0;background:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
@@ -299,67 +311,80 @@ export async function createFloatingHome(opts={}){
   * recent-song/shortcut tiles leave home (home step 2, 2026-11-27: the event card went; 기록 and 성장 hold the rest). */
  const section=q(".vz-schedule");
  q(".vz-quick-grid")?.remove();const weekCard=q(".vz-week"); // 주간 연습 card: shown on tablets only (CSS)
- /* 오늘 위쪽 (home top, 2026-11-27). The wordmark leaves; in its place today's minutes as a ring against the day's target
-  * (the numbers VZ.todayPractice gives), the date and one short line. The bell and the gear stay where they were. */
+ /* 오늘 위쪽 A안 (2026-12-05, owner: "위쪽은 a안"). The header holds the date with the bell and the gear (the logo leaves).
+  * Under it two cards: the summary (today's % as a ring, 오늘 n분 / 목표, one line, this week's days) and the 단계 block
+  * (the Lv chip, 오늘 기본기, the eight 기본기 as bars). The numbers are the models' (app/student-home-model.js top /
+  * levelBars over VZ.todayPractice, the week and VZ.levels); nothing is counted here and nothing is written. */
+ const H=globalThis.VzipStudentHomeModel;
  const header=q(".vz-header");header.classList.add("vz-has-top");q(".vz-logo")?.remove();
- const top=el("div",null,"vz-top"),ring=el("div",null,"vz-ring"),words=el("div",null,"vz-top-words"),dateLine=el("p",null,"vz-top-date");
- ring.dataset.homeRing="";ring.setAttribute("role","img");
- const R=37.5,C=2*Math.PI*R,gradient="vz-ring-grad-"+Math.random().toString(36).slice(2,8);
- const star=(x,y,size,color,delay,duration)=>'<span class="vz-tw" style="left:'+x+'px;top:'+y+'px;animation-delay:'+delay+'s;animation-duration:'+duration+'s"><svg width="'+size+'" height="'+size+'" style="width:'+size+'px;height:'+size+'px" viewBox="0 0 24 24"><path d="M12 1.5c.6 5.4 3.1 9.9 10.5 10.5-7.4.6-9.9 5.1-10.5 10.5C11.4 17.1 8.9 12.6 1.5 12 8.9 11.4 11.4 6.9 12 1.5z" fill="'+color+'"/></svg></span>';
- ring.innerHTML='<svg class="vz-ring-svg" viewBox="0 0 84 84" aria-hidden="true"><defs><linearGradient id="'+gradient+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B07CFF"/><stop offset=".5" stop-color="#7A32F5"/><stop offset="1" stop-color="#4E17B0"/></linearGradient></defs>'+
-  '<circle cx="42" cy="42" r="'+R+'" fill="none" stroke="#E9E0FB" stroke-width="7"/><circle class="vz-ring-bar" cx="42" cy="42" r="'+R+'" fill="none" stroke="url(#'+gradient+') #7A32F5" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+C.toFixed(2)+'" transform="rotate(-90 42 42)"/></svg>'+
-  '<span class="vz-stars" aria-hidden="true">'+star(74,-6,9,"#B892FF",0,2.4)+star(86,35,6,"#C9AEFB",.8,2)+star(70,82,5,"#B892FF",1.5,2.2)+star(-8,50,7,"#C9AEFB",1.1,2.7)+star(4,-2,5,"#B892FF",1.9,2.1)+'</span>'+
-  '<span class="vz-ring-num" aria-hidden="true"><b></b><small>분</small></span>';
+ const dateLine=el("p",null,"vz-top-date");header.prepend(dateLine);
+ const hometop=el("div",null,"vz-hometop"),summary=el("section",null,"vz-sum");summary.dataset.homeSummary="";summary.setAttribute("aria-label","오늘 연습");
+ const sumRow=el("div",null,"vz-sum-row"),ring=el("div",null,"vz-ring"),words=el("div",null,"vz-sum-words"),todayLine=el("p",null,"vz-sum-today");
+ ring.dataset.homeRing="";ring.setAttribute("role","img");todayLine.dataset.homeSum="";
+ const R=28,C=2*Math.PI*R,gradient="vz-ring-grad-"+Math.random().toString(36).slice(2,8);
+ ring.innerHTML='<svg class="vz-ring-svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="'+gradient+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B07CFF"/><stop offset=".5" stop-color="#7A32F5"/><stop offset="1" stop-color="#4E17B0"/></linearGradient></defs>'+
+  '<circle cx="32" cy="32" r="'+R+'" fill="none" stroke="#E9E0FB" stroke-width="7"/><circle class="vz-ring-bar" cx="32" cy="32" r="'+R+'" fill="none" stroke="url(#'+gradient+') #7A32F5" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+C.toFixed(2)+'" transform="rotate(-90 32 32)"/></svg>'+
+  '<span class="vz-ring-num" aria-hidden="true"><b></b></span>';
  const ringBar=ring.querySelector(".vz-ring-bar"),ringNum=ring.querySelector(".vz-ring-num");
  let say=el("p",null,"vz-top-say");
- words.append(dateLine,say);top.append(ring,words);header.prepend(top);
- /* 로고 (2026-11-27, 안 E): 연보라 동그라미 속 보라 파형 + "Vocalzip"(zip만 보라), 알림·설정 버튼과 같은 높이의 맨 윗줄. */
- const brand=el("div",null,"vz-brand");brand.setAttribute("role","img");brand.setAttribute("aria-label","Vocalzip");
- brand.innerHTML='<span class="vz-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#7A32F5" stroke-linecap="round"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 8v8"/><path d="M20 10v4"/></svg></span><span class="vz-brand-word" aria-hidden="true">Vocal<b>zip</b></span>';
- header.prepend(brand);
- /** Today's minutes against today's target (null: no target, an empty ring and the way to set one). */
- const paintRing=(raw,dayTarget)=>{
-  const mine=Math.round(raw),ratio=dayTarget?Math.min(1,raw/dayTarget):0,met=!!dayTarget&&raw>=dayTarget;
-  ringBar.setAttribute("stroke-dashoffset",(C*(1-ratio)).toFixed(2));ringBar.style.opacity=ratio>0?"1":"0";
-  ringNum.firstChild.textContent=String(mine);ringNum.dataset.digits=String(Math.min(4,String(mine).length));
-  ring.dataset.met=String(met);
-  ring.setAttribute("aria-label","오늘 연습 "+duration(mine)+(dayTarget?", 오늘 목표 "+duration(dayTarget)+", 달성률 "+Math.round(raw/dayTarget*100)+"%":", 오늘 목표 없음"));
-  const next=dayTarget?el("p",met?"오늘 목표 달성!":duration(Math.max(1,Math.round(dayTarget-raw)))+"만 더 하면 오늘 목표","vz-top-say"):el("button","오늘 목표를 정해 보세요","vz-top-say");
-  if(met)next.dataset.met="true";
-  if(!dayTarget){next.type="button";next.onclick=()=>opts.onGoals?.();}
-  next.dataset.homeSay="";say.replaceWith(next);say=next;
- };
- /* The week's days under a thin line: practised days filled, today ringed. The whole row opens the week sheet. */
- const weekStrip=el("button",null,"vz-week-strip"),stripText=el("span",null,"vz-week-strip-text"),stripDots=el("span",null,"vz-week-dots");
+ words.append(todayLine,say);sumRow.append(ring,words);
+ /* This week's days, Monday first: practised days filled, today ringed. The row opens the week sheet. The streak words
+  * stay in the button's name (screen readers) without taking a line. */
+ const weekStrip=el("button",null,"vz-week-strip"),stripText=el("span",null,"vz-week-strip-text vz-visually-hidden"),stripDots=el("span",null,"vz-week-dots");
  weekStrip.type="button";weekStrip.dataset.homeWeek="";stripDots.setAttribute("aria-hidden","true");weekStrip.append(stripText,stripDots);
  weekStrip.onclick=()=>(opts.onWeekSummary||opts.onWeek)?.();
- /* 큰 단계 (app/levels.js) and the eight 기본기 as chips: each opens its own page. Kept and updated in place. */
- const levelRow=el("div",null,"vz-level-row");levelRow.setAttribute("role","group");levelRow.setAttribute("aria-label","단계");levelRow.hidden=true;
- const levelChip=el("button",null,"vz-chip vz-chip-level"),levelText=el("span",null,"vz-chip-face");
+ summary.append(sumRow,weekStrip);
+ /** One summary from the model (H.top): the ring, its two lines. Without a day target the line offers to set one. */
+ const paintSummary=s=>{
+  ringBar.setAttribute("stroke-dashoffset",(C*(1-s.fill)).toFixed(2));ringBar.style.opacity=s.fill>0?"1":"0";
+  ringNum.firstChild.textContent=s.ring;ringNum.dataset.digits=String(Math.min(5,s.ring.length));
+  ring.dataset.met=String(s.met);summary.dataset.met=String(s.met);
+  ring.setAttribute("aria-label","오늘 연습 "+duration(s.minutes)+(s.targetMinutes?", 오늘 목표 "+duration(s.targetMinutes)+", 달성률 "+s.percent+"%":", 오늘 목표 없음"));
+  const slash=s.today.indexOf(" / ");
+  todayLine.replaceChildren(...(slash>0?[s.today.slice(0,slash)+" ",el("small",s.today.slice(slash+1))]:[s.today]));
+  let next;
+  if(s.targetMinutes){
+   const [lead,...rest]=s.say.split(" · ");next=el("p",null,"vz-top-say");
+   // Each part keeps its words together on a narrow screen ("이번 주 21분" never breaks in the middle).
+   next.append(el(s.met?"b":"span",lead,"vz-say-part"),...rest.flatMap(part=>[" · ",el("span",part,"vz-say-part")]));
+   if(s.met)next.dataset.met="true";
+  }else{next=el("button","오늘 목표를 정해 보세요","vz-top-say");next.type="button";next.onclick=()=>opts.onGoals?.();}
+  next.dataset.homeSay="";say.replaceWith(next);say=next;
+ };
+ /* 단계 (option 3, owner "나도3"): the Lv chip (opens 단계) with today's 기본기 focus beside it, then the eight 기본기 as a 4×2
+  * grid of small bars, each to its own page. Kept and updated in place. */
+ const levelRow=el("section",null,"vz-level-row");levelRow.setAttribute("aria-label","단계");levelRow.dataset.homeLevels="";levelRow.hidden=true;
+ const lvHead=el("div",null,"vz-lv-head"),levelChip=el("button",null,"vz-chip vz-chip-level"),levelText=el("span",null,"vz-chip-face");
  levelChip.type="button";levelChip.dataset.homeLevel="";levelChip.hidden=true;levelChip.append(levelText);
  levelChip.onclick=()=>opts.onLevel?.();
- levelRow.append(levelChip);header.after(weekStrip,levelRow);
- let areaList=Array.isArray(opts.levelAreas)?opts.levelAreas:[];
- const areaSaid=a=>a.state==="step"?(num(a.step)?num(a.step)+"단계":"아직 1단계 전"):a.state==="calibrating"?"기준 맞추는 중":a.state==="soon"?"준비 중":"아직";
- /** info: {level, name, label} (null hides the chip); areas: [{id, title, state, step}] as 단계 shows them. */
- host.updateLevel=(info,areas)=>{
+ const focusLine=el("p",null,"vz-lv-focus");focusLine.dataset.homeFocus="";focusLine.hidden=true;
+ const grid=el("div",null,"vz-lv-grid");grid.setAttribute("role","group");grid.setAttribute("aria-label","기본기");
+ lvHead.append(levelChip,focusLine);levelRow.append(lvHead,grid);
+ hometop.append(summary,levelRow);header.after(hometop);
+ let areaList=Array.isArray(opts.levelAreas)?opts.levelAreas:[],focusNow=opts.levelFocus||null;
+ /** info: {level, name, label} (null hides the chip); areas: [{id, title, state, step, times, timesNeed, next}] as 단계
+  * shows them (VZ.levels.areas); focus: {area, title} | null (VZ.levels.focus). Omitted arguments keep what is shown. */
+ host.updateLevel=(info,areas,focus)=>{
   if(Array.isArray(areas))areaList=areas;
+  if(focus!==undefined)focusNow=focus||null;
   levelChip.hidden=!info;
   if(info){
    levelText.textContent="Lv "+num(info.level)+" · "+(info.name||"");
    levelChip.dataset.level=String(num(info.level));levelChip.setAttribute("aria-label",info.label||"큰 단계 Lv "+num(info.level)+" "+(info.name||"")+", 단계 보기");
   }
-  levelRow.querySelectorAll("[data-home-area]").forEach(e=>e.remove());
-  for(const a of areaList){
-   if(!a||!a.id)continue;
-   const step=a.state==="step"?Math.max(0,Math.min(5,num(a.step))):0,state=step?"earned":a.state==="calibrating"?"calibrating":"none";
-   const chip=el("button",null,"vz-chip"),face=el("span",null,"vz-chip-face"),seg=el("span",null,"vz-chip-seg");
-   chip.type="button";chip.dataset.homeArea=a.id;chip.dataset.state=state;chip.dataset.step=String(step);
-   chip.setAttribute("aria-label",(a.title||"")+", "+areaSaid(a)+", 자세히 보기");
-   seg.setAttribute("aria-hidden","true");for(let i=0;i<5;i++){const bit=el("i");if(i<step)bit.className="is-on";seg.append(bit);}
-   face.append(document.createTextNode(a.title||""),seg);chip.append(face);chip.onclick=()=>opts.onLevelArea?.(a.id);levelRow.append(chip);
-  }
-  levelRow.hidden=!info&&!levelRow.querySelector("[data-home-area]");
+  focusLine.hidden=!focusNow?.title;focusLine.replaceChildren(...(focusNow?.title?["오늘 기본기: ",el("b",focusNow.title)]:[]));
+  focusLine.dataset.area=focusNow?.area||"";
+  const bars=H?.levelBars?H.levelBars(areaList,{focus:focusNow?.area||""}):[];
+  grid.replaceChildren(...bars.map(a=>{
+   const cell=el("button",null,"vz-area"),bar=el("span",null,"vz-area-bar"),fill=el("i");
+   cell.type="button";cell.dataset.homeArea=a.id;cell.dataset.state=a.state;cell.dataset.step=String(a.step);cell.dataset.focus=String(a.focus);
+   cell.dataset.fill=String(Math.round(a.fill*100));cell.setAttribute("aria-label",a.label);
+   bar.setAttribute("aria-hidden","true");fill.style.width=Math.round(a.fill*100)+"%";bar.append(fill);
+   const said=el("span",a.short,"vz-area-said");said.setAttribute("aria-hidden","true");
+   cell.append(el("span",a.title,"vz-area-name"),bar,said);cell.onclick=()=>opts.onLevelArea?.(a.id);return cell;
+  }));
+  grid.hidden=!bars.length;
+  levelRow.hidden=!info&&!bars.length;
  };
  host.updateLevel(opts.level||null);
  /* 오늘의 연습 (home step 2, 2026-11-27): ONE card for today's goals (필수 미션), the set's steps (a bar and a row of
@@ -380,13 +405,16 @@ export async function createFloatingHome(opts={}){
  calLink.append("캘린더",icon(ICON.chevron,{size:12,width:2.2}));calLink.onclick=()=>opts.onCalendar?.();
  const upCards=el("div",null,"vz-up-cards");upHead.append(upTitle,calLink);upcoming.append(upHead,upCards);
  const weeklyLine=el("section",null,"vz-weekly-line");weeklyLine.setAttribute("aria-label","지난주 요약");weeklyLine.dataset.homeWeekly="";
+ /* 레슨 지적 (app/issues.js): up to three problems as slim rows like 지난주 요약, right under 오늘의 연습 (the main
+  * column, so the side column keeps its four parts); none: not shown. */
+ const issueLine=el("section",null,"vz-issue-line");issueLine.setAttribute("aria-label","레슨 지적");issueLine.dataset.homeIssues="";issueLine.hidden=true;
  const recentWrap=el("section",null,"vz-recent");recentWrap.setAttribute("aria-label","최근 곡");
  // The approved markup's 오늘의 목표 card only marks the place: 오늘의 연습 holds the goals now.
  const goalsCard=q(".vz-goals");goalsCard.after(upcoming,weeklyLine,recentWrap);
  // Two columns on wide screens (tablet landscape, desktop): 오늘의 연습 | 다가오는 일 + 오늘 부를 곡. On phones the
  // columns are display:contents, so the order and spacing stay exactly as before.
  const mainColumn=el("div",null,"vz-col vz-col-main"),sideColumn=el("div",null,"vz-col vz-col-side");
- section.before(mainColumn);mainColumn.append(practice);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,weekCard,recentWrap);
+ section.before(mainColumn);mainColumn.append(practice,issueLine);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,weekCard,recentWrap);
  /** One date card: {key, date (YYYY-MM-DD), label, badge (D-n), line, aria, action}. */
  const dateCard=item=>{
   const card=el("button",null,"vz-up-card");card.type="button";card.dataset.row=item.key||"";
@@ -412,6 +440,19 @@ export async function createFloatingHome(opts={}){
   }
  };
  host.updateUpcoming(opts.upcoming,opts.weekly||null);
+ /** rows: [{id, title, line, aria, action}] (at most three are shown). */
+ host.updateIssues=rows=>{
+  const list=(Array.isArray(rows)?rows:[]).filter(x=>x&&x.title).slice(0,3);
+  issueLine.replaceChildren(...list.map(item=>{
+   const row=el("button",null,"vz-weekly-row vz-issue-row"),round=el("span",null,"vz-round-icon"),words=el("span");row.type="button";row.dataset.homeIssue=item.id||"";
+   round.setAttribute("aria-hidden","true");round.append(icon(ICON.stack,{size:16,width:2}));
+   words.append(el("strong",item.title),el("small",item.line||""));
+   row.append(round,words,icon(ICON.chevron,{size:14,width:2}));
+   row.setAttribute("aria-label",item.aria||[item.title,item.line].filter(Boolean).join(", "));row.onclick=()=>item.action?.();return row;
+  }));
+  issueLine.hidden=!list.length;
+ };
+ host.updateIssues(opts.issueRows);
  const shortDate=date=>{const parts=String(date||"").split("-");return parts.length===3?Number(parts[1])+"."+Number(parts[2]):"";};
 /* 주간 연습 card (week rings, arrows, swipe): the approved card, kept for tablets where there is room beside the
   * summary. Phones have the week's days at the top instead. */
@@ -480,23 +521,22 @@ export async function createFloatingHome(opts={}){
  /** The week the 주간 연습 card shows (it can be moved to earlier weeks). */
  host.updateWeek=week=>{week=week||{};paintWeekCard(week);if(week.current!==false)host.updateThisWeek(week);};
  /** The ring, the date line and the week's days always describe today and this week, whichever week the card shows.
-  * day = {minutes, targetMinutes} from VZ.todayPractice (the shared helper); without it, today's cell of the week. */
+  * day = {minutes, targetMinutes, percent} from VZ.todayPractice (the shared helper); without it, today's cell of the week. */
  let todayInfo=opts.todayPractice||null;
  host.updateThisWeek=(week,day)=>{
   week=week||{};if(day)todayInfo=day;
   const actual=num(week.actualMinutes),target=Number(week.targetMinutes)>0?Number(week.targetMinutes):null,percent=target?Math.round(actual/target*100):null;
-  const t=todayInfo||(week.days||[]).find(d=>d.today)||{},dayTarget=Number(t.targetMinutes)>0?Number(t.targetMinutes):null;
-  paintRing(num(t.minutes),dayTarget);
+  const t=todayInfo||(week.days||[]).find(d=>d.today)||{};
+  const s=H?.top?H.top(t,week):{minutes:num(t.minutes),targetMinutes:null,percent:null,fill:0,met:false,ring:"–",today:"오늘 "+duration(t.minutes),say:"",days:[]};
+  paintSummary(s);
   const d=opts.today?new Date(opts.today+"T12:00:00"):new Date();
   dateLine.textContent=(d.getMonth()+1)+"월 "+d.getDate()+"일 "+"일월화수목금토"[d.getDay()]+"요일";
-  // A practised day (D2): some minutes and, when the model says so, a session of at least 1 minute (days[].practiced).
-  const practisedDay=x=>num(x.minutes)>0&&x.practiced!==false;
   // 연속: counted back from this week's latest practised day (it can reach into last week, then "이번 주" is not said).
-  const days=(week.days||[]).slice(0,7),on=days.map(practisedDay),streak=num(week.streak);
+  const on=s.days.map(x=>x.practiced),streak=num(week.streak);
   let inWeek=0;for(let i=on.lastIndexOf(true);i>=0&&on[i];i--)inWeek++;
   const lead=streak?(streak<=inWeek?"이번 주 ":""):"이번 주 ",strong=streak?"연속 "+streak+"일":on.filter(Boolean).length+"일",tail=streak?"":" 연습";
   stripText.replaceChildren(...[lead,el("b",strong),tail].filter(Boolean));weekStrip.dataset.streak=String(streak);
-  stripDots.replaceChildren(...days.map(x=>{const cell=el("span");cell.dataset.date=x.date||"";cell.dataset.practiced=String(practisedDay(x));cell.dataset.today=String(!!x.today);cell.append(el("small",x.label||""),el("i"));return cell;}));
+  stripDots.replaceChildren(...s.days.map(x=>{const cell=el("span");cell.dataset.date=x.date;cell.dataset.practiced=String(x.practiced);cell.dataset.today=String(x.today);cell.append(el("small",x.label),el("i"));return cell;}));
   weekStrip.setAttribute("aria-label",(lead+strong+tail).trim()+", 이번 주 연습 "+duration(actual)+(target?", 목표 "+duration(target)+", 달성률 "+percent+"%":", 목표 없음")+", 자세히 보기");
  };
  host.updateWeek(opts.week||{});if(opts.thisWeek)host.updateThisWeek(opts.thisWeek);

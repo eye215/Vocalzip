@@ -123,7 +123,7 @@ async function open(id,{deductionId='',expectedVersion=0,returnTo=''}={}){
    const file=files.find(m=>m.id===fileId);
    return '<label class="item"><input type="checkbox" name="media" value="'+esc(fileId)+'"><span class="item-main">'+esc(file?M.label(file):'연결 파일 · 원본 확인 후 삭제')+'</span></label>';
   }).join('');
-  V.sheet({title:'레슨 삭제 대상',body:'<form id="lesson-delete-form"><p>'+esc(V.dateLabel(lesson.date))+' 레슨을 영구 삭제해요.</p><p class="muted">체크하지 않은 녹음과 정산은 유지돼요. 숙제·연습 기록·곡은 남고 레슨 연결만 해제돼요.</p>'+
+  V.sheet({title:'레슨 삭제 대상',body:'<form id="lesson-delete-form"><p>'+esc(V.dateLabel(lesson.date))+' 레슨을 영구 삭제해요.</p><p class="muted">체크하지 않은 녹음과 정산은 유지돼요. 숙제·연습 기록·곡은 남고 레슨 연결만 해제돼요.</p>'+(V.lessonIssues?.deleteNote(lesson.id)||'')+
    (lines?'<fieldset><legend>함께 영구 삭제할 녹음 · 기본 선택 없음</legend><div class="list">'+lines+'</div></fieldset>':'<p class="muted">연결된 녹음이 없어요.</p>')+
    (charge?'<label class="item"><input type="checkbox" name="billing"'+(deductionId?' checked':'')+'><span class="item-main">연결 차감 취소 · '+esc(String(charge.units/100))+'회 반환<small class="item-sub">결제·환불과 최소 거래 이력은 유지돼요.</small></span></label>':'<p class="muted">취소할 연결 차감이 없어요. 다른 날짜나 같은 날의 별도 정산은 유지돼요.</p>')+
    '<p data-delete-plan-error role="alert"></p></form>',

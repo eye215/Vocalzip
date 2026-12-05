@@ -41,10 +41,17 @@ V.levels={
       label:'큰 단계 Lv '+x.level+', '+x.name+(x.next==null?'':', 다음 단계까지 '+x.toNext+'점')+', 단계 보기'};}
     catch(error){console.error(error);return null;}
   },
-  /** The eight 기본기 for the chips on 오늘, as 단계 shows them: [{id, title, sub, state, step, estimate, day}]. Reading
-   * them writes nothing. */
+  /** The eight 기본기 for the bars on 오늘, as 단계 shows them: [{id, title, sub, state, step, estimate, day, times,
+   * timesNeed (기준 맞추는 중: RULES.calibrationTimes), next:{step, count, need}|null}]. Reading them writes nothing. */
   areas(){
-    try{return L.skills(V.db,env()).map(a=>({id:a.id,title:a.title,sub:a.sub,state:a.state,step:a.step,estimate:a.estimate,day:a.day}));}
+    try{return L.skills(V.db,env()).map(a=>({id:a.id,title:a.title,sub:a.sub,state:a.state,step:a.step,estimate:a.estimate,day:a.day,
+      times:a.times,timesNeed:L.RULES.calibrationTimes,next:a.next?{step:a.next.step,count:a.next.count,need:a.next.need}:null}));}
+    catch(error){console.error(error);return null;}
+  },
+  /** Today's 기본기 focus as 오늘의 연습 picks it (app/daily-set-model.js focusOf: levels-model focus among the exercises
+   * kept on in 고르기): {area, title, step, why} | null. Reading it writes nothing. */
+  focus(){
+    try{const D=window.VzipDailySet,f=D?.focusOf?D.focusOf(V.db,V.today()):L.focus(V.db,env());return f?{area:f.area,title:f.title,step:f.step,why:f.why}:null;}
     catch(error){console.error(error);return null;}
   },
   /** A level was passed since it was last kept: keep it, so the level shown never drops when a record is deleted. */
