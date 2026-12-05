@@ -275,3 +275,7 @@ body.vz-set-run .pset-host{max-width:none;padding-bottom:0;}
 .dset-beats{display:flex;gap:8px;}
 .dset-beats i{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.18);}
 .dset-beats i.active{background:#c9b2f7;}
+
+/* 내 기록·단계에 맞춘 연습 (D.adapt adaptNote): one line, the 기록 green of the dark run screen. */
+.dset-adapt{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0;padding:8px 10px;border:1.5px solid rgba(74,222,128,.55);border-radius:10px;color:#bbf7d0;font-size:13px;line-height:19px;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;}
+.dset-adapt i{flex:none;margin-top:2px;font-size:14px;}
