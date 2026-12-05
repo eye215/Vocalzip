@@ -39,6 +39,13 @@ const status=$('#cloud-status');let client,user=null,ready=false,uploadTimer=nul
 // (app/recording-time.js) waits for it: it never runs on records that have not met the other devices' yet.
 // Never while the app is write-locked by a newer app's floor (sync/app-floor.js): floorGate() clears it on a block.
 let syncedOwner='',floorBlocked=false;window.vzipCloudSynced=()=>!!user&&syncedOwner===user.id&&!floorBlocked;
+// 처음 안내 (2026-12-05): the first check of this account finished. A brand-new account on a fresh device never gets
+// vzip:cloud-synced (sync stops early when neither side has data), so the check itself is announced: checkedOwner is the
+// account whose cloud copy was read in this page's life, emptyOwner the one found empty on both sides. Writes nothing.
+let checkedOwner='',emptyOwner='';
+const announceChecked=(owner,empty)=>{const first=checkedOwner!==owner||(emptyOwner===owner)!==empty;checkedOwner=owner;emptyOwner=empty?owner:(emptyOwner===owner?'':emptyOwner);if(first)window.dispatchEvent(new CustomEvent('vzip:cloud-checked',{detail:{empty}}));};
+/** true: this account has no records here nor in the cloud (checked); false: it has some; null: not checked yet. */
+window.vzipCloudEmpty=()=>!user||checkedOwner!==user.id?null:emptyOwner===user.id;
 window.vzipCloudUserDailyTarget=()=>{const value=Number(user?.user_metadata?.daily_target_minutes);return Number.isInteger(value)&&value>=1&&value<=1440?value:null;};
 let sessionVerified=false,authGeneration=0,sessionChecking=false,activeSessionId=null,recoveryMode=false;
 const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipAccountScope?.owner||'';
@@ -297,7 +304,7 @@ async function sync({silent=false,reload=false}={}){
    if(press.active()&&redraws()){await press.released(PRESS_LIMIT);checkOwner();}
    if(bridge)await bridge.prepare(row,()=>({payload:localData(),dirty:!!localStorage.getItem('vzip_account_dirty')}),prepare);
    else prepare(localData());
-   if(!local&&!remote){say('아직 저장된 기록이 없어요.');return}
+   if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
    // Keep other accounts' unsynced archive data on this device; scope only the outbound payload.
    checkOwner();const payload=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
    if(remote&&Merge.same(payload,remote)){confirmed=remote;break;}
@@ -317,6 +324,7 @@ async function sync({silent=false,reload=false}={}){
   }
   checkOwner();localStorage.setItem('vzip_cloud_linked_user',user.id);ready=true;syncFailed=false;
   if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
+  announceChecked(syncOwner,false);
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}
