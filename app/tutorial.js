@@ -224,12 +224,11 @@ function settingsRow(main) {
     (inDemo() ? '' : '<button type="button" class="item" data-demo-enter><i class="ph ph-eye"></i><span class="item-main"><span class="item-title">체험 모드</span><span class="item-sub">예시 학생의 기록으로 둘러보기 · 저장 안 됨</span></span><i class="ph ph-caret-right chev"></i></button>') + '</div></section>');
   main.querySelector('[data-settings-group="guide"] [data-demo-enter]')?.addEventListener('click', () => VZ.demo?.enter?.());
 }
-const render = VZ.render;
-VZ.render = (...args) => {
-  const out = render.apply(VZ, args);
-  if (document.body.dataset.vzRoute === 'settings') { try { settingsRow(document.getElementById('view')); } catch (error) { console.error(error); } }
-  return out;
-};
+// Drawn after 설정 is: the screen is replaced in #view, and the row is added right after (no change to its route).
+const view = () => document.getElementById('view');
+const onSettings = () => { if (document.body.dataset.vzRoute === 'settings') { try { settingsRow(view()); } catch (error) { console.error(error); } } };
+if (view()) new MutationObserver(onSettings).observe(view(), {childList:true});
+else document.addEventListener('DOMContentLoaded', () => { if (view()) new MutationObserver(onSettings).observe(view(), {childList:true}); onSettings(); });
 
 VZ.tutorial = Object.freeze({
   /** Open the 목차, or chapter n (1–9). */
