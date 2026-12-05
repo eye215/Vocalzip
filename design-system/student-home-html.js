@@ -121,7 +121,7 @@ const adaptations=String.raw`
 #vocalzip-refined-preview .vz-weekly-row strong{flex:none;font-size:14px;line-height:20px;font-weight:800;}
 #vocalzip-refined-preview .vz-weekly-row small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:var(--vz-color-ink-muted,#667085);}
 #vocalzip-refined-preview .vz-weekly-row>svg:last-child{flex:none;color:#98A2B3;}
-#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;}
+#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;box-sizing:border-box;min-width:0;margin:10px 4px 0;}
 #vocalzip-refined-preview .vz-issue-line[hidden]{display:none;}
 #vocalzip-refined-preview .vz-issue-row>span:nth-child(2){display:grid;flex:1;gap:0;min-width:0;}
 #vocalzip-refined-preview .vz-issue-row strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
