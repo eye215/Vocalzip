@@ -17,11 +17,16 @@ async function below(page) {
     const root = host.shadowRoot.querySelector('#vocalzip-refined-preview'), main = root.querySelector('main'), parts = [main];
     for (let node = main; node && node !== root; node = node.parentElement) for (let e = node.nextElementSibling; e; e = e.nextElementSibling) parts.push(e);
     // Moving parts (the mic wave, the sparkles) are read at rest.
-    const still = document.createElement('style'); still.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'; host.shadowRoot.append(still);
+    // Blocks added later on purpose are left out (hidden while measuring, cut from the HTML): the 다이어리 빠른 실행
+    // ([data-home-quick], app/journal.js) and the 레슨 지적 rows ([data-home-issues], app/issues.js).
+    const ADDED = '[data-home-quick],[data-home-issues]';
+    const still = document.createElement('style'); still.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}' + ADDED + '{display:none!important}'; host.shadowRoot.append(still);
+    const html = e => { const c = e.cloneNode(true); c.querySelectorAll(ADDED).forEach(x => x.remove()); return c.matches?.(ADDED) ? '' : c.outerHTML; };
+    const shown = e => !e.closest(ADDED);
     const props = ['display', 'position', 'font-size', 'font-weight', 'line-height', 'color', 'background-color', 'background-image', 'margin', 'padding', 'border', 'border-radius', 'box-shadow', 'gap', 'opacity', 'visibility'];
     const look = e => [e.tagName, e.getAttribute('class') || '', ...props.map(p => getComputedStyle(e).getPropertyValue(p)),
       Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)].join('|');
-    const out = parts.map(e => e.outerHTML + '\n' + [e, ...e.querySelectorAll('*')].map(look).join('\n')).join('\n----\n');
+    const out = parts.filter(shown).map(e => html(e) + '\n' + [e, ...e.querySelectorAll('*')].filter(shown).map(look).join('\n')).join('\n----\n');
     still.remove(); return out;
   });
 }
