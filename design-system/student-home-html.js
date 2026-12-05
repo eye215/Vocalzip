@@ -121,7 +121,7 @@ const adaptations=String.raw`
 #vocalzip-refined-preview .vz-weekly-row strong{flex:none;font-size:14px;line-height:20px;font-weight:800;}
 #vocalzip-refined-preview .vz-weekly-row small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:var(--vz-color-ink-muted,#667085);}
 #vocalzip-refined-preview .vz-weekly-row>svg:last-child{flex:none;color:#98A2B3;}
-#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;box-sizing:border-box;min-width:0;margin:10px 4px 0;}
+#vocalzip-refined-preview .vz-issue-line{display:grid;gap:6px;box-sizing:border-box;min-width:0;margin:12px 4px 0;}
 #vocalzip-refined-preview .vz-issue-line[hidden]{display:none;}
 #vocalzip-refined-preview .vz-issue-row>span:nth-child(2){display:grid;flex:1;gap:0;min-width:0;}
 #vocalzip-refined-preview .vz-issue-row strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -385,15 +385,16 @@ export async function createFloatingHome(opts={}){
  calLink.append("캘린더",icon(ICON.chevron,{size:12,width:2.2}));calLink.onclick=()=>opts.onCalendar?.();
  const upCards=el("div",null,"vz-up-cards");upHead.append(upTitle,calLink);upcoming.append(upHead,upCards);
  const weeklyLine=el("section",null,"vz-weekly-line");weeklyLine.setAttribute("aria-label","지난주 요약");weeklyLine.dataset.homeWeekly="";
- /* 레슨 지적 (app/issues.js): up to three problems as slim rows like 지난주 요약; none: not shown. */
+ /* 레슨 지적 (app/issues.js): up to three problems as slim rows like 지난주 요약, right under 오늘의 연습 (the main
+  * column, so the side column keeps its four parts); none: not shown. */
  const issueLine=el("section",null,"vz-issue-line");issueLine.setAttribute("aria-label","레슨 지적");issueLine.dataset.homeIssues="";issueLine.hidden=true;
  const recentWrap=el("section",null,"vz-recent");recentWrap.setAttribute("aria-label","최근 곡");
  // The approved markup's 오늘의 목표 card only marks the place: 오늘의 연습 holds the goals now.
- const goalsCard=q(".vz-goals");goalsCard.after(upcoming,weeklyLine,issueLine,recentWrap);
+ const goalsCard=q(".vz-goals");goalsCard.after(upcoming,weeklyLine,recentWrap);
  // Two columns on wide screens (tablet landscape, desktop): 오늘의 연습 | 다가오는 일 + 오늘 부를 곡. On phones the
  // columns are display:contents, so the order and spacing stay exactly as before.
  const mainColumn=el("div",null,"vz-col vz-col-main"),sideColumn=el("div",null,"vz-col vz-col-side");
- section.before(mainColumn);mainColumn.append(practice);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,issueLine,weekCard,recentWrap);
+ section.before(mainColumn);mainColumn.append(practice,issueLine);section.remove();goalsCard.remove();mainColumn.after(sideColumn);sideColumn.append(upcoming,weeklyLine,weekCard,recentWrap);
  /** One date card: {key, date (YYYY-MM-DD), label, badge (D-n), line, aria, action}. */
  const dateCard=item=>{
   const card=el("button",null,"vz-up-card");card.type="button";card.dataset.row=item.key||"";
