@@ -551,7 +551,7 @@ function guide(item){
   case 'again':return most?{hash:song(most),target:'.rec-main[data-main]',text:'같은 곡을 한 번 더 불러요. 처음과 비교할 수 있어요'}:{hash:'#/songs',target:'[data-add-song]',text:'먼저 부를 곡을 넣어요'};
   case 'score':return unscored?{hash:'#/song/'+encodeURIComponent(unscored),target:'[data-tab="scores"]',text:'악보 탭에서 PDF를 올려요'}:{hash:'#/songs',target:'[data-add-song]',text:'먼저 곡을 넣고 악보를 올려요'};
   case 'journal':return {hash:'#/journal/'+today(),target:'textarea[name="memo"]',text:'오늘 한 줄을 적어요'};
-  case 'review':return {hash:'#/weekly-summary',target:null,text:'한 주 동안 한 연습이 여기에 모여요'};
+  case 'review':return {hash:'#/growth-report/week',target:null,text:'한 주 동안 한 연습이 여기에 모여요'};
   case 'lesson':return lesson?{hash:'#/lesson/'+encodeURIComponent(lesson.id),target:'[data-iss-add-point]',text:'레슨에서 들은 지적을 하나씩 적어요'}:{hash:'#/lessons',target:null,text:'레슨을 적은 뒤 지적을 정리해요'};
   case 'stage-take':return {hash:song(item.songId||most),target:'.rec-main[data-main]',text:'준비곡을 처음부터 끝까지 불러요'};
   case 'stage-score':return {hash:'#/song/'+encodeURIComponent(item.songId||unscored),target:'[data-tab="scores"]',text:'악보 탭에서 준비곡 악보를 올려요'};

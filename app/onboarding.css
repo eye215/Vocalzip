@@ -89,3 +89,5 @@ textarea.vz-onb-input{min-height:72px;resize:vertical}
 .vz-onb-tip span{flex:1;min-width:0}
 .vz-onb-tip button{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:#5B1FC2;font-size:16px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.vz-onb-level i,.vz-onb-progress i{transition:none}}
+/* 새 계정 화면 정리 (B1, app/views-more.js): tools that wait until there are more than five recordings. */
+[data-onb-few]{display:none!important}

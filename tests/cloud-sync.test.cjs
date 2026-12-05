@@ -89,7 +89,7 @@ function device(server,seed=base('local'),{clean=false,now=Date.now(),revision=f
   data:()=>JSON.parse(store.getItem(KEY)),
   saved:()=>store.getItem('vzip_cloud_linked_user')===server.owner&&!store.getItem('vzip_account_dirty')};
 }
-test('signup sends the chosen daily practice time as account metadata',async()=>{
+test('signup sends the chosen daily practice time as account metadata; left empty, none is sent (30 by default)',async()=>{
  const server=new Server(),d=device(server);
  await until(()=>typeof d.control('#cloud-signup-submit').onclick==='function');
  d.window.VZIP_ONE_ACCOUNT_PER_BROWSER=false; // signup is otherwise redirected to the bound-account notice
@@ -101,6 +101,10 @@ test('signup sends the chosen daily practice time as account metadata',async()=>
  d.control('#vzip-signup-minutes').value='45';
  await d.control('#cloud-signup-submit').onclick();
  assert.equal(server.signup.options.data.daily_target_minutes,45);
+ // Optional (처음 안내 asks it later): empty sends no metadata, and the app reads 30 when none is set.
+ d.control('#vzip-signup-minutes').value='';server.signup=undefined;
+ await d.control('#cloud-signup-submit').onclick();
+ assert.ok(server.signup);assert.equal(server.signup.options.data,undefined);
 });
 test('two empty-account first saves preserve both records and use DO NOTHING',async()=>{
  const s=new Server();let reads=0,release;const gate=new Promise(r=>release=r);

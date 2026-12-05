@@ -288,15 +288,18 @@ function wordHtml(v) {
   let text = '';
   try { text = ME.oneLine({better:judged.filter(m => m.state === 'better').map(m => m.title), worse:judged.filter(m => m.state === 'worse').map(m => m.title),
     practice:o.prac?.trend || null, kind:k, fallback:changeLine(v)?.text || ''}); } catch (error) { console.error(error); }
-  const s = suggestion(v), done = !!s?.inGoals;
+  // 새 계정 화면 정리 (app/onboarding.js): 목표에 담기 (오늘의 연습 already gives it), AI 종합 and the report wait until
+  // the records are two weeks old. An older account looks exactly as before.
+  const fresh = !!V.newAccount?.();
+  const s = fresh ? null : suggestion(v), done = !!s?.inGoals;
   const pick = s ? '<button type="button" class="gm-wpill gm-wpill-goal" data-gm-suggest="' + e(s.id) + '"' + (done ? ' disabled' : '') + ' aria-label="' + e(s.action.title + (done ? ' · 오늘 목표에 담았어요' : ' · 오늘 목표에 담기')) + '"><span class="gm-pill-t">‘' + e(s.title) + '’</span><span>' + (done ? ' 담김' : ' 목표에 담기') + '</span></button>' : '';
   // AI 종합: the report's own button (월별 · 전체 리포트) on the report page, so what it sends is asked first exactly as there.
-  const ai = k === 'week' ? '' : '<a class="gm-wpill" href="' + e(reportHash(p) + '?ai=1') + '" data-gm-ai>AI 종합</a>';
-  const report = '<a class="gm-wpill" href="' + e(reportHash(p)) + '" data-gm-period-report><span>' + e(reportName(p)) + '</span>' + chevS + '</a>';
+  const ai = k === 'week' || fresh ? '' : '<a class="gm-wpill" href="' + e(reportHash(p) + '?ai=1') + '" data-gm-ai>AI 종합</a>';
+  const report = fresh ? '' : '<a class="gm-wpill" href="' + e(reportHash(p)) + '" data-gm-period-report><span>' + e(reportName(p)) + '</span>' + chevS + '</a>';
   const basis = [WORDS[k].changes, '분석한 녹음 ' + (o.analysed || 0) + '개', '측정값 기반 참고'].join(' · ');
   return '<section class="gm-word" data-gm-section="word" aria-labelledby="gm-word-title">' + stars() + '<h2 id="gm-word-title" class="gm-word-title">' + e(wordTitle(p)) + '</h2>' +
     '<p class="gm-word-text" data-gm-word>' + e(text) + '</p><p class="gm-word-basis" data-gm-word-basis>' + e(basis) + '</p>' +
-    '<div class="gm-word-acts">' + pick + ai + report + '</div></section>';
+    (pick || ai || report ? '<div class="gm-word-acts">' + pick + ai + report + '</div>' : '') + '</section>';
 }
 /* 달라진 것: up to two measures that got better and two that got worse in the period's comparison */
 const CHANGED_WORD = {better:'좋아짐', wider:'넓어짐', worse:'아쉬움'};
@@ -380,7 +383,24 @@ function levelHtml() {
   return '<section class="gm-card gme-lv-card" data-gm-section="level" aria-labelledby="gme-lv-title"><header class="gm-card-head"><h2 id="gme-lv-title">단계</h2>' +
     moreLink('#/levels', '기본기 ' + (areas.length || 8) + '가지', ' data-gme-levels') + '</header>' +
     (lv ? '<div class="gme-lv-row"><a class="gme-lv" href="#/levels" data-gme-lv aria-label="' + e('큰 단계 Lv ' + lv.level + ' ' + lv.name + ', ' + next + ', 단계 보기') + '"><span>Lv ' + e(lv.level) + ' ' + e(lv.name) + '</span></a><span class="gme-lv-next" data-gme-lv-text>' + e(next) + '</span></div>' : '') +
-    (chips ? '<div class="gme-chips" role="group" aria-label="기본기">' + chips + '</div>' : '') + '</section>';
+    (chips ? '<div class="gme-chips" role="group" aria-label="기본기">' + chips + '</div>' : '') + freshLevelNote(lv) + '</section>';
+}
+/** 새 계정 (app/onboarding.js): what fills the 칸 and what the 점 are, in one line each. Nothing for an older account. */
+function freshLevelNote(lv) {
+  if (!V.newAccount?.()) return '';
+  const P = window.VzipLevels?.POINTS;
+  return '<p class="gme-fresh-note" data-gme-fresh-note>칸은 기본기를 하고 잰 만큼 차요.' +
+    (lv && P ? ' 점수는 오늘의 연습을 끝내면 ' + P.set + '점, 연습 기록 ' + P.record + '점, 곡 녹음·보이스 체크 ' + P.recording + '점씩 쌓여요 (하루 ' + P.dayCap + '점까지).' : '') + '</p>';
+}
+/** 새 계정 (app/onboarding.js): "첫 변화까지 녹음 n/3" — the same song three times lets 처음 ↔ 최근 say something. */
+function firstChangeHtml(v) {
+  if (!V.newAccount?.() || !window.VzipOnboarding) return '';
+  let f = null; try { f = window.VzipOnboarding.firstChange(V.db, v.items || []); } catch (error) { console.error(error); return ''; }
+  if (!f || f.count >= f.need) return '';
+  const href = f.songId ? '#/record?song=' + encodeURIComponent(f.songId) : '#/record';
+  return '<section class="gm-card gm-first-change" data-gm-section="first-change" aria-labelledby="gm-first-title"><h2 id="gm-first-title" class="gm-first-title">첫 변화까지 녹음 <b>' + f.count + '/' + f.need + '</b></h2>' +
+    '<p class="gm-first-text">같은 곡을 ' + f.need + '번 녹음하면 처음과 지금이 어떻게 다른지 보여요.</p>' +
+    '<a class="gm-first-go" href="' + e(href) + '" data-gm-first-again>' + (f.songId ? '같은 곡 다시 부르기' : '곡 하나 녹음하기') + '</a></section>';
 }
 
 /* ---------- 지표 ---------- */
@@ -618,7 +638,8 @@ function paint(v) {
     try { v.o = ME ? overview(v) : null; } catch (error) { console.error(error); v.o = null; }
     if (v.page === 'summary') {
       v.next = v.ready ? nextModel(v) : undefined;
-      html += (v.o ? wordHtml(v) + changedHtml(v) + nextHtml(v) + tilesHtml(v) : '') + levelHtml() + issuesHtml() + DISCLAIMER;
+      const fresh = !!V.newAccount?.();
+      html += firstChangeHtml(v) + (v.o ? wordHtml(v) + changedHtml(v) + (fresh ? '' : nextHtml(v)) + tilesHtml(v) : '') + levelHtml() + issuesHtml() + DISCLAIMER;
     } else {
       html += (v.o ? metricsHtml(v) + whereHtml(v) + rangeHtml(v) : '') +
         '<p class="gm-foot" data-gm-foot>숫자는 측정값이에요. 선생님 평가가 아니에요. <a href="#/growth-basis" data-gm-basis-link>분석 기준 ' + chevS + '</a></p>';
