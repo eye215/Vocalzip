@@ -115,7 +115,8 @@ test('opens by itself on a new account; every screen in order; nothing is writte
   // 먼저 해 볼 것 is the 추천 of its group today.
   const first = (await row(page)).first;
   expect(await page.evaluate(ex => VZ.dailySet.preview().steps.find(s => s.focus)?.exercise, first.exercise)).toBe(first.exercise);
-  await expect(layer(page).locator('[data-onb-tutorial]')).toHaveCount(0);
+  // (With app/tutorial.js merged, VZ.tutorial exists and the button is there.)
+  await expect(layer(page).locator('[data-onb-tutorial]')).toHaveCount(await page.evaluate(() => window.VZ.tutorial ? 1 : 0));
   await shot(page, info, '09-step6-preview');
   await layer(page).locator('[data-onb-start]').click();
   await expect(layer(page)).toHaveCount(0);
@@ -326,7 +327,8 @@ test('처음 일주일 without VZ.tutorial has no 사용법 links; a stage adds 
   await boot(page, {seed, files:[]});
   const card = page.locator('.vz-student-home [data-first-week]');
   await expect(card.locator('[data-fw-item]')).toHaveCount(8);
-  await expect(card.locator('[data-fw-help]')).toHaveCount(0);
+  // (With app/tutorial.js merged, VZ.tutorial exists and each item has its 사용법 link.)
+  await expect(card.locator('[data-fw-help]')).toHaveCount(await page.evaluate(() => window.VZ.tutorial ? 8 : 0));
   await expect(card.locator('[data-fw-item="stage-take"]')).toContainText('준비곡 처음부터 끝까지 녹음');
   await card.locator('[data-fw-go="stage-take"]').click();
   await expect(page).toHaveURL(/#\/record\?song=s-a/);
