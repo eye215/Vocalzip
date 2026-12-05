@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=bundle2-20261205';
+import {createFloatingHome} from './student-home-html.js?v=onboard1-20261205';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -93,7 +93,9 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   // 겹친 기록 (app/practice-overlap.js): a small line only when today has a likely double entry; reading only.
   let overlap=null;try{overlap=V.overlap?.homeBand?.(date)||null;}catch(error){console.error(error);}
   return {today:date,counts:data.counts,plan:data.plan.map(g=>({id:g.id,title:g.title,done:g.done,source:g.source,tag:g.tag})),set:V.practiceSetEntry?.()||null,
-   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap};
+   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap,
+   // 새 계정 화면 정리 (app/onboarding.js): the card's top line is "5개 · 약 12분 / 편집" for a new account only.
+   ...(V.newAccount?.()?{simple:true}:{})};
  }
  function todayActions(refresh,refreshToday){
   return {
@@ -142,6 +144,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   const [source,link,to]=target==null?['이번 주 목표가 없어요 · ','설정에서 하루 연습 목표를 정할 수 있어요','settings']:
    w.targetSource==='week'?['이번 주 목표로 직접 정한 시간이에요 · ','오늘의 목표 설정에서 바꿀 수 있어요','plan']:
    w.targetSource==='daily'?['하루 '+V.minutes(daily)+' × 7일 · ','설정에서 바꿀 수 있어요','settings']:
+   w.targetSource==='count'?['주 '+w.targetCount+'일'+(daily?' × 하루 '+V.minutes(daily):'')+' · ','설정에서 바꿀 수 있어요','settings']:
    ['요일마다 정한 목표를 더한 시간이에요'+(daily?' (기본 하루 '+V.minutes(daily)+')':'')+' · ','설정에서 바꿀 수 있어요','settings'];
   V.sheet({title:'이번 주 연습',variant:'compact',
    body:'<div class="vz-week-detail">'+block('today','오늘',x.minutes,x.targetMinutes,x.percent)+block('week','이번 주',w.actualMinutes,target,percent)+
@@ -250,6 +253,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    host.replaceChildren(root);applyTheme();
    // 빠른 실행 (다이어리 T2-09): its own block and file (design-system/home-quick.js, app/journal.js VZ.diary.attachHome).
    try{V.diary?.attachHome?.(root);}catch(error){console.error(error);}
+   // 처음 일주일 (처음 안내, app/onboarding.js): above 빠른 실행 while the first week lasts; nothing at all otherwise.
+   try{V.onboarding?.attachHome?.(root);}catch(error){console.error(error);}
    // 오늘의 연습 asked for (V.homeShow): once now that home is drawn, and again after the recordings are read (the cards
    // above may have changed height meanwhile).
    const wanted=practiceWanted();

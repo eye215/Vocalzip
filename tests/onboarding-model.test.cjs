@@ -21,6 +21,13 @@ test('opens only after the cloud check, with the recording list loaded, on an em
   assert.equal(O.shouldOpen({db:{...db, songs:[{id:'s'}]}, media:[], mediaOk:true, checked:true}), null);
   // A deleted recording does not count.
   assert.deepEqual(O.shouldOpen({db:{...db, deleted:{media:['m1']}}, media:[{id:'m1'}], mediaOk:true, checked:true}), {step:3});
+  // What the flow made itself (its stage songs, first song, its recording and that recording's 보이스 체크) does not count.
+  O.setFields(db, {goal:{kind:'audition', title:'가상 오디션', songIds:['s1']}, firstSongId:'s2', mediaId:'m1'}, {now:NOW});
+  const own = {...db, songs:[{id:'s1'}, {id:'s2'}], practices:[{id:'voice-check:m1', date:'2026-12-05'}]};
+  assert.deepEqual(O.shouldOpen({db:own, media:[{id:'m1'}], mediaOk:true, checked:true}), {step:3});
+  assert.equal(O.shouldOpen({db:own, media:[{id:'m1'}, {id:'m2'}], mediaOk:true, checked:true}), null);
+  assert.equal(O.shouldOpen({db:{...own, songs:[...own.songs, {id:'s3'}]}, media:[], mediaOk:true, checked:true}), null);
+  assert.equal(O.shouldOpen({db:{...own, practices:[{id:'p-other', date:'2026-12-05'}]}, media:[], mediaOk:true, checked:true}), null);
   O.finish(db, {now:NOW + 1});
   assert.equal(O.shouldOpen({db, media:[], mediaOk:true, checked:true}), null);
   const r = O.row(db);
