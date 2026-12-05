@@ -1,0 +1,288 @@
+// 레슨 지적 누적 추적 model (app/issue-model.js): 04 FR-I-01~11 and the cases of 10 §3 "issue-model 필수 케이스".
+// Every value is invented (the E2E-14 "목 과긴장" story): no real person, lesson or recording.
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict');
+const M = require('../app/issue-model.js'), P = require('../app/score-points-model.js'), DM = require('../data-merge.js');
+
+const at = (date, h = 12) => Date.parse(date + 'T' + String(h).padStart(2, '0') + ':00:00');
+const lesson = (id, date, extra = {}) => ({id, date, startTime:'19:00', status:'done', teacher:'김선생', feedback:'원문 피드백 ' + id, songIds:['song-oom'], songId:'song-oom', created:at(date), ...extra});
+function base() {
+  return {songs:[{id:'song-oom', title:'On My Own'}], assignments:[], practicePlans:[{id:'week:2026-11-30', period:'week', date:'2026-11-30', targetMinutes:120}],
+    lessons:[lesson('les-1107', '2026-11-07'), lesson('les-1114', '2026-11-14'), lesson('les-1121', '2026-11-21'), lesson('les-1205', '2026-12-05', {status:'scheduled'})],
+    scoreAnnotations:[
+      {id:'point:p1', kind:'score-point', songId:'song-oom', measures:{from:12, to:16}, text:'목 과긴장', lessonId:'les-1107', created:at('2026-11-07'), updated:at('2026-11-07')},
+      {id:'point:p2', kind:'score-point', songId:'song-oom', measures:{from:20, to:22}, text:'목 과긴장', lessonId:'les-1114', created:at('2026-11-14'), updated:at('2026-11-14'), fromMark:'stroke-1'},
+      {id:'point:p3', kind:'score-point', text:'목 과긴장 고음', lessonId:'les-1121', created:at('2026-11-21'), updated:at('2026-11-21'), severity:4, rank:1},
+      {id:'point:p4', kind:'score-point', text:'고음에서 턱 긴장', lessonId:'les-1121', created:at('2026-11-21', 13), updated:at('2026-11-21'), rank:2},
+      {id:'point-run:r1', kind:'score-point-run', songId:'song-oom', date:'2026-11-22', at:1, results:{'point:p1':'kept'}}],
+    deleted:{}};
+}
+let n = 0;
+const uid = () => 'u' + (++n);
+const change = (data, fn) => { fn(data); return data; };
+/** E2E-14 steps 1–2: I1 from p1 (p2 linked), I2 from p3 merged into I1, p4 linked to I1 then split to I3. */
+function grouped() {
+  const d = base();
+  const i1 = M.createIssue(d, {title:'목 과긴장', skillKeys:['pitch-stability'], songIds:['song-oom'], pointIds:['point:p1']}, {now:at('2026-11-07', 20), uid:'I1'});
+  M.link(d, 'point:p2', i1.id);
+  const i2 = M.createIssue(d, {title:'목 과긴장 고음', pointIds:['point:p3']}, {now:at('2026-11-21', 20), uid:'I2'});
+  M.link(d, 'point:p4', i1.id);
+  M.merge(d, i2.id, i1.id);
+  return d;
+}
+
+test('statistics are computed from the linked points and the lessons, and nothing is stored for them', () => {
+  const d = grouped();
+  const s = M.stats(d, 'issue:I1', {today:'2026-11-29'});
+  assert.equal(s.count, 4);
+  assert.equal(s.first, '2026-11-07'); assert.equal(s.last, '2026-11-21');
+  assert.deepEqual(s.lessons.map(g => [g.date, g.count, g.severity]), [['2026-11-07', 1, null], ['2026-11-14', 1, null], ['2026-11-21', 2, 4]]);
+  assert.deepEqual(s.line, [{date:'2026-11-21', severity:4, count:2}]);
+  // The problem rows carry no count / date / rate copies.
+  for (const r of d.issues) for (const k of ['count', 'firstDate', 'lastDate', 'rate', 'status']) if (r.kind === 'issue') assert.equal(k in r, false, k);
+  // Split p4 to I3: I1 keeps three points over three lessons (1·1·1), I3 gets one and an open row.
+  const i3 = M.split(d, 'issue:I1', ['point:p4'], {title:'턱 긴장', now:at('2026-11-22'), uid:'I3'});
+  assert.equal(M.point(d, 'point:p4').issueId, i3.id);
+  assert.deepEqual(M.stats(d, 'issue:I1').lessons.map(g => g.count), [1, 1, 1]);
+  assert.deepEqual(M.current(d, i3.id).rows.map(r => r.status), ['open']);
+  assert.deepEqual(M.solutionsOf(d, i3.id), []);
+});
+
+test('a deleted lesson keeps its points (D8): dated by when they were made and still counted', () => {
+  const d = grouped();
+  d.lessons = d.lessons.filter(l => l.id !== 'les-1114'); d.deleted.lessons = ['les-1114'];
+  const s = M.stats(d, 'issue:I1');
+  assert.equal(s.count, 4);
+  const g = s.lessons.find(x => x.deleted);
+  assert.equal(g.date, '2026-11-14'); assert.equal(g.count, 1);
+  assert.equal(M.lessonGone(d, M.point(d, 'point:p2')), true);
+});
+
+test('merging only marks the merged problem; a chain resolves, a loop is refused, undo gives the same numbers', () => {
+  const d = grouped(), before = structuredClone(d);
+  assert.equal(M.resolve(d, 'issue:I2'), 'issue:I1');
+  assert.deepEqual(M.members(d, 'issue:I1').sort(), ['issue:I1', 'issue:I2']);
+  assert.deepEqual(M.tops(d).map(r => r.id), ['issue:I1']);
+  // p3 still says I2: nothing was rewritten.
+  assert.equal(M.point(d, 'point:p3').issueId, 'issue:I2');
+  assert.throws(() => M.merge(d, 'issue:I1', 'issue:I2'), /합칠 수는 없어요/);
+  assert.throws(() => M.merge(d, 'issue:I1', 'issue:I1'));
+  // Two steps: I4 → I2 → I1 shows all under I1.
+  M.createIssue(d, {title:'목에 힘'}, {now:1, uid:'I4'}); M.merge(d, 'issue:I4', 'issue:I2');
+  assert.equal(M.resolve(d, 'issue:I4'), 'issue:I1');
+  // A loop written by hand (two devices) stops and gives back the asked id.
+  const loop = structuredClone(d); loop.issues.find(r => r.id === 'issue:I1').mergedInto = 'issue:I4';
+  assert.equal(M.resolve(loop, 'issue:I1'), 'issue:I1');
+  // Undo: the numbers are those before the merge.
+  const statsI1 = M.stats(before, 'issue:I1');
+  M.unmerge(d, 'issue:I4'); M.unmerge(d, 'issue:I2');
+  assert.equal(M.stats(d, 'issue:I1').count, 3); assert.equal(M.stats(d, 'issue:I2').count, 1);
+  M.merge(d, 'issue:I2', 'issue:I1');
+  assert.deepEqual(M.stats(d, 'issue:I1'), statsI1);
+});
+
+test('suggestions: FR-I-01 example ranks first, same skill and song add to it, nothing is written', () => {
+  const d = base();
+  M.createIssue(d, {title:'롱톤 끝 음 처짐', skillKeys:['pitch-stability'], songIds:['song-oom']}, {now:1, uid:'L1'});
+  M.createIssue(d, {title:'모음 /a/ 납작함'}, {now:2, uid:'L2'});
+  M.createIssue(d, {title:'롱톤 끝 처짐'}, {now:3, uid:'L3'});
+  const before = JSON.stringify(d);
+  const got = M.suggest(d, {text:'롱톤 끝에서 음이 처짐', tag:'pitch', songId:'song-oom'});
+  assert.equal(got[0].issueId, 'issue:L1');
+  assert.ok(got[0].score > got[1].score);
+  assert.ok(got.every(x => x.score >= M.SUGGEST_MIN)); assert.ok(got.length <= 3);
+  assert.equal(got.some(x => x.issueId === 'issue:L2'), false);
+  // The same normalised words are 1 (spaces, brackets, width).
+  assert.equal(M.likeness('목 (과)긴장', '목과긴장'), 1);
+  assert.equal(JSON.stringify(d), before);
+});
+
+test('status: newest row is current, open when none, six values only, both devices keep their rows', () => {
+  const d = grouped();
+  assert.equal(M.current(d, 'issue:I1').status, 'open');
+  assert.throws(() => M.setStatus(d, 'issue:I1', 'solved'), /상태/);
+  const phone = structuredClone(d), tablet = structuredClone(d);
+  M.setStatus(phone, 'issue:I1', 'understanding', {now:at('2026-11-14', 21)});
+  M.setStatus(tablet, 'issue:I1', 'practicing', {now:at('2026-11-20', 21)});
+  for (const x of [phone, tablet]) for (const r of x.issues) r.updatedAt ??= 1;
+  const out = DM.merge(phone, tablet).data;
+  assert.deepEqual(M.current(out, 'issue:I1').rows.map(r => r.status), ['open', 'understanding', 'practicing']);
+  assert.equal(M.current(out, 'issue:I1').status, 'practicing');
+  // The merged I2's own 미해결 row (made when it was created, 11/21) is history under I1, not I1's status.
+  assert.deepEqual(M.current(out, 'issue:I1').history.map(r => [r.issueId, r.status]), [['issue:I1', 'open'], ['issue:I1', 'understanding'], ['issue:I1', 'practicing'], ['issue:I2', 'open']]);
+  // A second row in the same millisecond gets its own id.
+  const a = M.setStatus(d, 'issue:I1', 'practicing', {now:5}), b = M.setStatus(d, 'issue:I1', 'improving', {now:5});
+  assert.notEqual(a.id, b.id); assert.match(b.id, /^ist:issue:I1:\d+$/);
+});
+
+test('재발일까요? is proposed only after a new point on 부분 개선 / 안정화, and is the only proposal there is', () => {
+  for (const [status, want] of [['open', 0], ['understanding', 0], ['practicing', 0], ['relapsed', 0], ['improving', 1], ['stable', 1]]) {
+    const d = grouped();
+    M.setStatus(d, 'issue:I1', status, {now:at('2026-11-27')});
+    assert.deepEqual(M.proposals(d, 'issue:I1'), [], status + ' before a new point');
+    d.lessons.push(lesson('les-1128', '2026-11-28'));
+    const p = M.addPoint(d, {text:'목 과긴장', lessonId:'les-1128'}, {now:at('2026-11-28'), uid:'p6'});
+    const before = JSON.stringify(d);
+    M.link(d, p.id, 'issue:I1');
+    const got = M.proposals(d, 'issue:I1');
+    assert.equal(got.length, want, status);
+    if (want) assert.deepEqual(got, [{kind:'relapsed', pointId:'point:p6'}]);
+    assert.equal(M.current(d, 'issue:I1').status, status, 'nothing was written by asking');
+    assert.notEqual(JSON.stringify(d), before);
+  }
+});
+
+test('no automatic resolving: 0–20 lessons without a mention propose nothing and change nothing, only the fact moves', () => {
+  for (let k = 0; k <= 20; k++) {
+    const d = grouped();
+    M.setStatus(d, 'issue:I1', 'practicing', {now:at('2026-11-22')});
+    for (let i = 1; i <= k; i++) d.lessons.push(lesson('les-x' + i, '2026-12-' + String(i).padStart(2, '0'), {feedback:''}));
+    const before = JSON.stringify(d), today = '2026-12-31';
+    assert.deepEqual(M.proposals(d, 'issue:I1'), []);
+    assert.equal(M.current(d, 'issue:I1').status, 'practicing');
+    // les-1205 is scheduled but its date passed: it counts as a lesson after the last mention.
+    assert.equal(M.stats(d, 'issue:I1', {today}).silent, k + 1);
+    assert.ok(M.prep(d, {today}).issues.some(x => x.issueId === 'issue:I1'), 'still in prep');
+    assert.equal(JSON.stringify(d), before);
+  }
+  // The proposal function only ever returns 'relapsed'.
+  assert.deepEqual([...new Set(M.proposals.toString().match(/kind:'[a-z-]+'/g))], ["kind:'relapsed'"]);
+});
+
+test('trials: every trial is listed from the first, the rate waits for 3; partial / not-yet / no are only in the denominator', () => {
+  const d = grouped();
+  const s2 = M.addSolution(d, {issueId:'issue:I1', source:'teacher', lessonId:'les-1114', text:'턱 아래 손가락 대고 롱톤'}, {now:1, uid:'S2'});
+  const s4 = M.addSolution(d, {issueId:'issue:I1', source:'self', text:'빨대 발성 30초 후 롱톤'}, {now:2, uid:'S4'});
+  M.addTrial(d, {target:s4.id, result:'works', date:'2026-11-23', mediaId:'m-oom-23'}, {now:at('2026-11-23')});
+  M.addTrial(d, {target:s4.id, result:'not-yet', date:'2026-11-25'}, {now:at('2026-11-25')});
+  let r = M.reproduction(M.trialsOf(d, s4.id));
+  assert.equal(r.n, 2); assert.equal(r.rate, null); assert.equal(r.list.length, 2); assert.equal(r.last, 'not-yet');
+  assert.equal(M.rateText(r), '아직 부족해요 (2/3)');
+  for (const [date, result] of [['2026-11-22', 'works'], ['2026-11-24', 'partial'], ['2026-11-25', 'works'], ['2026-11-26', 'works']]) M.addTrial(d, {target:s2.id, result, date}, {now:at(date)});
+  r = M.reproduction(M.trialsOf(d, s2.id));
+  assert.deepEqual([r.n, r.works, r.partial, r.rate, r.last], [4, 3, 1, 75, 'works']);
+  assert.equal(M.rateText(r), '효과 있음 3/4 · 75%');
+  assert.equal(M.reproduction([{result:'works'}, {result:'no'}, {result:'no'}, {result:'works'}]).rate, 50);
+  assert.equal(M.reproduction([]).rate, null);
+  // The solutions of a problem, best rate first; one under 3 trials after.
+  assert.deepEqual(M.solutionsOf(d, 'issue:I1').map(s => s.id), [s2.id, s4.id]);
+  // Ids: target + base36 time + 4 letters, different even in the same millisecond.
+  const ids = new Set(Array.from({length:50}, () => M.addTrial(d, {target:s2.id, result:'works', date:'2026-11-27'}, {now:7}).id));
+  assert.equal(ids.size, 50);
+  for (const id of ids) assert.match(id, /^trial:sol:S2:7[0-9a-z]{4}$/);
+  // Editing keeps it one row; only result and note change.
+  const t = d.discoveries[0], copy = {...t};
+  M.editTrial(d, t.id, {result:'partial', note:'반 박 일찍 숨'});
+  assert.deepEqual({...t, result:copy.result, note:undefined}, {...copy, note:undefined});
+  // A merged problem's solutions show under the target, marked as from it.
+  const s3 = M.addSolution(d, {issueId:'issue:I2', text:'/u/ 로 시작'}, {now:3, uid:'S3'});
+  assert.equal(M.solutionsOf(d, 'issue:I1').find(s => s.id === s3.id).from, 'issue:I2');
+});
+
+test('focus: twice in the last 4 lessons and not 안정화', () => {
+  const d = grouped();
+  const ids = () => M.focus(d, {today:'2026-11-29'}).map(x => x.issueId);
+  assert.deepEqual(ids(), ['issue:I1']);
+  let t = at('2026-11-28');
+  for (const [status, want] of [['improving', ['issue:I1']], ['relapsed', ['issue:I1']], ['stable', []]]) {
+    M.setStatus(d, 'issue:I1', status, {now:t++});
+    assert.deepEqual(ids(), want, status);
+  }
+  // Once only: no candidate.
+  const one = base(); M.createIssue(one, {title:'턱', pointIds:['point:p4']}, {now:1, uid:'X'});
+  assert.deepEqual(M.focus(one, {today:'2026-11-29'}), []);
+  // Confirming writes issueTargets on the week row and keeps its other fields.
+  M.setFocus(d, 'week:2026-11-30', 'issue:I1', 3);
+  assert.deepEqual(d.practicePlans[0], {id:'week:2026-11-30', period:'week', date:'2026-11-30', targetMinutes:120, issueTargets:[{issueId:'issue:I1', times:3}]});
+  M.setFocus(d, 'month:2026-12', 'issue:I1');
+  assert.deepEqual(d.practicePlans[1], {id:'month:2026-12', period:'month', date:'2026-12-01', issueTargets:[{issueId:'issue:I1', times:2}]});
+});
+
+test('next-lesson prep: open problems, solutions that worked by rate, not-yet as questions; nothing stored', () => {
+  const d = grouped();
+  M.split(d, 'issue:I1', ['point:p4'], {title:'턱 긴장', now:at('2026-11-22'), uid:'I3'});
+  const s2 = M.addSolution(d, {issueId:'issue:I1', text:'턱 아래 손가락 대고 롱톤'}, {now:1, uid:'S2'});
+  const s4 = M.addSolution(d, {issueId:'issue:I1', source:'self', text:'빨대 발성 30초 후 롱톤'}, {now:2, uid:'S4'});
+  for (const [date, result] of [['2026-11-22', 'works'], ['2026-11-24', 'partial'], ['2026-11-25', 'works'], ['2026-11-26', 'works']]) M.addTrial(d, {target:s2.id, result, date}, {now:at(date)});
+  M.addTrial(d, {target:s4.id, result:'works', date:'2026-11-23'}, {now:at('2026-11-23')});
+  M.addTrial(d, {target:s4.id, result:'not-yet', date:'2026-11-25'}, {now:at('2026-11-25')});
+  const before = JSON.stringify(d);
+  const p = M.prep(d, {today:'2026-11-29', homework:[{id:'asg-1', title:'롱톤 10초 × 5', sessions:2}]});
+  assert.deepEqual(p.issues.map(x => x.issueId), ['issue:I1', 'issue:I3']);
+  assert.deepEqual(p.works.map(w => [w.solutionId, w.rate, w.n]), [[s2.id, 75, 4], [s4.id, null, 2]]);
+  assert.deepEqual(p.questions.map(q => q.solutionId), [s4.id]);
+  const text = M.prepText(p);
+  assert.match(text, /질문: ‘빨대 발성 30초 후 롱톤’가 아직 잘 안 돼요/);
+  assert.match(text, /보여 드리기: ‘턱 아래 손가락 대고 롱톤’ · 효과 있음 75%/);
+  assert.match(text, /보여 드리기: ‘빨대 발성 30초 후 롱톤’ · 시도 2회/);
+  assert.match(text, /숙제: 롱톤 10초 × 5 · 2번 했어요/);
+  assert.equal(M.prepText(p, {questions:[s4.id]}).split('\n').length, 1);
+  assert.equal(JSON.stringify(d), before);
+  // A 안정화 problem leaves the list.
+  M.setStatus(d, 'issue:I3', 'stable', {now:at('2026-11-28')});
+  assert.deepEqual(M.prep(d, {today:'2026-11-29'}).issues.map(x => x.issueId), ['issue:I1']);
+});
+
+test('deleting: a problem takes its solutions, trials and status rows; its points stay unlinked; merged ones come back', () => {
+  const d = grouped();
+  const s = M.addSolution(d, {issueId:'issue:I1', text:'하품 직전 목 공간'}, {now:1, uid:'S1'});
+  M.addTrial(d, {target:s.id, result:'works', date:'2026-11-22', mediaId:'m1'}, {now:2});
+  M.addTrial(d, {target:s.id, result:'no', date:'2026-11-23'}, {now:3});
+  const plan = M.deletePlan(d, 'issue:I1');
+  assert.deepEqual([plan.points.length, plan.solutions.length, plan.trials.length, plan.statuses.length, plan.unmerge], [3, 1, 2, 1, ['issue:I2']]);
+  const songs = structuredClone(d.songs), lessons = structuredClone(d.lessons);
+  M.removeIssue(d, 'issue:I1');
+  assert.equal(M.issue(d, 'issue:I1'), null);
+  assert.deepEqual(M.trialRows(d), []); assert.deepEqual(M.solutionRows(d), []);
+  for (const id of ['point:p1', 'point:p2', 'point:p4']) { const p = M.point(d, id); assert.ok(p); assert.equal('issueId' in p, false); }
+  assert.equal(M.issue(d, 'issue:I2').mergedInto, undefined);
+  assert.equal(M.stats(d, 'issue:I2').count, 1);
+  assert.deepEqual(d.songs, songs); assert.deepEqual(d.lessons, lessons);
+  // A solution alone takes its own trials only.
+  const e = grouped();
+  const a = M.addSolution(e, {issueId:'issue:I1', text:'A'}, {now:1, uid:'A'}), b = M.addSolution(e, {issueId:'issue:I1', text:'B'}, {now:1, uid:'B'});
+  M.addTrial(e, {target:a.id, result:'works', date:'2026-11-22'}, {now:2}); M.addTrial(e, {target:b.id, result:'works', date:'2026-11-22'}, {now:2});
+  M.removeSolution(e, a.id);
+  assert.deepEqual(M.trialRows(e).map(t => t.target), [b.id]);
+});
+
+test('points: a point without song or measures is saved; the old helpers ignore it but keep the new fields', () => {
+  const d = base();
+  const p = M.addPoint(d, {text:'프레이즈 끝 숨 부족', lessonId:'les-1121', severity:3}, {now:at('2026-11-21'), uid:'free'});
+  assert.deepEqual(p, {id:'point:free', kind:'score-point', text:'프레이즈 끝 숨 부족', created:at('2026-11-21'), updated:at('2026-11-21'), lessonId:'les-1121', severity:3, rank:3});
+  assert.equal(P.isPoint(p), false);
+  assert.ok(M.isOccurrence(p));
+  assert.throws(() => M.addPoint(d, {text:'x', severity:6}, {uid:'bad'}), /심각도/);
+  assert.throws(() => M.addPoint(d, {text:'x', measures:{from:1, to:2}}, {uid:'bad'}), /곡/);
+  // The old point editor keeps rank / severity / issueId of a point with measures (FR-L-02).
+  const d2 = grouped(), old = M.point(d2, 'point:p1');
+  old.rank = 1; old.severity = 5;
+  const edited = P.edit(old, {text:'목 과긴장 (12마디)'}, {now:9});
+  assert.deepEqual([edited.rank, edited.severity, edited.issueId, edited.text], [1, 5, 'issue:I1', '목 과긴장 (12마디)']);
+  // Ranks and edits change only their own fields; the 악보 필기 point keeps fromMark.
+  M.reorder(d2, ['point:p2', 'point:p1']);
+  M.editPoint(d2, 'point:p2', {severity:2}, {now:10});
+  const p2 = M.point(d2, 'point:p2');
+  assert.deepEqual([p2.rank, p2.severity, p2.fromMark, p2.measures], [1, 2, 'stroke-1', {from:20, to:22}]);
+  // A merge between devices keeps the song-less point and its fields.
+  for (const r of d.scoreAnnotations) r.updatedAt ??= 1;
+  const out = DM.merge(base(), d).data;
+  assert.deepEqual(out.scoreAnnotations.find(r => r.id === 'point:free').severity, 3);
+  // A lesson's points in rank order; unlinked ones are listed for grouping.
+  assert.deepEqual(M.lessonPoints(d, 'les-1121').map(x => x.id), ['point:p3', 'point:p4', 'point:free']);
+  assert.deepEqual(M.unlinked(d).map(x => x.id).sort(), ['point:free', 'point:p1', 'point:p2', 'point:p3', 'point:p4']);
+});
+
+test('cards read the same numbers: song, home and status counts', () => {
+  const d = grouped();
+  M.split(d, 'issue:I1', ['point:p4'], {title:'턱 긴장', now:at('2026-11-22'), uid:'I3'});
+  M.setStatus(d, 'issue:I3', 'stable', {now:at('2026-11-23')});
+  const before = JSON.stringify(d);
+  assert.deepEqual(M.counts(d), {open:1, understanding:0, practicing:0, improving:0, stable:1, relapsed:0});
+  const song = M.ofSong(d, 'song-oom');
+  assert.deepEqual(song.map(x => [x.issueId, x.count, x.last]), [['issue:I1', 3, '2026-11-21']]);
+  const home = M.home(d, {today:'2026-11-29', week:{issueTargets:[{issueId:'issue:I2', times:2}]}});
+  assert.deepEqual(home.map(x => [x.issueId, x.focus, x.count]), [['issue:I1', true, 3]]);
+  assert.equal(M.summary(d, 'issue:I2').issueId, 'issue:I1');
+  assert.equal(JSON.stringify(d), before);
+});
