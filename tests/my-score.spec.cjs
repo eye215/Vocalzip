@@ -338,3 +338,50 @@ test('피아노 멜로디 without 내 버전 or 연습키: no choice, no key lin
   expect((await page.evaluate(() => window.__rendered.at(-1))).transpose).toBe(0);
   await expect(track.locator('[data-piano-sub]')).toHaveText(/^악보 "Voice" 파트에서 만듦 · 0:0/);
 });
+
+/* ---------- the score viewer: ✏️ N마디에 필기가 있어요 · 내 버전에 옮기기 ---------- */
+const F = require('./helpers/score-pdf-fixture.cjs');
+const pt = (x, y) => [x / F.PW, y / F.PH, .5];
+const pen = (page, points, more = {}) => ({page, tool:'pen', width:.004, points:points.map(p => pt(...p)), ...more});
+const chips = dialog => dialog.locator('[data-ink-myscore] [data-ink-myscore-measure]');
+
+test('ink hint: a measure with pen writing on a page with measure boxes gets the chip; it opens that measure with the writing shown; the ink stays', async ({page}) => {
+  // Measure 2 lies between x 110 and 210 pt on the first line (y 80–96): a pen correction written over it, a 표기 over measure 3.
+  const {omr} = await F.setup(page, {rows:[pen(1, [[150, 70], [156, 84], [162, 92]]), pen(1, [[150, 70], [170, 66]]), pen(1, [[240, 84], [246, 90]], {mark:'breath', width:.006})]});
+  const dialog = await F.open(page);
+  await expect(chips(dialog)).toHaveCount(1, {timeout:15000});
+  await expect(chips(dialog)).toHaveText('✏️ 2마디에 필기가 있어요 · 내 버전에 옮기기');
+  expect(omr.asked).toBeGreaterThan(0);
+  const before = await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations));
+  const box = await chips(dialog).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(44);
+  // The next page has no writing: no chip there.
+  await dialog.getByRole('button', {name:'다음 악보 페이지', exact:true}).click();
+  await expect(dialog.locator('[data-ink-page]')).toHaveText('2 / 2쪽');
+  await expect(dialog.locator('[data-ink-myscore]')).toBeHidden();
+  await dialog.getByRole('button', {name:'이전 악보 페이지', exact:true}).click();
+  await expect(chips(dialog)).toHaveCount(1, {timeout:15000});
+  await chips(dialog).click();
+  const ed = page.getByRole('dialog', {name:'2마디 고치기'});
+  await expect(ed).toBeVisible();
+  await expect(ed.locator('[data-ms-ink] figcaption')).toHaveText('내 필기 (참고로 보여 줘요)');
+  expect(await ed.locator('[data-ms-ink] img').evaluate(img => img.src.startsWith('data:image/jpeg') && img.naturalWidth > 0)).toBe(true);
+  await expect(ed.locator('[data-ms-orig]')).toHaveCount(1); // the conversion's whole C5
+  // The writing is never changed; opening the editor wrote nothing.
+  expect(await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations))).toBe(before);
+  expect(await page.evaluate(() => (window.VZ.db.practicePlans || []).filter(p => p.kind === 'score-version').length)).toBe(0);
+  await ed.getByRole('button', {name:'돌아가기'}).click();
+  await expect(ed).toHaveCount(0);
+});
+
+for (const [name, options] of [
+  ['there is no pen writing', {rows:[]}],
+  ['the conversion carries no measure boxes', {rows:[pen(1, [[150, 84], [162, 92]])], conversion:F.musicxml(F.SYSTEMS, {layout:false})}],
+  ['there are only 표기 and highlighter, no pen writing', {rows:[pen(1, [[150, 84], [156, 90]], {mark:'breath', width:.006}), {page:1, tool:'highlighter', width:.024, points:[pt(60, 88), pt(240, 88)]}]}]
+]) test('ink hint: no chip when ' + name, async ({page}) => {
+  const {omr} = await F.setup(page, options);
+  const dialog = await F.open(page);
+  await expect.poll(() => omr.asked).toBeGreaterThan(0);
+  await page.waitForTimeout(1200);
+  await expect(chips(dialog)).toHaveCount(0);
+  await expect(dialog.locator('[data-ink-myscore]')).toBeHidden();
+});
