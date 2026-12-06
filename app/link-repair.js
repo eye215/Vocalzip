@@ -95,8 +95,9 @@ function render() {
   const sync = syncNote();
   return '<div class="card stack" data-link-summary>' +
     '<p style="margin:0;font-size:20px;font-weight:700" data-link-total>' + (c.total ? '끊긴 연결 ' + c.total + '건' : '끊긴 연결이 없어요') + '</p>' +
-    (c.total ? '<p class="small muted" style="margin:0" data-link-split>고칠 수 있는 것 ' + c.fixable + '건 · 그대로 두는 것 ' + c.shown + '건</p>' : '') +
-    '<p class="small muted" style="margin:0">지운 숙제나 계획을 아직 가리키는 기록이에요. 고쳐도 지우는 기록은 없고, 연결만 풀어서 따로 적어 둬요.</p>' +
+    (c.total ? '<p class="small muted" style="margin:0" data-link-split>고칠 수 있는 것 ' + c.fixable + '건' + (c.shown ? ' · 그대로 두는 것 ' + c.shown + '건' : '') + '</p>' +
+      '<p class="small muted" style="margin:0">지운 숙제나 계획을 아직 가리키는 기록이에요. 고쳐도 지우는 기록은 없고, 연결만 풀어서 따로 적어 둬요.</p>'
+      : '<p class="small muted" style="margin:0">지운 숙제·계획·곡·녹음을 가리키는 기록이 없어요.</p>') +
     (sync ? '<p class="small" style="margin:0" data-link-sync>' + esc(sync) + '</p>' : '') +
     (c.fixable ? '<div class="btn-row" style="flex-wrap:wrap"><button type="button" class="btn ghost" data-link-backup>백업 파일 받기</button><button type="button" class="btn" data-link-fix>고치기 (' + c.fixable + '건)</button></div>' : '') +
     '</div><div data-link-result></div>' + groups;
