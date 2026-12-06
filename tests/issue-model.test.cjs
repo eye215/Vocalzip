@@ -286,3 +286,116 @@ test('cards read the same numbers: song, home and status counts', () => {
   assert.equal(M.summary(d, 'issue:I2').issueId, 'issue:I1');
   assert.equal(JSON.stringify(d), before);
 });
+
+/* 전·후 녹음 (takes, owner 2026-12-06): discoveries {kind:'take'} rows written only here. Invented ids: no real recording. */
+const rnd = () => { let r = 0; return () => (r += .173) % 1; };
+test('takes: attach writes one row with the recording’s own day; the same pair again only changes the role', () => {
+  const d = grouped(), recs = structuredClone(d.lessons);
+  const t = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'before', date:'2026-11-21', lessonId:'les-1121'}, {now:at('2026-12-06'), rand:rnd()});
+  assert.match(t.id, /^take:issue:I1:[0-9a-z]+[0-9a-z]{4}$/);
+  assert.deepEqual({...t, id:''}, {id:'', kind:'take', issueId:'issue:I1', mediaId:'rec-a', role:'before', date:'2026-11-21', created:at('2026-12-06'), updatedAt:at('2026-12-06'), lessonId:'les-1121'});
+  // date is the recording's day (2026-11-21), never the day it was attached (2026-12-06).
+  assert.notEqual(t.date, '2026-12-06');
+  const again = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'after', date:'2026-12-06'}, {now:at('2026-12-07')});
+  assert.equal(again.id, t.id); assert.equal(again.role, 'after'); assert.equal(again.date, '2026-11-21');
+  assert.equal(M.takeRows(d).length, 1);
+  // One recording can be on several problems.
+  M.createIssue(d, {title:'숨 부족'}, {now:1, uid:'I9'});
+  M.attachTake(d, {issueId:'issue:I9', mediaId:'rec-a', role:'before', date:'2026-11-21'}, {now:at('2026-12-08'), rand:rnd()});
+  assert.deepEqual(M.takesOfMedia(d, 'rec-a').map(x => [x.issueId, x.role]), [['issue:I1', 'after'], ['issue:I9', 'before']]);
+  // Refusals say why in plain words; nothing else in the store moved.
+  assert.throws(() => M.attachTake(d, {issueId:'issue:none', mediaId:'x', role:'before', date:'2026-11-21'}), /지적/);
+  assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'', date:'2026-11-21'}), /전인지 후인지/);
+  assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'after', date:'12/6'}), /날짜/);
+  assert.deepEqual(d.lessons, recs);
+  // The rows are not trials: rates and trial lists do not see them.
+  assert.deepEqual(M.trialRows(d), []);
+});
+
+test('takes: role, verdict and detach change only the take row and keep unknown fields; the recording is never touched', () => {
+  const d = grouped();
+  const t = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'before', date:'2026-11-21'}, {now:10, rand:rnd()});
+  const row = d.discoveries.find(r => r.id === t.id); row.fromNewerApp = {keep:true};
+  M.setTakeRole(d, t.id, 'after', {now:11});
+  M.setVerdict(d, t.id, 'better', {now:12});
+  assert.deepEqual([row.role, row.verdict, row.fromNewerApp, row.updatedAt], ['after', 'better', {keep:true}, 12]);
+  assert.throws(() => M.setVerdict(d, t.id, 'great'), /느낌/);
+  M.setVerdict(d, t.id, '', {now:13}); assert.equal('verdict' in row, false);
+  const media = [{id:'rec-a', name:'레슨 녹음 11.21'}], copy = structuredClone(media);
+  M.detachTake(d, t.id);
+  assert.equal(M.take(d, t.id), null); assert.deepEqual(M.takesOf(d, 'issue:I1'), []);
+  assert.deepEqual(media, copy);
+  assert.throws(() => M.detachTake(d, t.id), /찾을 수 없어요/);
+  // Inside VZ.change the removed row becomes a tombstone (core.js); a new attach of the same pair gets a new id.
+  d.deleted.discoveries = [t.id];
+  const next = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'before', date:'2026-11-21'}, {now:10, rand:rnd()});
+  assert.notEqual(next.id, t.id);
+});
+
+test('takesOf: 전 first, then 후, each by the recording day then attach time; merged problems show theirs', () => {
+  const d = grouped(), r = rnd();
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'m-after-1203', role:'after', date:'2026-12-03'}, {now:5, rand:r});
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'m-after-1128b', role:'after', date:'2026-11-28'}, {now:4, rand:r});
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'m-after-1128a', role:'after', date:'2026-11-28'}, {now:3, rand:r});
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'m-before', role:'before', date:'2026-11-28'}, {now:9, rand:r});
+  // I2 is merged into I1: its take shows under I1 (marked from), as its solutions do.
+  M.attachTake(d, {issueId:'issue:I2', mediaId:'m-merged', role:'before', date:'2026-11-21'}, {now:1, rand:r});
+  const list = M.takesOf(d, 'issue:I1');
+  assert.deepEqual(list.map(t => t.mediaId), ['m-merged', 'm-before', 'm-after-1128a', 'm-after-1128b', 'm-after-1203']);
+  assert.deepEqual(list.map(t => t.from), ['issue:I2', '', '', '', '']);
+  assert.deepEqual(M.takeCounts(d, 'issue:I1'), {before:2, after:3});
+  // The same recording on I1 and on merged I2: shown once, I1's own row.
+  M.attachTake(d, {issueId:'issue:I2', mediaId:'m-before', role:'after', date:'2026-11-28'}, {now:20, rand:r});
+  assert.equal(M.takesOf(d, 'issue:I1').filter(t => t.mediaId === 'm-before').length, 1);
+  assert.equal(M.takesOf(d, 'issue:I1').find(t => t.mediaId === 'm-before').role, 'before');
+  // Unmerged, I2 keeps its own.
+  M.unmerge(d, 'issue:I2');
+  assert.deepEqual(M.takesOf(d, 'issue:I2').map(t => t.mediaId), ['m-merged', 'm-before']);
+  // A take whose problem is gone (deleted on another device) is not shown anywhere.
+  d.discoveries.push({id:'take:issue:gone:1abcd', kind:'take', issueId:'issue:gone', mediaId:'m-x', role:'before', date:'2026-11-01', created:1});
+  assert.deepEqual(M.takesOfMedia(d, 'm-x'), []);
+});
+
+test('deleting a problem drops its takes (counted in the plan), never a recording; merged problems keep theirs', () => {
+  const d = grouped(), r = rnd();
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-1', role:'before', date:'2026-11-21'}, {now:1, rand:r});
+  M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-2', role:'after', date:'2026-11-28'}, {now:2, rand:r});
+  M.attachTake(d, {issueId:'issue:I2', mediaId:'rec-3', role:'after', date:'2026-11-28'}, {now:3, rand:r});
+  const plan = M.deletePlan(d, 'issue:I1');
+  assert.equal(plan.takes.length, 2);
+  M.removeIssue(d, 'issue:I1');
+  assert.deepEqual(M.takeRows(d).map(t => t.mediaId), ['rec-3']);
+  assert.deepEqual(M.takesOf(d, 'issue:I2').map(t => t.mediaId), ['rec-3']);
+});
+
+test('verdict → trial: better/same/notyet record works/partial/not-yet once per solution and recording; status never moves', () => {
+  const d = grouped(), r = rnd();
+  const s = M.addSolution(d, {issueId:'issue:I1', text:'하품 공간'}, {now:1, uid:'S9'});
+  const t = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-after', role:'after', date:'2026-12-03'}, {now:2, rand:r});
+  const status = JSON.stringify(M.current(d, 'issue:I1'));
+  assert.throws(() => M.trialFromVerdict(d, {takeId:t.id, solutionId:s.id}), /느낌/);
+  for (const [v, result] of [['better', 'works'], ['same', 'partial'], ['notyet', 'not-yet']]) {
+    M.setVerdict(d, t.id, v, {now:3});
+    M.trialFromVerdict(d, {takeId:t.id, solutionId:s.id, songId:'song-oom'}, {now:4, rand:r});
+    const trials = M.trialsOf(d, s.id);
+    assert.equal(trials.length, 1);
+    assert.deepEqual([trials[0].result, trials[0].mediaId, trials[0].songId, trials[0].date], [result, 'rec-after', 'song-oom', '2026-12-03']);
+  }
+  assert.equal(JSON.stringify(M.current(d, 'issue:I1')), status);
+  assert.equal(M.statusRows(d).filter(x => x.issueId === 'issue:I1').length, 1);
+});
+
+test('reference value: only from saved results; notes → whole-take compare, else saved 음정 평균 오차; otherwise why not', () => {
+  const S = require('../app/segment-ab-model.js');
+  const notes = dev => Array.from({length:6}, (_, i) => ({t:i, dur:.8, dev}));
+  const ok = M.takeReference({seconds:8, notes:notes(24)}, {seconds:8, notes:notes(-11)}, {S});
+  assert.deepEqual([ok.status, ok.before, ok.after, ok.trend, ok.source], ['ok', 24, 11, 'lower', 'notes']);
+  const saved = (v, cents, voiced = 30) => ({v, metrics:{voicedSeconds:voiced, intonation:{meanAbsCents:cents, notes:12}}, confidence:{pitchConfidence:.9}});
+  const reliable = a => a.metrics.voicedSeconds >= 10;
+  assert.deepEqual(M.takeReference(saved(2, 24), saved(2, 22.5), {S, ok:reliable}), {status:'ok', before:24, after:22.5, delta:-1.5, trend:'similar', source:'saved'});
+  assert.match(M.takeReference(null, saved(2, 22), {S}).reason, /전 녹음을 아직 분석하지 않았어요/);
+  assert.match(M.takeReference(null, null, {S}).reason, /두 녹음 모두/);
+  assert.match(M.takeReference(saved(2, 24, 4), saved(2, 20), {S, ok:reliable}).reason, /반주가 크거나/);
+  assert.match(M.takeReference(saved(1, 24), saved(2, 20), {S, ok:reliable}).reason, /다른 방식/);
+  assert.match(M.takeReference({seconds:2, notes:[{t:0, dur:.5, dev:3}]}, {seconds:8, notes:notes(5)}, {S}).reason, /길게 낸 음/);
+});

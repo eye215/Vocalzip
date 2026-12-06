@@ -161,3 +161,12 @@ test('1장 내 최근 숫자: read with the ⓘ sheet lines', () => {
   assert.equal(x.wob.rate.text, T.scale(HELP, 'wob').at(-1).text);
   assert.deepEqual(x.range, {low:'A3', high:'E5'});
 });
+
+test('5장: the 전·후 녹음 card reads the roles and 내 귀로는 answers from the issue model', () => {
+  const c = T.build()[4].cards.at(-1), t = textOf(c);
+  for (const [, short, long] of I.ROLES) assert.ok(t.includes(short + '(' + long + ')'), long);
+  for (const [, name] of I.VERDICTS) assert.ok(t.includes(name), name);
+  assert.deepEqual(c.art.items, [...I.ROLES.map(x => x[2]), '전 ↔ 후 비교 듣기']);
+  const iss = {...I, ROLES:[['before', '전', '듣기 전'], ['after', '후', '바꾼 뒤']]};
+  assert.ok(textOf(T.build({issue:iss})[4].cards.at(-1)).includes('후(바꾼 뒤)'));
+});
