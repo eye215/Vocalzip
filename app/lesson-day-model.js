@@ -12,6 +12,14 @@
  *   onNow(data, songId, ...)    only the lesson of this song happening now (중), else null
  *   sameAsk(data, point, ...)   'mark' (no popup during the lesson) or 'ask' ("지난번이랑 같은 디렉션이에요?")
  *   wrap(data, lesson, ...)     레슨 정리: which of its three parts were touched — {points, billing, homework, done, total:3}
+ *   이번 주 (owner 2026-12-06: on screen 숙제 · 지적 · 문제 are one thing, 디렉션; the data stays as it is). A 디렉션 is
+ *   "이번 주" for a lesson when an active `assignments` row is linked to that lesson (lessonId / lessonIds): with
+ *   `pointId` it marks that 디렉션, without it is a 할 일 디렉션 of its own. No new storage.
+ *   weekRows(data, lessonId)    the lesson's 이번 주 rows (active, not deleted), in the order they were made
+ *   weekOf(data, pointId, lid)  that 디렉션's row for the lesson (any status), or null · isWeek(...) it and active
+ *   weekPlan(data, pointId, lid) what one tap on "이번 주" does: {action:'add'} · {action:'reactivate', id} · {action:'remove', id}
+ *   todoRows(data, lessonId)    the lesson's 할 일 디렉션 (rows without pointId, any status)
+ *   taskWord(t)                 하는 중 (active) · 몸에 붙음 (done)
  *   takeRole({...})             the role a 지적별 녹음 gets: 'before' (전) when recorded in a lesson-day context, else 'after'
  *   inLesson(media, lesson, …)  recordings whose time falls inside the lesson time and that the lesson does not list yet */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipLessonDay = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
@@ -96,7 +104,7 @@ function takeRole({fromWrap = false, lesson = null, day = ''} = {}) {
   return fromWrap || isLessonDay(lesson, day) ? 'before' : 'after';
 }
 /** 레슨 정리: which parts were touched. points: the lesson has 지적 · billing: deducted already, or 확인했어요 (billingSeen)
- * · homework: a 숙제 is linked to it. */
+ * · homework: an assignments row (이번 주 · 할 일 디렉션) is linked to it. */
 function wrap(data, lesson, {billingSeen = false, deducted = false} = {}) {
   if (!lesson) return {points:false, billing:false, homework:false, done:0, total:3};
   const deadPts = new Set((data?.deleted?.scoreAnnotations || []).map(String));
@@ -106,6 +114,25 @@ function wrap(data, lesson, {billingSeen = false, deducted = false} = {}) {
   const billing = !!lesson.billingDeductionId || !!deducted || !!billingSeen;
   return {points, billing, homework, done:[points, billing, homework].filter(Boolean).length, total:3};
 }
+// ---------- 이번 주 (assignments; read only here) ----------
+const liveTasks = data => { const dead = new Set((data?.deleted?.assignments || []).map(String)); return (Array.isArray(data?.assignments) ? data.assignments : []).filter(t => isObj(t) && t.id != null && !dead.has(String(t.id))); };
+/** The lessons a row is linked to, as VZ.taskLessons reads them (lessonIds, else lessonId). */
+const taskLessons = t => Array.isArray(t?.lessonIds) && t.lessonIds.length ? t.lessonIds : t?.lessonId ? [t.lessonId] : [];
+const linked = (t, lessonId) => !!lessonId && taskLessons(t).includes(lessonId);
+const isDone = t => t?.status === 'done';
+const weekRows = (data, lessonId) => liveTasks(data).filter(t => linked(t, lessonId) && !isDone(t));
+function weekOf(data, pointId, lessonId) {
+  if (!pointId) return null;
+  const rows = liveTasks(data).filter(t => t.pointId === pointId && linked(t, lessonId));
+  return rows.find(t => !isDone(t)) || rows[rows.length - 1] || null;
+}
+const isWeek = (data, pointId, lessonId) => { const t = weekOf(data, pointId, lessonId); return !!t && !isDone(t); };
+function weekPlan(data, pointId, lessonId) {
+  const t = weekOf(data, pointId, lessonId);
+  return !t ? {action:'add'} : isDone(t) ? {action:'reactivate', id:t.id} : {action:'remove', id:t.id};
+}
+const todoRows = (data, lessonId) => liveTasks(data).filter(t => !t.pointId && linked(t, lessonId));
+const taskWord = t => isDone(t) ? '몸에 붙음' : '하는 중';
 /** Points made on the score on the lesson's day for its songs that belong to no lesson or to another one: offered (one
  * tap) to be this lesson's. dayOf(ms) → 'YYYY-MM-DD' in the person's zone. */
 function offerPoints(data, lesson, {dayOf} = {}) {
@@ -127,5 +154,5 @@ function inLesson(media, lesson, {zone = ''} = {}) {
 }
 /** Points in measure order (no measures last, then by when they were made). */
 const byMeasure = (a, b) => (a.measures?.from ?? 1e6) - (b.measures?.from ?? 1e6) || (a.measures?.to ?? 0) - (b.measures?.to ?? 0) || (Number(a.created) || 0) - (Number(b.created) || 0);
-return {clock, minOf, span, stateOf, card, during, onNow, sameAsk, takeRole, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
+return {clock, minOf, span, stateOf, card, during, onNow, sameAsk, weekRows, weekOf, isWeek, weekPlan, todoRows, taskWord, takeRole, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
 });

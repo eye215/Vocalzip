@@ -40,6 +40,8 @@ async function noOldWords(page) {
   const text = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('*')].map(e => e.shadowRoot?.textContent || '').join(''));
   expect(text).not.toMatch(/문제|챌린지/);
 }
+/** On the screens of this work (레슨 정리, the home lesson card, the viewer panel) 숙제 is a 디렉션 too (owner 2026-12-06). */
+const noHomeworkWord = async locator => expect(await locator.evaluate(e => e.innerText || e.textContent)).not.toMatch(/숙제|지적|문제|챌린지/);
 /** 레슨비 정산 stand-ins: a ledger with one pass, "completing deducts 1회", and counters for every way a deduction starts
  * (VZ.billingAutoSync after a completion, VZ.billingLessonAction from the lesson card). */
 const fakeBilling = page => page.evaluate(() => {
@@ -111,6 +113,8 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   await expect(card).toHaveAttribute('data-state', 'after');
   await expect(card.locator('h2')).toHaveText('레슨 정리하기 · 3개 중 1개 했어요'); // 디렉션 yes · 숙제 no · 레슨비 not yet
   await expect(card.locator('[data-ld-go]')).toHaveText(['레슨 정리']);
+  await expect(card.locator('.ld-home-steps li')).toHaveText(['✓ 디렉션', '이번 주', '레슨비']);
+  await noHomeworkWord(card);
   await homeShot(page, 'home-card-after');
   await noOldWords(page);
   expect(await stored(page)).toBe(before);
@@ -125,18 +129,22 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   await expect(homeCard(page)).toHaveCount(0);
 });
 
-test('레슨 정리 during the lesson: + 디렉션 first, ● 녹음 on each, the quiet "같은 디렉션?" mark, 숙제, then 레슨비 and 레슨 완료 with the existing billing question', async ({page}) => {
+test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first, ● 녹음 and "이번 주" on each, the quiet "같은 디렉션?" mark, then 레슨비 and 레슨 완료 with the existing billing question', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   await fakeBilling(page);
   const before = await stored(page);
   await go(page, '#/lesson-wrap/LD');
   await expect(wrap(page)).toHaveAttribute('data-state', 'during');
   await expect(wrap(page).locator('[data-ld-wrap-state]')).toHaveText('레슨 중');
-  // The order of the screen: + 디렉션 · the list · 숙제 · 레슨비 · 레슨 완료.
-  const order = await wrap(page).locator('[data-ld-add], [data-ld-points], [data-ld-part="homework"], [data-ld-part="billing"], [data-ld-complete]')
+  // The order of the screen: + 디렉션 · + 할 일 디렉션 · the list (이번 주 on each) · 레슨비 · 레슨 완료. No 숙제 part.
+  const order = await wrap(page).locator('[data-ld-add], [data-ld-todo-new], [data-ld-points], [data-ld-part], [data-ld-complete]')
     .evaluateAll(els => els.map(e => e.dataset.ldPart || Object.keys(e.dataset)[0]));
-  expect(order).toEqual(['ldAdd', 'ldPoints', 'homework', 'billing', 'ldComplete']);
+  expect(order).toEqual(['points', 'ldAdd', 'ldTodoNew', 'ldPoints', 'billing', 'ldComplete']);
   await expect(wrap(page).locator('[data-ld-add]')).toContainText('한 줄 디렉션');
+  await expect(wrap(page).locator('[data-ld-todo-new]')).toHaveText('할 일 디렉션');
+  await expect(wrap(page).locator('[data-ld-points] [data-ld-week]')).toHaveText(['이번 주', '이번 주']);
+  await expect(wrap(page).locator('[data-ld-week][aria-pressed=true]')).toHaveCount(0);
+  await noHomeworkWord(wrap(page));
   await expect(wrap(page).locator('#ld-points-title')).toContainText('오늘 받은 디렉션');
   // In measure order, each with ● 녹음.
   await expect(wrap(page).locator('[data-ld-points] .ld-pt-text')).toHaveText(['소리가 얇아져요', '숨을 미리 마시기']);
@@ -174,18 +182,76 @@ test('레슨 정리 during the lesson: + 디렉션 first, ● 녹음 on each, th
   await same.locator('[data-iss-same-id="issue:G1"] [data-iss-same-yes]').click();
   await expect.poll(async () => (await db(page)).scoreAnnotations.find(p => p.id === 'point:b').issueId).toBe('issue:G1');
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveCount(0);
-  // 숙제 at any time: a 디렉션 → the existing 숙제 sheet with its words, linked to the point and the lesson.
-  await wrap(page).locator('[data-ld-hw-list] [data-ld-hw="point:a"]').click();
-  const hw = sheet(page, '숙제 추가');
-  await expect(hw.locator('textarea[name=title]')).toHaveValue('숨을 미리 마시기');
-  await page.locator('button[form=task-form]').click();
-  await expect(wrap(page).locator('[data-ld-hw-list] [data-ld-task]')).toHaveText('숙제 ✓');
+  // "이번 주" at any time, one tap: exactly one assignments row, linked to the point and the lesson (the data as before).
+  const tasks = async () => (await db(page)).assignments || [];
+  const week = () => row(page, 'point:a').locator('[data-ld-week]');
+  expect(await tasks()).toEqual([]);
+  await week().click();
+  await expect(week()).toHaveAttribute('aria-pressed', 'true');
+  let t = await tasks();
+  expect(t).toHaveLength(1);
+  expect(t[0]).toMatchObject({title:'숨을 미리 마시기', pointId:'point:a', lessonId:'LD', lessonIds:['LD'], songId:'s1', status:'active', startDate:'2026-12-05'});
+  expect(await page.evaluate(() => [VZ.directionWeek.isOn('point:a', 'LD'), VZ.directionWeek.isOn('point:b', 'LD'), VZ.directionWeek.rows('LD').length])).toEqual([true, false, 1]);
+  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '1');
+  // Off asks first; 취소 changes nothing; 빼기 takes the row off as the existing delete does (a tombstone).
+  await week().click();
+  let ask = sheet(page, '이번 주에서 빼기');
+  await expect(ask).toContainText('‘숨을 미리 마시기’를 이번 주에서 뺄까요?');
+  await ask.getByRole('button', {name:'취소'}).click();
+  expect(await tasks()).toEqual(t);
+  await week().click();
+  await sheet(page, '이번 주에서 빼기').getByRole('button', {name:'빼기'}).click();
+  await expect(week()).toHaveAttribute('aria-pressed', 'false');
   d = await db(page);
-  expect(d.assignments.find(t => t.pointId === 'point:a')).toMatchObject({title:'숨을 미리 마시기', lessonId:'LD'});
+  expect(d.assignments).toEqual([]);
+  expect(d.deleted.assignments).toContain(t[0].id);
+  // On again: one new row. Marked 몸에 붙음 elsewhere (the 할 일 list's check), it shows green and one tap makes the SAME row active.
+  await week().click();
+  t = await tasks();
+  expect(t).toHaveLength(1);
+  await page.evaluate(id => VZ.change(d => { const x = d.assignments.find(a => a.id === id); x.status = 'done'; x.doneAt = Date.now(); }), t[0].id);
+  await expect(row(page, 'point:a').locator('[data-ld-week-done]')).toHaveText('✓ 몸에 붙음');
+  await expect(week()).toHaveAttribute('aria-pressed', 'false');
+  await week().click();
+  await expect(week()).toHaveAttribute('aria-pressed', 'true');
+  const again = await tasks();
+  expect(again).toHaveLength(1);
+  expect(again[0]).toMatchObject({id:t[0].id, status:'active'});
+  expect(again[0]).not.toHaveProperty('doneAt');
+  // + 할 일 디렉션: a row of its own (no pointId), 하는 중 ↔ 몸에 붙음 in one tap.
+  await wrap(page).locator('[data-ld-todo-new]').click();
+  const todo = sheet(page, '+ 할 일 디렉션');
+  await noHomeworkWord(todo);
+  await todo.locator('textarea[name=title]').fill('후렴 숨 위치 표시하기');
+  await todo.locator('select[name=song]').selectOption('s2');
+  await page.locator('button[form=ld-todo-form]').click();
+  await expect(todo).toHaveCount(0);
+  t = await tasks();
+  expect(t).toHaveLength(2);
+  const own = t.find(x => !x.pointId);
+  expect(own).toMatchObject({title:'후렴 숨 위치 표시하기', songId:'s2', lessonId:'LD', status:'active'});
+  const todoState = wrap(page).locator('[data-ld-todo="' + own.id + '"] [data-ld-todo-done]');
+  await expect(todoState).toHaveText('하는 중');
+  await todoState.click();
+  await expect(todoState).toHaveText('✓ 몸에 붙음');
+  await expect(todoState).toHaveClass(/\bok\b/);
+  expect((await tasks()).find(x => x.id === own.id)).toMatchObject({status:'done'});
+  await todoState.click();
+  await expect(todoState).toHaveText('하는 중');
+  expect(await tasks()).toHaveLength(2);
+  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '2');
+  await noHomeworkWord(wrap(page));
+  await row(page, 'point:b').scrollIntoViewIfNeeded();
+  await shot(page, 'lesson-wrap-this-week');
+  // Nothing sideways at 320 px (one-hand phones) with the two add buttons and the toggles.
+  await page.setViewportSize({width:320, height:700});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.ld-pt, .ld-adds')].every(e => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+  await page.setViewportSize({width:390, height:844});
+  await noOldWords(page);
   expect(await billing(page)).toEqual({sync:0, action:0}); // nothing deducted by any of this
   // 레슨 완료: the existing question says what is deducted; 취소 keeps the lesson 예정 and deducts nothing.
   await wrap(page).locator('[data-ld-complete]').click();
-  const ask = sheet(page, '레슨 완료');
+  ask = sheet(page, '레슨 완료');
   await expect(ask).toContainText('레슨비 정산에서 레슨권 1회가 차감돼요.');
   await ask.getByRole('button', {name:'취소'}).click();
   await expect(ask).toHaveCount(0);
@@ -331,6 +397,7 @@ async function viewerDay(page, time) {
   const point = (id, lessonId, from, to, text, day) => ({id:'point:' + id, kind:'score-point', songId:'s1', lessonId, measures:{from, to}, text, created:at(day, '20:10'), updated:at(day, '20:10'), updatedAt:at(day, '20:10')});
   await page.evaluate(([lessons, rows, size, mr, played, key]) => VZ.change(d => {
     d.lessons = lessons; d.scoreAnnotations = rows; d.songs[0].mrTracks = [mr];
+    d.assignments = [{id:'task-a', title:'숨을 미리 마시기', pointId:'point:a', lessonId:'LD', lessonIds:['LD'], songId:'s1', status:'active', startDate:'2026-12-05', dueDate:'2026-12-12', created:1}];
     d.songs[0].scores = [{id:'score-ld', songId:'s1', title:'연습 악보', r2Key:key, size, uploadedAt:Date.now(), mrSync:{'mr-1':window.VzipScoreSyncModel.entry({anchors:played, count:12, duration:16, now:1700000000000})}}];
   }, {silent:true}), [[lesson('L0', '2026-11-28', {status:'done', songIds:['s1']}), lesson('LD', '2026-12-05', {songIds:['s1']})],
     [point('old', 'L0', 3, 4, '고음에서 턱이 들림', '2026-11-28'), point('a', 'LD', 6, 6, '숨을 미리 마시기', '2026-12-05')], bytes.length, MR, PLAYED, PDF12]);
@@ -357,6 +424,9 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await expect(panel.locator('[data-ld-mine] [data-ld-pt="point:a"] .ld-pt-m')).toHaveText('6마디');
   await expect(panel.locator('[data-ld-rest] [data-ld-pt="point:old"]')).toBeVisible();
   await expect(panel.locator('[data-ld-pt="point:a"] [data-ld-rec]')).toHaveText('● 이 디렉션 녹음');
+  await expect(panel.locator('[data-ld-pt="point:a"] .ld-pt-meta')).toHaveText('12월 5일 레슨 · 이번 주'); // an assignments row of this lesson
+  await expect(panel.locator('[data-ld-pt="point:old"] .ld-pt-meta')).toHaveText('11월 28일 레슨');
+  await noHomeworkWord(panel);
   await expect(panel.locator('.ld-note')).toContainText('MR을 그 마디 한 마디 앞부터');
   await noOldWords(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

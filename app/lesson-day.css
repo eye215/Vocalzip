@@ -14,6 +14,17 @@
 .ld-part>h2.sec{margin:6px 0 0}
 .ld-tick{color:var(--vz-color-success,#23855c);font-size:14px}
 .ld-add{min-height:56px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.ld-adds{display:flex;flex-wrap:wrap;gap:8px}
+.ld-adds .ld-add{flex:2 1 180px;min-width:0}
+.ld-adds .ld-add-todo{flex:1 1 128px}
+.ld-add-todo{min-height:56px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+/* 이번 주 (accent-soft when on, grey off) · 하는 중 (accent-soft) / 몸에 붙음 (success green) */
+.ld-week,.ld-state{min-height:40px;padding:0 12px;border-radius:12px;font:inherit;font-size:14px;font-weight:700;border:1px solid #E4E1EC;background:#F2F0F6;color:var(--vz-color-ink-secondary,#6b6680)}
+.ld-week[aria-pressed=true],.ld-state:not(.ok){border-color:#E4DAF8;background:var(--vz-color-accent-soft,#f1eafe);color:var(--vz-color-accent,#7a32f5)}
+.ld-state.ok{border-color:var(--vz-color-success-soft,#e3f4ec);background:var(--vz-color-success-soft,#e3f4ec);color:var(--vz-color-success,#23855c)}
+span.ld-state{display:inline-flex;align-items:center;font-size:13px;min-height:32px}
+.ld-todo .ld-pt-m{background:#F2F0F6;color:var(--vz-color-ink-secondary,#6b6680)}
+.ld-week-note{margin:8px 2px 0}
 .ld-add small,.ld-part .btn small{font-weight:500;opacity:.8;font-size:12px}
 .ld-pts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .ld-pt{background:var(--surface,#fff);border:1px solid var(--line,#ece8f3);border-radius:16px;padding:10px 12px;display:grid;gap:8px}
@@ -30,9 +41,9 @@
 .ld-act.ok{color:var(--vz-color-success,#23855c);border-color:var(--vz-color-success-soft,#e3f4ec);background:var(--vz-color-success-soft,#e3f4ec)}
 .ld-player:not([hidden]){margin-top:4px}
 .ld-offer{border:1px dashed var(--line,#d8ccf5);border-radius:14px;padding:10px 12px}
-.ld-offer ul,.ld-hw,.ld-tasks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
-.ld-offer li,.ld-hw li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
-.ld-offer li span,.ld-hw li span{min-width:0}
+.ld-offer ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.ld-offer li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.ld-offer li span{min-width:0}
 .ld-recs{margin:0;font-size:14px;color:var(--muted,#6b6680)}
 .ld-link{border:0;background:none;padding:6px 2px;font:inherit;font-weight:700;color:var(--accent,#7a32f5);text-decoration:underline}
 .ld-finish{display:grid;gap:6px;margin-top:6px}

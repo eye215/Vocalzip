@@ -256,3 +256,36 @@ test('point-word: one noun, 디렉션, with the particles of a word ending in a 
   assert.throws(() => IM.issueFor({scoreAnnotations:[]}, 'point:none', {uid:'x'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
   assert.equal(IM.ROLES[0][2], '디렉션 받기 전');
 });
+
+test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
+  const row = (id, extra = {}) => ({id, title:'t-' + id, status:'active', ...extra});
+  const data = {assignments:[
+    row('a', {pointId:'point:a', lessonId:'L1', lessonIds:['L1']}),
+    row('b', {pointId:'point:b', lessonId:'L1', status:'done', doneAt:5}),          // lessonId only (older rows)
+    row('c', {pointId:'point:a', lessonIds:['L0', 'L1'], lessonId:'L0'}),            // carried over to L1
+    row('d', {lessonId:'L1'}),                                                        // a 할 일 디렉션
+    row('e', {lessonId:'L1', status:'done'}),
+    row('f', {pointId:'point:c', lessonId:'L1'}),                                     // deleted on another device
+    row('g', {pointId:'point:a', lessonId:'L2'})
+  ], deleted:{assignments:['f']}};
+  assert.deepEqual(D.weekRows(data, 'L1').map(t => t.id), ['a', 'c', 'd']);
+  assert.deepEqual(D.weekRows(data, 'L2').map(t => t.id), ['g']);
+  assert.deepEqual(D.todoRows(data, 'L1').map(t => t.id), ['d', 'e']);
+  assert.equal(D.weekOf(data, 'point:a', 'L1').id, 'a');
+  assert.equal(D.isWeek(data, 'point:a', 'L1'), true);
+  assert.equal(D.isWeek(data, 'point:b', 'L1'), false);
+  assert.equal(D.isWeek(data, 'point:c', 'L1'), false); // the tombstone wins
+  assert.equal(D.weekOf(data, '', 'L1'), null);
+  // One tap: add when there is no row; a 몸에 붙음 row becomes active again (the same row); an active one comes off (asked).
+  assert.deepEqual(D.weekPlan(data, 'point:z', 'L1'), {action:'add'});
+  assert.deepEqual(D.weekPlan(data, 'point:b', 'L1'), {action:'reactivate', id:'b'});
+  assert.deepEqual(D.weekPlan(data, 'point:a', 'L1'), {action:'remove', id:'a'});
+  assert.deepEqual(D.weekPlan(data, 'point:c', 'L1'), {action:'add'});
+  assert.equal(D.taskWord(row('x')), '하는 중');
+  assert.equal(D.taskWord(row('x', {status:'done'})), '몸에 붙음');
+  assert.equal(D.taskWord({title:'old row without a status'}), '하는 중');
+  // 레슨 정리 counts the part as touched when any row is linked, as before; nothing above changed the data.
+  assert.equal(D.wrap(data, {id:'L2'}).homework, true);
+  assert.equal(D.weekRows({}, 'L1').length, 0);
+  assert.equal(data.assignments.length, 7);
+});
