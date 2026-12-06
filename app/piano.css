@@ -1,0 +1,63 @@
+/* 피아노 소리: 설정 › 기준음 소리 row (app/piano-ui.js) and the 피아노 멜로디 track on the song's 음원 tab
+ * (app/piano-melody.js). */
+
+/* ---------- 설정 › 연습 › 기준음 소리 ---------- */
+.vz-settings-list .vz-tone-row{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px}
+.vz-tone-row .item-main{flex:1 1 150px;min-width:0}
+.vz-tone-seg{flex:0 0 auto;margin-left:auto;padding:3px;border-radius:13px;background:var(--vz-color-accent-soft,#F0E3FF)}
+.vz-tone-seg button{min-width:76px;min-height:44px;padding:0 12px;font-size:14px;font-weight:700;color:var(--vz-color-accent);white-space:nowrap}
+.vz-tone-seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 4px rgba(45,31,71,.12)}
+@media(max-width:360px){.vz-tone-seg{flex:1 1 100%}.vz-tone-seg button{min-width:0}}
+.vz-tone-card{padding:6px 16px 14px;border-radius:20px;background:#fff}
+.vz-tone-card ul{margin:0;padding:0;list-style:none}
+.vz-tone-card li{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 0;color:var(--vz-color-ink-secondary,#4b4660);font-size:13px;line-height:19px}
+.vz-tone-card li+li{border-top:1px solid #F2F0F6}
+.vz-tone-card li .ph{flex:none;color:var(--vz-color-accent);font-size:18px}
+.vz-tone-card li b{color:var(--vz-color-ink);font-weight:700}
+.vz-tone-card p{margin:8px 0 0;color:var(--vz-color-ink-muted);font-size:12px;line-height:18px}
+.vz-piano-credit{margin-top:-14px}
+.vz-piano-credit a{color:inherit;text-decoration:underline}
+
+/* ---------- 곡 › 음원 › 피아노 멜로디 ---------- */
+.vz-piano{margin:0 0 16px;padding:6px 0 12px;border-radius:20px;background:#fff;overflow:hidden}
+.vz-piano-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 12px 8px 16px}
+.vz-piano.is-playing .vz-piano-row{background:var(--vz-color-accent-soft,#F3EAFF)}
+.vz-piano-play{display:grid;place-items:center;flex:none;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:var(--vz-color-accent-soft,#F0E3FF);color:var(--vz-color-accent);font-size:22px;cursor:pointer}
+.vz-piano.is-playing .vz-piano-play{background:var(--vz-color-accent);color:#fff}
+.vz-piano-spin{animation:vz-piano-spin 1s linear infinite}
+@keyframes vz-piano-spin{to{transform:rotate(360deg)}}
+.vz-piano-name{flex:1;min-width:0}
+.vz-piano-name strong{display:flex;align-items:center;gap:6px;font-size:16px;line-height:22px;font-weight:700;color:var(--vz-color-ink)}
+.vz-piano-name strong .ph{font-size:18px;color:var(--vz-color-accent)}
+.vz-piano-name small{display:block;margin-top:2px;overflow:hidden;color:var(--vz-color-ink-muted);font-size:12px;line-height:17px;text-overflow:ellipsis;white-space:nowrap}
+.vz-piano-queue-btn{flex:none;width:44px;height:44px;color:var(--vz-color-ink-muted);font-size:22px}
+.vz-piano-panel{padding:10px 16px 0}
+.vz-piano-bar{position:relative;height:28px}
+.vz-piano-bar input{position:absolute;inset:0;width:100%;height:28px;margin:0;accent-color:var(--vz-color-accent)}
+.vz-piano-band{position:absolute;top:7px;height:14px;border:2px solid #F59E0B;border-radius:8px;pointer-events:none}
+.vz-piano-times{display:flex;justify-content:space-between;gap:8px;margin:2px 0 10px;color:var(--vz-color-ink-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.vz-piano-times span:nth-child(2){text-align:center}
+.vz-piano-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.vz-piano-controls button{display:grid;align-content:center;justify-items:center;gap:2px;min-height:56px;padding:6px 4px;border:0;border-radius:14px;background:var(--vz-color-accent-soft,#F3EAFF);color:var(--vz-color-accent);cursor:pointer}
+.vz-piano-controls b{font-size:14px;font-weight:700}
+.vz-piano-controls small{max-width:100%;overflow:hidden;color:var(--vz-color-ink-secondary,#4b4660);font-size:11px;line-height:15px;text-overflow:ellipsis;white-space:nowrap}
+.vz-piano-mix{margin-top:10px;background:var(--vz-color-accent-soft,#F3EAFF)}
+.vz-piano-mix button{font-size:13px;font-weight:700;color:var(--vz-color-accent)}
+.vz-piano-mix button[aria-pressed="true"]{background:#fff}
+.vz-piano-hint{margin:8px 0 0;color:var(--vz-color-ink-muted);font-size:12px;line-height:18px}
+.vz-piano-foot{margin:12px 16px 0;color:var(--vz-color-ink-muted);font-size:12px;line-height:18px}
+.vz-piano-queue{margin:12px 16px 0;padding:12px;border-radius:16px;background:var(--vz-color-canvas,#F7F5FC)}
+.vz-piano-queue strong{font-size:15px;color:var(--vz-color-ink)}
+.vz-piano-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vz-piano-chip{min-height:44px;max-width:100%;padding:0 14px;overflow:hidden;border:0;border-radius:22px;background:#fff;color:var(--vz-color-accent);font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.vz-piano-chip[aria-pressed="true"]{background:var(--vz-color-accent);color:#fff}
+.vz-piano-next{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;padding:0 14px;border:0;border-radius:22px;background:#fff;color:var(--vz-color-ink);font-size:13px;font-weight:700}
+.vz-piano-next:disabled{opacity:.45}
+.vz-piano-line{display:flex;align-items:center;gap:6px;margin:0 4px 16px;color:var(--vz-color-ink-muted);font-size:13px;line-height:19px}
+.vz-piano-line .ph{color:var(--vz-color-accent);font-size:17px}
+.vz-piano-sheet{display:grid;gap:12px}
+.vz-piano-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vz-piano-capsule{display:flex;align-items:center;justify-content:center;gap:10px}
+.vz-piano-capsule button{display:grid;place-items:center;width:52px;height:52px;border:0;border-radius:50%;background:var(--vz-color-accent-soft,#F3EAFF);color:var(--vz-color-accent);font-size:20px}
+.vz-piano-capsule output{min-width:64px;text-align:center;font-size:22px;font-weight:700;color:var(--vz-color-ink)}
+@media(max-width:350px){.vz-piano-controls{gap:6px}.vz-piano-controls small{font-size:10px}.vz-piano-row{gap:10px;padding-left:12px}}

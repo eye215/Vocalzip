@@ -5,9 +5,11 @@ self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
  * - same-origin static files (with or without ?v=): network first, kept copy only when the network fails, so a file
  *   changed without a ?v= bump is never stuck on an old copy (the browser's own HTTP cache works as before)
  * - the version-pinned CDN libraries (exact x.y.z in the address): kept copy first, they never change
+ * - the app's own piano sounds (sounds/piano/*.mp3, app/piano.js): like the static files, so 기준음 works offline once heard
  * Never kept: POST, range requests, media, the playback stream, share inbox, Supabase/R2/Worker/API calls (other origins). */
 const SHELL='vzip-shell-v1',SHELL_PREFIX='vzip-shell-';
 const STATIC=/\.(?:js|mjs|css|html|svg|png|jpe?g|webp|gif|ico|woff2?|webmanifest)$/i;
+const APP_SOUND=/\/sounds\/piano\/[\w-]+\.mp3$/;
 const PINNED=/^https:\/\/cdn\.jsdelivr\.net\/npm\/(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+\//;
 const scopeUrl=()=>new URL(self.registration.scope);
 // One kept copy per page: the address without ?query (start_url, ?shared=1) and index.html as the folder itself.
@@ -110,7 +112,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith((async()=>{try{const form=await event.request.formData();const files=form.getAll('files').filter(x=>x instanceof File);if(!files.length)throw Error('No files');await store(files);return Response.redirect(scope.href+'?shared=1',303)}catch{return Response.redirect(scope.href+'?share_error=1',303)}})());
  }else if(event.request.method==='GET'&&!event.request.headers.has('range')&&u.pathname.startsWith(scope.pathname)){
   if(event.request.mode==='navigate')event.respondWith(networkFirst(event.request,pageKey(u)));
-  else if(STATIC.test(u.pathname))event.respondWith(networkFirst(event.request,u.searchParams.has('v')?u.href:u.origin+u.pathname));
+  else if(STATIC.test(u.pathname)||APP_SOUND.test(u.pathname))event.respondWith(networkFirst(event.request,u.searchParams.has('v')?u.href:u.origin+u.pathname));
  }
 });
 /* 휴대폰으로 녹음 알림 (app/push-handoff.js, supabase/functions/vzip-push-handoff): a request from the person's other

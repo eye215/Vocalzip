@@ -41,13 +41,18 @@ const MIC_MODES=['hold','hiss','rhythm','vibrato','scale','siren','harmony'];
 const HUSH=1.5;
 
 /* ---------- sound: reference notes and small cues (created inside the tap, for iPhone Safari) ---------- */
+/* 기준음 소리 (설정 › 연습): the piano (app/piano.js, the default) or 맑은 소리 — this sine, exactly as before. The piano
+ * gets the same note, time, length and level; until its files are decoded it plays this sine itself. `pure` keeps a
+ * small cue (r.cue) a sine either way, like the metronome clicks and the “타” of 리듬. */
+const PIANO=window.VzipPiano||null;
 function tones(){
   const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return null;
   let ctx;try{ctx=new Audio();}catch{return null;}
-  const sources=new Set();
+  const sources=new Set();PIANO?.warm();
   return {ctx,
-    play(midi,delay,dur,level=.16){
+    play(midi,delay,dur,level=.16,pure=false){
       try{
+        if(!pure&&PIANO?.usePiano()){const n=PIANO.play(ctx,midi,{when:ctx.currentTime+delay,dur,level});sources.add(n);PIANO.onEnd(n,()=>sources.delete(n));return;}
         const at=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=hz(midi);
         g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(level,at+.03);g.gain.setValueAtTime(level,Math.max(at+.03,at+dur-.08));g.gain.linearRampToValueAtTime(0,at+dur);
         o.connect(g).connect(ctx.destination);sources.add(o);o.onended=()=>{sources.delete(o);try{o.disconnect();g.disconnect();}catch{}};o.start(at);o.stop(at+dur+.02);
@@ -1139,6 +1144,7 @@ Object.assign(ENGINES,{
 
 /* ---------- the screen ---------- */
 function mount(host,ctx){
+  PIANO?.warm(); // the piano files load while the step is read (nothing is written)
   const s=ctx.session,st=s.steps[s.index],mode=D.modeOf(st),e=st.exercise?D.exercise(st.exercise):null;
   delete host.dataset.phase;delete host.dataset.bar;
   const r={host,ctx,st,mode,e,state:'ready',dead:false,timer:0,last:0,mic:null,tones:null,comfort:null,gate:'',
@@ -1166,7 +1172,7 @@ function mount(host,ctx){
   const dropLanes=()=>{r.lane?.destroy();r.lane=null;r.replayLane?.destroy();r.replayLane=null;};
   r.audio=audioSession;
   r.tone=(midi,delay,dur,level)=>{r.tones||=tones();const t=r.tones;if(!t)return;if(t.ctx.state==='running')t.play(midi,delay,dur,level);else t.ctx.resume?.().then(()=>{if(r.tones===t&&!r.dead)t.play(midi,delay,dur,level);}).catch(()=>{});};
-  r.cue=(high=0)=>{try{navigator.vibrate?.(60);}catch{}if(r.tones?.ctx.state==='running')r.tones.play(high?84:79,0,.12,.07);};
+  r.cue=(high=0)=>{try{navigator.vibrate?.(60);}catch{}if(r.tones?.ctx.state==='running')r.tones.play(high?84:79,0,.12,.07,true);};
   r.startLoop=()=>{clearInterval(r.timer);r.last=Date.now();r.timer=setInterval(()=>{
     if(r.dead||!host.isConnected){r.destroy();return;}
     const now=Date.now(),dt=Math.min(.5,Math.max(0,(now-r.last)/1000));r.last=now;

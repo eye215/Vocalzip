@@ -1047,8 +1047,10 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       if (songTab === 'ar') {
         const current = VZ.song(s.id) || s;
         // MR files, AR links (each with its own sheet and menu: app/song-mr.js) and the original recording for note comparison.
-        body.innerHTML = '<div data-song-mr></div><div data-song-ar-links></div><div data-song-ar-file></div>';
+        // 피아노 멜로디 (app/piano-melody.js) sits right under the MRs: only with a converted score, made on this device.
+        body.innerHTML = '<div data-song-mr></div><div data-song-piano></div><div data-song-ar-links></div><div data-song-ar-file></div>';
         VZ.renderSongMR?.(body.querySelector('[data-song-mr]'),current,{reanalyze:true,add:adding === 'mr'});
+        VZ.renderSongPiano?.(body.querySelector('[data-song-piano]'),current);
         if (adding === 'mr') adding = '';
         VZ.renderSongArLinks?.(body.querySelector('[data-song-ar-links]'),current);
         VZ.renderSongAr?.(body.querySelector('[data-song-ar-file]'),current);
