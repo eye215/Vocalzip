@@ -22,6 +22,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const dayOf = value => DAY.test(value || '') && !Number.isNaN(Date.parse(value + 'T12:00:00Z')) ? value : VZ.today();
 const shift = (date, n) => J.shift(date, n);
 const when = date => VZ.dateLabel(date) + (date === VZ.today() ? ' · 오늘' : '');
+// The delete confirm's line about the server backup (T2-11, app/history-purge.js): cleaned too once that is on the server.
+const backupLine = () => VZ.historyPurge?.line('서버의 복구용 백업에는 한동안 남아 있을 수 있어요.') || '서버의 복구용 백업에는 한동안 남아 있을 수 있어요.';
 const clockOf = ms => { try { return Number(ms) > 0 ? new Date(Number(ms)).toLocaleTimeString('ko-KR', {hour:'numeric', minute:'2-digit'}) : ''; } catch { return ''; } };
 
 /* ---------- writing ---------- */
@@ -240,7 +242,7 @@ VZ.route('journal', {title:'일지 쓰기', back:true, tab:'calendar', tabFrom:[
       if (res) { mineNow(); VZ.toast(res.added ? '내일(' + VZ.dateLabel(res.goal.date) + ') 목표로 담았어요.' : '이미 내일 목표에 있어요.'); }
     });
     const remove = async () => {
-      const ok = await VZ.confirm('일지 지우기', VZ.dateLabel(date) + ' 일지(만족도·메모·다음 목표·링크·내 메모 항목)를 지울까요?\n연습 기록·녹음·컨디션·목표는 그대로 남아요.\n휴지통 없이 바로 지워져요. 서버의 복구용 백업에는 한동안 남아 있을 수 있어요.', {ok:'지우기', danger:true});
+      const ok = await VZ.confirm('일지 지우기', VZ.dateLabel(date) + ' 일지(만족도·메모·다음 목표·링크·내 메모 항목)를 지울까요?\n연습 기록·녹음·컨디션·목표는 그대로 남아요.\n휴지통 없이 바로 지워져요. ' + backupLine(), {ok:'지우기', danger:true});
       if (!ok) return;
       if (write(db => { J.remove(db, date); })) { draft?.clear(); delete document.getElementById('view').dataset.dirty; VZ.toast('일지를 지웠어요.'); location.replace('#/plan/day/' + date); }
     };
@@ -388,7 +390,7 @@ VZ.route('condition', {title:'컨디션', back:true, tab:'calendar', tabFrom:['h
       fill(last.fields); touched(); VZ.toast(VZ.dateLabel(last.date) + ' 기록과 같게 채웠어요. 저장해야 남아요.');
     };
     host.querySelector('[data-cd-delete]')?.addEventListener('click', async () => {
-      const ok = await VZ.confirm('컨디션 지우기', VZ.dateLabel(date) + ' ' + C.PHASE_LABEL[slot] + ' 컨디션을 지울까요?\n보이스 체크·연습 기록·일지는 그대로 남아요.\n휴지통 없이 바로 지워져요. 서버의 복구용 백업에는 한동안 남아 있을 수 있어요.', {ok:'지우기', danger:true});
+      const ok = await VZ.confirm('컨디션 지우기', VZ.dateLabel(date) + ' ' + C.PHASE_LABEL[slot] + ' 컨디션을 지울까요?\n보이스 체크·연습 기록·일지는 그대로 남아요.\n휴지통 없이 바로 지워져요. ' + backupLine(), {ok:'지우기', danger:true});
       if (!ok) return;
       if (write(db => { C.remove(db, date, slot); })) { memoDraft?.clear(); delete document.getElementById('view').dataset.dirty; VZ.toast('컨디션을 지웠어요.'); location.replace('#/plan/day/' + date); }
     });

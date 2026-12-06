@@ -185,11 +185,14 @@ test('T1-08: registering changes nothing for the old 15 collections and keeps un
  * issues and the trial / take (전·후 녹음) rows of discoveries: app/issue-model.js (screens app/issues.js and
  * app/issue-takes.js go through VzipIssueModel).
  * skillRatings and the other discoveries are still written by nothing. */
-test('T2-03: only the registration files and the one model per planner feature mention the planner collections', () => {
+// T2-11 (2026-12-06): app/history-purge-model.js and app/history-purge.js READ the tombstones (deleted[kind]) of four of
+// them to ask the server to drop those rows from its history; they never write the lists.
+test('T2-03 · T2-11: only the registration files, the one model per planner feature and the history clean-up queue (reads tombstones) mention the planner collections', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
   const files = [...fs.readdirSync(path.join(root, 'app')).map(f => 'app/' + f), ...fs.readdirSync(root), ...fs.readdirSync(path.join(root, 'design-system')).map(f => 'design-system/' + f)].filter(f => /\.m?js$/.test(f));
   // app/storage-budget-model.js (1C, T1-07) only measures their size for #/storage (pure, reads; 0 until written).
-  const registration = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js']);
+  const registration = new Set(['app/core.js', 'data-merge.js', 'app/account-scope.js', 'app/storage.js', 'app/link-audit-model.js', 'app/storage-budget-model.js',
+    'app/history-purge-model.js', 'app/history-purge.js']);
   const models = {journals:new Set(['app/journal-model.js']), conditions:new Set(['app/condition-model.js']),
     issues:new Set(['app/issue-model.js']), discoveries:new Set(['app/issue-model.js'])};
   for (const f of files) {
