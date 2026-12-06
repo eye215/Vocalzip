@@ -156,6 +156,23 @@ test('내 곡: + and ?add=1 open 곡 추가; no songs shows the first-song empty
  await page.goto('/#/songs?add=1');await expect(page.locator('.sheet-page [name=title]')).toBeVisible();await expect(page).toHaveURL(/#\/songs$/);
 });
 
+test('내 곡: 🎲 랜덤 in the header opens the song roulette (보류 곡 left out) and saves nothing',async({page})=>{
+ await boot(page);const before=await stored(page);
+ const dice=page.locator('#top [data-song-random]');
+ await expect(dice).toBeVisible();await expect(dice).toHaveAttribute('aria-label','랜덤으로 부를 곡 고르기');
+ await expect(dice).toHaveCSS('background-color','rgb(255, 255, 255)');const box=await dice.boundingBox();expect(Math.min(box.width,box.height)).toBeGreaterThanOrEqual(44);
+ // Header order: 랜덤 · 검색 · +.
+ await expect(page.locator('#top .icon-btn.vz-st-round')).toHaveCount(3);
+ expect(await page.locator('#top .icon-btn.vz-st-round').evaluateAll(b=>b.map(x=>Object.keys(x.dataset)[0]))).toEqual(['songRandom','songSearch','addSong']);
+ await dice.click();
+ const sheet=page.locator('[data-roulette]');await expect(sheet).toBeVisible();
+ const result=page.locator('[data-roulette-result]');await expect(result).not.toHaveText('',{timeout:8000});
+ await expect(page.locator('[data-roulette-go]')).toBeEnabled();
+ // 보류(paused) 곡 Think of Me is never picked.
+ await expect(page.locator('[data-roulette-title]')).not.toHaveText('Think of Me');
+ expect(await stored(page)).toEqual(before);
+});
+
 test('내 곡: no sideways scroll at 320 / 390 / 430; the stars stand still with reduced motion',async({page})=>{
  await boot(page);
  for(const width of [320,390,430]){
