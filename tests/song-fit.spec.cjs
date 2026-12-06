@@ -13,9 +13,10 @@ test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
 const STEPS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'], ALTER = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 const pitch = m => '<pitch><step>' + STEPS[m % 12] + '</step>' + (ALTER[m % 12] ? '<alter>1</alter>' : '') + '<octave>' + (Math.floor(m / 12) - 1) + '</octave></pitch>';
 /** A voice part: measures of [midi|null, beats, lyric?, syllabic?] (divisions 4), its key and tempo; one 3/4 measure when asked. */
-function scoreXml(measures, {fifths = 1, mode = 'major', tempo = 60, waltz = -1} = {}) {
+function scoreXml(measures, {fifths = 1, mode = 'major', tempo = 60, waltz = -1, time = '4/4'} = {}) {
+  const [tb, tt] = time.split('/');
   const body = measures.map((bar, i) => '<measure number="' + (i + 1) + '">' +
-    (i === 0 ? '<attributes><divisions>4</divisions><key><fifths>' + fifths + '</fifths><mode>' + mode + '</mode></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes><direction><sound tempo="' + tempo + '"/></direction>' : '') +
+    (i === 0 ? '<attributes><divisions>4</divisions><key><fifths>' + fifths + '</fifths><mode>' + mode + '</mode></key><time><beats>' + tb + '</beats><beat-type>' + tt + '</beat-type></time></attributes><direction><sound tempo="' + tempo + '"/></direction>' : '') +
     (i === waltz ? '<attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes>' : i === waltz + 1 && waltz >= 0 ? '<attributes><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' : '') +
     bar.map(([m, b, ly, syl]) => m == null ? '<note><rest/><duration>' + b * 4 + '</duration><voice>1</voice></note>' :
       '<note>' + pitch(m) + '<duration>' + Math.round(b * 4) + '</duration><voice>1</voice>' + (ly ? '<lyric number="1"><syllabic>' + (syl || 'single') + '</syllabic><text>' + ly + '</text></lyric>' : '') + '</note>').join('') + '</measure>').join('');
@@ -32,6 +33,24 @@ const SONG_A = scoreXml([
 ], {waltz:3});
 // E♭ minor-ish second song (fifths −6 minor = E♭m), ♩=90, all quarters and halves.
 const SONG_B = scoreXml([[[63, 1, 'oh'], [66, 1], [70, 1], [68, 1]], [[66, 2, 'stay'], [63, 2]], [[61, 1], [63, 1], [66, 1], [70, 1]], [[75, 4, 'yeah']]], {fifths:-6, mode:'minor', tempo:90});
+// 박자 (2026-12-06): a 6/8 song (dotted quarters 1, quarter-eighth and six eighths 2, 16ths 3), a 3/4 waltz, a 12/8 one
+// with 16ths across the long bar. Beats are in quarters as above (an eighth is .5).
+const SONG_68 = scoreXml([
+  [[60, 1.5, 'row'], [64, 1.5, 'boat']],
+  [[62, 1, 'gent'], [64, .5, 'ly'], [65, 1, 'down'], [67, .5, 'the']],
+  [[67, .5], [65, .5], [64, .5], [62, .5], [60, .5], [62, .5]],
+  [[60, .25], [62, .25], [64, .5], [65, .5], [67, 1.5]]
+], {fifths:0, time:'6/8', tempo:80});
+const SONG_34 = scoreXml([
+  [[60, 1, 'one'], [64, 1, 'two'], [67, 1, 'three']],
+  [[67, 1, 'and'], [65, .5], [64, .5], [62, 1]],
+  [[60, .25], [62, .25], [64, .5], [65, 2]]
+], {fifths:0, time:'3/4', tempo:90});
+const SONG_128 = scoreXml([
+  [[60, .25, 'a'], [62, .25, 'long'], [64, .5, 'long'], [65, .25, 'bar'], [67, .25, 'of'], [65, .5, 'twelve'], [64, .25], [62, .25], [60, .5], [62, .25], [64, .25], [65, .5]],
+  [[60, 1.5, 'big'], [62, 1.5], [64, 1.5], [65, 1.5]]
+], {fifths:0, time:'12/8', tempo:80});
+const SCORES = {'sc-a':SONG_A, 'sc-b':SONG_B, 'sc-c':SONG_68, 'sc-d':SONG_34, 'sc-e':SONG_128};
 const scoreRow = (song, id) => ({id, songId:song, title:'악보', fileName:'s.pdf', r2Key:'u/x/' + id + '/original.pdf', size:10, uploadedAt:1});
 const VOICE = {voiceType:'alto', refNote:60, highNote:69, tones:true};
 function seed(extra = {}) {
@@ -53,7 +72,7 @@ async function boot(page, value = seed(), {myScore = null} = {}) {
   await page.route('**/r2-config.js*', r => r.fulfill({contentType:'application/javascript', body:"window.VZIP_R2_ENDPOINT='';"}));
   await page.route('**/tus.min.js', r => r.fulfill({contentType:'application/javascript', body:'window.tus={}'}));
   await page.route('**/*.supabase.co/**', r => r.abort());
-  for (const [id, xml] of [['sc-a', SONG_A], ['sc-b', SONG_B]]) await page.route('**/__omr/' + id + '.mxl', r => r.fulfill({contentType:'application/vnd.recordare.musicxml', body:xml}));
+  for (const [id, xml] of Object.entries(SCORES)) await page.route('**/__omr/' + id + '.mxl', r => r.fulfill({contentType:'application/vnd.recordare.musicxml', body:xml}));
   await page.clock.install({time:new Date(NOW)});
   await page.addInitScript(() => {
     // A fake sound context: oscillator starts are counted (window.__tones: their frequencies) — the “타” is 392 Hz.
@@ -62,7 +81,8 @@ async function boot(page, value = seed(), {myScore = null} = {}) {
       sampleRate = 48000; currentTime = 0; destination = {}; state = 'running';
       resume() { return Promise.resolve(); } close() { return Promise.resolve(); }
       createGain() { return {gain:{value:1, setValueAtTime() {}, linearRampToValueAtTime() {}}, connect(x) { return x; }, disconnect() {}}; }
-      createOscillator() { const o = {type:'', frequency:{value:0}, connect(g) { return g; }, start() { window.__tones.push(Math.round(o.frequency.value)); }, stop() {}, disconnect() {}}; return o; }
+      // window.__starts: [frequency, start time] of each, for the metronome clicks (1760 Hz on 1, 1320 Hz on the others).
+      createOscillator() { const o = {type:'', frequency:{value:0}, connect(g) { return g; }, start(t) { window.__tones.push(Math.round(o.frequency.value)); (window.__starts ||= []).push([Math.round(o.frequency.value), t]); }, stop() {}, disconnect() {}}; return o; }
     };
   });
   if (myScore) await page.addInitScript(myScore);
@@ -73,7 +93,7 @@ async function boot(page, value = seed(), {myScore = null} = {}) {
     window.vzipCloudSignedIn = () => false;
     VzipR2.enabled = () => true;
     window.__omrCalls = 0;
-    VzipR2.omr.status = async id => { window.__omrCalls++; return ['sc-a', 'sc-b'].includes(id) ? {id:'job-' + id, scoreId:id, status:'done', resultKey:'u/x/' + id + '/omr.mxl', finished:5} : {id:'job-' + id, scoreId:id, status:'queued'}; };
+    VzipR2.omr.status = async id => { window.__omrCalls++; return ['sc-a', 'sc-b', 'sc-c', 'sc-d', 'sc-e'].includes(id) ? {id:'job-' + id, scoreId:id, status:'done', resultKey:'u/x/' + id + '/omr.mxl', finished:5} : {id:'job-' + id, scoreId:id, status:'queued'}; };
     VzipR2.url = async key => '/__omr/' + key.split('/')[2] + '.mxl';
     // The piano melody of 곡 리듬: every schedule is counted (window.__piano: the notes of each call).
     window.__piano = [];
@@ -325,3 +345,115 @@ test('VzipMyScore (내 버전 · 연습키) is used when it is there; the screen
     await noOverflow(page);
   }
 });
+
+/* ---------- 박자: every meter (2026-12-06) ---------- */
+const meterSongs = [{id:'s5', title:'Boat Song', scores:[scoreRow('s5', 'sc-c')]}, {id:'s6', title:'Waltz Song', scores:[scoreRow('s6', 'sc-d')]}, {id:'s7', title:'Long Bar Song', scores:[scoreRow('s7', 'sc-e')]}];
+const pickSeed = songId => seed({songs:[...seed().songs, ...meterSongs], practicePlans:[{id:'practice-basis', kind:'practice-basis', v:1, mode:'pick', songId, pickSongId:songId, updatedAt:5}]});
+/** The metronome clicks started so far: [time, accent] from the fake context (1760 Hz on 1, 1320 Hz on the others). */
+const clicks = page => page.evaluate(() => (window.__starts || []).filter(([f]) => f === 1760 || f === 1320).map(([f, t]) => [Math.round(t * 1000), f === 1760]).sort((a, b) => a[0] - b[0]));
+async function startRhythm(page, songId) {
+  await boot(page, pickSeed(songId));
+  await openPlan(page);
+  await ready(page);
+  await page.locator('.pset-plan [data-start]').click();
+  await skipTo(page, 'rhythm-ta');
+}
+
+test('6/8: the grid in eighths with two big beats, the count 1-2-3 4-5-6, clicks on the dotted quarter (accent on 1), the piano or the “타”', async ({page}) => {
+  await startRhythm(page, 's5');
+  await expect(run(page).locator('[data-run-fit]')).toContainText('8분의 6박자');
+  await expect(run(page).locator('[data-run-meter]')).toHaveText('8분의 6박자 · 한 마디에 큰 박 2개 · 1-2-3 4-5-6');
+  const grid = run(page).locator('[data-run-grid]');
+  await expect(grid.locator('.dset-beatline')).toHaveCount(2);
+  await expect(grid.locator('.dset-cellline')).toHaveCount(4);
+  await run(page).locator('[data-run-primary]').click();
+  await run(page).locator('[data-mic-off]').click();
+  await expect(run(page).locator('[data-run-bar]')).toHaveText('큰 박 둘을 세요 · 1-2-3 4-5-6');
+  await expect.poll(() => page.evaluate(() => window.__piano.length)).toBe(1);
+  // Level 1: measure 1 (two dotted quarters, C4 E4) on each of the four listen bars.
+  expect(await page.evaluate(() => window.__piano[0])).toEqual([60, 64, 60, 64, 60, 64, 60, 64]);
+  // ♩=80: a dotted quarter is 1.125 s; one bar to count in and 8 bars, 2 clicks each, the first of each bar the accent.
+  const c = await clicks(page);
+  expect(c.length).toBe(18);
+  expect(c.slice(1).map((x, i) => x[0] - c[i][0])).toEqual(Array(17).fill(1125));
+  expect(c.map(x => x[1])).toEqual(Array.from({length:18}, (_, i) => i % 2 === 0));
+  expect(c[0][0]).toBe(750); // the 0.15 s start lead + the 0.6 s round lead
+  await page.clock.runFor(3400);
+  await expect(run(page).locator('[data-run-measure]')).toHaveText('1마디');
+  await expect(grid).toHaveAttribute('data-sig', '6/8');
+  await expect(grid.locator('.dset-note')).toHaveCount(2);
+  await expect(run(page).locator('[data-run-lyrics] span')).toHaveText(['row', 'boat']);
+  // The notes sit at 0 and half of the bar; the lyric starts where its note is.
+  const at = await grid.locator('.dset-note').evaluateAll(n => n.map(e => getComputedStyle(e).getPropertyValue('--x').trim()));
+  expect(at).toEqual(['0', '0.5']);
+  await expect(run(page).locator('[data-run-sub]')).toContainText('6/8 · 1분에 큰 박 53번');
+  for (const width of [320, 390]) { await page.setViewportSize({width, height:800}); await noOverflow(page); }
+  // “타” 소리만: the “타” on the listen bars where the song's notes are (2 a bar × 4), no piano.
+  await run(page).locator('[data-run-redo]').click();
+  await run(page).locator('[data-listen="ta"]').click();
+  await page.evaluate(() => { window.__starts = []; });
+  await run(page).locator('[data-run-primary]').click();
+  await expect.poll(() => page.evaluate(() => (window.__starts || []).filter(([f]) => f === 392).length)).toBe(8);
+  const ta = await page.evaluate(() => window.__starts.filter(([f]) => f === 392).map(([, t]) => Math.round(t * 1000)));
+  expect(ta.slice(0, 2)).toEqual([3000, 4125]); // the first listen bar: 0.15 + 0.6 + one 6/8 bar (2.25 s), then a dotted quarter
+  expect(await page.evaluate(() => window.__piano.length)).toBe(1);
+  await expect.poll(() => clicks(page).then(x => x.length)).toBe(18);
+});
+
+test('3/4: three clicks a bar (accent on 1), the count 1 2 3, three beat lines, the level words with the meter', async ({page}) => {
+  await startRhythm(page, 's6');
+  await expect(run(page).locator('[data-run-fit]')).toContainText('4분의 3박자');
+  await expect(run(page).locator('[data-run-meter]')).toHaveText('4분의 3박자 · 한 마디에 3박 · 1 2 3');
+  await expect(run(page).locator('[data-run-grid] .dset-beatline')).toHaveCount(3);
+  await expect(run(page).locator('[data-run-sub]')).toContainText('박마다 한 음(3/4) → 쪼갠 박과 쉼표(3/4) → 잘게 쪼갠 음과 당김음(3/4)');
+  await run(page).locator('[data-run-primary]').click();
+  await run(page).locator('[data-mic-off]').click();
+  await expect(run(page).locator('[data-run-bar]')).toHaveText('셋을 세요 · 1 2 3');
+  const c = await clicks(page);
+  expect(c.length).toBe(27);
+  expect(c.slice(1).map((x, i) => x[0] - c[i][0])).toEqual(Array(26).fill(750));
+  expect(c.map(x => x[1])).toEqual(Array.from({length:27}, (_, i) => i % 3 === 0));
+  expect(await page.evaluate(() => window.__piano[0])).toEqual([60, 64, 67, 60, 64, 67, 60, 64, 67, 60, 64, 67]);
+  await page.clock.runFor(3400);
+  await expect(run(page).locator('[data-run-measure]')).toHaveText('1마디');
+  await expect(run(page).locator('[data-run-lyrics] span')).toHaveText(['one', 'two', 'three']);
+  await expect(run(page).locator('[data-run-sub]')).toContainText('박마다 한 음 · 3/4 · 1분에 80박');
+  const at = await run(page).locator('[data-run-grid] .dset-note').evaluateAll(n => n.map(e => Number(getComputedStyle(e).getPropertyValue('--x')).toFixed(3)));
+  expect(at).toEqual(['0.000', '0.333', '0.667']);
+  for (const width of [320, 390]) { await page.setViewportSize({width, height:800}); await noOverflow(page); }
+});
+
+test('12/8 fits at 320 and 390 px: a long bar draws smaller notes, the lyric stays under its note, no sideways scroll', async ({page}) => {
+  await startRhythm(page, 's7');
+  await run(page).locator('[data-run-primary]').click();
+  await run(page).locator('[data-mic-off]').click();
+  const grid = run(page).locator('[data-run-grid]');
+  // Round 1 (level 1): measure 2, four dotted quarters on 12 eighth cells. Round 3 (level 3): measure 1, 16ths on 24 cells.
+  await page.clock.runFor(6000);
+  await expect(grid).toHaveAttribute('data-sig', '12/8');
+  await expect(grid).toHaveAttribute('data-cells', '12');
+  await expect(grid).not.toHaveClass(/is-dense/);
+  await fits(page, grid);
+  await page.setViewportSize({width:1280, height:800});
+  for (let i = 0; i < 20 && await grid.getAttribute('data-cells') !== '24'; i++) await page.clock.runFor(5000);
+  await page.clock.runFor(5000);
+  await expect(grid).toHaveAttribute('data-cells', '24');
+  await expect(grid).toHaveClass(/is-dense/);
+  await expect(run(page).locator('[data-run-lyrics] span')).toHaveCount(6);
+  await fits(page, grid);
+});
+async function fits(page, grid) {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width, height:800});
+    await noOverflow(page);
+    const box = await grid.boundingBox();
+    const notes = await grid.locator('.dset-note').evaluateAll(n => n.map(e => { const b = e.getBoundingClientRect(); return [b.left, b.right]; }));
+    expect(notes.length).toBeGreaterThan(0);
+    for (const [l, r] of notes) { expect(l).toBeGreaterThanOrEqual(box.x - 1); expect(r).toBeLessThanOrEqual(box.x + box.width + 1); }
+    // No two notes overlap.
+    notes.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < notes.length; i++) expect(notes[i][0]).toBeGreaterThanOrEqual(notes[i - 1][1] - .5);
+    const ly = await run(page).locator('[data-run-lyrics] span').evaluateAll(n => n.map(e => { const b = e.getBoundingClientRect(); return [b.left, b.right]; }));
+    for (let i = 1; i < ly.length; i++) expect(ly[i][0]).toBeGreaterThanOrEqual(ly[i - 1][1] - .5);
+  }
+}

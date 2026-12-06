@@ -41,3 +41,17 @@
 .dset-listen .dset-chip{min-height:40px;font-size:13px;}
 .dset-listen .dset-chip[aria-pressed="true"]{border-color:#c9b2f7;background:rgba(201,178,247,.2);color:#fff;}
 .dset-song-rule{margin-top:6px;color:#bbf7d0;}
+/* 박자 (2026-12-06): a song bar in its own meter. Lines, notes and the head sit at a fraction of the bar (--x), inside
+   the grid's padding, so 2/4 to 12/8 fill the same width; a note is as wide as its closest neighbour allows (--slots:
+   the bar over that gap), and more than 12 cells set the lyric smaller. */
+.dset-grid.is-fit{--pad:16px;}
+.dset-grid.is-fit .dset-beatline,.dset-grid.is-fit .dset-cellline,.dset-grid.is-fit .dset-note,.dset-grid.is-fit .dset-head{left:calc(var(--pad) + var(--x,0) * (100% - 2 * var(--pad)));}
+.dset-grid.is-fit .dset-beatline{margin-left:-1px;}
+.dset-grid.is-fit .dset-beatline.is-first{background:rgba(255,255,255,.34);}
+.dset-cellline{position:absolute;top:28px;bottom:28px;width:1px;background:rgba(255,255,255,.1);}
+.dset-grid.is-fit .dset-note{width:min(22px,calc((100% - 2 * var(--pad)) / var(--slots,4) - 3px));height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%);}
+.dset-grid.is-fit .dset-head{margin-left:-1px;}
+.dset-lyrics.is-fit{overflow:hidden;}
+.dset-lyrics.is-fit span{left:calc(16px + var(--x,0) * (100% - 32px));max-width:calc(var(--w,1) * (100% - 32px) - 2px);margin-left:-6px;overflow:hidden;text-overflow:ellipsis;}
+.dset-lyrics.is-dense span{font-size:11px;}
+.dset-meter{color:#e9e2f5;}
