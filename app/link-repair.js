@@ -35,11 +35,11 @@ async function put(rec) {
   finally { db.close(); }
 }
 async function get(id) { const db = await openDb(); try { return await req(db.transaction(STORE).objectStore(STORE).get(id)); } finally { db.close(); } }
-/** The newest repair on this device, or null. Never creates the database. */
+/** The newest repair on this device (an attempt that wrote nothing is not one), or null. Never creates the database. */
 async function latest() {
   if (!await exists()) return null;
   const db = await openDb();
-  try { const all = await req(db.transaction(STORE).objectStore(STORE).getAll()); return all.sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; }
+  try { const all = await req(db.transaction(STORE).objectStore(STORE).getAll()); return all.filter(r => r && r.state !== 'failed').sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null; }
   finally { db.close(); }
 }
 
@@ -106,7 +106,7 @@ async function drawResult(main) {
   const host = main.querySelector('[data-link-result]'); if (!host) return;
   let rec = null; try { rec = await latest(); } catch { rec = null; }
   if (!host.isConnected) return;
-  if (!rec || rec.state === 'failed') { host.innerHTML = ''; return; }
+  if (!rec) { host.innerHTML = ''; return; }
   // A copy saved just before the write (the page closed in between) counts as done when its rows read as fixed.
   const applied = rec.state === 'applied' || (rec.changes || []).some(c => { const row = (VZ.db[c.list] || []).find(x => x && String(x.id) === c.id); return row && R.same(row, c.after); });
   if (!applied) { host.innerHTML = ''; return; }
@@ -132,29 +132,30 @@ async function fix(main) {
   if (!await VZ.confirm('끊긴 연결 고치기', confirmText(first.changes), {ok:'고치기'})) return;
   busy = true;
   try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const p = R.plan(VZ.db, {today:today()});
-      if (!p.changes.length) { VZ.toast('고칠 연결이 없어요.'); return; }
-      const rec = {id:'repair:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 6), at:Date.now(), version:1, state:'saved', countsBefore:p.counts, changes:p.changes};
-      try {
-        await put(rec);
-        const back = await get(rec.id);
-        if (JSON.stringify(back?.changes) !== JSON.stringify(rec.changes)) throw Error('copy');
-      } catch {
-        VZ.toast('이 기기에 되돌리기용 사본을 저장하지 못해서 고치지 않았어요. 기록은 그대로예요.', 'error'); return;
-      }
-      // From here to the write nothing waits: the record cannot change in between.
-      if (JSON.stringify(R.plan(VZ.db, {today:today()}).changes) !== JSON.stringify(rec.changes)) continue; // changed while saving: copy again
-      let res = null;
-      const ok = VZ.change(db => { res = R.apply(db, rec.changes); }, {silent:true});
-      if (!ok) { rec.state = 'failed'; try { await put(rec); } catch { /* the copy stays as saved */ } return; }
-      Object.assign(rec, {state:'applied', appliedAt:Date.now(), done:res.done, stale:res.stale, countsAfter:R.plan(VZ.db, {today:today()}).counts});
-      try { await put(rec); } catch { /* the rows are fixed; the screen still finds the copy */ }
-      VZ.toast('끊긴 연결을 고쳤어요. ' + rec.countsBefore.total + '건 → ' + rec.countsAfter.total + '건');
-      redraw(main);
-      return;
+    // The rows the person was asked about are the rows written; if anything moved meanwhile, nothing is written.
+    const moved = () => { VZ.toast('기록이 방금 바뀌었어요. 목록을 다시 확인해 주세요.', 'error'); redraw(main); };
+    const p = R.plan(VZ.db, {today:today()});
+    if (JSON.stringify(p.changes) !== JSON.stringify(first.changes)) { moved(); return; }
+    const rec = {id:'repair:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 6), at:Date.now(), version:1, state:'saved', countsBefore:p.counts, changes:p.changes};
+    try {
+      await put(rec);
+      const back = await get(rec.id);
+      if (JSON.stringify(back?.changes) !== JSON.stringify(rec.changes)) throw Error('copy');
+    } catch {
+      VZ.toast('이 기기에 되돌리기용 사본을 저장하지 못해서 고치지 않았어요. 기록은 그대로예요.', 'error'); return;
     }
-    VZ.toast('기록이 계속 바뀌고 있어요. 잠시 뒤 다시 눌러 주세요.', 'error');
+    // From here to the write nothing waits: the record cannot change in between.
+    if (JSON.stringify(R.plan(VZ.db, {today:today()}).changes) !== JSON.stringify(rec.changes)) {
+      rec.state = 'failed'; try { await put(rec); } catch { /* an unapplied copy is never offered for 되돌리기 */ }
+      moved(); return;
+    }
+    let res = null;
+    const ok = VZ.change(db => { res = R.apply(db, rec.changes); }, {silent:true});
+    if (!ok) { rec.state = 'failed'; try { await put(rec); } catch { /* as above */ } redraw(main); return; }
+    Object.assign(rec, {state:'applied', appliedAt:Date.now(), done:res.done, stale:res.stale, countsAfter:R.plan(VZ.db, {today:today()}).counts});
+    try { await put(rec); } catch { /* the rows are fixed; the screen still finds the saved copy */ }
+    VZ.toast('끊긴 연결을 고쳤어요. ' + rec.countsBefore.total + '건 → ' + rec.countsAfter.total + '건');
+    redraw(main);
   } finally { busy = false; }
 }
 async function undo(main, rec) {

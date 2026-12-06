@@ -230,6 +230,18 @@ test('곡 · 끝난 계획 links are listed but left as they are; the goal of a 
   expect([gone.source, gone.sourceId, gone.sourceGone]).toEqual(['personal', undefined, {source:'personal', sourceId:'monthly-plan:gone'}]);
 });
 
+test('a record that changes while the confirm is open stops the fix: nothing is written', async ({page}) => {
+  await boot(page);
+  await go(page, '#/link-repair');
+  await page.locator('[data-link-fix]').click();
+  await page.evaluate(() => VZ.change(d => { d.practices.find(p => p.id === 'p-plain').completed = ['hw-new-gone']; }, {silent:true}));
+  const before = await stored(page);
+  await page.locator('.sheet').last().locator('[data-ok]').click();
+  await expect(page.locator('[data-link-total]')).toHaveText('끊긴 연결 41건');
+  await expect(page.locator('[data-link-result-title]')).toHaveCount(0);
+  expect(await stored(page)).toBe(before);
+});
+
 for (const width of [320, 390]) test('fits ' + width + ' px wide, and every button is at least 44 px tall', async ({page}) => {
   await page.setViewportSize({width, height:800});
   await boot(page);
