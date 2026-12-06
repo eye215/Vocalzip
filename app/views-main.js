@@ -736,6 +736,8 @@ const SONG_VIEWS = [['active', '연습 중'], ['all', '전체'], ['archived', '�
 const SONG_SORTS = {recent:'최근 연습순', name:'이름순', created:'최근 등록순', skill:'숙련도순'};
 const songSvg = (d, size = 18, width = 2.2) => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + width + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + d + '</svg>';
 const SONG_ICON = {search:songSvg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'), plus:songSvg('<path d="M12 5v14M5 12h14"/>'),
+  // 🎲 the same die as home's 랜덤 (design-system/student-home-html.js ICON.dice).
+  dice:songSvg('<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor"/><circle cx="15" cy="15" r="1.1" fill="currentColor"/><circle cx="15" cy="9" r="1.1" fill="currentColor"/><circle cx="9" cy="15" r="1.1" fill="currentColor"/>'),
   down:songSvg('<path d="M6 9l6 6 6-6"/>', 14, 2.4), play:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>'};
 const songStar = (x, y, size, delay, duration) => '<span class="vz-st-tw" style="left:' + x + ';top:' + y + 'px;animation-delay:' + delay + 's;animation-duration:' + duration + 's"><svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1.5c.6 5.4 3.1 9.9 10.5 10.5-7.4.6-9.9 5.1-10.5 10.5C11.4 17.1 8.9 12.6 1.5 12 8.9 11.4 11.4 6.9 12 1.5z" fill="#fff"/></svg></span>';
 const songDot = (x, y, size, delay, duration) => '<span class="vz-st-dot" style="left:' + x + ';top:' + y + 'px;width:' + size + 'px;height:' + size + 'px;animation-delay:' + delay + 's;animation-duration:' + duration + 's"></span>';
@@ -780,7 +782,9 @@ const songStats = (media, today) => {
   for (const task of db.assignments || []) if (task && !goneTasks.has(task.id) && (VZ.taskInPeriod ? VZ.taskInPeriod(task, today) : task.status !== 'done')) { const id = VZ.taskSongId?.(task) || task.songId; if (id) homework.add(id); }
   return {total:live.length, count, week, homework};
 };
-VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => '<button type="button" class="icon-btn vz-st-round" data-song-search aria-label="곡 검색" aria-pressed="false">' + SONG_ICON.search + '</button><button type="button" class="icon-btn vz-st-round" data-add-song aria-label="곡 추가">' + SONG_ICON.plus + '</button>', render() {
+// 🎲 랜덤 (owner, 2026-12-06: "내 곡에도 랜덤 넣어줘"): the same roulette as home's 오늘 부를 곡 랜덤 (app/song-roulette.js),
+// always here, since home shows it only on days it has picks. With no songs the roulette itself says to add one.
+VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => '<button type="button" class="icon-btn vz-st-round" data-song-random aria-label="랜덤으로 부를 곡 고르기">' + SONG_ICON.dice + '</button><button type="button" class="icon-btn vz-st-round" data-song-search aria-label="곡 검색" aria-pressed="false">' + SONG_ICON.search + '</button><button type="button" class="icon-btn vz-st-round" data-add-song aria-label="곡 추가">' + SONG_ICON.plus + '</button>', render() {
   return '<div class="vz-st" data-songs-tab><nav class="vz-st-tabs" aria-label="곡 보기">' + SONG_VIEWS.map(([key, label]) => '<button type="button" data-song-view="' + key + '" aria-pressed="' + (key === songView) + '"><span>' + label + '</span></button>').join('') + '</nav>' +
     '<div data-song-stage></div>' +
     '<div class="vz-st-head" data-song-head><h2 data-song-count></h2><div class="vz-st-tools"><button type="button" class="vz-st-tool" data-song-filter aria-label="곡 필터" aria-pressed="false"><span data-song-filter-label>필터</span>' + SONG_ICON.down + '</button><button type="button" class="vz-st-tool" data-song-sort aria-label="정렬 기준"><span data-song-sort-label>' + SONG_SORTS[songSort] + '</span>' + SONG_ICON.down + '</button></div></div>' +
@@ -790,6 +794,7 @@ VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => 
 }, async mount(main, r) {
   const top = sel => document.querySelector('#top ' + sel);
   top('[data-add-song]').onclick = () => VZ.songSheet(null, id => VZ.nav('#/song/' + id));
+  const dice = top('[data-song-random]'); if (dice) { dice.hidden = !VZ.songRoulette; dice.onclick = () => VZ.songRoulette?.(); }
   if (r.query.get('add')) { history.replaceState(null, '', '#/songs'); VZ.songSheet(null, id => VZ.nav('#/song/' + id)); }
   let sort = songSort, media = M.cached(), loaded = false, verdicts = new Map();
   // 최근 연습곡 card left 내 곡 (화면 지도 정리, 2026-11-26): home has 오늘 부를 곡 and 지금 할 것 '이어서 연습하기'.
