@@ -94,7 +94,7 @@ const OLD_OFF = ['app/rows-model.js', 'app/row-store.js', 'app/rows.js', 'sync/r
 
 async function device(browser, srv, name, {data = seed(), old = false} = {}) {
   const dev = {name, offline:false};
-  const context = await browser.newContext({baseURL:'http://127.0.0.1:4329', viewport:{width:390, height:844}, deviceScaleFactor:2, serviceWorkers:'block'});
+  const context = await browser.newContext({baseURL:test.info().project.use.baseURL || 'http://127.0.0.1:4329', viewport:{width:390, height:844}, deviceScaleFactor:2, serviceWorkers:'block'});
   await context.addInitScript(() => { window.VZIP_DEVICE_SESSIONS_ENABLED = false; window.VZIP_APPROVED_HOME_ENABLED = false; window.VZIP_ONBOARDING_ENABLED = false; });
   await context.exposeFunction('__srv', q => handle(srv, dev, q));
   await context.route('**/supabase.min.js', r => r.fulfill({contentType:'application/javascript', body:STUB}));
