@@ -216,15 +216,15 @@ const taskDay = (t, dayOf) => Number(t.doneAt) > 0 && dayOf ? dayOf(Number(t.don
  * no group is listed as a row of its own.
  */
 function directionRows(data, {IM = null, D = null, lessonId = '', today = '', dayOf} = {}) {
-  const issues = IM ? IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(Boolean) : [];
-  const ids = new Set(issues.map(x => x.issueId)), weekIds = new Set(D && lessonId ? D.weekRows(data, lessonId).map(t => String(t.id)) : []);
+  const groups = IM ? IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(Boolean) : [];
+  const ids = new Set(groups.map(x => x.issueId)), weekIds = new Set(D && lessonId ? D.weekRows(data, lessonId).map(t => String(t.id)) : []);
   const marked = new Set(), tasks = [];
   for (const t of live(data, 'assignments')) {
     const g = t.pointId ? groupOf(data, IM, t.pointId) : '';
     if (g && ids.has(g)) { if (weekIds.has(String(t.id))) marked.add(g); continue; }
     tasks.push({kind:'task', id:String(t.id), title:String(t.title || ''), status:t.status === 'done' ? 'done' : 'active', last:taskDay(t, dayOf), songId:typeof t.songId === 'string' ? t.songId : '', pointId:t.pointId || '', week:weekIds.has(String(t.id))});
   }
-  const rows = [...issues.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId)})), ...tasks];
+  const rows = [...groups.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId)})), ...tasks];
   return rows.sort((a, b) => b.week - a.week || String(b.last).localeCompare(String(a.last)));
 }
 /** 몸에 붙음 for either kind: a group at 안정화, an assignment-only row done. */
