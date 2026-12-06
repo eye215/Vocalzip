@@ -364,3 +364,41 @@ test('an app below the floor writes nothing back into the payload; an old payloa
   expect(srv.data.payload.practices).toEqual([]);
   await close(a, b);
 });
+
+// Screens for the owner's report (only with ROWS_SHOTS=<folder>): each stage of 연습 기록 옮기기 on #/storage.
+test('screenshots of each stage (ROWS_SHOTS only)', async ({browser}) => {
+  const dir = process.env.ROWS_SHOTS; test.skip(!dir, 'set ROWS_SHOTS to a folder to capture the screens');
+  fs.mkdirSync(dir, {recursive:true});
+  const card = async (page, name) => { await page.locator('[data-rows-move]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({path:path.join(dir, name + '.png')}); };
+  const missing = makeServer(); missing.missing = true;
+  const m = await device(browser, missing, 'iphone');
+  await go(m.page, '#/home'); await sync(m.page); await go(m.page, '#/storage');
+  await card(m.page, '0-server-not-ready');
+  await close(m);
+  const srv = makeServer(), a = await device(browser, srv, 'ipad'), b = await device(browser, srv, 'iphone');
+  await go(a.page, '#/home'); await sync(a.page); await go(b.page, '#/home'); await sync(b.page);
+  await go(a.page, '#/storage');
+  await card(a.page, '1-copy');
+  await a.page.locator('[data-rows-check]').click();
+  await expect(a.page.locator('[data-rows-result]')).toBeVisible({timeout:15000});
+  await card(a.page, '2-check-other-device-missing');
+  await checkBoth(a, b);
+  await card(a.page, '2-check-green');
+  await a.page.locator('[data-rows-finish]').click();
+  await expect(a.page.locator('[data-rows-confirm]')).toBeVisible();
+  await a.page.screenshot({path:path.join(dir, '3-confirm.png')});
+  await a.page.locator('[data-rows-go]').click();
+  await expect(a.page.locator('[data-rows-move]')).toHaveAttribute('data-stage', 'moved', {timeout:15000});
+  await card(a.page, '3-after-finish');
+  await a.page.reload(); await expect(a.page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await a.page.waitForTimeout(800);
+  await a.page.evaluate(() => scrollTo(0, 0)); await a.page.screenshot({path:path.join(dir, '3-after-reload-app-storage.png')});
+  await go(a.page, '#/home'); await a.page.waitForTimeout(800); await a.page.screenshot({path:path.join(dir, '3-home-after-move.png')});
+  await go(a.page, '#/storage');
+  await a.page.locator('[data-rows-undo]').click();
+  await a.page.screenshot({path:path.join(dir, '4-undo-confirm.png')});
+  await a.page.locator('.sheet [data-ok]').click();
+  await expect(a.page.locator('[data-rows-move]')).toHaveAttribute('data-stage', 'copy', {timeout:15000});
+  await card(a.page, '4-after-undo');
+  await close(a, b);
+});
