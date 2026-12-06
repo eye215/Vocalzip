@@ -185,6 +185,40 @@ function mount(v) {
     }
     return out;
   }
+  /** The printed number of a measure box of the page shown ('' when unknown). */
+  function numberOf(hit) {
+    for (const sys of geometry(hit.page)?.systems || []) for (const m of sys.measures) if (m.index === hit.index) return String(m.number);
+    return '';
+  }
+  /** 이 마디 음표 고치기 (내 버전) for a measure box, when the converted notes have that number (else null). */
+  function fixFor(hit) {
+    const no = hit ? numberOf(hit) : '';
+    if (!no || !fixKnown?.has(no) || !window.VZ?.myScore) return null;
+    return {no, run:() => {
+      let ink = '';
+      try { const pens = penByMeasure(v.page()); ink = pens.has(no) && v.crop ? v.crop(pens.get(no), v.aspect()) : ''; } catch { ink = ''; }
+      window.VZ.myScore.open(v.songId, {scoreId:score.id, no, ink, side:innerWidth >= 900});
+    }};
+  }
+  /** The measure menu without the MR sync's: a measure box (지적 추가 · 음표 고치기), or no box under the finger —
+   * then the number is typed (지적 추가) or picked (마디 고르기…). */
+  async function quickMenu(x, y, hit) {
+    try { await v.outside?.(); } catch {}
+    if (!alive) return;
+    const no = hit ? numberOf(hit) : '', fix = hit ? fixFor(hit) : null, P = window.VZ?.scorePoints;
+    const title = no ? no + '마디' : '마디', choice = (name, icon, text) => '<button type="button" class="vz-choice" data-hold-' + name + '><i class="ph ph-' + icon + '" aria-hidden="true"></i> ' + text + '</button>';
+    const body = '<p class="score-sync-menu-title">' + esc(title) + '</p>' + (no
+      ? '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '이 마디에 지적 추가') : '') + (fix ? choice('fix', 'music-notes-simple', '이 마디 음표 고치기 (내 버전)') : '') + '</div>'
+      : '<p class="small muted score-sync-menu-text" data-hold-why>' + (layout ? '여기는 마디 밖이에요. 번호를 직접 적거나 마디를 골라 주세요.' : '이 악보는 마디 위치를 아직 몰라서 번호를 직접 적어요.') + '</p>' +
+        '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '지적 추가 (마디 번호 직접 입력)') : '') + (window.VZ?.myScore ? choice('pick', 'hand-pointing', '마디 고르기…') : '') + '</div>');
+    const n = Number(no);
+    VZ.menu({title, label:title + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
+      host.classList.add('score-sync-menu');
+      const on = (what, fn) => { const b = host.querySelector('[data-hold-' + what + ']'); if (b) b.onclick = () => { close(); fn(); }; };
+      on('point', () => P.editor(v.songId, {from:no && Number.isFinite(n) ? n : '', to:'', scoreId:score.id}));
+      on('fix', () => fix.run()); on('pick', () => openFix());
+    }});
+  }
   /** 어느 마디요?: the measures of the page shown (✏️ where there is pen writing), or by number. */
   async function openFix() {
     if (!alive || !window.VZ?.myScore) return;
@@ -247,7 +281,7 @@ function mount(v) {
     }});
   }
 
-  try { sync = window.VzipScoreSync?.attach({v, layout:() => layout, geometry, see, reveal, repaint:paintLayer, show, boxAt, boxes:() => prefs.on && !!layout, menu:() => syncMenu()}) || null; } catch { sync = null; }
+  try { sync = window.VzipScoreSync?.attach({v, layout:() => layout, geometry, see, reveal, repaint:paintLayer, show, boxAt, boxes:() => prefs.on && !!layout, menu:() => syncMenu(), fix:fixFor}) || null; } catch { sync = null; }
   return {
     /** Reads the conversion once the first page is on screen. Quiet when there is none or it does not fit. */
     async load() {
@@ -261,6 +295,16 @@ function mount(v) {
         sync?.refresh(); syncMenu(0); paintLayer(); count();
       } catch { layout = null; }
       try { syncFix(); } catch {} // also without measure boxes: it asks app/my-score.js whether there are converted notes
+    },
+    /** 손으로 꾸욱 / right-click at a screen point (app/score-ink.js): the measure menu there, whatever the tool and with
+     * or without 마디 위치 보기 — the MR sync's menu on a measure box, else a small one (지적 추가 · 마디 고르기…). */
+    hold(x, y) {
+      if (!alive) return false;
+      const n = v.page(); let hit = null;
+      if (layout && shownPage === n) { try { look(n); hit = boxAt(x, y); } catch { hit = null; } }
+      if (hit && sync?.holdMenu?.(hit, x, y)) return true;
+      quickMenu(x, y, hit);
+      return true;
     },
     /** The viewer drew page n. */
     shown(n) {

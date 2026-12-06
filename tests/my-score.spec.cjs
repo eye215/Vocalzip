@@ -506,3 +506,117 @@ test('score viewer: a score never converted has no 마디 골라서 item and no 
   await expect(fixItem(dialog)).toBeHidden();
   await expect(page.locator('[data-ink-myscore], .ms-ink-chip')).toHaveCount(0);
 });
+
+/* ---------- 손으로 꾸욱: a finger held still opens the measure menu, whatever the tool ---------- */
+/** Pointer events on the page at a point given in pt (like the PDF), as a finger ('touch'), Apple Pencil ('pen') or mouse. */
+const press = (dialog, x, y, {type = 'touch', ms = 750, id = 61, moveBy = 0, second = false, liftOnMenu = false} = {}) => dialog.locator('[data-ink-svg]').evaluate(async (svg, [x, y, type, ms, id, moveBy, second, liftOnMenu, PW, PH]) => {
+  const r = svg.closest('[data-ink-box]').getBoundingClientRect(), at = (px, py) => ({clientX:r.left + px / PW * r.width, clientY:r.top + py / PH * r.height});
+  const send = (kind, p, pid = id) => svg.dispatchEvent(new PointerEvent(kind, {bubbles:true, cancelable:true, pointerId:pid, pointerType:type, isPrimary:pid === id, button:0, buttons:kind === 'pointerup' ? 0 : 1, pressure:.5, ...p}));
+  const wait = t => new Promise(res => setTimeout(res, t));
+  send('pointerdown', at(x, y));
+  if (second) { await wait(80); send('pointerdown', at(x + 40, y + 10), id + 1); }
+  for (let i = 1; i <= 6 && moveBy; i++) { await wait(25); send('pointermove', at(x + moveBy * i / 6, y + 2)); }
+  await wait(ms);
+  if (second) send('pointerup', at(x + 40, y + 10), id + 1);
+  // liftOnMenu: the finger lifts over the menu that opened under it (no pointer capture with 이동), not over the page.
+  const up = at(x + moveBy, y + (moveBy ? 2 : 0));
+  if (liftOnMenu) (document.querySelector('.sheet-back.sheet-menu') || document.body).dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerId:id, pointerType:type, isPrimary:true, ...up}));
+  else send('pointerup', up);
+  await wait(60);
+}, [x, y, type, ms, id, moveBy, second, liftOnMenu, F.PW, F.PH]);
+// Closes a menu by its backdrop (a backdrop click right after the finger lifts is the lift's own, and is dropped).
+const shut = async page => { await page.waitForTimeout(500); await page.locator('.sheet-back.sheet-menu').click({position:{x:3, y:3}}); };
+const holdMenu = (page, name) => page.getByRole('dialog', {name:name + ' 메뉴'});
+const tool = (dialog, name) => dialog.getByRole('button', {name, exact:true}).first().click();
+const ready = async dialog => { await expect(dialog.locator('[data-ink-measure-boxes]')).toBeAttached({timeout:15000}); };
+const strokes = page => page.evaluate(() => (window.VZ.db.scoreAnnotations || []).filter(r => r.kind !== 'score-point').length);
+
+test('손으로 꾸욱 with 펜 in hand and 마디 위치 보기 off: the measure menu opens and no dot is left; 지적 추가 is filled in and writes only on 저장', async ({page}) => {
+  await F.setup(page, {rows:[]});
+  const dialog = await F.open(page); await ready(dialog);
+  await tool(dialog, '펜');
+  await expect(dialog.locator('[data-ink-measure-boxes]')).toHaveAttribute('aria-pressed', 'false');
+  const before = await annotations(page);
+  await press(dialog, 150, 88); // measure 2
+  const menu = holdMenu(page, '2마디'); await expect(menu).toBeVisible();
+  await expect(menu.getByRole('button', {name:/이 마디에 지적 추가/})).toBeVisible();
+  await expect(menu.getByRole('button', {name:/이 마디 음표 고치기 \(내 버전\)/})).toBeVisible();
+  for (const b of await menu.getByRole('button').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await annotations(page)).toBe(before); // no dot
+  await expect(dialog.locator('[data-ink-stroke], [data-stroke]')).toHaveCount(0);
+  await menu.getByRole('button', {name:/이 마디에 지적 추가/}).click();
+  const form = page.locator('#vz-pts-form'); await expect(form).toBeVisible();
+  await expect(form.locator('[name=from]')).toHaveValue('2'); await expect(form.locator('[name=to]')).toHaveValue('');
+  expect(await annotations(page)).toBe(before);
+  await form.locator('[name=text]').fill('2마디 숨'); await page.locator('button[form="vz-pts-form"]').click(); await expect(form).toHaveCount(0);
+  const points = await page.evaluate(() => window.VZ.db.scoreAnnotations.filter(r => r.kind === 'score-point'));
+  expect(points).toHaveLength(1); expect(points[0]).toMatchObject({text:'2마디 숨', measures:{from:2, to:2}, scoreId:F.SCORE});
+  expect(await strokes(page)).toBe(0);
+  // With 이동, the finger lifts over the menu: the next hold still works. 음표 고치기 from the menu opens the editor.
+  await tool(dialog, '이동');
+  await press(dialog, 60, 88, {liftOnMenu:true, id:71}); await expect(holdMenu(page, '1마디')).toBeVisible(); await shut(page);
+  await press(dialog, 240, 88, {id:72}); // measure 3
+  await holdMenu(page, '3마디').getByRole('button', {name:/음표 고치기/}).click();
+  await expect(page.getByRole('dialog', {name:'3마디 고치기'})).toBeVisible();
+});
+
+test('손으로 꾸욱 never leaves an erase or a selection behind; Apple Pencil held still writes; a moving finger writes and opens nothing; a second finger is a pinch', async ({page}) => {
+  await F.setup(page, {rows:[pen(1, [[140, 84], [160, 92]])]});
+  const dialog = await F.open(page); await ready(dialog);
+  // 지우개: the stroke under the held finger stays.
+  await tool(dialog, '지우개');
+  await press(dialog, 150, 88);
+  await expect(holdMenu(page, '2마디')).toBeVisible(); await shut(page); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  expect(await strokes(page)).toBe(1);
+  // 선택: no selection is left.
+  await tool(dialog, '선택');
+  await press(dialog, 60, 88);
+  await expect(holdMenu(page, '1마디')).toBeVisible(); await shut(page);
+  await expect(dialog.locator('[data-ink-selection-count]')).toBeHidden();
+  // 펜 with Apple Pencil: held still, it writes a dot like before — no menu.
+  await tool(dialog, '펜');
+  await press(dialog, 60, 300, {type:'pen'});
+  await expect.poll(() => strokes(page)).toBe(2); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // A hand right after the pencil (resting to write) never opens the menu: it writes as before.
+  await press(dialog, 100, 300, {id:63});
+  await expect.poll(() => strokes(page)).toBe(3); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // A finger that moves writes (펜만 필기 off) and opens nothing, however long it rests after.
+  await press(dialog, 60, 320, {moveBy:40, id:64});
+  await expect.poll(() => strokes(page)).toBe(4); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // Two fingers: a pinch, not a hold.
+  await tool(dialog, '이동');
+  await press(dialog, 150, 88, {second:true});
+  await page.waitForTimeout(200); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  expect(await strokes(page)).toBe(4);
+});
+
+test('손으로 꾸욱 without measure boxes: a small menu — 지적 추가 with the number typed, 마디 고르기…; it says why', async ({page}) => {
+  await F.setup(page, {rows:[], conversion:F.musicxml(F.SYSTEMS, {layout:false})});
+  const dialog = await F.open(page);
+  await page.waitForTimeout(800);
+  const before = await annotations(page);
+  await press(dialog, 150, 88);
+  const menu = holdMenu(page, '마디'); await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-hold-why]')).toHaveText('이 악보는 마디 위치를 아직 몰라서 번호를 직접 적어요.');
+  await expect(menu.getByRole('button')).toHaveText([/지적 추가 \(마디 번호 직접 입력\)/, /마디 고르기…/]);
+  await menu.getByRole('button', {name:/지적 추가/}).click();
+  const form = page.locator('#vz-pts-form'); await expect(form).toBeVisible(); await expect(form.locator('[name=from]')).toHaveValue('');
+  await page.getByRole('dialog', {name:'지적 추가'}).getByRole('button', {name:'돌아가기'}).click();
+  expect(await annotations(page)).toBe(before);
+  await press(dialog, 150, 88);
+  await holdMenu(page, '마디').getByRole('button', {name:/마디 고르기/}).click();
+  await expect(picker(page)).toBeVisible();
+});
+
+test('right-click (mouse) opens the same measure menu; a mouse held with 펜 still writes', async ({page}) => {
+  await F.setup(page, {rows:[]});
+  const dialog = await F.open(page); await ready(dialog);
+  await tool(dialog, '펜');
+  const r = await dialog.locator('[data-ink-box]').boundingBox();
+  await page.mouse.click(r.x + 150 / F.PW * r.width, r.y + 88 / F.PH * r.height, {button:'right'});
+  await expect(holdMenu(page, '2마디')).toBeVisible();
+  expect(await strokes(page)).toBe(0);
+  await shut(page); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  await page.mouse.move(r.x + 60 / F.PW * r.width, r.y + 300 / F.PH * r.height); await page.mouse.down(); await page.waitForTimeout(750); await page.mouse.up();
+  await expect.poll(() => strokes(page)).toBe(1); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+});

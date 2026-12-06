@@ -297,7 +297,9 @@ function attach(c) {
       act('here', () => playHere(from)); act('loop', () => startLoop(from, to)); act('cuts', () => setCuts(!on)); if (toPoint) act('point', toPoint);
     }});
   }
-  /** Press-and-hold menu of a measure box (마디 위치 보기 on). */
+  /** The menu of a measure: a finger held on it (any tool, app/score-ink.js → app/score-measures.js), a right-click, or
+   * the mouse held on a box with 마디 위치 보기 on. c.fix(hit) adds 이 마디 음표 고치기 (내 버전) when the converted notes
+   * have that measure. */
   async function measureMenu(hit, x, y) {
     try { await v.outside(); } catch {}
     if (!alive) return;
@@ -305,6 +307,7 @@ function attach(c) {
     const ord = ordOf.get(hit.index);
     if (ord == null) return;
     const name = S.label(seq, ord), ok = state.state === 'ok', known = ok && model.timeOf(ord) != null, stale = state.state === 'stale';
+    let fix = null; try { fix = c.fix?.(hit) || null; } catch { fix = null; }
     if (ok) audio()?.prepare?.(track()?.id);
     const body = '<p class="score-sync-menu-title">' + esc(name) + '</p>' + (ok
       ? (known ? '' : '<p class="small muted score-sync-menu-text">이 마디는 MR에서 위치를 알 수 없어요.</p>') +
@@ -313,15 +316,17 @@ function attach(c) {
       : '<p class="small muted score-sync-menu-text" data-sync-need>' + (stale ? AGAIN + '. ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + '</p>' +
         '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-open><i class="ph ph-hand-tap" aria-hidden="true"></i> ' + (stale ? '다시 맞추기' : 'MR과 맞추기') + '</button></div>') +
       (points ? '<div class="vz-choice-list">' + (points.at?.(seq[ord]) || []).map(p => '<button type="button" class="vz-choice" data-sync-point-edit="' + esc(p.id) + '"><i class="ph ph-pencil-simple" aria-hidden="true"></i> <span class="score-sync-point-text">' + esc(p.text) + '</span> <small class="muted">' + esc(p.label) + ' · 고치기</small></button>').join('') +
-        '<button type="button" class="vz-choice" data-sync-point><i class="ph ph-plus" aria-hidden="true"></i> 이 마디에 지적 추가</button></div>' : '');
+        '<button type="button" class="vz-choice" data-sync-point><i class="ph ph-plus" aria-hidden="true"></i> 이 마디에 지적 추가</button></div>' : '') +
+      (fix ? '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-fix><i class="ph ph-music-notes-simple" aria-hidden="true"></i> 이 마디 음표 고치기 (내 버전)</button></div>' : '');
     VZ.menu({title:name, label:name + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
       host.classList.add('score-sync-menu');
       const on = (what, fn) => { const b = host.querySelector('[data-sync-' + what + ']'); if (b) b.onclick = () => { close(); fn(); }; };
-      on('here', () => playHere(ord)); on('loop', () => startLoop(ord, ord)); on('open', () => openSheet()); on('point', () => points?.add(seq[ord]));
+      on('here', () => playHere(ord)); on('loop', () => startLoop(ord, ord)); on('open', () => openSheet()); on('point', () => points?.add(seq[ord])); on('fix', () => fix.run());
       host.querySelectorAll('[data-sync-point-edit]').forEach(b => { b.onclick = () => { close(); points?.edit?.(b.dataset.syncPointEdit); }; });
     }});
   }
-  // A held pointer that cannot draw (이동, or a finger with 펜만 필기) and has not moved: no existing gesture uses it.
+  // A held mouse that cannot draw (이동) and has not moved, on a box with 마디 위치 보기 on: no existing gesture uses it.
+  // A finger's hold is the viewer's (app/score-ink.js): it opens the menu whatever the tool, through holdMenu.
   // The same pointer lifted again without having moved, before the hold ran out: a tap — on a 표기 with a function
   // it opens that mark's menu. A page that scrolls under the pointer ends the hold but not a tap: the score also
   // scrolls by itself while it follows the MR.
@@ -332,7 +337,7 @@ function attach(c) {
     if (!alive || sheet || e.button > 0 || !v.canHold?.(e)) return;
     const hit = c.boxes() ? c.boxAt(e.clientX, e.clientY) : null;
     if (!hit && !rolePages.has(v.page())) return;
-    const mine = hold = {id:e.pointerId, x:e.clientX, y:e.clientY, at:Date.now(), timer:hit ? setTimeout(() => { if (hold !== mine) return; hold = null; if (alive && c.boxes() && v.canHold?.(e)) measureMenu(hit, mine.x, mine.y); }, HOLD_MS) : 0};
+    const mine = hold = {id:e.pointerId, x:e.clientX, y:e.clientY, at:Date.now(), timer:hit && e.pointerType !== 'touch' ? setTimeout(() => { if (hold !== mine) return; hold = null; if (alive && c.boxes() && v.canHold?.(e)) measureMenu(hit, mine.x, mine.y); }, HOLD_MS) : 0};
   };
   const move = e => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE) drop(); };
   const up = e => {
@@ -603,6 +608,8 @@ function attach(c) {
 
   return {
     refresh, menu, list, marked,
+    /** The menu of the measure box `hit` ({index}), at a screen point. False when the conversion does not list it. */
+    holdMenu(hit, x, y) { refresh(); if (!alive || !hit || ordOf.get(hit.index) == null) return false; measureMenu(hit, x, y); return true; },
     /** The measure (file index) sounding now on page n, or null. */
     now:n => now && seq[now.m]?.page === n ? seq[now.m].index : null,
     destroy() { alive = false; drop(); offTick?.(); offChange?.(); try { points?.destroy(); } catch {} try { audio()?.setPlan?.(null); } catch {} try { sheet?.close(); } catch {}
