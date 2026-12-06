@@ -913,7 +913,9 @@ VZ.openScoreInk=(songId,scoreId)=>{
   el.querySelector('[data-ink-vision-text-label]').hidden=!isText;el.querySelector('[data-ink-vision-text]').value=result.text||'';
   el.querySelector('[data-ink-vision-save]').hidden=!isText;el.querySelector('[data-ink-vision-replace]').hidden=result.mode!=='handwriting';el.querySelector('[data-ink-vision-delete]').hidden=result.mode!=='edit';el.querySelector('[data-ink-vision-point]').hidden=result.mode!=='handwriting'||!VZ.scorePoints?.editor;
   el.querySelector('.score-ink-vision-disclosure').textContent=result.mode==='notation'?'선택한 악보 영역만 NVIDIA AI로 보내 설명해요. 결과는 직접 확인해 주세요.':'선택한 필기만 OpenAI API로 보내 인식해요. 결과는 직접 확인해 주세요.';
-  el.querySelector('[data-ink-vision-cancel]').textContent='닫기';visionPanel(true);
+  el.querySelector('[data-ink-vision-cancel]').textContent='닫기';
+  try{window.VzipInkVision?.decorate(panel,result,{songId});}catch{} // 혹시 '롱톤'? · 내 단어장 (app/ink-vision.js)
+  visionPanel(true);
  }
  function cropNotation(rect){
   const x=Math.max(0,Math.min(rect.x,rect.x+rect.w)),y=Math.max(0,Math.min(rect.y,rect.y+rect.h));
@@ -923,7 +925,11 @@ VZ.openScoreInk=(songId,scoreId)=>{
   const scale=Math.min(3,1024/Math.max(src.w,src.h)),out=document.createElement('canvas');out.width=Math.max(1,Math.floor(src.w*scale));out.height=Math.max(1,Math.floor(src.h*scale));
   out.getContext('2d').drawImage(canvas,src.x,src.y,src.w,src.h,0,0,out.width,out.height);return out.toDataURL('image/jpeg',.86);
  }
+ /** The selection's place on the page (page fractions, a little around it): where a 텍스트 메모 from it goes. */
+ function inkRect(rows,pageAspect=aspect){const bounds=Ink.bounds(rows,pageAspect),pad=.03,x=Math.max(0,bounds.x-pad),y=Math.max(0,bounds.y-pad);return {x,y,w:Math.min(1-x,bounds.w+2*pad),h:Math.min(1-y,bounds.h+2*pad)};}
+ /* The picture recognition reads: app/ink-vision.js (black on white, writing ≥ 64 px high, PNG) when it is there. */
  function cropHandwriting(rows,pageAspect=aspect){
+  if(window.VzipInkVision)return window.VzipInkVision.crop(rows,pageAspect);
   const bounds=Ink.bounds(rows,pageAspect),pad=.03,x=Math.max(0,bounds.x-pad),y=Math.max(0,bounds.y-pad),w=Math.min(1-x,bounds.w+2*pad),h=Math.min(1-y,bounds.h+2*pad);
   if(w<.008||h<.008)throw Error('선택한 필기를 확인해 주세요.');
   const out=document.createElement('canvas'),scale=Math.min(1024/Math.max(w,h*pageAspect),1800);out.width=Math.max(64,Math.ceil(w*scale));out.height=Math.max(64,Math.ceil(h*pageAspect*scale));const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
@@ -934,15 +940,27 @@ VZ.openScoreInk=(songId,scoreId)=>{
  async function recognize(mode,rect,rows){
   if(visionBusy||!ready||busy||pending||performance){say('악보 준비나 저장이 끝난 뒤 다시 시도해 주세요.',true);return;}
   const bound=binding.pdfHash,atPage=pageNo,chosen=rows?.map(s=>({...s}));
-  if(mode==='handwriting'&&!await VZ.confirm('선택 영역 인식','선택한 손글씨 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.',{ok:'인식하기'}))return;
+  // 손글씨: each separate memo is its own picture (app/ink-vision.js), sent with words that help to read it.
+  const H=mode==='handwriting'?window.VzipInkVision:null;let parts=null,prep=null;
+  if(H){
+   visionBusy=true;
+   try{current();parts=H.pieces(chosen,aspect);say('필기 그림을 준비하고 있어요.');prep=await H.prepare({songId,score,measures:pointMeasures(chosen,atPage)});}
+   catch(e){say('인식하지 못했어요: '+e.message,true);return;}
+   finally{visionBusy=false;}
+   if(closed||pageNo!==atPage)return;
+  }
+  if(mode==='handwriting'&&!await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics}):'선택한 손글씨 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.',{ok:'인식하기'})){if(H)say('인식을 취소했어요. 보낸 것은 없어요.');return;}
   visionBusy=true;visionController=new AbortController();saveState('인식 중…','pending');say('선택한 영역을 인식하고 있어요.');
   try{
-   current();const image=mode==='notation'?cropNotation(rect):cropHandwriting(chosen).image;
-   if(image.length>600000)throw Error('선택 영역이 너무 커요. 조금 작게 선택해 주세요.');
-   const result=await window.VzipR2.scoreVision(mode,image,visionController.signal);
+   current();
+   let result;
+   if(H){result={...await H.recognize(parts,{hints:prep.hints,signal:visionController.signal}),near:prep.near};}
+   else{const image=mode==='notation'?cropNotation(rect):cropHandwriting(chosen).image;
+    if(image.length>600000)throw Error('선택 영역이 너무 커요. 조금 작게 선택해 주세요.');
+    result=await window.VzipR2.scoreVision(mode,image,visionController.signal);}
    current();if(closed||binding.pdfHash!==bound||pageNo!==atPage)return;
    if(mode==='handwriting'&&!chosen.every(s=>store.list(binding,atPage).some(r=>r.id===s.id&&Ink.same(r,s))))throw Error('인식하는 동안 원래 필기가 바뀌었어요. 다시 선택해 주세요.');
-   showVisionResult({mode,...result,page:atPage,rect:mode==='notation'?rect:cropHandwriting(chosen).rect,rows:chosen});
+   showVisionResult({mode,...result,page:atPage,rect:mode==='notation'?rect:H?inkRect(chosen):cropHandwriting(chosen).rect,rows:chosen});
    say(mode==='notation'?'표기 설명을 확인해 주세요.':'변환 결과를 확인하고 수정해 주세요.');
   }catch(e){if(e.name!=='AbortError')say('인식하지 못했어요: '+e.message,true);}
   finally{visionBusy=false;visionController=null;if(!closed)saveState('이 기기에 저장됨','local');}
@@ -954,9 +972,11 @@ VZ.openScoreInk=(songId,scoreId)=>{
   const hits=page===pageNo&&rows?.length?measures?.measuresIn?.(Ink.bounds(rows,aspect))||[]:[],n=hits.flatMap(h=>[parseInt(h.number,10),parseInt(h.last??h.number,10)]).filter(Number.isFinite);
   return n.length?{from:Math.min(...n),to:Math.max(...n)}:{from:'',to:''};
  }
- async function openPoint(rows,page,text,note,{at=pointMeasures(rows,page),fromMark}={}){
+ async function openPoint(rows,page,text,note,{at=pointMeasures(rows,page),fromMark,recognized}={}){
   const bound=binding?.pdfHash;await outside();if(closed)return;
   VZ.scorePoints.editor(songId,{...at,scoreId:score.id,text,note,ink:rows.length>0,...(fromMark?{fromMark}:{})},(row,choice)=>{
+   // The words the person corrected in a recognised text go into 내 단어장 (app/ink-vision.js), on this 저장 only.
+   if(typeof recognized==='string'&&typeof row?.text==='string')window.VzipInkVision?.learn(recognized,row.text);
    if(!choice?.removeInk)return;
    try{
     if(closed||binding?.pdfHash!==bound)throw Error('악보가 바뀌었어요.');
@@ -1018,24 +1038,36 @@ VZ.openScoreInk=(songId,scoreId)=>{
   if(closed)return;
   const names=named.length?window.VzipScorePointsModel.markNames(named.map(m=>m.text)):'';
   if(!rows.length){await openPoint([],page,names,'',{at:spanOf(named.map(m=>m.measures)),fromMark:named.length===1?named[0].fromMark:undefined});return;}
-  let text='',note='';
+  let text='',note='',parts=null,prep=null;
+  // The pictures (one per separate memo) and the words sent with them are ready before the question says what goes.
+  const H=window.VzipInkVision,online=visionAvailable&&navigator.onLine!==false;
+  if(H&&online){
+   visionBusy=true;
+   try{current();parts=H.pieces(rows,aspect);prep=await H.prepare({songId,score,measures:pointMeasures(rows,page)});}
+   catch(e){parts=null;note='손글씨 그림을 만들지 못했어요 ('+e.message+'). 직접 적어 주세요.';}
+   finally{visionBusy=false;}
+   if(closed)return;
+  }
   // The same question as 텍스트로 변환 (recognize) before anything is sent; 취소 opens the form to write by hand.
-  const send=visionAvailable&&navigator.onLine!==false&&await VZ.confirm('선택 영역 인식','선택한 손글씨 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.'+(marks.length?' 악보 표기는 보내지 않아요.':''),{ok:'인식하기'});
+  const send=online&&(!H||!!parts)&&await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics,marks:marks.length>0}):'선택한 손글씨 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.'+(marks.length?' 악보 표기는 보내지 않아요.':''),{ok:'인식하기'});
   if(closed)return;
   if(send){
    visionBusy=true;visionController=new AbortController();button.dataset.busy='';saveState('인식 중…','pending');say('선택한 손글씨를 글자로 바꾸고 있어요.');paint();
    try{
-    current();const image=cropHandwriting(rows).image;if(image.length>600000)throw Error('선택 영역이 너무 커요.');
-    const result=await window.VzipR2.scoreVision('handwriting',image,visionController.signal);
-    text=String(result?.text||'').trim();
+    current();let result;
+    if(H)result=await H.recognize(parts,{hints:prep.hints,signal:visionController.signal});
+    else{const image=cropHandwriting(rows).image;if(image.length>600000)throw Error('선택 영역이 너무 커요.');result=await window.VzipR2.scoreVision('handwriting',image,visionController.signal);}
+    // Separate memos are one line each in the result; a 지적 is one line, so they are joined with commas.
+    text=String(result?.text||'').split('\n').map(t=>t.trim()).filter(Boolean).join(', ');
     note=text?(result.confidence==='low'?'손글씨 인식이 불확실해요. 글자를 확인하고 고쳐 주세요.':'손글씨를 글자로 바꿨어요. 맞는지 확인해 주세요.'):'손글씨에서 글자를 찾지 못했어요. 직접 적어 주세요.';
+    if(result?.failed)note+=' 필기 그림 '+parts.length+'장 중 '+result.failed+'장은 인식하지 못했어요.';
    }catch(e){if(e.name==='AbortError'||closed)return;note='손글씨를 인식하지 못했어요 ('+e.message+'). 직접 적어 주세요.';}
    finally{visionBusy=false;visionController=null;delete button.dataset.busy;if(!closed){saveState('이 기기에 저장됨','local');say('지적 내용을 확인해 주세요.');paint();}}
   }
   else if(visionAvailable&&navigator.onLine===false)note='인터넷에 연결되지 않아 글자 인식은 건너뛰었어요. 직접 적어 주세요.';
   if(closed)return;
-  const where=pointMeasures(rows,page);
-  await openPoint(rows,page,[text,names].filter(Boolean).join(', '),note,named.length?{at:spanOf([where.from===''?null:where,...named.map(m=>m.measures)])}:{});
+  const where=pointMeasures(rows,page),prefilled=[text,names].filter(Boolean).join(', ');
+  await openPoint(rows,page,prefilled,note,{...(named.length?{at:spanOf([where.from===''?null:where,...named.map(m=>m.measures)])}:{}),...(text?{recognized:prefilled}:{})});
  }
  function invalidateExport(){
   if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=null;exportStamp='';
@@ -1870,15 +1902,15 @@ VZ.openScoreInk=(songId,scoreId)=>{
   el.querySelector('[data-ink-vision-save]').onclick=()=>{
    const result=el.querySelector('[data-ink-vision-result]')._result,text=el.querySelector('[data-ink-vision-text]').value.trim();
    if(!text){say('저장할 글자를 입력해 주세요.',true);return;}if(!result||result.page!==pageNo||!ready){say('원래 페이지에서 다시 확인해 주세요.',true);return;}
-   try{const note={id:result.id||VZ.uid(),page:pageNo,text:text.slice(0,1200),x:Math.max(0,Math.min(.92,result.rect.x)),y:Math.max(0,Math.min(.95,result.rect.y))};saveNotes([...notes.filter(n=>n.id!==note.id),note]);visionPanel(false);}catch(e){say('텍스트 메모를 저장하지 못했어요: '+e.message,true);}
+   try{const note={id:result.id||VZ.uid(),page:pageNo,text:text.slice(0,1200),x:Math.max(0,Math.min(.92,result.rect.x)),y:Math.max(0,Math.min(.95,result.rect.y))};saveNotes([...notes.filter(n=>n.id!==note.id),note]);if(result.mode==='handwriting')window.VzipInkVision?.learn(String(result.text||''),text);visionPanel(false);}catch(e){say('텍스트 메모를 저장하지 못했어요: '+e.message,true);}
   };
   el.querySelector('[data-ink-vision-replace]').onclick=()=>{
    const result=el.querySelector('[data-ink-vision-result]')._result,text=el.querySelector('[data-ink-vision-text]').value.trim();
    if(!text||result?.page!==pageNo||!ready||pending||!result?.rows?.length){say('변환 결과와 원래 필기를 확인해 주세요.',true);return;}
-   try{current();if(!result.rows.every(s=>store.list(binding,pageNo).some(r=>r.id===s.id&&Ink.same(r,s))))throw Error('원래 필기가 바뀌었어요. 다시 선택해 주세요.');const note={id:VZ.uid(),page:pageNo,text:text.slice(0,1200),x:Math.max(0,Math.min(.92,result.rect.x)),y:Math.max(0,Math.min(.95,result.rect.y))};saveNotes([...notes,note]);apply({add:[],remove:result.rows});visionPanel(false);clearSelection();}catch(e){say('필기 대체를 완료하지 못했어요: '+e.message,true);}
+   try{current();if(!result.rows.every(s=>store.list(binding,pageNo).some(r=>r.id===s.id&&Ink.same(r,s))))throw Error('원래 필기가 바뀌었어요. 다시 선택해 주세요.');const note={id:VZ.uid(),page:pageNo,text:text.slice(0,1200),x:Math.max(0,Math.min(.92,result.rect.x)),y:Math.max(0,Math.min(.95,result.rect.y))};saveNotes([...notes,note]);apply({add:[],remove:result.rows});window.VzipInkVision?.learn(String(result.text||''),text);visionPanel(false);clearSelection();}catch(e){say('필기 대체를 완료하지 못했어요: '+e.message,true);}
   };
   el.querySelector('[data-ink-to-point]').onclick=toPoint;
-  el.querySelector('[data-ink-vision-point]').onclick=()=>{const result=el.querySelector('[data-ink-vision-result]')._result;if(result?.mode!=='handwriting'||!VZ.scorePoints?.editor)return;visionPanel(false);openPoint(result.rows||[],result.page,el.querySelector('[data-ink-vision-text]').value.trim(),'');};
+  el.querySelector('[data-ink-vision-point]').onclick=()=>{const result=el.querySelector('[data-ink-vision-result]')._result;if(result?.mode!=='handwriting'||!VZ.scorePoints?.editor)return;visionPanel(false);openPoint(result.rows||[],result.page,el.querySelector('[data-ink-vision-text]').value.trim(),'',{recognized:String(result.text||'')});};
   el.querySelector('[data-ink-recognize]').onclick=()=>{if(selection?.rows.length)recognize('handwriting',null,selection.rows);};
   el.querySelector('[data-ink-explain-selection]').onclick=()=>{if(scoreRect)recognize('notation',scoreRect);};
   el.querySelector('[data-ink-notation]').onclick=()=>{if(tool==='notation'){el.querySelector('[data-ink-tool="pan"]').click();say('악보 표기 AI 분석을 껐어요.');return;}memoEnd();selectionEnd(false);clearSelection();clearScoreRect();finishStroke();resetGestures();markerStart=null;markerDrag=null;markerPalette(false);el.querySelector('[data-ink-marker-mode]').setAttribute('aria-pressed','false');tool='notation';svg.dataset.tool=tool;stage.dataset.notation='true';el.querySelectorAll('[data-ink-tool]').forEach(b=>b.setAttribute('aria-pressed','false'));el.querySelector('[data-ink-notation]').setAttribute('aria-pressed','true');syncQuick();say('궁금한 표기를 손가락으로 사각형으로 둘러 주세요.');};
