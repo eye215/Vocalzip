@@ -139,7 +139,8 @@ VZ.rowsRecompose = () => {
   db = read();
   writing = true;
   try { window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'cloud-merge'}})); } finally { writing = false; }
-  VZ.softRender();
+  // Before the first screen is drawn, the screens are not all registered yet (app.js draws the first one with this record).
+  if (shown) VZ.softRender();
 };
 /** 저장 실패 안내 (2026-11-25: "저장하지 못했어요" kept coming back on 내 곡 with no way to tell why). Says which of the
  * two it is — this device's app storage is full (with how much the app keeps here and its largest part), or the change
