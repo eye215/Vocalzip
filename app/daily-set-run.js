@@ -22,10 +22,13 @@
  * (folded to the note's octave where the reading folds) and a mic pill; above it 이렇게 불러요 with the syllable big
  * and the note to sing. Their result screens show the line again (결과 다시 보기) with "여기를 고쳐 봐요" — held in
  * memory on this screen only, never in a result, its measures or anything saved.
+ * 곡 맞춤 (app/song-fit-model.js, 2026-12-06): a step made from a song carries `fit`; VzipSongFit.apply makes the exercise
+ * to it once the comfortable range is known (사이렌 fitRange · 지속음 fixed/labels · 스케일 fitScale · 호흡 outs · 리듬
+ * fitRhythm) and says why in a green line. Its measures are the song's (fit.tag 'song'): no 기준 통과 word on them.
  * Nothing here is analysed later or uploaded: the mic is only read live on this screen, and no audio is kept. */
 (()=>{
 'use strict';
-const V=window.VZ,D=window.VzipDailySet,L=window.VzipLevels,M=window.VzipDailyMeasure;
+const V=window.VZ,D=window.VzipDailySet,L=window.VzipLevels,M=window.VzipDailyMeasure,SF=window.VzipSongFit||null;
 if(!V||!D||typeof document==='undefined')return;
 const esc=V.esc;
 const hz=midi=>440*2**((midi-69)/12);
@@ -247,7 +250,7 @@ const ENGINES={
     const paint=(cents,hint='',m=null)=>{
       text(r.q('[data-run-note]'),D.noteName(notes[i]));text(r.q('[data-run-of]'),(i+1)+' / '+notes.length);text(r.q('[data-run-syllable]'),sungAs(D.syllableOf(e,i)));
       lane(m);
-      if(phase==='listen'){r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+D.noteName(notes[i])+(e.vowels?' · “'+D.syllableOf(e,i)+'”':''));return;}
+      if(phase==='listen'){r.word('들어 보세요','wait');r.sub((i+1)+' / '+notes.length+' · '+(e.labels?.[i]||D.noteName(notes[i]))+(e.vowels?' · “'+D.syllableOf(e,i)+'”':''));return;}
       if(phase==='cheer'){r.word(r.mic?'좋아요!':'다음 음으로 가요','exact');return;}
       if(!r.mic){r.word('“'+(D.syllableOf?.(e,i)||e.syllable)+'” 이어요','go');r.sub((i+1)+' / '+notes.length+' · '+Math.max(0,Math.ceil(left))+'초 · 마이크 없이 타이머로 해요');return;}
       const w=D.word(cents,tol);r.word(w.text,w.key);
@@ -352,7 +355,8 @@ function resultHtml({big='',unit='',lines=[],note='',close=null}){
   return '<div class="dset-result" data-run-result'+(close?' data-verdict="'+esc(close.key)+'"':'')+'><strong class="dset-result-big" data-result-big>'+esc(big)+(unit?'<small>'+esc(unit)+'</small>':'')+'</strong>'+
     (close?'<p class="dset-result-close" data-result-close="'+esc(close.key)+'"><span data-close-line>'+esc(close.line)+'</span>'+(close.bestLine?'<small data-close-best>'+esc(close.bestLine)+'</small>':'')+'</p>':'')+
     (lines.length?'<ul class="dset-result-lines" data-result-lines>'+lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>':'')+
-    (note?'<p class="dset-rule" data-result-note>'+esc(note)+'</p>':'')+'</div>';
+    (note?'<p class="dset-rule" data-result-note>'+esc(note)+'</p>':'')+
+    (songStep?'<p class="dset-rule dset-song-rule" data-result-song>곡 기준으로 쟀어요 · 기본기 단계에는 세지 않아요</p>':'')+'</div>';
 }
 /** The 기본기 area as it is now (its step and the next criterion), or null. */
 const areaNow=id=>{try{return L?.skill?.(V.db,id,{today:V.today()})||null;}catch{return null;}};
@@ -363,14 +367,17 @@ function nextNeed(id,field){
 }
 /** 기준 통과! · 거의 다 왔어요 · 조금 더 (VzipLevels.closeness, its word from VzipLevels.stepWord): the measures just
  * made (not saved yet) against the next step of `area`, or null when none of them is of that step's kind. */
+/** The step in hand changed by its song (fit.tag 'song'): its measures are not 기본기 단계's, so no verdict is said. */
+let songStep=false;
 function verdict(area,measures){
+  if(songStep)return null;
   try{const v=L?.closeness?.(V.db,area,{today:V.today()},measures||[]);return v&&v.fresh?v:null;}catch(error){console.error(error);return null;}
 }
 const VERDICT_TONE={pass:'exact',near:'hold',more:'go'};
 /** The word first: the big line of the result screen. */
 const sayVerdict=(r,v)=>r.word(v.word,VERDICT_TONE[v.key]||'go');
 const secText=n=>(Math.round(n*10)/10).toFixed(1);
-const stepNote=area=>'기준을 서로 다른 '+(L?.RULES?.days||2)+'일에 채우면 '+area+' 단계가 올라가요.';
+const stepNote=area=>songStep?'':'기준을 서로 다른 '+(L?.RULES?.days||2)+'일에 채우면 '+area+' 단계가 올라가요.';
 
 Object.assign(ENGINES,{
   /* 호흡 · “스~” 길게: a stopwatch the person drives, and the mic listens when it is allowed (owner, 2026-11-30: "측정은
@@ -477,7 +484,10 @@ Object.assign(ENGINES,{
    * the rounds follow the 리듬 step reached (M.rhythmPlan). The sounds are scheduled on the sound context, the level
    * frames come from the mic context: both are read at the same moment when a round starts. */
   rhythm(r){
-    const plan=M?M.rhythmPlan(areaNow('rhythm')?.step||0):[{level:1,bpm:80}],out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    // 곡 리듬 (e.fitRhythm, app/song-fit-model.js rhythmRounds): the rounds of the plan on the song's measures; the listen
+    // bar plays the measure's melody on the piano (or the “타” as before: 들을 소리), the say-back stays “타”.
+    const fr=r.e.fitRhythm&&M&&SF?r.e.fitRhythm:null;let listen=fr?(r.ctx.listen?.()==='ta'?'ta':'piano'):'ta',piano=null;
+    const plan=fr?fr.rounds.map(x=>({level:x.level,bpm:x.bpm,...(x.song?{patterns:x.patterns}:{})})):M?M.rhythmPlan(areaNow('rhythm')?.step||0):[{level:1,bpm:80}],out=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
     // 잘 맞췄어요 means what the next 리듬 step asks (nextNeed, as the result screen's 다음 단계 line): 1·2단계 0.12 / 0.09초
     // and 70 % of the “타”; 80 ms · 80 % when no step is ahead or 기본기 is not loaded.
     const need={value:nextNeed('rhythm','value')?.max??80,hit:nextNeed('rhythm','hit')?.min??80},good=x=>x.value!=null&&x.value<=need.value&&x.hit>=need.hit;
@@ -486,9 +496,13 @@ Object.assign(ENGINES,{
     const pos=()=>mic()?r.mic.ctx.currentTime-t0:clock;
     const grid=b=>{
       const g=r.q('[data-run-grid]');if(!g)return;
-      const p=b&&b.pair>=0?M.PATTERNS[tl.level][b.pair%M.PATTERNS[tl.level].length]:[];
+      const pats=tl.patterns||M.PATTERNS[tl.level],p=b&&b.pair>=0?pats[b.pair%pats.length]:[];
       g.querySelectorAll('.dset-note').forEach(n=>n.remove());
       for(const x of p){const n=document.createElement('i');n.className='dset-note';n.style.left=(x/4*100)+'%';n.dataset.at=String(x);g.append(n);}
+      // The song measure of this pair: its number and its lyric under the grid.
+      const round=fr?.rounds[k],m=round?.song&&b&&b.pair>=0?round.measures[b.pair%round.measures.length]:null,ly=r.q('[data-run-lyrics]');
+      if(ly)ly.innerHTML=m?m.lyrics.map(l=>'<span style="left:'+(l.at/4*100)+'%">'+esc(l.text)+'</span>').join(''):'';
+      text(r.q('[data-run-measure]'),m?m.no+'마디':'');
     };
     const paint=()=>{
       setDots(r,k,out.length);
@@ -507,9 +521,15 @@ Object.assign(ENGINES,{
       tl=timeline(plan[k]);frames=[];clock=0;pair=-2;told=-1;feedback=null;phase='round';
       const T=r.tones,lead=.15;
       if(mic()){r.mic.frames();t0=r.mic.ctx.currentTime+lead;}
-      if(T){const base=T.ctx.currentTime+lead;
+      if(T){const base=T.ctx.currentTime+lead,round=fr?.rounds[k];
         for(const c of tl.clicks)T.at(base+c.t,c.accent?1760:1320,.03,c.soft?.05:c.accent?.2:.12,'square');
-        for(const t of tl.tas)T.at(base+t,392,.09,.24,'triangle');}
+        piano?.stop();piano=null;
+        if(round?.song&&listen==='piano'){
+          // The measure's melody (기준음 소리: the piano, or 맑은 소리 — the sine — when that is chosen).
+          const notes=SF.listenNotes(round,tl);
+          if(PIANO?.usePiano())piano=PIANO.schedule(T.ctx,notes,{at:lead,level:.2});else for(const n of notes)T.play(n.midi,lead+n.t,n.dur,.16,true);
+        }
+        else for(const t of tl.tas)T.at(base+t,392,.09,.24,'triangle');}
       r.say(r.e.text);paint();
     };
     /** After each say-it-back bar: how the “타” of the bars so far landed, as a word. */
@@ -539,10 +559,21 @@ Object.assign(ENGINES,{
         note:[methodNote(),stepNote('리듬')].filter(Boolean).join(' ')}));
     };
     const result=()=>{const ms=mic()?M.rhythmMeasures(out):[];return {mode:'rhythm',...(mic()?{}:{timer:true}),parts:out.length,...(ms.length?{measures:ms}:{})};};
+    const listenHtml=()=>fr&&fr.rounds.some(x=>x.song)?'<div class="dset-listen" role="group" aria-label="들을 소리" data-run-listen><span>들을 소리</span>'+
+      [['piano','피아노 멜로디'],['ta','“타” 소리만']].map(([k,t])=>'<button type="button" class="dset-chip" data-listen="'+k+'" aria-pressed="'+(listen===k)+'">'+t+'</button>').join('')+'</div>':'';
     return {fast:true,say:()=>r.e.text,
       stage:()=>'<div class="dset-rhythm"><p class="dset-rhythm-bar" data-run-bar>준비</p><div class="dset-grid" data-run-grid aria-hidden="true">'+
         [0,1,2,3].map(b=>'<b class="dset-beatline" style="left:'+(b*25)+'%"></b>').join('')+'<span class="dset-head" data-run-head></span></div>'+
-        '<p class="dset-rule">이어폰을 끼면 더 정확해요 · 처음 네 번은 듣기만 해요</p></div>'+dots(plan.length,0,0),
+        (fr?'<div class="dset-lyrics" data-run-lyrics aria-hidden="true"></div><p class="dset-rule dset-song-measure" data-run-song-measure><b data-run-measure></b> 곡에서 고른 마디 · '+(fr.version==='mine'?'내 버전':'악보 원본')+'</p>':'')+
+        listenHtml()+'<p class="dset-rule">이어폰을 끼면 더 정확해요 · 처음 네 번은 듣기만 해요</p></div>'+dots(plan.length,0,0),
+      bind(){
+        r.host.querySelectorAll('[data-listen]').forEach(b=>b.onclick=()=>{
+          // Remembered on a tap only (the practice-basis row); a round already playing keeps its sound.
+          listen=b.dataset.listen;r.host.querySelectorAll('[data-listen]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+          r.ctx.saveListen?.(listen);
+        });
+      },
+      pause(){piano?.stop();piano=null;},cancel(){piano?.stop();piano=null;},
       micWhy:'“타”가 박자에 맞는지 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){r.word('준비되면 시작해요','wait');r.sub(plan.length+'라운드 · '+plan.map(x=>M?.LEVEL_WORDS?.[x.level]||'').join(' → ')+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 해요':''));},
       start(){k=0;out.length=0;startRound();},resume(){startRound();},
@@ -567,15 +598,16 @@ Object.assign(ENGINES,{
    * counts in). The key rises a semitone a round; it stops at the first top note not held comfortably above the
    * comfortable range (M.scaleGoOn) or on 여기까지 할게요. The voice is drawn folded to the note's octave. */
   scale(r){
-    const e=r.e,kind=M?M.scaleKind(areaNow('pitch')?.step||0):'scale5',keys=M?M.scaleKeys(kind,r.comfort):[],out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
-    const pat=M?.SCALE_PATTERNS?.[kind]||{offsets:[0,2,4,5,7,5,4,2,0],top:4,words:'5음 스케일'},beat=M?.SCALE?.beat||.6,COUNT=2,REVIEW=1.5;
+    // 곡 맞춤 (e.fitScale): the song's key with its leap, the same key each round (VzipSongFit.scaleFor placed it).
+    const e=r.e,fs=e.fitScale&&SF?e.fitScale:null,kind=M?M.scaleKind(areaNow('pitch')?.step||0):'scale5',keys=fs?fs.keys.slice():M?M.scaleKeys(kind,r.comfort):[],out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
+    const pat=fs?{offsets:fs.offsets,top:fs.top,words:fs.words}:M?.SCALE_PATTERNS?.[kind]||{offsets:[0,2,4,5,7,5,4,2,0],top:4,words:'5음 스케일'},beat=M?.SCALE?.beat||.6,COUNT=2,REVIEW=1.5;
     let k=0,phase='listen',left=0,plan=[],samples=[],t0=0,clock=0,stopped=false,lt=0;
     const total=()=>plan.length?plan.at(-1).at+plan.at(-1).dur:0;
     const now=()=>mic()?r.mic.ctx.currentTime-t0:clock;
     const keyName=()=>D.noteName(keys[k]);
-    const rowsOf=()=>PL&&keys.length?PL.rowsFor(keys[k],keys[k]+pat.offsets[pat.top]+2,{key:keys[k],targets:plan.map(n=>n.midi)}):[];
+    const rowsOf=()=>PL&&keys.length?PL.rowsFor(keys[k]+Math.min(0,...pat.offsets),keys[k]+pat.offsets[pat.top]+2,{key:keys[k],targets:plan.map(n=>n.midi)}):[];
     const bars=(marks=null)=>plan.map((n,j)=>({midi:n.midi,from:n.at,to:n.at+n.dur,kind:'target',state:marks?(marks[j]?.ok?'done':'miss'):lt>=n.at+n.dur?'done':''}));
-    const setPlan=()=>{plan=M?M.scalePlan(kind,keys[k]):pat.offsets.map((o,i)=>({at:i*beat,dur:beat,midi:keys[k]+o,top:i===pat.top}));r.lane?.clear().set({rows:rowsOf(),targets:bars()});};
+    const setPlan=()=>{plan=fs?SF.scalePlan(fs,keys[k],{beat,top:M?.SCALE?.top||2.8}):M?M.scalePlan(kind,keys[k]):pat.offsets.map((o,i)=>({at:i*beat,dur:beat,midi:keys[k]+o,top:i===pat.top}));r.lane?.clear().set({rows:rowsOf(),targets:bars()});};
     const playPlan=()=>{for(const n of plan)r.tone(n.midi,.05+n.at,n.dur*.92);};
     const at=t=>plan.findIndex(n=>t>=n.at&&t<n.at+n.dur);
     const startRound=()=>{setPlan();samples=[];clock=0;phase='listen';left=total()+.4;lt=-(left+COUNT*beat);playPlan();r.say(e.text);paint(null);};
@@ -621,7 +653,7 @@ Object.assign(ENGINES,{
     const result=()=>{const ms=mic()?M.scaleMeasures(out,kind):[];return {mode:'scale',...(mic()?{}:{timer:true}),parts:out.length,kind,...(ms.length?{measures:ms}:{})};};
     return {fast:true,say:()=>e.text,
       head:()=>singHead({syllable:sungAs(e.syllable),note:esc((keys.length?D.noteName(keys[0]):'')+' 조'),of:'1 / '+keys.length}),
-      stage:()=>'<div class="dset-pitch"><div data-run-lane></div><p class="dset-rule">한 조마다 반음씩 올라가요 · 맨 위 음이 힘들면 거기서 멈춰요</p></div>',
+      stage:()=>'<div class="dset-pitch"><div data-run-lane></div><p class="dset-rule">'+(fs?'곡의 조로 '+keys.length+'번 해요':'한 조마다 반음씩 올라가요')+' · 맨 위 음이 힘들면 거기서 멈춰요</p></div>',
       micWhy:'스케일의 음 높이를 재려고 소리를 들어요. 이 화면에서만 듣고, 녹음하거나 저장하지 않아요.',
       ready(){setPlan();r.word('준비되면 시작해요','wait');r.sub(pat.words+' · 최대 '+keys.length+'개 조 · 한 조에 '+Math.round(total()*2+2)+'초쯤'+(['denied','off'].includes(r.ctx.mic())?' · 마이크 없이 해요':''));},
       bind(){
@@ -655,7 +687,7 @@ Object.assign(ENGINES,{
   siren(r){
     const e=r.e,tries=e.tries||M?.SIREN?.tries||3,hold=e.hold||M?.SIREN?.hold||10,c=r.comfort||{low:52,high:64},out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
     // The width grows with 소리 길's step (D.adapt → e.span); D.sirenNotes places it around the comfortable range.
-    const {low:lowNote,high:highNote}=D.sirenNotes?D.sirenNotes(c,e.span):{low:Math.min(c.high-7,c.low+1),high:Math.max(Math.min(c.high-7,c.low+1)+7,c.high-1)},WAIT=6,REVIEW=1.8,END=M?.SIREN?.end||.8;
+    const {low:lowNote,high:highNote}=e.fitRange?e.fitRange:D.sirenNotes?D.sirenNotes(c,e.span):{low:Math.min(c.high-7,c.low+1),high:Math.max(Math.min(c.high-7,c.low+1)+7,c.high-1)},WAIT=6,REVIEW=1.8,END=M?.SIREN?.end||.8;
     let k=0,phase='listen',left=0,samples=[],v0=null,wait=0,clock=0,quiet=0,lo=null,hi=null,lt=0;
     const rows=PL?PL.rowsFor(lowNote-2,highNote+2,{targets:[lowNote,highNote]}):[];
     const guide=[{kind:'glide',points:[{t:0,m:lowNote},{t:hold*.45,m:highNote},{t:hold*.9,m:lowNote}]},{kind:'row',midi:lowNote},{kind:'row',midi:highNote}];
@@ -1153,6 +1185,10 @@ function mount(host,ctx){
   // The exercise as it is done at the step reached (“멈” 롱톤 8초 · 높은 음, 비브라토 “오~”).
   if(r.e&&D.adapt)r.e=D.adapt(r.e,area=>areaNow(area)?.step||0,areaNow);
   r.comfort=needsRange?ctx.comfort():null;
+  // 곡 맞춤 (st.fit): the exercise made to the song — again once the comfortable range is known (build()).
+  const plainE=r.e;songStep=!!(st.fit&&st.fit.tag==='song');
+  const fitE=()=>{if(plainE&&st.fit&&SF)r.e=SF.apply(plainE,st.fit,{comfort:r.comfort,step:areaNow('rhythm')?.step||0});};
+  const fitWhy=()=>r.e?.fitNote||st.fit?.why||'';
   r.say=value=>text(r.q('[data-run-say]'),value);
   r.word=(value,key)=>{const el=r.q('[data-run-word]');if(el){text(el,value);el.dataset.tone=key||'';}};
   r.sub=value=>text(r.q('[data-run-sub]'),value);
@@ -1219,7 +1255,7 @@ function mount(host,ctx){
   // Before the comfortable range is known a note exercise only says what it is; the range is asked at 시작하기.
   // Its line is the exercise as it is done at the step reached (r.e: 음 따라 부르기 3초 under 음정 2단계), not the catalogue's.
   const waiting=()=>({say:()=>r.e.text,stage:()=>'',ready(){r.word('준비되면 시작해요','wait');r.sub('처음 한 번만, 편한 음 높이를 물어봐요');},result:()=>({})});
-  const build=()=>{r.engine=needsRange&&!r.comfort?waiting():ENGINES[mode](r);};
+  const build=()=>{fitE();r.engine=needsRange&&!r.comfort?waiting():ENGINES[mode](r);const f=r.q('[data-run-fit] span');if(f)text(f,fitWhy());};
   const html=()=>'<header class="dset-top"><button type="button" class="dset-x" data-run-exit aria-label="나가기 · 오늘 안에 이어서 할 수 있어요"><i class="ph ph-x" aria-hidden="true"></i></button>'+
     '<ol class="dset-bar" aria-hidden="true">'+tl.map(x=>'<li class="is-'+x.state+'"></li>').join('')+'</ol><span class="dset-count"><span data-run-count-all>'+(s.index+1)+' / '+s.steps.length+'</span></span></header>'+
     (last?'<p class="dset-last" data-run-last'+(lastSkipped?' data-skipped':'')+'><i class="ph ph-'+(lastSkipped?'skip-forward':'check')+'" aria-hidden="true"></i>'+esc(last)+'</p>':'')+
@@ -1230,6 +1266,8 @@ function mount(host,ctx){
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
     // Made to the person's record or step (D.adapt: “스~” 길이 · 사이렌 폭): one green line that says so.
     (r.e?.adaptNote?'<p class="dset-adapt" data-run-adapt><i class="ph ph-sliders-horizontal" aria-hidden="true"></i>'+esc(r.e.adaptNote)+'</p>':'')+
+    // 곡 맞춤: why this exercise is like this today (the song's range, key, long notes, measures …).
+    (fitWhy()?'<p class="dset-adapt dset-fit" data-run-fit><i class="ph ph-music-notes" aria-hidden="true"></i><b>왜</b> <span>'+esc(fitWhy())+'</span></p>':'')+
     (task?'<p class="dset-task-why" data-run-task="'+esc(task.key)+'">'+esc(task.why)+'</p>':'')+
     // Why this song is in the set (곡에 적용하기 · 녹음 · a goal about a song): one short line.
     (songWhy?'<p class="dset-task-why" data-run-song-why>'+esc(songWhy)+'</p>':'')+
@@ -1360,7 +1398,7 @@ function mount(host,ctx){
     begin();
   };
   r.q('[data-run-pause]').onclick=()=>pauseRun();
-  r.q('[data-run-redo]').onclick=()=>{if(r.dead)return;const was=r.state;r.stopLoop();r.tones?.stop();r.mic?.close();r.mic=null;if(was==='doing')ctx.pause();r.state='ready';build();drawStage();r.paintState();ctx.redo?.();};
+  r.q('[data-run-redo]').onclick=()=>{if(r.dead)return;const was=r.state;r.stopLoop();r.tones?.stop();r.engine?.cancel?.();r.mic?.close();r.mic=null;if(was==='doing')ctx.pause();r.state='ready';build();drawStage();r.paintState();ctx.redo?.();};
   r.q('[data-run-skip]').onclick=()=>{if(r.dead)return;const result=r.engine.result?.()||{};r.dead=true;release();ctx.finish('skipped',result);};
   r.q('[data-run-stop]').onclick=()=>{if(r.dead)return;r.dead=true;release();ctx.stop();};
   r.q('[data-run-exit]').onclick=()=>ctx.exit();

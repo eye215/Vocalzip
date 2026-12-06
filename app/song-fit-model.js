@@ -9,7 +9,8 @@
  *                   audition); no tab without one
  *      pick         고른 곡 — any song the person picks
  *    The last choice is ONE row per account (synced, merged by id like every practicePlans row), written only on a tap:
- *      practicePlans {id:'practice-basis', kind:'practice-basis', v:1, mode, songId, listen?, updatedAt}
+ *      practicePlans {id:'practice-basis', kind:'practice-basis', v:1, mode, songId, pickSongId?, listen?, updatedAt}
+ *      pickSongId: the song last picked for 고른 곡 (the tab goes back to it after another mode).
  *      listen: 'piano' | 'ta' — what the listen bar of 곡 리듬 plays (피아노 멜로디 / “타” 소리만).
  *    A finished set keeps the basis on its own run row (app/daily-set-model.js save: basis {mode, songId}); a 기초 set
  *    keeps none, as before. Several bases a day are several sessions, so several rows — never merged.
@@ -157,7 +158,8 @@ function basisRow(db){return live(db,'practicePlans').find(p=>p.id===BASIS_ID&&p
 /** The stored choice: {mode, songId, listen, updatedAt}; mode 'basic' without a row. */
 function basis(db){
   const r=basisRow(db)||{};
-  return {mode:MODES.includes(r.mode)?r.mode:'basic',songId:typeof r.songId==='string'?r.songId:'',listen:r.listen==='piano'||r.listen==='ta'?r.listen:'',updatedAt:Number(r.updatedAt)||0};
+  return {mode:MODES.includes(r.mode)?r.mode:'basic',songId:typeof r.songId==='string'?r.songId:'',pickSongId:typeof r.pickSongId==='string'?r.pickSongId:'',
+    listen:r.listen==='piano'||r.listen==='ta'?r.listen:'',updatedAt:Number(r.updatedAt)||0};
 }
 /** Write the choice (call inside VZ.change, only on a tap). fields: {mode?, songId?, listen?}. Unknown fields stay. */
 function saveBasis(db,fields={},{now=Date.now()}={}){
@@ -166,7 +168,8 @@ function saveBasis(db,fields={},{now=Date.now()}={}){
   const listen=fields.listen==='piano'||fields.listen==='ta'?fields.listen:cur.listen;
   db.practicePlans||=[];
   const at=db.practicePlans.findIndex(p=>p&&p.id===BASIS_ID);
-  const row={...(at<0?{}:db.practicePlans[at]),id:BASIS_ID,kind:BASIS_KIND,v:1,mode,songId,...(listen?{listen}:{}),updatedAt:now};
+  const pick=mode==='pick'&&songId?{pickSongId:songId}:{};
+  const row={...(at<0?{}:db.practicePlans[at]),id:BASIS_ID,kind:BASIS_KIND,v:1,mode,songId,...pick,...(listen?{listen}:{}),updatedAt:now};
   if(at<0)db.practicePlans.push(row);else db.practicePlans[at]=row;
   return row;
 }
@@ -273,20 +276,22 @@ function breathFor(seconds,outs){
 }
 /** 스케일 in the song's key: up to the fifth and back (minor: a minor third), then the most frequent leap and back.
  * The tonic is the one whose notes all fit the step rules' window (without the leap when it does not), nearest the
- * song's own register. {offsets, top, base, leap, keys} or null. */
+ * song's own register. A window too narrow for do–sol takes the same key around its tonic (sol–la–ti–do–re and back).
+ * {offsets, top, base, leap, keys, around?} or null. */
 function scaleFor(key,leap,c,range){
   if(!key)return null;
-  const up=key.minor?[0,2,3,5,7]:[0,2,4,5,7],down=up.slice(0,-1).reverse(),L=Number(leap?.size)>=LEAP&&leap.size<=12?leap.size:0;
+  const L=Number(leap?.size)>=LEAP&&leap.size<=12?leap.size:0;
   const w=c?window2(c):null,aim=range?range.low:w?w.low+2:60;
-  for(const withLeap of L?[true,false]:[false]){
-    const offsets=[...up,...down,...(withLeap?[L,0]:[])],lo=Math.min(...offsets),hi=Math.max(...offsets);
+  const shapes=[key.minor?[0,2,3,5,7]:[0,2,4,5,7],key.minor?[-5,-4,-2,0,2]:[-5,-3,-1,0,2]];
+  for(const [n,up] of shapes.entries())for(const withLeap of L?[true,false]:[false]){
+    const down=up.slice(0,-1).reverse(),offsets=[...up,...down,...(withLeap?[L,0]:[])],lo=Math.min(...offsets),hi=Math.max(...offsets);
     let best=null;
     for(let b=aim-18;b<=aim+18;b++){
       if(pc(b)!==key.pc)continue;
       if(w&&(b+lo<w.low||b+hi>w.high))continue;
       if(best==null||Math.abs(b-aim)<Math.abs(best-aim))best=b;
     }
-    if(best!=null)return {offsets,top:offsets.indexOf(hi),base:best,leap:withLeap?L:0,keys:[best,best,best]};
+    if(best!=null)return {offsets,top:offsets.indexOf(hi),base:best,leap:withLeap?L:0,keys:[best,best,best],...(n?{around:true}:{})};
   }
   return null;
 }
@@ -351,7 +356,7 @@ function apply(e,fit,{comfort=null,step=0}={}){
   if(fit.kind==='hiss'&&fit.phrase)return {...e,fitNote:'이 곡에서 가장 긴 프레이즈는 '+fit.phrase.seconds+'초예요 · 재는 방법은 그대로라 단계에 세요'};
   if(fit.kind==='scale'&&e.mode==='scale'&&fit.key){
     const s=scaleFor(fit.key,fit.leap,c,fit.range);if(!s)return {...e,fitNote:'이 곡 조성('+fit.key.word+')이 편한 음역에 안 맞아서 기본 스케일로 해요'};
-    return {...e,fitScale:{...s,words:fit.key.word+' 스케일'+(s.leap?' · '+s.leap+'반음 도약':'')},fitNote:'이 곡 조성으로'+
+    return {...e,fitScale:{...s,words:fit.key.word+' 스케일'+(s.leap?' · '+s.leap+'반음 도약':'')},fitNote:'이 곡 조성('+fit.key.word+')으로'+(s.around?' · 편한 음역에 맞춰 으뜸음 둘레에서':'')+
       (s.leap&&fit.leap?.example?' · 자주 나오는 '+leapWord(s.leap)+' 도약('+noteName(fit.leap.example.from,f)+'→'+noteName(fit.leap.example.to,f)+') 넣어서':'')};
   }
   if(fit.kind==='rhythm'&&e.mode==='rhythm'&&list(fit.measures).length){
@@ -360,6 +365,7 @@ function apply(e,fit,{comfort=null,step=0}={}){
     const nos=[...new Set(rounds.filter(r=>r.song).flatMap(r=>r.measures.map(m=>m.no)))];
     return {...e,fitRhythm:{rounds,version:fit.version||'',bpm:fit.bpm},fitNote:(list(fit.first).some(n=>nos.includes(n))?'레슨 지적 마디부터 · ':'')+'이 곡 '+nos.slice(0,4).map(n=>n+'마디').join(' · ')+(nos.length>4?' 외':'')+(fit.version==='mine'?' · 내 버전':'')};
   }
+  if(fit.kind==='basic')return {...e,fitNote:fit.why||'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요'};
   if(fit.kind==='loosen'&&fit.range)return {...e,fitNote:/립트릴|허밍/.test(e.title||'')?'이 곡 음역 '+range2(fit.range,f)+' 안에서 위아래로':'이 곡 부르기 전에 몸과 목부터 풀어요'};
   return e;
 }
@@ -434,7 +440,14 @@ function build(db,options,ctx={}){
       out.push(st);
     }
     // Nothing of the song fits this group (an exercise turned off, no long notes …): the group's 기초 pick, as it is.
-    if(!out.length){const e=D.pick(pf,g.group,options.today);if(e)out.push(exerciseStep(e));}
+    if(!out.length){
+      const e=D.pick(pf,g.group,options.today);
+      if(e){
+        const hiss=e.mode==='hiss'&&!fit.rangeOnly?stepFit('hiss',f,{first,tag:''}):null;
+        const why=hiss?apply(e,hiss).fitNote:'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요';
+        out.push({...exerciseStep(e),fit:{...(hiss||{kind:'basic',flats:!!f.flats,songId}),why}});
+      }
+    }
     groups.push(...out);
   }
   const title=String(ctx.title||'곡');

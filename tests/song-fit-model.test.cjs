@@ -113,6 +113,10 @@ test('스케일: in the song key with its leap, every note inside the step windo
   assert.deepEqual(s.offsets,[0,2,4,5,7,5,4,2,0,5,0]);assert.equal(s.base,67);assert.equal(s.leap,5);assert.equal(s.top,4);
   assert.deepEqual(F.scalePlan(s,s.base).map(n=>n.midi),[67,69,71,72,74,72,71,69,67,72,67]);
   assert.equal(F.scalePlan(s,s.base).filter(n=>n.top).length,1);
+  // A window too narrow for G–D: the same key around its tonic (D–E–F♯–G–A), still inside the window.
+  const around=F.scaleFor(a.key,a.leaps[0],{low:58,high:69},a.range);
+  assert.equal(around.around,true);assert.equal(around.base,67);assert.deepEqual(around.offsets.slice(0,5),[-5,-3,-1,0,2]);
+  assert.ok(around.offsets.every(o=>around.base+o>=56&&around.base+o<=71));
   const minor=F.scaleFor(F.keyOf({fifths:-3,mode:'minor'}),{size:7},c,{low:60,high:70});
   assert.deepEqual(minor.offsets.slice(0,5),[0,2,3,5,7]);assert.equal(minor.base%12,0);
   for(const c of comforts)for(let pc=0;pc<12;pc++)for(const size of [0,5,7,9,12]){
@@ -169,16 +173,16 @@ const db0=()=>({songs:[{id:'s1',title:'Defying Gravity'},{id:'s2',title:'This Is
   lessons:[],performances:[],practices:[],practicePlans:[],dailyGoals:[],assignments:[],categories:[],scoreAnnotations:[],deleted:{}});
 test('basis: 기초 without a row; the row is written only by saveBasis, merged by id, unknown fields kept',()=>{
   const db=db0();
-  assert.deepEqual(F.basis(db),{mode:'basic',songId:'',listen:'',updatedAt:0});
+  assert.deepEqual(F.basis(db),{mode:'basic',songId:'',pickSongId:'',listen:'',updatedAt:0});
   assert.equal(F.resolve(db,TODAY).mode,'basic');
   assert.equal(db.practicePlans.length,0); // reading writes nothing
   F.saveBasis(db,{mode:'pick',songId:'s2'},{now:5});
-  assert.deepEqual(db.practicePlans,[{id:'practice-basis',kind:'practice-basis',v:1,mode:'pick',songId:'s2',updatedAt:5}]);
+  assert.deepEqual(db.practicePlans,[{id:'practice-basis',kind:'practice-basis',v:1,mode:'pick',songId:'s2',pickSongId:'s2',updatedAt:5}]);
   db.practicePlans[0].futureField='keep';
   F.saveBasis(db,{listen:'ta'},{now:6});
-  assert.deepEqual(db.practicePlans,[{id:'practice-basis',kind:'practice-basis',v:1,mode:'pick',songId:'s2',listen:'ta',updatedAt:6,futureField:'keep'}]);
+  assert.deepEqual(db.practicePlans,[{id:'practice-basis',kind:'practice-basis',v:1,mode:'pick',songId:'s2',pickSongId:'s2',listen:'ta',updatedAt:6,futureField:'keep'}]);
   F.saveBasis(db,{mode:'basic'},{now:7});
-  assert.deepEqual([db.practicePlans[0].mode,db.practicePlans[0].songId,db.practicePlans[0].listen],['basic','','ta']);
+  assert.deepEqual([db.practicePlans[0].mode,db.practicePlans[0].songId,db.practicePlans[0].pickSongId,db.practicePlans[0].listen],['basic','','s2','ta']); // the 고른 곡 is remembered
   assert.equal(db.practicePlans.length,1);
   // A tombstoned row reads as none.
   db.deleted.practicePlans=['practice-basis'];assert.equal(F.basis(db).mode,'basic');
@@ -281,7 +285,7 @@ test('a song set keeps 고르기: a group off rests, an exercise off gives way t
   const db=db0();D.savePrefs(db,{groupsOff:{rhythm:true},off:{'ear-scale':true,'voice-mum':true}});
   const b=songSet(db,'lesson',{comfort:comfortOf(),first:['5','3']});
   assert.ok(!b.steps.some(s=>s.group==='rhythm'));
-  const ear=b.steps.find(s=>s.group==='ear');assert.ok(ear.exercise!=='ear-scale');assert.equal(ear.fit,undefined);
+  const ear=b.steps.find(s=>s.group==='ear');assert.ok(ear.exercise!=='ear-scale');assert.deepEqual([ear.fit.kind,ear.fit.tag,ear.fit.why],['basic',undefined,'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요']);
   const hold=b.steps.find(s=>s.group==='voice');assert.equal(hold.exercise,'voice-hum');assert.equal(hold.title,'지속음 · D5 · B4');
   assert.equal(D.songWhy(b.steps.find(s=>s.kind==='song'),b.steps),'최근 레슨 곡이라 넣었어요');
   const r=songSet(db0(),'lesson',{first:['5']}).steps.find(s=>s.exercise==='rhythm-ta');
@@ -292,7 +296,7 @@ test('a song known only by its range: 목 풀기 and 사이렌 over it, the othe
   const fit={...F.rangeOnly({low:57,high:69}),songId:'s1'};
   const b=F.build(db0(),{today:TODAY},{basis:{mode:'pick',songId:'s1'},fit,title:'Memory'});
   assert.ok(b.steps.find(s=>s.exercise==='loosen-siren').fit);
-  assert.ok(b.steps.filter(s=>['breath','voice','ear','rhythm'].includes(s.group)).every(s=>!s.fit));
+  assert.ok(b.steps.filter(s=>['breath','voice','ear','rhythm'].includes(s.group)).every(s=>s.fit.kind==='basic'&&!s.fit.tag));
   assert.equal(F.rangeOnly({low:60,high:61}),null);assert.equal(F.rangeOnly(null),null);
 });
 
