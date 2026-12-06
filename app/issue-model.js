@@ -34,7 +34,7 @@
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipIssueModel = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
 'use strict';
 // The word the person sees for a 지적 (app/point-word.js; Node: required). Messages added by the lesson-day work use it.
-const PW = (typeof globalThis !== 'undefined' && globalThis.VzipPointWord) || (typeof require === 'function' ? require('./point-word.js') : null) || {NOUN:'지적', of:pair => '지적' + pair.split('/')[0]};
+const PW = (typeof globalThis !== 'undefined' && globalThis.VzipPointWord) || (typeof require === 'function' ? require('./point-word.js') : null) || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]};
 const ISSUES = 'issues', TRIALS = 'discoveries', POINTS = 'scoreAnnotations';
 const POINT = 'score-point', ISSUE = 'issue', SOLUTION = 'solution', STATUS = 'status', TRIAL = 'trial', TAKE = 'take';
 /** Route names (app/issues.js registers them with these). */
@@ -258,7 +258,7 @@ const quote = t => '‘' + t + '’';
 function prepText(p, pick = null) {
   const on = (k, id) => !pick || (pick[k] || []).includes(id), lines = [];
   for (const q of p.questions) if (on('questions', q.solutionId)) lines.push('- 질문: ' + quote(q.text) + '가 아직 잘 안 돼요. 다른 방법이 있을까요? (' + q.title + ')');
-  for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- ' + PW.NOUN + ': ' + i.title + ' · ' + statusName(i.status) + ' · ' + i.count + '번 들었어요');
+  for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- ' + PW.NOUN + ': ' + i.title + ' · ' + statusName(i.status) + ' · ' + i.count + '번 받았어요');
   for (const w of p.works) if (on('works', w.solutionId)) lines.push('- 보여 드리기: ' + quote(w.text) + (w.rate == null ? ' · 시도 ' + w.n + '회' : ' · 효과 있음 ' + w.rate + '%'));
   for (const h of p.homework) if (on('homework', h.id)) lines.push('- 숙제: ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
   return lines.join('\n');
@@ -369,7 +369,7 @@ function addPoint(d, raw, {now = Date.now(), uid = ''} = {}) {
 }
 /** Words, severity, tag of a point; every other field stays. severity '' takes it away. */
 function editPoint(d, id, patch, {now = Date.now()} = {}) {
-  const p = findIn(d, POINTS, id); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
+  const p = findIn(d, POINTS, id); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
   if ('text' in patch) { const t = clean(patch.text, POINT_MAX + 1); if (!t) fail('지적 내용을 적어 주세요.'); if ([...t].length > POINT_MAX) fail('지적은 ' + POINT_MAX + '자까지 적을 수 있어요.'); p.text = t; }
   if ('severity' in patch) { const s = severityIn(patch.severity); if (s) p.severity = s; else delete p.severity; }
   if ('tag' in patch) { if (!patch.tag) delete p.tag; else if (TAGS.some(t => t[0] === patch.tag)) p.tag = patch.tag; else fail('분류를 확인해 주세요.'); }
@@ -483,7 +483,7 @@ function confirmSame(d, pointId, choice, {now = Date.now(), uid = ''} = {}) {
 function reorder(d, ids) { ids.forEach((id, i) => { const p = findIn(d, POINTS, id); if (isOccurrence(p)) p.rank = i + 1; }); }
 /** Links a point to a problem (the person confirmed it). Only issueId changes. */
 function link(d, pointId, issueId) {
-  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
+  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
   if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   p.issueId = issueId; return p;
 }
@@ -602,7 +602,7 @@ const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS
 /** "This recording is the 전 / 후 of this problem". date: the recording's own day. The same (issueId, mediaId) again
  * changes the role of the row that is there (no second row). Nothing about the recording is written. */
 function attachTake(d, {issueId, mediaId, role, date, lessonId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
-  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
   if (!validId(mediaId)) fail('녹음을 찾을 수 없어요.');
   roleIn(role);
   const same = takeRows(d).find(t => t.issueId === issueId && t.mediaId === mediaId);

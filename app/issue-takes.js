@@ -13,7 +13,7 @@
 const VZ = window.VZ, IM = window.VzipIssueModel, S = window.VzipSegmentAB;
 if (!VZ || !IM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
-const PW = window.VzipPointWord || {NOUN:'지적', of:pair => '지적' + pair.split('/')[0]}, N = PW.NOUN; // app/point-word.js
+const PW = window.VzipPointWord || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]}, N = PW.NOUN; // app/point-word.js
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '/' + d.getDate() : '날짜 미상'; };
 const hm = ms => { const d = new Date(Number(ms)); return Number(ms) > 0 ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const issueHash = id => '#/issue/' + encodeURIComponent(id);
@@ -34,13 +34,13 @@ const sayAttached = role => '‘' + IM.roleName(role) + '’ 녹음으로 붙였
  * other open problems, then every other open problem (folded). [{value, title, sub, group}] */
 function choices({lessonId = '', songIds = [], first = []} = {}) {
   const db = VZ.db, seen = new Set(), out = [];
-  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · ' + (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 들었어요' : '한 번 들었어요') + (c.before || c.after ? ' · 전 ' + c.before + ' · 후 ' + c.after : ''); };
+  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · ' + (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 받았어요' : '한 번 받았어요') + (c.before || c.after ? ' · 전 ' + c.before + ' · 후 ' + c.after : ''); };
   const add = (id, group) => { const top = IM.resolve(db, id); if (!IM.issue(db, top) || seen.has(top)) return; seen.add(top); out.push({value:top, title:IM.issue(db, top).title, sub:line(top), group}); };
   first.forEach(id => add(id, 'lesson'));
   if (lessonId) {
     const pts = IM.lessonPoints(db, lessonId);
     pts.forEach(p => { if (p.issueId && IM.issue(db, p.issueId)) add(p.issueId, 'lesson'); });
-    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId))).forEach(p => out.push({value:p.id, title:p.text, sub:'이 레슨에서 적은 ' + N, group:'lesson'}));
+    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId))).forEach(p => out.push({value:p.id, title:p.text, sub:'이 레슨에서 받은 ' + N, group:'lesson'}));
   }
   for (const sid of songIds) IM.ofSong(db, sid, {today:VZ.today(), dayOf:VZ.dayOfMs}).filter(x => x.status !== 'stable').forEach(x => add(x.issueId, 'song'));
   IM.tops(db).filter(r => IM.current(db, r.id).status !== 'stable').forEach(r => add(r.id, 'other'));

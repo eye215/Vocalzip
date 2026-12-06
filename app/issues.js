@@ -15,7 +15,7 @@ const VZ = window.VZ, IM = window.VzipIssueModel;
 if (!VZ || !IM) return;
 const esc = VZ.esc, M = VZ.media;
 // The word the person sees for a 지적 (app/point-word.js): strings added by the lesson-day work take it from there.
-const PW = window.VzipPointWord || {NOUN:'지적', of:pair => '지적' + pair.split('/')[0]}, N = PW.NOUN;
+const PW = window.VzipPointWord || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]}, N = PW.NOUN;
 const today = () => VZ.today(), dayOf = ms => VZ.dayOfMs(ms), opts = () => ({today:today(), dayOf});
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : '날짜 미상'; };
 const hash = id => '#/issue/' + encodeURIComponent(id);
@@ -43,8 +43,8 @@ function save(fn, message, {silent = false} = {}) {
   if (message) VZ.toast(message);
   return out ?? true;
 }
-/** "같은 지적 3번 들었어요" (owner 2026-12-06: the person sees only 지적, never 문제). */
-const heard = n => n > 1 ? '같은 ' + N + ' ' + n + '번 들었어요' : '한 번 들었어요';
+/** "같은 챌린지 3번 받았어요" (owner 2026-12-06: the noun is app/point-word.js; never 문제). */
+const heard = n => n > 1 ? '같은 ' + N + ' ' + n + '번 받았어요' : '한 번 받았어요';
 const pointMeta = p => [p.songId ? VZ.songName(p.songId) : '', p.measures ? (p.measures.from === p.measures.to ? p.measures.from + '마디' : p.measures.from + '–' + p.measures.to + '마디') : '',
   p.fromMark ? '악보 필기' : '', IM.TAGS.find(t => t[0] === p.tag)?.[1] || ''].filter(Boolean).join(' · ');
 
@@ -132,9 +132,9 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
         const sev = form.severity.value, tag = form.tag.value;
         // 예전 지적이랑 같아요 (picked by hand in this sheet): linked in the same save.
         const same = form.querySelector('[name=same]:checked')?.value || '', link = (d, id) => same ? IM.confirmSame(d, id, {kind:'issue', issueId:same}, {now:Date.now(), uid:VZ.uid()}) : null;
-        if (p) { if (save(d => { IM.editPoint(d, p.id, {text:form.text.value, severity:sev, tag}); link(d, p.id); }, same ? '같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 저장했어요.')) close(); return; }
+        if (p) { if (save(d => { IM.editPoint(d, p.id, {text:form.text.value, severity:sev, tag}); link(d, p.id); }, same ? '같은 ' + PW.of('으로/로') + ' 묶었어요.' : '지적을 저장했어요.')) close(); return; }
         const songId = form.song?.value || '', from = form.from?.value, to = form.to?.value, uid = VZ.uid(), now = Date.now();
-        const row = save(d => { const r = IM.addPoint(d, {text:form.text.value, lessonId:l?.id || '', songId, severity:sev, tag, measures:from ? {from, to} : null}, {now, uid}); link(d, r.id); return r; }, same ? PW.of('을/를') + ' 추가하고 같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 추가했어요.', {silent});
+        const row = save(d => { const r = IM.addPoint(d, {text:form.text.value, lessonId:l?.id || '', songId, severity:sev, tag, measures:from ? {from, to} : null}, {now, uid}); link(d, r.id); return r; }, same ? PW.of('을/를') + ' 추가하고 같은 ' + PW.of('으로/로') + ' 묶었어요.' : '지적을 추가했어요.', {silent});
         if (!row) return;
         close();
         if (same) { onDone?.(IM.resolve(VZ.db, same)); return; }
@@ -478,6 +478,7 @@ VZ.route(IM.ROUTES.list, {title:'레슨 ' + N, back:true, tab:'calendar', tabFro
   main.querySelectorAll('[data-iss-filter]').forEach(b => b.onclick = () => { listStatus = b.dataset.issFilter; VZ.render(); });
   main.querySelectorAll('[data-iss-sort]').forEach(b => b.onclick = () => { listSort = b.dataset.issSort; VZ.render(); });
   main.querySelector('[data-iss-show-merged]')?.addEventListener('click', () => { showMerged = !showMerged; VZ.render(); });
+  VZ.lessonDay?.aiOnList?.(main); // AI로 같은 챌린지 찾기 (app/lesson-day.js), only when the AI can be used
 }});
 
 // ---------- 다음 레슨 준비 ----------
