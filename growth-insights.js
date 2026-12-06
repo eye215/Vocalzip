@@ -38,8 +38,10 @@ const localStorage=window.VzipAccountScope?.storage||window.localStorage;
   const first=start?dateKey(start):'0000-00-00';
   const records=(Array.isArray(state?.practices)?state.practices:[]).filter(record=>record&&day(record.date)&&record.date>=first&&record.date<=end);
   $('#vzip-growth-range').textContent=(start?first:'전체 기록')+' ~ '+end+' · 오늘까지 저장한 기록';
-  const completed=new Set(records.flatMap(record=>Array.isArray(record.completed)?record.completed:[]).filter(Boolean));
-  const count=records.reduce((total,record)=>total+new Set((Array.isArray(record.completed)?record.completed:[]).filter(Boolean)).size,0);
+  // completedGone: removed 숙제 moved aside by 끊긴 연결 고치기 (app/link-repair-model.js), counted as before.
+  const done=record=>[...(Array.isArray(record.completed)?record.completed:[]),...(Array.isArray(record.completedGone)?record.completedGone:[])];
+  const completed=new Set(records.flatMap(done).filter(Boolean));
+  const count=records.reduce((total,record)=>total+new Set(done(record).filter(Boolean)).size,0);
   $('#vzip-growth-totals').replaceChildren(
    metric('minutes','총 연습 시간',fmt(sum(records))+'분',records.length+'개 기록 · '+new Set(records.map(record=>record.date)).size+'일'),
    metric('rating','평균 만족도',average(records),'자가 평가 기록 기준'),

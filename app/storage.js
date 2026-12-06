@@ -90,7 +90,8 @@ const fillEstimate = async host => {
 const checkHtml = () => {
   let audit = '';
   try { const A = window.VzipLinkAudit; if (A) audit = A.line(A.audit(VZ.db, {today:VZ.today()})); } catch { audit = ''; }
-  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<p class="small" style="margin:0" data-link-audit>' + esc(audit) + '</p>' : '') +
+  // The line opens 끊긴 연결 (#/link-repair, app/link-repair.js): the list, 고치기 and 되돌리기.
+  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<a class="item" href="#/link-repair" data-link-open style="padding:0;min-height:44px"><span class="item-main"><span class="small" style="margin:0" data-link-audit>' + esc(audit) + '</span></span><i class="ph ph-caret-right chev"></i></a>' : '') +
     '<p class="small muted" style="margin:0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p></div>';
 };
 VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,

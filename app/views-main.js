@@ -462,7 +462,9 @@ VZ.practiceRow = (p, opts) => {
 VZ.practiceDetail = id => {
   const p = VZ.db.practices.find(x => x.id === id); if (!p) return;
   // A homework that was deleted keeps its line as 삭제된 숙제 (the link in the record is kept; display only).
-  const tasks = (p.completed || []).map(id => { const t = VZ.db.assignments.find(a => a.id === id); return [(t ? t.title : VZ.MISSING.homework) + ' ' + window.VzipPracticeTime.homeworkRepetitions(p, id) + '회', p.assignmentNotes?.[id] || ''].filter(Boolean).join(' — '); });
+  // completedGone: removed 숙제 moved aside by 끊긴 연결 고치기 (app/link-repair-model.js), shown as before.
+  const all = {...p, completed:[...(Array.isArray(p.completed) ? p.completed : []), ...(Array.isArray(p.completedGone) ? p.completedGone : [])]};
+  const tasks = all.completed.map(id => { const t = VZ.db.assignments.find(a => a.id === id); return [(t ? t.title : VZ.MISSING.homework) + ' ' + window.VzipPracticeTime.homeworkRepetitions(all, id) + '회', p.assignmentNotes?.[id] || ''].filter(Boolean).join(' — '); });
   const src = VZ.practiceSource(p);
   // 오늘의 연습: the AI 청취 코멘트 kept on a step of the set (app/practice-set.js, its 녹음 step), shown with the step's name.
   const coach = (Array.isArray(p.dailySet?.items) ? p.dailySet.items : []).filter(x => x && typeof x.aiCoach === 'string' && x.aiCoach.trim());
