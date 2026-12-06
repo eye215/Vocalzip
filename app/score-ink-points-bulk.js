@@ -80,9 +80,15 @@ async function begin(v) {
   // Whether recognition can be used is asked when the score opens; a quick press may come before the answer.
   if (send.length) { await Promise.race([v.visionAsked?.(), new Promise(r => setTimeout(r, 5000))]); if (v.closed()) return; }
   const canSend = v.vision() && navigator.onLine !== false;
+  // Words that help to read each note go with its picture (app/ink-vision.js): 내 단어장, the vocal words and the
+  // lyrics near its measures — the question says so when lyrics go too.
+  const H = window.VzipInkVision;
+  if (H && send.length && canSend) {
+    for (const c of send) { try { c.prep = await H.prepare({songId:v.songId, score:v.score, measures:c.measures}); } catch { c.prep = null; } if (v.closed()) return; }
+  }
   let consent = false;
   if (send.length && canSend) {
-    consent = await VZ.confirm('선택 영역 인식', '손글씨 ' + send.length + '곳의 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.' +
+    consent = await VZ.confirm('선택 영역 인식', (H ? H.bulkConfirmText({count:send.length, lyrics:send.some(c => c.prep?.lyrics)}) : '손글씨 ' + send.length + '곳의 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.') +
       (later ? '\n한 번에 ' + T.LIMIT + '곳까지 보내요. 나머지 ' + later + '곳은 다시 가져오기를 누르면 이어서 보내요.' : ''), {ok:'인식하기'});
     if (v.closed()) return;
     if (!consent && !known.length && !marks.length) { v.say('인식을 취소했어요. 보낸 것도 저장한 것도 없어요.'); return; }
@@ -163,7 +169,7 @@ function review(v, {send, known, marks, later, why, aspects}) {
         const flag = c.error ? c.error : !words ? '글자가 아니에요' : r.confidence === 'low' ? '인식이 불확실해요. 확인해 주세요.' : !c.measures ? '마디 번호를 적어 주세요' : '';
         const label = '손글씨 ' + (notes.indexOf(c) + 1);
         let image = ''; try { image = c.image || v.crop(c.rows, aspects.get(c.page)); } catch {}
-        slots.get(c).replaceWith(row({kind:'note', page:c.page, image, text, measures:c.measures, flag, checked:!c.error && B.preselect({text, confidence:r.confidence})}, label));
+        slots.get(c).replaceWith(row({kind:'note', page:c.page, image, text, recognized:c.result ? text : undefined, measures:c.measures, flag, checked:!c.error && B.preselect({text, confidence:r.confidence})}, label));
       };
       markList.forEach((m, i) => markHost.append(row({kind:'mark', page:m.page, text:m.text, measures:m.measures, checked:false}, '표기 ' + (i + 1))));
       $('[data-bulk-marks-all]').onchange = e => { markHost.querySelectorAll('[data-bulk-check]').forEach(b => { b.checked = e.target.checked; }); sync(); };
@@ -186,6 +192,8 @@ function review(v, {send, known, marks, later, why, aspects}) {
         try { v.current(); } catch (e) { error.textContent = e.message; return; }
         if (!out.length) { error.textContent = '모두 이미 있는 지적이라 저장할 게 없어요.'; return; }
         if (!VZ.scorePoints.addMany(out)) { error.textContent = '저장하지 못했어요. 다시 시도해 주세요.'; return; }
+        // Words corrected in a recognised note go into 내 단어장 (app/ink-vision.js), on this 저장 only.
+        if (window.VzipInkVision) { const before = [], after = []; for (const it of picked) if (typeof it.recognized === 'string') { before.push(it.recognized); after.push(it.node.querySelector('[data-bulk-text]').value); } if (before.length) window.VzipInkVision.learn(before.join('\n'), after.join('\n')); }
         close();
         const message = '지적 ' + out.length + '개를 저장했어요.' + (dup ? ' 이미 있던 ' + dup + '개는 건너뛰었어요.' : '');
         VZ.toast(message); v.say(message + ' 악보의 필기는 그대로 있어요.');
@@ -199,7 +207,7 @@ function review(v, {send, known, marks, later, why, aspects}) {
           c.image = v.crop(c.rows, aspects.get(c.page));
           if (c.image.length > IMAGE_MAX) { c.error = '너무 커서 보내지 않았어요. 직접 적어 주세요.'; }
           else {
-            const r = await window.VzipR2.scoreVision('handwriting', c.image, ctl.signal);
+            const r = c.prep?.hints ? await window.VzipR2.scoreVision('handwriting', c.image, ctl.signal, c.prep.hints) : await window.VzipR2.scoreVision('handwriting', c.image, ctl.signal);
             if (ctl.signal.aborted) return;
             c.result = {text:B.clean(r?.text).slice(0, P.TEXT_MAX), confidence:['high', 'medium', 'low'].includes(r?.confidence) ? r.confidence : 'low'};
             remember(c.key, c.result);

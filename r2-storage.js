@@ -307,7 +307,8 @@ async function clip(key, {time=20, duration=30, signal}={}) {
 }
 async function usage() { return api('/v1/usage'); }
 async function scoreVisionAvailable(){return window.vzipCloudScoreVision?.()||{available:false};}
-async function scoreVision(mode,image,signal){if(!window.vzipCloudScoreVision)throw Error('로그인을 확인해 주세요.');return window.vzipCloudScoreVision(mode,image,signal);}
+/** hints (handwriting, optional): {words, lyrics} that help to read it (app/ink-words-model.js hints). */
+async function scoreVision(mode,image,signal,hints){if(!window.vzipCloudScoreVision)throw Error('로그인을 확인해 주세요.');return hints?window.vzipCloudScoreVision(mode,image,signal,hints):window.vzipCloudScoreVision(mode,image,signal);}
 /** Every object under the user's own folder (read-only; the Worker lists only u/<user>/). */
 async function objects() {
   const out = [];
