@@ -17,7 +17,7 @@ const copy = x => x == null ? x : JSON.parse(JSON.stringify(x));
 
 /* ---------- model ---------- */
 test('floorOf reads a number, {planner, at} and any other numeric area; garbage reads as no floor', () => {
-  assert.equal(F.CLIENT_LEVEL, 1);
+  assert.equal(F.CLIENT_LEVEL, 2); // 2 since 앱 기록 줄이기 (2026-12-06): the floors below are one above it
   assert.equal(F.floorOf(null), 0); assert.equal(F.floorOf({}), 0); assert.equal(F.floorOf(base()), 0);
   assert.equal(F.floorOf({appFloor:2}), 2); assert.equal(F.floorOf({appFloor:'3'}), 3);
   assert.equal(F.floorOf({appFloor:{planner:2, at:1764000000000}}), 2);
@@ -27,17 +27,19 @@ test('floorOf reads a number, {planner, at} and any other numeric area; garbage 
 test('decide: blocks only above this level; warn-only never blocks', () => {
   assert.equal(F.decide({floor:0}).state, 'ok');
   assert.equal(F.decide({floor:1}).state, 'ok');
-  assert.equal(F.decide({floor:2}).state, 'block');
-  assert.equal(F.decide({floor:2, warn:true}).state, 'warn');
-  assert.equal(F.decide({floor:2, level:2}).state, 'ok');
+  assert.equal(F.decide({floor:2}).state, 'ok');
+  assert.equal(F.decide({floor:3}).state, 'block');
+  assert.equal(F.decide({floor:3, warn:true}).state, 'warn');
+  assert.equal(F.decide({floor:3, level:3}).state, 'ok');
+  assert.equal(F.decide({floor:2, level:1}).state, 'block'); // an app before 앱 기록 줄이기 under appFloor.rows = 2
 });
 test('check remembers the floor it saw (for the banner before the next read) and forgets it when the cloud has none', () => {
   const m = new Map(), storage = {getItem:k => m.get(k) ?? null, setItem:(k, v) => m.set(k, String(v)), removeItem:k => m.delete(k)};
   assert.equal(F.check(undefined, {storage}).state, 'ok');
-  assert.equal(F.check({appFloor:{planner:2}}, {storage}).state, 'block');
+  assert.equal(F.check({appFloor:{planner:3}}, {storage}).state, 'block');
   assert.equal(F.check(undefined, {storage}).state, 'block');
-  assert.equal(F.check({appFloor:{planner:2}}, {storage, flag:'warn'}).state, 'warn');
-  assert.equal(F.check({appFloor:{planner:2, mode:'warn'}}, {storage}).state, 'warn');
+  assert.equal(F.check({appFloor:{planner:3}}, {storage, flag:'warn'}).state, 'warn');
+  assert.equal(F.check({appFloor:{planner:3, mode:'warn'}}, {storage}).state, 'warn');
   m.set(F.MODE_KEY, 'warn'); assert.equal(F.check(undefined, {storage}).state, 'warn'); m.delete(F.MODE_KEY);
   assert.equal(F.check(base(), {storage}).state, 'ok');
   assert.equal(m.has(F.SEEN_KEY), false);
@@ -99,7 +101,7 @@ const payloadWrites = s => s.writes.filter(w => w.table === 'vocal_data').length
 // The cloud copy written by a newer app: a song the newer app deleted (tombstone), a planner journal it deleted, and the floor.
 const newerCloud = () => ({payload:{...base(), songs:[{id:'shared', title:'On My Own', updatedAt:10}, {id:'cloud-only', title:'Stars', updatedAt:10}],
   journals:[], deleted:{songs:['deleted-on-new'], journals:['journal:2026-11-24']}, deletedAt:{journals:{'journal:2026-11-24':{at:20, seen:10}}},
-  appFloor:{planner:2, at:20}}, updated_at:'2026-11-30T00:00:00.000Z'});
+  appFloor:{planner:3, at:20}}, updated_at:'2026-11-30T00:00:00.000Z'});
 const deviceSeed = () => ({...base(), songs:[{id:'shared', title:'On My Own', updatedAt:10}, {id:'deleted-on-new', title:'지운 곡', updatedAt:5}],
   journals:[{id:'journal:2026-11-24', text:'예전 일지', updatedAt:10}]});
 
@@ -127,11 +129,11 @@ test('(a) blocked: 0 payload uploads, local edits kept as they are, dirty mark k
   assert.equal(store.getItem('vzip_account_dirty'), '1');
   assert.equal(store.getItem('vzip_pending_media_parts_v1'), pending);
   assert.ok(store.getItem('vzip_field_draft_v1:A:lesson%3AL1:feedback'));
-  assert.equal(store.getItem(F.SEEN_KEY), '2');
+  assert.equal(store.getItem(F.SEEN_KEY), '3');
   assert.equal(server.row.payload.songs.length, 2, 'the cloud copy is as the newer app left it');
 
   // (a) after the update: the same device storage, the newer app. Local edits merge, tombstones hold both ways.
-  const updated = start(server, store, {level:2});
+  const updated = start(server, store, {level:3});
   await until(() => updated.status().startsWith('✓'), 'synced after update');
   assert.ok(payloadWrites(server) >= 1);
   const cloud = server.row.payload;
@@ -140,7 +142,7 @@ test('(a) blocked: 0 payload uploads, local edits kept as they are, dirty mark k
   assert.deepEqual([...cloud.deleted.songs].sort(), ['deleted-on-new', 'shared']);
   assert.deepEqual(cloud.journals, [], 'the planner tombstone wins over the old local journal');
   assert.deepEqual(cloud.deleted.journals, ['journal:2026-11-24']);
-  assert.deepEqual(cloud.appFloor, {planner:2, at:20}, 'the floor stays');
+  assert.deepEqual(cloud.appFloor, {planner:3, at:20}, 'the floor stays');
   assert.deepEqual(updated.data().practices.map(p => p.id), ['p-blocked']);
   assert.equal(store.getItem('vzip_account_dirty'), null);
   assert.equal(store.getItem('vzip_pending_media_parts_v1'), pending);
@@ -198,11 +200,11 @@ test('a floor raised between two syncs stops the next one; the floor read first 
   const d = start(server, store);
   await until(() => d.status().startsWith('✓'), 'first sync');
   const writes = payloadWrites(server);
-  server.row.payload.appFloor = {planner:2, at:30}; server.row.updated_at = '2026-11-30T01:00:00.000Z';
+  server.row.payload.appFloor = {planner:3, at:30}; server.row.updated_at = '2026-11-30T01:00:00.000Z';
   d.edit(x => { x.practices.push({id:'after-raise', minutes:3, updatedAt:200}); });
   await d.sync();
   await until(() => d.status().includes('새로 고치면'), 'blocked');
   assert.equal(payloadWrites(server), writes);
   assert.ok(d.data().practices.some(p => p.id === 'after-raise'));
-  assert.equal(store.getItem(F.SEEN_KEY), '2');
+  assert.equal(store.getItem(F.SEEN_KEY), '3');
 });

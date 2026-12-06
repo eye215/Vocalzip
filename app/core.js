@@ -15,6 +15,8 @@ function read() {
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data || typeof data !== 'object') data = structuredClone(DEFAULTS);
   for (const k of ARRAYS) if (!Array.isArray(data[k])) data[k] = k === 'categories' && !data[k] ? structuredClone(DEFAULTS.categories) : [];
+  // 앱 기록 줄이기 (app/rows.js): a kind kept in the row store is joined in here, so every screen reads VZ.db as before.
+  try { window.VzipRows?.compose?.(data); } catch (error) { console.warn(error); }
   return data;
 }
 let db = read();
@@ -87,9 +89,15 @@ function stampedText(before, after) {
       for (const id of removed) at[id] = {at:now, seen:Math.max(0, ...old.get(id).map(row => Number(JSON.parse(row)?.updatedAt) || 0))};
     }
   }
+  // 앱 기록 줄이기 (app/rows.js): the rows of a kind kept in the row store leave the stored text only once IndexedDB holds
+  // that exact version; until then they stay here. lastParts keeps every row's text for the copy into IndexedDB.
+  lastParts = new Map(parts);
+  const Rows = window.VzipRows;
+  if (Rows?.kinds) for (const k of Rows.kinds) if (parts.has(k)) parts.set(k, Rows.stored(after, k, after[k], parts.get(k)));
   // Everything else (settings, deleted, deletedAt …) is read after stamping, which may have just changed it.
   return storeText(Object.keys(after).map(key => parts.has(key) ? {key, rows:parts.get(key)} : {key, whole:text(after[key])}));
 }
+let lastParts = null;
 const quotaError = error => error?.name === 'QuotaExceededError' || error?.code === 22 || /quota|exceeded/i.test(error?.message || '');
 const write = stored => { if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1'); localStorage.setItem(KEY, stored); };
 VZ.change = (mutate, {silent} = {}) => {
@@ -119,10 +127,19 @@ VZ.change = (mutate, {silent} = {}) => {
       return false;
     }
   }
+  try { window.VzipRows?.afterWrite?.(db, lastParts); } catch (error) { console.warn(error); }
+  lastParts = null;
   writing = true;
   try { window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'v6'}})); } finally { writing = false; }
   if (!silent) VZ.render();
   return true;
+};
+/** The row store changed (loaded, or rows pulled from the cloud): read the record again with it joined. Writes nothing. */
+VZ.rowsRecompose = () => {
+  db = read();
+  writing = true;
+  try { window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'cloud-merge'}})); } finally { writing = false; }
+  VZ.softRender();
 };
 /** 저장 실패 안내 (2026-11-25: "저장하지 못했어요" kept coming back on 내 곡 with no way to tell why). Says which of the
  * two it is — this device's app storage is full (with how much the app keeps here and its largest part), or the change
@@ -148,7 +165,7 @@ function saveFailed(error, {silent} = {}) {
   lastSaveNote = {text, at:now};
   VZ.toast(text, 'error');
 }
-function reload() { db = read(); VZ.softRender(); }
+function reload() { db = read(); try { window.VzipRows?.observe?.(db); } catch (error) { console.warn(error); } VZ.softRender(); }
 window.addEventListener('vzip:data-changed', () => { if (!writing) reload(); });
 window.addEventListener('storage', e => { if (e.key === (window.VzipAccountScope?.key(KEY)||KEY)) reload(); });
 

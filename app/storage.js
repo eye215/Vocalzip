@@ -95,9 +95,15 @@ const checkHtml = () => {
     '<p class="small muted" style="margin:0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p></div>';
 };
 VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,
+<<<<<<< HEAD
   render() { return VZ.appStorageHtml() + checkHtml() + (VZ.historyPurge?.html() || '') + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
   async mount(main) {
     fillEstimate(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {});
+=======
+  render() { return VZ.appStorageHtml() + checkHtml() + (VZ.rowsMoveHtml?.() || '') + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
+  async mount(main) {
+    fillEstimate(main); fillCopies(main); VZ.rowsMoveMount?.(main);
+>>>>>>> d723d293 (앱 기록 줄이기 3: 연습 기록 행 저장소(IndexedDB)·서버 행 동기화·#/storage 연습 기록 옮기기(복사·확인·마치기·되돌리기), 앱 레벨 2)
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');
     await draw(main);
   },

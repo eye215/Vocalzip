@@ -135,6 +135,32 @@ function combine(cacheRows, stored, gone = []) {
   return out;
 }
 
+/**
+ * The in-memory list of a kind still in the copy stage: the record's own list in its own order, with what only the row
+ * store has added (rows pulled from vocal_rows, newer versions) and its tombstones applied — the same as a payload merge
+ * would bring a moment later. cache: Map id → {version, deleted, parse()}; parse() returns the stored record.
+ * Returns the same array when nothing changes.
+ */
+function overlay(list, cache, gone = []) {
+  const dead = new Set((gone || []).map(String)), have = new Map();
+  const src = Array.isArray(list) ? list : [];
+  src.forEach((x, i) => { if (x && x.id != null) { const id = String(x.id), j = have.get(id); if (j === undefined || num(x.updatedAt) >= num(src[j].updatedAt)) have.set(id, i); } });
+  let out = null; const extra = [];
+  for (const [id, c] of cache || []) {
+    if (c.deleted) { if (have.has(id)) dead.add(id); continue; }
+    if (dead.has(id)) continue;
+    const i = have.get(id);
+    if (i === undefined) extra.push(c);
+    else if (num(c.version) > num(src[i].updatedAt)) { out ||= src.slice(); out[i] = c.parse(); }
+  }
+  const removing = src.some(x => x && x.id != null && dead.has(String(x.id)));
+  if (!out && !extra.length && !removing) return src;
+  out ||= src.slice();
+  extra.sort((a, b) => num(a.seq) - num(b.seq));
+  for (const c of extra) out.push(c.parse());
+  return removing ? out.filter(x => !(x && x.id != null && dead.has(String(x.id)))) : out;
+}
+
 /* ---------- what stays in localStorage / the payload ---------- */
 /** The rows of a moved kind that must stay where they are: not acked by the row store (acked(row) false), or without an id. */
 const inTransit = (list, acked) => (Array.isArray(list) ? list : []).filter(x => !(x && x.id != null && acked(x)));
@@ -240,6 +266,6 @@ function deletedSizes(data) {
 }
 
 return {KINDS, ENABLED, LABEL, ROWS_LEVEL, REPORT_KIND, OVERLAP_MS, canon, hash, rowHash, live, summary, toServer, toServerDeleted, fromServer,
-  applyServer, newer, combine, inTransit, outboundRows, markerOf, stageOf, movedKinds, mergeMarkers, mergeFloor, check, canFinish, transition,
+  applyServer, newer, combine, overlay, inTransit, outboundRows, markerOf, stageOf, movedKinds, mergeMarkers, mergeFloor, check, canFinish, transition,
   ackDirty, nextCursor, pullFrom, chunk, bytes, deletedSizes};
 });
