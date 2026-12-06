@@ -160,11 +160,33 @@ const LEVEL_WORDS={1:'4분음표',2:'8분음표와 쉼표',3:'셋잇단음과 �
 /** The rounds of today's 리듬 exercise for the step reached: the slow levels first; from step 3 on, the faster tempo. */
 const rhythmPlan=(step=0)=>step>=3?[{level:2,bpm:RHYTHM.fast},{level:3,bpm:RHYTHM.bpm},{level:3,bpm:RHYTHM.fast}]:[{level:1,bpm:RHYTHM.bpm},{level:2,bpm:RHYTHM.bpm},{level:3,bpm:RHYTHM.bpm}];
 /**
+ * 박자 (곡 맞춤 리듬, 2026-12-06: "뮤지컬 곡은 3/4, 6/8, 12/8 …"): a time signature "n/d" as the drill counts it, or null.
+ *   beats     the bar in quarter notes (n × 4 / d)
+ *   unit      the beat the metronome clicks, in quarter notes: the denominator's note (x/4 1, x/2 2, x/8 ½); compound
+ *             meters (6/8, 9/8, 12/8) click the dotted quarter (1½)
+ *   clicks    clicks a bar · compound · count ("1 2 3" · "1-2-3 4-5-6") · words ("8분의 6박자 · 한 마디에 큰 박 2개")
+ * Supported: d 2 · 4 · 8, n 2–12 (irregular x/8 like 5/8, 7/8 click every eighth). Anything else: null (left out).
+ */
+function meterOf(sig){
+  const m=/^(\d{1,2})\/(\d{1,2})$/.exec(String(sig||'').trim());if(!m)return null;
+  const n=Number(m[1]),d=Number(m[2]);
+  if(![2,4,8].includes(d)||n<2||n>12)return null;
+  const compound=d===8&&n%3===0&&n>=6,unit=compound?1.5:4/d,beats=n*4/d,clicks=Math.round(beats/unit);
+  const count=compound?Array.from({length:n/3},(_,g)=>[1,2,3].map(i=>g*3+i).join('-')).join(' '):Array.from({length:n},(_,i)=>i+1).join(' ');
+  const note={2:'2분음표',4:'',8:'8분음표'}[d];
+  return {sig:n+'/'+d,n,d,beats,unit,clicks,compound,count,
+    words:d+'분의 '+n+'박자 · 한 마디에 '+(compound?'큰 박 '+clicks+'개':clicks+'박'+(note?'('+note+')':''))};
+}
+/**
  * The timeline of one round, in seconds from its start: {beat, bar, floorTo, countIn:[t…], clicks:[{t, accent, soft}],
  * tas:[t…] (the “타” played to listen to), expect:[t…] (where the person says “타”), bars:[{kind:'count'|'listen'|'say',
- * from, to, pair}], end}.
+ * from, to, pair}], end}. `beat` is always a quarter note (60 / bpm s): onsets are in quarter notes in every meter.
+ * meters (곡 맞춤 리듬): one per pair ({beats, unit} as meterOf gives) — each pair's bars are as long as its measure and
+ * click its beat (the first accented); the count-in is a bar of the first pair's meter. The rest of the result then
+ * also has meters (per pair). Without meters: the 4/4 drill, exactly as before.
  */
-function roundTimeline({level=1,bpm=RHYTHM.bpm,patterns=null}={}){
+function roundTimeline({level=1,bpm=RHYTHM.bpm,patterns=null,meters=null}={}){
+  if(Array.isArray(meters)&&meters.some(x=>x&&x.beats>0))return meterTimeline({level,bpm,patterns,meters});
   const beat=60/bpm,bar=4*beat,start=RHYTHM.lead,clicks=[],tas=[],expect=[],bars=[],countIn=[];
   // patterns (곡 맞춤 리듬, app/song-fit-model.js): the onsets of the song's measures, one per pair, instead of PATTERNS.
   const own=list(patterns).filter(p=>Array.isArray(p)&&p.length),pats=own.length?own:PATTERNS[level]||PATTERNS[1];
@@ -215,6 +237,24 @@ function echoOf(frames,clicks,{floorDb=-90}={}){
   return {rt,leakDb:peak};
 }
 /** Where a click's echo is to be ignored, from its scheduled times and the measured round trip. */
+/** roundTimeline with a meter per pair: bars of their own length, clicks on their own beat. */
+function meterTimeline({level,bpm,patterns,meters}){
+  const beat=60/bpm,start=RHYTHM.lead,clicks=[],tas=[],expect=[],bars=[],countIn=[],own=list(patterns).filter(p=>Array.isArray(p)&&p.length);
+  const pats=own.length?own:PATTERNS[level]||PATTERNS[1],M4={beats:4,unit:1};
+  const ms=Array.from({length:RHYTHM.pairs},(_,k)=>{const x=meters[k%meters.length];return x&&x.beats>0&&x.unit>0?{beats:x.beats,unit:x.unit,...(x.sig?{sig:x.sig}:{})}:M4;});
+  const tick=(from,m,soft,into)=>{for(let b=0;b*m.unit<m.beats-1e-9;b++){const t=from+b*m.unit*beat;clicks.push({t,accent:b===0,soft});into?.push(t);}};
+  let t=start;
+  tick(t,ms[0],false,countIn);bars.push({kind:'count',from:t,to:t+ms[0].beats*beat,pair:-1});t+=ms[0].beats*beat;
+  for(let k=0;k<RHYTHM.pairs;k++){
+    const m=ms[k],bar=m.beats*beat,listen=t,say=t+bar,p=pats[k%pats.length];
+    bars.push({kind:'listen',from:listen,to:say,pair:k},{kind:'say',from:say,to:say+bar,pair:k});
+    tick(listen,m,false);tick(say,m,true);
+    for(const x of p){tas.push(listen+x*beat);expect.push(say+x*beat);}
+    t=say+bar;
+  }
+  clicks.sort((a,b)=>a.t-b.t);
+  return {level,bpm,beat,bar:ms[0].beats*beat,floorTo:Math.min(.5,start),countIn,clicks,tas,expect,bars,end:t,meters:ms,...(own.length?{patterns:pats}:{})};
+}
 const clickGuard=(clicks,echo)=>echo?list(clicks).map(t=>({from:t+echo.rt+RHYTHM.guard[0],to:t+echo.rt+RHYTHM.guard[1],db:echo.leakDb+RHYTHM.guardOver})):[];
 /** One-to-one matching of onsets to expected times shifted by `shift`, nearest first, within `win`. */
 function pairUp(expect,heard,shift,win){
@@ -509,7 +549,7 @@ function resultWords(r){
 
 return {HISS,RHYTHM,PATTERNS,LEVEL_WORDS,VIBRATO,VIB,
   hissStart,hissFeed,hissNow,hissResult,hissMeasure,hissTimed,breathMeasure,
-  rhythmPlan,roundTimeline,floorOf,onsets,echoOf,clickGuard,rhythmScore,rhythmRound,rhythmMeasures,
+  rhythmPlan,meterOf,roundTimeline,floorOf,onsets,echoOf,clickGuard,rhythmScore,rhythmRound,rhythmMeasures,
   vibratoWindows,vibratoRound,vibratoMeasure,vibratoWord,
   SCALE,SCALE_PATTERNS,scaleKind,scalePlan,scaleKeys,scaleRound,scaleGoOn,scaleMeasures,
   SIREN,sirenTry,sirenMeasure,resultWords,median};

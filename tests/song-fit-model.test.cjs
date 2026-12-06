@@ -63,12 +63,13 @@ test('analyse: the longest phrase is broken by a rest of a beat or more, in seco
   assert.deepEqual(fast.longNotes,[]); // 1 s each: under 1.5 s
 });
 
-test('analyse: 4/4 measures only, each with its level — quarters 1, eighths or rests 2, 16ths / triplets / syncopation 3',()=>{
+test('analyse: every measure in its own meter with its level — on the beat 1, split or rests 2, 16ths / triplets / syncopation 3',()=>{
   const a=F.analyse(partOf(SONG));
-  assert.deepEqual(a.rhythm.map(m=>[m.no,m.level]),[['1',1],['2',2],['3',3],['5',3]]); // 4 (3/4) is left out
+  assert.deepEqual(a.rhythm.map(m=>[m.no,m.sig,m.level]),[['1','4/4',1],['2','4/4',2],['3','4/4',3],['4','3/4',1],['5','4/4',3]]); // 4 is 3/4
   assert.deepEqual(a.rhythm[0].onsets,[0,1,2,3]);
   assert.deepEqual(a.rhythm[2].onsets,[0,.25,.5,1,2]);
-  assert.deepEqual(a.rhythm[3].onsets,[0,.5,1.5,2]);
+  assert.deepEqual(a.rhythm[3].onsets,[0,1,2]);assert.deepEqual(a.rhythm[3].meter.beats,3);
+  assert.deepEqual(a.rhythm[4].onsets,[0,.5,1.5,2]);
   assert.deepEqual(a.rhythm[1].lyrics.map(l=>l.text),['de-','fy-','ing']);
   assert.ok(a.rhythm.every(m=>m.notes.every(n=>Number.isInteger(n.midi)&&n.dur>0)));
   // The level rules on their own.
@@ -77,9 +78,9 @@ test('analyse: 4/4 measures only, each with its level — quarters 1, eighths or
   assert.equal(F.levelOf([{at:0,dur:.5},{at:.5,dur:.5},{at:1,dur:1},{at:2,dur:2}]),2);
   assert.equal(F.levelOf([{at:0,dur:1/3},{at:1/3,dur:1/3},{at:2/3,dur:1/3},{at:1,dur:3}]),3); // triplet
   assert.equal(F.levelOf([{at:0,dur:.5},{at:.5,dur:1},{at:1.5,dur:.5},{at:2,dur:2}]),3);    // syncopation
-  // A score all in 3/4: no rhythm measures at all.
+  // A score all in 3/4: its measures in 3/4 (a single dotted half cannot be measured).
   const waltz=xmlOf([measure(1,attrs('3/4',key(0))+tempo(90)+note('C4',4)+note('E4',4)+note('G4',4)),measure(2,note('C5',12))]);
-  assert.deepEqual(F.analyse(partOf(waltz)).rhythm,[]);
+  assert.deepEqual(F.analyse(partOf(waltz)).rhythm.map(m=>[m.no,m.sig,m.level,m.meter.beats]),[['1','3/4',1,3]]);
 });
 
 test('keys: <fifths>/<mode> to a tonic name, minor keys too, ♭ or ♯ as the key spells it',()=>{
@@ -323,4 +324,82 @@ test('saving: the run row keeps basis {mode, songId}; song-changed measures carr
   assert.equal(db.practices.filter(p=>p.date===TODAY&&p.dailySet).length,2);
   assert.equal(db.practices.find(p=>p.id==='practice-set:sess2').basis,undefined);
   assert.equal(D.basisOf({basis:{mode:'basic',songId:''}}),null);
+});
+
+/* ---------- every meter (2026-12-06: "뮤지컬 곡은 3/4, 6/8, 12/8, 2/4 …") ---------- */
+const MM=require('./helpers/daily-measure-model-main.cjs'),RHYTHM_LEAD=M.RHYTHM.lead;
+const n8=(name,eighths,o)=>note(name,eighths*2,o);   // in eighths (divisions 4 = a quarter)
+const levels=xml=>F.analyse(partOf(xml)).rhythm.map(m=>[m.no,m.sig,m.level]);
+test('meters: 6/8 — dotted quarters 1, quarter-eighth or six eighths 2, 16ths / duplets / syncopation 3; the grid in eighths or 16ths',()=>{
+  const xml=xmlOf([
+    measure(1,attrs('6/8',key(0))+tempo(60)+n8('C4',3,{lyric:'row'})+n8('D4',3,{lyric:'row'})),
+    measure(2,n8('E4',2)+n8('F4',1)+n8('G4',2)+n8('A4',1)),
+    measure(3,n8('C5',1)+n8('B4',1)+n8('A4',1)+n8('G4',1)+n8('F4',1)+n8('E4',1)),
+    measure(4,note('D4',1)+note('E4',1)+n8('F4',1)+n8('G4',1)+n8('A4',3)),
+    measure(5,n8('C4',1)+n8('D4',3)+n8('E4',2)),       // an eighth, then a note held over the big beat: syncopation
+    measure(6,note('C4',3)+note('D4',3)+n8('E4',3))     // two dotted eighths over the first big beat: a duplet
+  ]);
+  assert.deepEqual(levels(xml),[['1','6/8',1],['2','6/8',2],['3','6/8',2],['4','6/8',3],['5','6/8',3],['6','6/8',3]]);
+  const r=F.analyse(partOf(xml)).rhythm;
+  assert.deepEqual(r[0].meter,{sig:'6/8',beats:3,unit:1.5,compound:true,cell:.5});
+  assert.equal(r[3].meter.cell,.25);assert.deepEqual(r[1].onsets,[0,1,1.5,2.5]);
+  assert.deepEqual(r[0].lyrics.map(l=>l.at),[0,1.5]);
+});
+test('meters: 3/4, 2/4, 2/2, 3/8, 12/8 and 7/8 each by its own beat',()=>{
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('3/4',key(0))+note('C4',4)+note('D4',4)+note('E4',4)),measure(2,note('C4',2)+note('D4',2)+note('E4',8)),
+    measure(3,note('C4',4)+note('D4',2)+note('E4',4)+note('F4',2))])),[['1','3/4',1],['2','3/4',2],['3','3/4',3]]);
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('2/4',key(0))+note('C4',4)+note('D4',4)),measure(2,note('C4',2)+note('D4',2)+note('E4',4))])),[['1','2/4',1],['2','2/4',2]]);
+  // 2/2: the half note is the beat; quarters split it; an eighth is finer; a quarter held over beat 2 is syncopation.
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('2/2',key(0))+note('C4',8)+note('D4',8)),measure(2,note('C4',4)+note('D4',4)+note('E4',4)+note('F4',4)),
+    measure(3,note('C4',4)+note('D4',8)+note('E4',4)),measure(4,note('C4',2)+note('D4',2)+note('E4',4)+note('F4',8))])),[['1','2/2',1],['2','2/2',2],['3','2/2',3],['4','2/2',3]]);
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('3/8',key(0))+n8('C4',1)+n8('D4',1)+n8('E4',1)),measure(2,n8('C4',2)+n8('D4',1))])),[['1','3/8',1],['2','3/8',2]]);
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('12/8',key(0))+n8('C4',3)+n8('D4',3)+n8('E4',3)+n8('F4',3)),measure(2,n8('C4',2)+n8('D4',1)+n8('E4',2)+n8('F4',1)+n8('G4',6))])),[['1','12/8',1],['2','12/8',2]]);
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('7/8',key(0))+n8('C4',2)+n8('D4',2)+n8('E4',3))])),[['1','7/8',2]]);
+  // A meter the drill does not count (x/16): left out.
+  assert.deepEqual(levels(xmlOf([measure(1,attrs('7/16',key(0))+note('C4',1)+note('D4',1)+note('E4',5))])),[]);
+});
+test('meters: a song changing meter keeps each measure’s own; a round takes ONE meter (its first measure’s)',()=>{
+  const xml=xmlOf([measure(1,attrs('4/4',key(0))+tempo(80)+note('C4',4)+note('D4',4)+note('E4',4)+note('F4',4)),
+    measure(2,attrs('3/4')+note('C4',4)+note('D4',4)+note('E4',4)),measure(3,attrs('2/4')+note('C4',4)+note('D4',4)),
+    measure(4,attrs('3/4')+note('C4',4)+note('E4',4)+note('G4',4)),measure(5,attrs('4/4')+note('C4',2)+note('D4',2)+note('E4',4)+note('F4',8))]);
+  const a=F.analyse(partOf(xml));
+  assert.deepEqual(a.rhythm.map(m=>[m.no,m.sig,m.level]),[['1','4/4',1],['2','3/4',1],['3','2/4',1],['4','3/4',1],['5','4/4',2]]);
+  const r=F.rhythmRounds(a.rhythm,M.rhythmPlan(0),{first:['2']});
+  assert.deepEqual(r[0].measures.map(m=>m.no+' '+m.sig),['2 3/4','4 3/4','2 3/4','4 3/4']);
+  assert.equal(r[0].sig,'3/4');assert.ok(r[0].meters.every(m=>m.beats===3&&m.unit===1));
+  assert.deepEqual(r[1].measures.map(m=>m.sig),['4/4','4/4','4/4','4/4']);
+  const e=F.apply(D.exercise('rhythm-ta'),{kind:'rhythm',measures:a.rhythm,first:['2']},{step:0});
+  assert.match(e.fitNote,/4분의 3박자·4분의 4박자/);
+});
+test('pickup: a short first measure is padded at its start (its notes lead into the downbeat); a short last one at its end; a short middle one is left out',()=>{
+  const xml=xmlOf([measure(0,attrs('4/4',key(0))+tempo(80)+note('G3',2,{lyric:'and'})+note('A3',2)+note('B3',2)),
+    measure(1,note('C4',4)+note('D4',4)+note('E4',4)+note('F4',4)),measure(2,note('C4',4)+note('D4',4)),measure(3,note('C4',4)+note('D4',4)+note('E4',4)+note('F4',4)),
+    measure(4,note('E4',4)+note('D4',4)+note('C4',4))]);
+  const r=F.analyse(partOf(xml)).rhythm;
+  assert.deepEqual(r.map(m=>[m.no,m.pickup||'',m.onsets,m.level]),[['0','start',[2.5,3,3.5],2],['1','',[0,1,2,3],1],['3','',[0,1,2,3],1],['4','end',[0,1,2],2]]);
+  assert.deepEqual(r[0].lyrics,[{at:2.5,text:'and'}]);
+});
+test('the generalized bar: 6/8 and 12/8 click the dotted quarter (accent on 1), 3/4 every quarter; the 4/4 drill is main’s exactly; the score is the same math',()=>{
+  for(const level of [1,2,3])for(const bpm of [80,104])assert.deepEqual(M.roundTimeline({level,bpm}),MM.roundTimeline({level,bpm}));
+  const six=M.meterOf('6/8'),tl=M.roundTimeline({level:2,bpm:80,patterns:[[0,1,1.5,2.5]],meters:[six]}),beat=60/80;
+  assert.deepEqual([tl.beat,tl.bar,tl.countIn.length],[beat,3*beat,2]);
+  const listen=tl.bars.find(b=>b.kind==='listen'&&b.pair===0);
+  assert.deepEqual(tl.clicks.filter(c=>c.t>=listen.from-1e-9&&c.t<listen.to-1e-9).map(c=>[Math.round((c.t-listen.from)*1000),c.accent]),[[0,true],[1125,false]]);
+  assert.equal(tl.bars.filter(b=>b.kind!=='count').length,8);assert.equal(tl.expect.length,16);
+  assert.ok(Math.abs(tl.end-(RHYTHM_LEAD+9*3*beat))<1e-9);
+  const twelve=M.roundTimeline({level:1,bpm:80,patterns:[[0,1.5,3,4.5]],meters:[M.meterOf('12/8')]});
+  assert.equal(twelve.clicks.filter(c=>c.t<twelve.bars[1].from-1e-9).length,4);
+  const three=M.roundTimeline({level:1,bpm:80,patterns:[[0,1,2]],meters:[M.meterOf('3/4')]});
+  assert.deepEqual(three.countIn.map(t=>Math.round((t-three.countIn[0])*1000)),[0,750,1500]);
+  // A 4/4 meter given explicitly lands on the drill's own times.
+  const same=M.roundTimeline({level:2,bpm:80,meters:[M.meterOf('4/4')]}),plain=M.roundTimeline({level:2,bpm:80});
+  assert.ok(same.expect.every((t,i)=>Math.abs(t-plain.expect[i])<1e-9)&&same.clicks.length===plain.clicks.length);
+  // Scoring: “타” 30 ms late everywhere is taken as the person's own lag; 10 ms jitter is what is left.
+  const heard=tl.expect.map((t,i)=>t+.03+(i%2?.01:-.01));
+  const sc=M.rhythmScore(tl.expect,heard,{windows:tl.bars.filter(b=>b.kind==='say').map(b=>[b.from,b.to])});
+  assert.deepEqual([sc.matched,sc.n,sc.hit,sc.value],[16,16,100,10]);
+  // The whole round from level frames: onsets where the “타” are, in the 6/8 bars.
+  const frames=[];for(let t=0;t<tl.end+.5;t+=.005){const on=heard.some(h=>t>=h&&t<h+.06);frames.push({t:Math.round(t*1000)/1000,rms:on?.2:.001});}
+  const rr=M.rhythmRound(frames,tl);
+  assert.equal(rr.matched,16);assert.ok(rr.value<=15,'value '+rr.value);
 });

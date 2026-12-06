@@ -22,8 +22,15 @@
  *      leaps          the frequent intervals of LEAP (5) semitones or more, inside a phrase
  *      longNotes      notes of LONG (1.5) s or more at the score's tempo, with measure and lyric (the whole word)
  *      phrase         the longest stretch between rests of a beat or more, in seconds at the score's tempo
- *      rhythm         the 4/4 measures (others are left out in v1) as onsets in beats, each with a level:
- *                     1 quarters only · 2 eighths or rests · 3 16ths, triplets or syncopation
+ *      rhythm         every measure in a meter VzipDailyMeasure.meterOf knows (2/4 3/4 4/4 5/4 2/2 3/8 6/8 9/8 12/8, and
+ *                     irregular x/8), each in its own time signature, as onsets in quarter notes with a level:
+ *                     1 only notes on the beat (the denominator's note; the dotted quarter in 6/8 9/8 12/8), one on each
+ *                     2 the beat split once (in two; in three in compound meters) or a beat left out (a rest, a long note)
+ *                     3 finer (16ths in x/4, triplets in a simple meter, duplets in a compound one), or syncopation: a
+ *                       note starting off the beat and held (tied) over the next beat
+ *                     A pickup (the first measure, shorter than its meter) is padded to a full bar: its notes sit at the
+ *                     end, after a rest, as they lead into the next downbeat; a short last measure is padded at its end.
+ *                     Other short or overlong measures are left out.
  *    A song without a converted score gives only a range when the app measured one (rangeOnly).
  *
  * 3. THE SET (build): ① 보이스 체크 and the 30-second takes as 기초 has them, then per group the person keeps on:
@@ -80,13 +87,15 @@ function keyOf(keySig,transpose=0){
 /* ---------- reading a song ---------- */
 const frac=x=>x-Math.floor(x+EPS);
 const onGrid=(x,step)=>{const r=x/step;return Math.abs(r-Math.round(r))<1e-4;};
-/** The rhythm level of one 4/4 measure's notes ([{at, dur}] in beats from the measure's start). */
-function levelOf(notes){
-  const at=notes.map(n=>n.at);
-  if(at.some(x=>!onGrid(x,.5)))return 3;                                   // 16ths, triplets
-  if(notes.some(n=>onGrid(n.at,.5)&&!onGrid(n.at,1)&&n.at+n.dur>Math.floor(n.at)+1+EPS))return 3; // an off-beat held over the beat
-  if(at.every(x=>onGrid(x,1))&&[0,1,2,3].every(b=>at.some(x=>Math.abs(x-b)<EPS)))return 1;         // a note on every beat
-  return 2;                                                                  // eighths, or a beat left out (a rest, a long note)
+const M44={beats:4,unit:1,compound:false};
+/** The rhythm level of one measure's notes ([{at, dur}] in quarter notes from the bar's start) in its meter
+ * ({beats, unit, compound}: VzipDailyMeasure.meterOf; 4/4 without one). */
+function levelOf(notes,meter=M44){
+  const u=meter.unit,sub=meter.compound?u/3:u/2,clicks=Math.round(meter.beats/u),at=notes.map(n=>n.at);
+  if(at.some(x=>!onGrid(x,sub)))return 3;                                  // finer than the beat split once: 16ths, triplets
+  if(notes.some(n=>!onGrid(n.at,u)&&n.at+n.dur>(Math.floor(n.at/u+EPS)+1)*u+EPS))return 3; // off the beat, held over the next one
+  if(at.every(x=>onGrid(x,u))&&Array.from({length:clicks},(_,b)=>b*u).every(b=>at.some(x=>Math.abs(x-b)<EPS)))return 1; // one on every beat
+  return 2;                                                                  // the beat split, or a beat left out (a rest, a long note)
 }
 /** The whole word a lyric syllable belongs to ("de-", "fy-", "ing" → "de-fy-ing"); '' without a lyric. */
 function wordAt(events,i){
@@ -127,21 +136,30 @@ function analyse(part,{transpose=0}={}){
     if(!phrase||seconds>phrase.seconds+EPS)phrase={seconds:round1(seconds),from:String(events[from].measure),to:String(events[i].measure)};
     from=i+1;
   }
-  // 4/4 measures as onsets (3/4, 6/8 … and a pickup are left out in v1); fewer than 3 notes cannot be measured.
-  const rhythm=[];
-  for(const m of list(part.measures)){
-    if(m.timeSig!=='4/4'||Math.abs(Number(m.beats)-4)>EPS)continue;
-    const inside=events.map((e,i)=>({e,i})).filter(({e})=>e.start>=m.start-EPS&&e.start<m.start+4-EPS);
+  // Every measure in a meter the drill can count, in its own time signature (the pickup padded, see above). Fewer
+  // notes than min(3, beats of the bar) — or than 2 — cannot be measured.
+  const rhythm=[],M=dep.M(),bars=list(part.measures);
+  bars.forEach((m,mi)=>{
+    const meter=M.meterOf(m.timeSig);if(!meter)return;
+    const full=meter.beats,len=Number(m.beats);
+    let shift=0,pickup='';
+    if(Math.abs(len-full)>EPS){
+      if(!(len>0&&len<full))return;                                          // longer than its meter: left out
+      if(mi===0){shift=full-len;pickup='start';}else if(mi===bars.length-1)pickup='end';else return;
+    }
+    const inside=events.map((e,i)=>({e,i})).filter(({e})=>e.start>=m.start-EPS&&e.start<m.start+len-EPS);
     const notes=[];
     for(const {e,i} of inside){
-      const a=Math.round((e.start-m.start)*48)/48;
+      const a=Math.round((e.start-m.start+shift)*48)/48;
       if(notes.some(n=>Math.abs(n.at-a)<EPS))continue;
-      notes.push({midi:midi[i],at:a,dur:Math.round(Math.min(e.dur,4-a)*1000)/1000,...(e.lyric?{lyric:String(e.lyric).slice(0,16)}:{})});
+      notes.push({midi:midi[i],at:a,dur:Math.round(Math.min(e.dur,full-a)*1000)/1000,...(e.lyric?{lyric:String(e.lyric).slice(0,16)}:{})});
     }
-    if(notes.length<3)continue;
-    rhythm.push({no:String(m.no),level:levelOf(notes),onsets:notes.map(n=>n.at),notes:notes.map(({lyric,...n})=>n),
-      lyrics:notes.filter(n=>n.lyric).map(n=>({at:n.at,text:n.lyric}))});
-  }
+    if(notes.length<(meter.clicks>=4?3:2))return;
+    // The display grid: 16ths in x/4 and x/2; in x/8 eighths, or 16ths when a note needs them.
+    const cell=meter.d===8&&notes.every(n=>onGrid(n.at,.5))?.5:.25;
+    rhythm.push({no:String(m.no),level:levelOf(notes,meter),sig:meter.sig,meter:{sig:meter.sig,beats:meter.beats,unit:meter.unit,compound:meter.compound,cell},
+      ...(pickup?{pickup}:{}),onsets:notes.map(n=>n.at),notes:notes.map(({lyric,...n})=>n),lyrics:notes.filter(n=>n.lyric).map(n=>({at:n.at,text:n.lyric}))});
+  });
   const tempo=list(part.tempo)[0]?.bpm||N.DEFAULT_BPM||100;
   return {source:'score',transpose:t,range:{low,high},key,flats,
     leaps:[...leaps.values()].sort((a,b)=>b.count-a.count||a.size-b.size).slice(0,3),
@@ -303,8 +321,9 @@ function scalePlan(fit,base,{beat=.6,top=2.8}={}){
 }
 /** The rounds of 곡 리듬 for a 리듬 plan ([{level, bpm}], VzipDailyMeasure rhythmPlan): each round takes PAIRS of the
  * song's measures of its level (else the nearest lower level; 레슨 지적 measures first, a measure not yet used before
- * one used); a round with no such measure keeps the drill's own patterns (song:false).
- * → [{level, bpm, song, patterns?, measures?:[{no, level, notes, lyrics}]}] */
+ * one used), across meters — but ONE meter a round (the first measure picked decides), so its count-in and clicks hold
+ * for the whole round; a round with no such measure keeps the drill's own patterns (song:false).
+ * → [{level, bpm, song, sig?, patterns?, meters?, measures?:[{no, level, sig, meter, notes, lyrics}]}] */
 function rhythmRounds(measures,plan,{first=[]}={}){
   const all=list(measures),firsts=list(first).map(String),used=new Map();
   const order=(a,b)=>(firsts.includes(b.no)?1:0)-(firsts.includes(a.no)?1:0)||(used.get(a.no)||0)-(used.get(b.no)||0)||all.indexOf(a)-all.indexOf(b);
@@ -312,11 +331,13 @@ function rhythmRounds(measures,plan,{first=[]}={}){
     let pool=all.filter(x=>x.level===r.level);
     if(!pool.length){const lower=all.filter(x=>x.level<r.level);const top=Math.max(0,...lower.map(x=>x.level));pool=lower.filter(x=>x.level===top);}
     if(!pool.length)return {level:r.level,bpm:r.bpm,song:false};
-    const sorted=pool.slice().sort(order),picked=[];
+    let sorted=pool.slice().sort(order);const sig=sorted[0].sig||'4/4';sorted=sorted.filter(x=>(x.sig||'4/4')===sig);
+    const picked=[];
     for(let k=0;k<PAIRS;k++)picked.push(sorted[k%sorted.length]);
     for(const x of picked)used.set(x.no,(used.get(x.no)||0)+1);
-    return {level:Math.max(...picked.map(x=>x.level)),bpm:r.bpm,song:true,patterns:picked.map(x=>x.onsets.slice()),
-      measures:picked.map(x=>({no:x.no,level:x.level,notes:x.notes.map(n=>({...n})),lyrics:x.lyrics.map(l=>({...l}))}))};
+    const meterOf=x=>x.meter||{sig:'4/4',...M44,cell:.25};
+    return {level:Math.max(...picked.map(x=>x.level)),bpm:r.bpm,song:true,sig,patterns:picked.map(x=>x.onsets.slice()),meters:picked.map(x=>({...meterOf(x)})),
+      measures:picked.map(x=>({no:x.no,level:x.level,sig:x.sig||'4/4',meter:{...meterOf(x)},...(x.pickup?{pickup:x.pickup}:{}),notes:x.notes.map(n=>({...n})),lyrics:x.lyrics.map(l=>({...l}))}))};
   });
 }
 /** The piano notes of a round's listen bars: [{midi, t, dur}] in seconds from the round's start (tl: its timeline). */
@@ -362,13 +383,18 @@ function apply(e,fit,{comfort=null,step=0}={}){
   if(fit.kind==='rhythm'&&e.mode==='rhythm'&&list(fit.measures).length){
     const M=dep.M(),rounds=rhythmRounds(fit.measures,M.rhythmPlan(step),{first:fit.first});
     if(!rounds.some(r=>r.song))return e;
-    const nos=[...new Set(rounds.filter(r=>r.song).flatMap(r=>r.measures.map(m=>m.no)))];
-    return {...e,fitRhythm:{rounds,version:fit.version||'',bpm:fit.bpm},fitNote:(list(fit.first).some(n=>nos.includes(n))?'레슨 지적 마디부터 · ':'')+'이 곡 '+nos.slice(0,4).map(n=>n+'마디').join(' · ')+(nos.length>4?' 외':'')+(fit.version==='mine'?' · 내 버전':'')};
+    const nos=[...new Set(rounds.filter(r=>r.song).flatMap(r=>r.measures.map(m=>m.no)))],sigs=[...new Set(rounds.filter(r=>r.song).map(r=>r.sig))];
+    return {...e,fitRhythm:{rounds,version:fit.version||'',bpm:fit.bpm},fitNote:(list(fit.first).some(n=>nos.includes(n))?'레슨 지적 마디부터 · ':'')+'이 곡 '+nos.slice(0,4).map(n=>n+'마디').join(' · ')+(nos.length>4?' 외':'')+
+      ' · '+sigs.map(sigWord).join('·')+(fit.version==='mine'?' · 내 버전':'')};
   }
   if(fit.kind==='basic')return {...e,fitNote:fit.why||'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요'};
   if(fit.kind==='loosen'&&fit.range)return {...e,fitNote:/립트릴|허밍/.test(e.title||'')?'이 곡 음역 '+range2(fit.range,f)+' 안에서 위아래로':'이 곡 부르기 전에 몸과 목부터 풀어요'};
   return e;
 }
+/** "6/8" → "8분의 6박자". */
+const sigWord=sig=>{const [n,d]=String(sig||'4/4').split('/');return d+'분의 '+n+'박자';};
+/** The 리듬 levels said for a song (any meter); the drill's own words (LEVEL_WORDS) name 4/4 notes. */
+const LEVEL_WORDS={1:'박마다 한 음',2:'쪼갠 박과 쉼표',3:'잘게 쪼갠 음과 당김음'};
 const leapWord=n=>({5:'4도',7:'5도',12:'옥타브'})[n]||n+'반음';
 const phraseWhere=p=>p.from===p.to?p.from+'마디':p.from+'–'+p.to+'마디';
 const holdLabel=(h,f)=>h.measure+'마디'+(h.lyric?' ‘'+h.lyric+'’':'')+' '+noteName(h.song,f)+(h.midi!==h.song?'→'+noteName(h.midi,f):'');
@@ -405,7 +431,7 @@ function titleOf(e,f,comfort=null){
   const s=f.flats;
   if(f.kind==='hold'){const h=holdsFor(f.notes,comfort,{first:f.first});return '지속음 · '+h.map(x=>noteName(x.midi,s)).join(' · ');}
   if(f.kind==='scale')return '스케일 · '+f.key.word;
-  if(f.kind==='rhythm'){const n=list(f.first).find(x=>f.measures.some(m=>m.no===x))||f.measures[0]?.no;return '리듬 · '+n+'마디';}
+  if(f.kind==='rhythm'){const n=list(f.first).find(x=>f.measures.some(m=>m.no===x))||f.measures[0]?.no;const sig=f.measures.find(m=>m.no===n)?.sig;return '리듬 · '+n+'마디'+(sig&&sig!=='4/4'?' · '+sig:'');}
   return e.title;
 }
 /**
@@ -469,7 +495,7 @@ function cardLine(r,fit,{transposeName=''}={}){
   if(transposeName)bits.push('연습키 '+transposeName);
   return bits.join(' · ');
 }
-return {MODES,MODE_TITLE,BASIS_ID,BASIS_KIND,LEAP,LONG,PAIRS,FIT,noteName,keyOf,levelOf,wordAt,analyse,rangeOnly,
+return {LEVEL_WORDS,sigWord,MODES,MODE_TITLE,BASIS_ID,BASIS_KIND,LEAP,LONG,PAIRS,FIT,noteName,keyOf,levelOf,wordAt,analyse,rangeOnly,
   basisRow,basis,saveBasis,lessonSongs,performanceOf,resolve,choicesOf,issueMeasures,
   sirenFor,holdsFor,breathFor,scaleFor,scalePlan,rhythmRounds,listenNotes,apply,build,cardLine};
 });
