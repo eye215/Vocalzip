@@ -99,12 +99,15 @@ async function mount(main) {
     if (!await VZ.confirm('백업 기록에서도 지우기', '이미 지운 일지·컨디션·발성 감각·문제 ' + n + '개를 서버의 복구용 백업 기록에서도 지울까요?\n지금 앱에 있는 기록·녹음·곡·연습·레슨은 그대로예요.\n백업에서 지운 내용은 되돌릴 수 없어요.', {ok:'지우기', danger:true})) return;
     const s = load(); M.enqueue(s, M.backlog(s, VZ.db), {owner:owner()}); keep(s);
     draw('<p class="small" style="margin:0" data-history-purge-status>백업 기록을 정리하는 중이에요…</p>');
-    let r = await work(); if (r === null && running) r = await running;
-    const left = M.pendingCount(load(), owner());
-    const said = r?.stopped === 'budget' ? '정리하는 중이에요. 남은 것은 잠시 뒤에 이어서 해요.'
-      : r ? (r.cleaned ? r.cleaned + '개를 백업 기록에서 지웠어요.' : '백업 기록에 지울 것이 없었어요.') + (left ? ' ' + left + '개는 아직 서버에 반영되지 않아 나중에 다시 해요.' : '')
-      : '지금은 서버에 연결하지 못했어요. 나중에 다시 해요.';
-    VZ.toast(said, r && !left ? undefined : 'error');
+    if (running) await running; // a run that started before the tap did not see these: run again
+    const r = await work(), left = M.pendingCount(load(), owner());
+    const rest = left ? ' ' + left + '개는 아직 서버에 반영되지 않아 나중에 다시 해요.' : '';
+    const said = !r ? '지금은 서버에 연결하지 못했어요. 나중에 다시 해요.'
+      : r.stopped === 'budget' ? '정리하는 중이에요. 남은 것은 잠시 뒤에 이어서 해요.'
+      : r.cleaned ? r.cleaned + '개를 백업 기록에서 지웠어요.' + rest
+      : r.stopped ? '지금은 서버에서 정리하지 못했어요. 나중에 다시 해요.'
+      : left ? '아직 서버에 반영되지 않은 기록이에요. 동기화된 뒤 다시 해요.' : '백업 기록에 지울 것이 없었어요.';
+    VZ.toast(said, r && !r.stopped && !left ? undefined : 'error');
     draw('<p class="small" style="margin:0" data-history-purge-status>' + VZ.esc(said) + '</p>');
   };
   if (!M.backlog(load(), VZ.db).length) return;
