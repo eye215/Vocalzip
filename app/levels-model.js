@@ -279,6 +279,8 @@ function cleanMeasure(m){
   if(!isObj(m)||typeof m.area!=='string'||!m.area||m.area.length>40||!fin(m.value))return null;
   // No step for volume: a loudness reading is never a measure.
   if(LOUD.test(String(m.unit||''))||LOUD.test(String(m.kind||'')))return null;
+  // 곡 맞춤 (app/song-fit-model.js): a measure made on a song's notes (basis 'song') is shown, never counted for a step.
+  if(m.basis==='song')return null;
   // 음역 · 고음: only notes held comfortably (RULES.comfortSeconds or longer); a single highest or loudest note never counts.
   if(skillOfId(m.area)?.comfort&&!(m.peak!==true&&fin(m.seconds)&&m.seconds>=RULES.comfortSeconds))return null;
   return {...m};

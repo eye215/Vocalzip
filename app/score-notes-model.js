@@ -4,7 +4,7 @@
  * the part list and the sung-part guess come from app/score-range-model.js (it never picks a piano/chord part).
  *
  *   read(xml, {parse, partId, accompaniment})   → {parts, pick, ambiguous, part, accompaniment?} (see below)
- *   extract(doc, partId, {mode})                → {partId, part, events, measures, tempo, tempoDefault, beats}
+ *   extract(doc, partId, {mode})                → {partId, part, events, measures, tempo, tempoDefault, beats, keySig}
  *        mode 'melody' (default): the part's main voice, a chord keeps its top note
  *        mode 'all': every staff and voice, every chord note (the piano part as 반주)
  *   seconds(score, {tempoScale})                → [{i, midi, t, dur, measure, mi, lyric?}] in seconds
@@ -15,6 +15,8 @@
  * beats from 1 (1 = the downbeat). Ties are merged, rests leave gaps, grace and cue notes are left out.
  * Measures: {no, mi, start, beats, timeSig}. Tempo: [{at (beat), bpm (quarter notes per minute)}] from <sound tempo> or a
  * metronome mark; with neither, [{at:0, bpm:100}] and tempoDefault:true (the screen says so).
+ * keySig: the part's first key signature as written, {fifths (−7…7), mode ('major' | 'minor' | '' when not written)},
+ * or null without one (added for 곡 맞춤 오늘의 연습, app/song-fit-model.js; nothing else reads it).
  * Not done in v1: repeats and D.C./D.S. are played once as written (not unfolded). A measure numbering that restarts at
  * 1 is treated as a new movement and ends the part, as app/score-range-model.js does. */
 (function (root, factory) {
@@ -84,7 +86,7 @@ function extract(doc, partId, {mode = 'melody', maxNotes = 8000} = {}) {
     main = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en', {numeric:true}))[0]?.[0] || '1/1';
   }
   const events = [], measures = [], shift = {}, open = new Map(); // open ties: voice|midi → event
-  let divisions = 1, start = 0, timeBeats = 4, timeSig = '4/4', seenHigh = false, mi = 0;
+  let divisions = 1, start = 0, timeBeats = 4, timeSig = '4/4', seenHigh = false, mi = 0, keySig = null;
   const tieOf = (node, type) => kids(node, 'tie').some(t => t.getAttribute('type') === type) || kids(first(node, 'notations'), 'tied').some(t => t.getAttribute('type') === type);
   for (const {el, number} of measuresEl) {
     const n = Number(number);
@@ -97,6 +99,8 @@ function extract(doc, partId, {mode = 'melody', maxNotes = 8000} = {}) {
         const d = Number(text(node, 'divisions')); if (d > 0) divisions = d;
         const t = first(node, 'time');
         if (t) { const b = Number(text(t, 'beats')), bt = Number(text(t, 'beat-type')); if (b > 0 && bt > 0) { timeBeats = b * 4 / bt; timeSig = b + '/' + bt; } }
+        const k = first(node, 'key'), f = k ? Number(text(k, 'fifths')) : NaN;
+        if (!keySig && k && text(k, 'fifths') !== '' && Number.isInteger(f) && f >= -7 && f <= 7) keySig = {fifths:f, mode:/^(major|minor)$/i.test(text(k, 'mode')) ? text(k, 'mode').toLowerCase() : ''};
         if (!concert) for (const tr of kids(node, 'transpose')) shift[tr.getAttribute('number') || ''] = transposeOf(tr);
         continue;
       }
@@ -139,7 +143,7 @@ function extract(doc, partId, {mode = 'melody', maxNotes = 8000} = {}) {
   }
   if (all) events.sort((a, b) => a.start - b.start || a.midi - b.midi);
   const tempo = tempoOf(streams, measures);
-  return {partId, part:names.get(partId) || partId, events, measures, tempo:tempo.length ? tempo : [{at:0, bpm:DEFAULT_BPM}], tempoDefault:!tempo.length, beats:round(start)};
+  return {partId, part:names.get(partId) || partId, events, measures, tempo:tempo.length ? tempo : [{at:0, bpm:DEFAULT_BPM}], tempoDefault:!tempo.length, beats:round(start), keySig};
 }
 /** Tempo marks from every part (a score often has them only on the top staff), placed on `measures` by index. */
 function tempoOf(streams, measures) {

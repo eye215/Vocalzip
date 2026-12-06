@@ -1,0 +1,57 @@
+/* 곡 맞춤 오늘의 연습 (app/song-fit.js): the switch at the top of the list (light), the green 왜 lines, and 곡 리듬's
+ * lyric row, measure line and 들을 소리 toggle on the doing screen (dark). */
+.sfit{margin:0 0 14px;}
+.sfit-head{margin:2px 4px 8px;color:var(--vz-color-ink-secondary,#475467);font-size:13px;line-height:18px;font-weight:700;}
+.sfit-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;}
+.sfit-tab{display:grid;justify-items:center;align-content:center;gap:1px;min-width:0;min-height:64px;padding:6px 4px;border:1px solid #E4E7EC;border-radius:14px;background:#fff;color:var(--vz-color-ink,#101828);font:inherit;text-align:center;cursor:pointer;}
+.sfit-tab i{font-size:18px;color:var(--vz-color-ink-muted,#667085);}
+.sfit-tab b{font-size:13px;line-height:18px;font-weight:700;white-space:nowrap;}
+.sfit-tab small{max-width:100%;overflow:hidden;color:var(--vz-color-ink-muted,#667085);font-size:11px;line-height:15px;white-space:nowrap;text-overflow:ellipsis;}
+.sfit-tab[aria-selected="true"]{border-color:var(--vz-color-accent,#7A32F5);background:#F6F0FF;box-shadow:inset 0 0 0 1px var(--vz-color-accent,#7A32F5);}
+.sfit-tab[aria-selected="true"] i,.sfit-tab[aria-selected="true"] b{color:var(--vz-color-accent,#7A32F5);}
+.sfit-tab[data-empty] small{color:#98A2B3;}
+.sfit-card{display:flex;align-items:center;gap:10px;margin-top:8px;padding:12px 12px 12px 14px;border-radius:16px;background:#FBF9FF;border:1px solid #E9DDFE;}
+.sfit-card.is-fallback{background:#F9FAFB;border-color:#E4E7EC;}
+.sfit-card-copy{flex:1;min-width:0;display:grid;gap:2px;}
+.sfit-card-copy small{color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:17px;overflow-wrap:anywhere;}
+.sfit-card-copy strong{font-size:16px;line-height:22px;overflow-wrap:anywhere;}
+.sfit-card-note{margin:0;color:var(--vz-color-ink-secondary,#475467);font-size:12px;line-height:17px;word-break:keep-all;overflow-wrap:anywhere;}
+.sfit-card.is-fallback .sfit-card-note{color:#B54708;font-weight:600;}
+.sfit-change{flex:none;}
+.pset-row-copy .sfit-why{color:#067647;font-weight:600;}
+.pset-row-copy .sfit-why b,.sfit-why b{margin-right:2px;padding:0 5px;border-radius:6px;background:#DCFAE6;color:#067647;font-size:11px;}
+.sfit-note{margin:12px 4px;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:17px;word-break:keep-all;}
+.pset-row-copy .sfit-sum{color:#6E3FD1;}
+.sfit-done{margin:0 0 12px;color:var(--vz-color-ink-secondary,#475467);font-size:13px;line-height:18px;word-break:keep-all;}
+.sfit-pick{display:grid;gap:8px;}
+.sfit-pick-row{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 14px;border:1px solid #E4E7EC;border-radius:14px;background:#fff;color:var(--vz-color-ink,#101828);font:inherit;text-align:left;cursor:pointer;}
+.sfit-pick-row span{flex:1;min-width:0;display:grid;}
+.sfit-pick-row strong{font-size:15px;line-height:21px;overflow-wrap:anywhere;}
+.sfit-pick-row small{color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:17px;}
+.sfit-pick-row[aria-pressed="true"]{border-color:var(--vz-color-accent,#7A32F5);background:#F6F0FF;}
+.sfit-pick-row i{color:var(--vz-color-accent,#7A32F5);}
+/* the doing screen */
+.dset-fit b{flex:none;padding:0 5px;border-radius:6px;background:rgba(74,222,128,.18);font-size:11px;line-height:19px;}
+.dset-lyrics{position:relative;box-sizing:border-box;width:100%;height:20px;margin:-6px 6px 0;}
+.dset-lyrics span{position:absolute;top:0;margin-left:2px;color:#e9e2f5;font-size:13px;line-height:20px;font-weight:600;white-space:nowrap;}
+.dset-song-measure{color:#bbf7d0;}
+.dset-song-measure b{color:#fff;}
+.dset-listen{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;}
+.dset-listen span{color:#aaa3b7;font-size:12px;line-height:17px;}
+.dset-listen .dset-chip{min-height:40px;font-size:13px;}
+.dset-listen .dset-chip[aria-pressed="true"]{border-color:#c9b2f7;background:rgba(201,178,247,.2);color:#fff;}
+.dset-song-rule{margin-top:6px;color:#bbf7d0;}
+/* 박자 (2026-12-06): a song bar in its own meter. Lines, notes and the head sit at a fraction of the bar (--x), inside
+   the grid's padding, so 2/4 to 12/8 fill the same width; a note is as wide as its closest neighbour allows (--slots:
+   the bar over that gap), and more than 12 cells set the lyric smaller. */
+.dset-grid.is-fit{--pad:16px;}
+.dset-grid.is-fit .dset-beatline,.dset-grid.is-fit .dset-cellline,.dset-grid.is-fit .dset-note,.dset-grid.is-fit .dset-head{left:calc(var(--pad) + var(--x,0) * (100% - 2 * var(--pad)));}
+.dset-grid.is-fit .dset-beatline{margin-left:-1px;}
+.dset-grid.is-fit .dset-beatline.is-first{background:rgba(255,255,255,.34);}
+.dset-cellline{position:absolute;top:28px;bottom:28px;width:1px;background:rgba(255,255,255,.1);}
+.dset-grid.is-fit .dset-note{width:min(22px,calc((100% - 2 * var(--pad)) / var(--slots,4) - 3px));height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%);}
+.dset-grid.is-fit .dset-head{margin-left:-1px;}
+.dset-lyrics.is-fit{overflow:hidden;}
+.dset-lyrics.is-fit span{left:calc(16px + var(--x,0) * (100% - 32px));max-width:calc(var(--w,1) * (100% - 32px) - 2px);margin-left:-6px;overflow:hidden;text-overflow:ellipsis;}
+.dset-lyrics.is-dense span{font-size:11px;}
+.dset-meter{color:#e9e2f5;}
