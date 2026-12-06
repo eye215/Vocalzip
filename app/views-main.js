@@ -1049,8 +1049,10 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       if (songTab === 'ar') {
         const current = VZ.song(s.id) || s;
         // MR files, AR links (each with its own sheet and menu: app/song-mr.js) and the original recording for note comparison.
-        body.innerHTML = '<div data-song-mr></div><div data-song-ar-links></div><div data-song-ar-file></div>';
+        // 피아노 멜로디 (app/piano-melody.js) sits right under the MRs: only with a converted score, made on this device.
+        body.innerHTML = '<div data-song-mr></div><div data-song-piano></div><div data-song-ar-links></div><div data-song-ar-file></div>';
         VZ.renderSongMR?.(body.querySelector('[data-song-mr]'),current,{reanalyze:true,add:adding === 'mr'});
+        VZ.renderSongPiano?.(body.querySelector('[data-song-piano]'),current);
         if (adding === 'mr') adding = '';
         VZ.renderSongArLinks?.(body.querySelector('[data-song-ar-links]'),current);
         VZ.renderSongAr?.(body.querySelector('[data-song-ar-file]'),current);
@@ -1059,10 +1061,12 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       }
       if (songTab === 'scores') {
         // The score list keeps its own host; the reference range (악보 기준 음역) sits below it.
-        body.innerHTML = '<div data-score-list></div><div data-vocal-range></div>';
+        // 음표 악보 (app/my-score.js): 원본 / 내 버전 and the measures fixed, only with a converted score.
+        body.innerHTML = '<div data-score-list></div><div data-vocal-range></div><div data-my-score></div>';
         if (VZ.renderScores) VZ.renderScores(body.querySelector('[data-score-list]'), VZ.song(s.id) || s, {add:adding === 'score'});
         if (adding === 'score') adding = '';
         VZ.vocalRangeCard?.(body.querySelector('[data-vocal-range]'), VZ.song(s.id) || s);
+        VZ.renderMyScore?.(body.querySelector('[data-my-score]'), VZ.song(s.id) || s);
       }
       else if (songTab === 'lyrics') {
         const current = VZ.song(s.id) || s;

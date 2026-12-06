@@ -1,0 +1,111 @@
+/* 악보 내 버전 (app/my-score.js): the 음표 악보 card on the song's 악보 tab, the measure editor sheet and the ink hint in the
+ * score viewer. Light student theme, 44px targets, text labels (Pretendard has no music glyphs). */
+
+/* ---------- song › 악보 › 음표 악보 ---------- */
+.ms-card{margin-top:12px;padding:16px;border-radius:20px;background:var(--vz-color-surface,#fff);box-shadow:var(--vz-shadow-card)}
+.ms-card h2{margin:0;font-size:18px;line-height:26px;font-weight:700;color:var(--vz-color-ink,#101828)}
+.ms-sub{margin:4px 0 12px;color:var(--vz-color-ink-secondary,#475467);font-size:13px;line-height:19px;overflow-wrap:anywhere}
+.ms-seg{background:var(--vz-color-accent-soft,#F3EAFF)}
+.ms-seg button{color:var(--vz-color-accent,#7A32F5);font-weight:700}
+.ms-seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 4px rgba(45,31,71,.12)}
+.ms-label{margin:14px 0 8px;color:var(--vz-color-ink-secondary,#475467);font-size:13px}
+.ms-label b{color:var(--vz-color-ink,#101828)}
+.ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+.ms-cell{min-width:44px;min-height:44px;padding:0;border:0;border-radius:12px;background:var(--vz-color-canvas,#F7F5FC);color:var(--vz-color-ink,#101828);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.ms-cell.is-edited{background:#FFF4E5;box-shadow:inset 0 0 0 2px #F59E0B;color:#B45309}
+.ms-gap{display:grid;place-items:center;color:var(--vz-color-ink-muted,#667085)}
+.ms-more{min-height:44px;margin-top:6px;padding:0 4px;border:0;background:none;color:var(--vz-color-accent,#7A32F5);font-size:14px;font-weight:700}
+.ms-note{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--vz-color-canvas,#F7F5FC);color:var(--vz-color-ink-secondary,#475467);font-size:13px;line-height:19px}
+.ms-fixes-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ms-reset-all{min-height:44px;padding:0 4px;border:0;background:none;color:var(--vz-color-accent,#7A32F5);font-size:14px;font-weight:700}
+.ms-fix-list{display:grid;gap:2px;margin-top:4px}
+.ms-fix{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 0;border:0;border-bottom:1px solid #F2F0F6;background:none;color:var(--vz-color-ink,#101828);font-size:14px;text-align:left}
+.ms-fix:last-child{border-bottom:0}
+.ms-fix b{flex:none;font-weight:700}
+.ms-fix span{flex:1;min-width:0;color:var(--vz-color-ink-secondary,#475467);overflow-wrap:anywhere}
+.ms-fix i{flex:none;color:var(--vz-color-faint,#98A2B3)}
+.ms-fix:disabled{opacity:.6}
+.ms-foot{margin:10px 0 0;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:18px}
+.ms-line{display:flex;align-items:center;gap:6px;margin:12px 4px 0;color:var(--vz-color-ink-muted,#667085);font-size:13px;line-height:19px}
+.ms-line .ph{color:var(--vz-color-accent,#7A32F5);font-size:17px}
+
+/* ---------- measure editor ---------- */
+.ms-editor{display:grid;gap:10px}
+.ms-ink{margin:0;padding:10px 12px;border-radius:16px;background:#FFF7F2}
+.ms-ink figcaption{margin-bottom:6px;color:var(--vz-color-ink-secondary,#475467);font-size:12px}
+.ms-ink img{display:block;max-width:100%;max-height:160px;margin:0 auto;border-radius:8px;mix-blend-mode:multiply}
+.ms-play{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ms-play-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border:0;border-radius:14px;background:var(--vz-color-accent-soft,#F3EAFF);color:var(--vz-color-accent,#7A32F5);font-size:15px;font-weight:700}
+.ms-play-btn.is-mine{background:var(--vz-color-accent,#7A32F5);color:#fff}
+.ms-play-btn:disabled{opacity:.45}
+.ms-staff-cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;margin:2px 2px 0;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:17px}
+.ms-staff-wrap{position:relative;overflow:hidden;border-radius:16px;background:#fff;box-shadow:inset 0 0 0 1px var(--vz-color-border,#E8E4F0)}
+/* Only the staff takes touch for drawing; the rest of the sheet scrolls as usual. */
+.ms-staff{display:block;width:100%;height:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+.ms-staff-line{stroke:#2D2640;stroke-width:1.2}
+.ms-barline{stroke:#2D2640;stroke-width:2}
+.ms-ledger{stroke:#2D2640;stroke-width:1.2}
+.ms-grid-beat{stroke:#DCD3EA;stroke-width:1}
+.ms-grid-half{stroke:#ECE6F4;stroke-width:1;stroke-dasharray:3 3}
+.ms-grid-quarter{stroke:#F4F0F9;stroke-width:1}
+.ms-beat-no{fill:#A39BB5;font-size:10px}
+.ms-clef{fill:#7C7591;font-size:13px;font-weight:700}
+.ms-orig .ms-head{fill:none;stroke:#8E86A3;stroke-width:1.4;stroke-dasharray:3 2}
+.ms-orig .ms-bar{fill:none;stroke:#B9B2C9;stroke-width:1;stroke-dasharray:3 3}
+.ms-orig .ms-acc{stroke:#8E86A3}
+.ms-orig .ms-ledger{stroke:#B9B2C9;stroke-dasharray:3 2}
+.ms-note .ms-head{fill:var(--vz-color-accent,#7A32F5)}
+.ms-note .ms-bar{fill:rgba(122,50,245,.22)}
+.ms-acc{fill:none;stroke:#2D2640;stroke-width:1.6;stroke-linecap:round}
+.ms-note.is-sel .ms-head{stroke:#F59E0B;stroke-width:3}
+.ms-note.is-sel .ms-bar{fill:rgba(245,158,11,.28)}
+.ms-note.is-preview{opacity:.7}
+.ms-note.is-doomed .ms-head{fill:#E5484D;stroke:#E5484D;stroke-width:3}
+.ms-note.is-doomed .ms-bar{fill:rgba(229,72,77,.25)}
+.ms-note.is-doomed{animation:ms-doomed .26s ease-in-out infinite alternate}
+@keyframes ms-doomed{to{opacity:.35}}
+.ms-lyric{fill:var(--vz-color-ink-secondary,#475467);font-size:11px;text-anchor:middle}
+.ms-stroke{fill:none;stroke:#E5484D;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.ms-sel{min-height:20px;margin:0 2px;color:var(--vz-color-accent,#7A32F5);font-size:14px;font-weight:700;line-height:20px}
+.ms-warn{margin:0;padding:10px 12px;border-radius:12px;background:var(--vz-color-warning-soft,#FFF3DC);color:#7A4A00;font-size:13px;line-height:19px}
+.ms-warn[hidden]{display:none}
+.ms-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ms-tools button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:56px;padding:4px 2px;border:0;border-radius:14px;background:var(--vz-color-accent-soft,#F3EAFF);color:var(--vz-color-accent,#7A32F5);font-size:12px;font-weight:700}
+.ms-tools button .ph,.ms-tools button .ph-fill{font-size:18px}
+.ms-tools button:disabled{opacity:.4}
+.ms-len-label{margin:4px 2px 0;color:var(--vz-color-ink,#101828);font-size:14px;font-weight:700}
+.ms-len{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.ms-len button{min-height:44px;padding:0 2px;border:0;border-radius:12px;background:var(--vz-color-accent-soft,#F3EAFF);color:var(--vz-color-accent,#7A32F5);font-size:14px;font-weight:700;white-space:nowrap}
+.ms-len button[aria-pressed="true"]{background:var(--vz-color-accent,#7A32F5);color:#fff}
+.ms-help{margin:0 2px;color:var(--vz-color-ink-muted,#667085);font-size:12px;line-height:18px}
+.ms-reset{min-height:48px}
+/* iPad: wider sheet, controls beside the staff. Opened from the score viewer it sits on the right, the score stays in view. */
+@media(min-width:900px){
+  body .sheet-back.ms-editor-back>.sheet{max-width:860px}
+  .ms-editor{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;column-gap:20px}
+  .ms-editor>.ms-ink,.ms-editor>.ms-staff-cap,.ms-editor>.ms-staff-wrap,.ms-editor>.ms-sel,.ms-editor>.ms-warn{grid-column:1}
+  .ms-editor>.ms-play,.ms-editor>.ms-tools,.ms-editor>.ms-len-label,.ms-editor>.ms-len,.ms-editor>.ms-help,.ms-editor>.ms-reset{grid-column:2}
+  .ms-editor>.ms-play{grid-row:1}
+  body .sheet-back.ms-side{background:rgba(35,20,60,.08)}
+  body .sheet-back.ms-side>.sheet{max-width:min(560px,48vw);margin:0 0 0 auto;box-shadow:-10px 0 30px rgba(35,20,60,.14)}
+  .ms-side .ms-editor{grid-template-columns:minmax(0,1fr)}
+  .ms-side .ms-ink img{max-height:110px}
+  .ms-side .ms-editor>*{grid-column:1 !important;grid-row:auto !important}
+}
+
+/* ---------- 곡 › 음원 › 피아노 멜로디: 원본 / 내 버전 and the 연습키 line (app/piano-melody.js) ---------- */
+.vz-piano-version-box{padding:4px 16px 0}
+.vz-piano-version-box[hidden]{display:none}
+.vz-piano-version{margin-top:4px}
+
+/* ---------- score viewer: ✏️ N마디에 필기가 있어요 · 내 버전에 옮기기 ---------- */
+/* 필기 → 내 버전: under the score, never over it — at the end of the page row on a wide screen (a line of its own there
+ * only if the row runs out of room), a line of its own just above the page row on a phone; scrolls sideways when there are several. */
+.score-ink-pages:has(>.ms-ink-hints:not([hidden])){flex-wrap:wrap;row-gap:6px}
+.ms-ink-hints{flex:none;display:flex;gap:6px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.score-ink-pages>.ms-ink-hints{order:1;flex:1 1 280px}
+.ms-ink-hints::-webkit-scrollbar{display:none}
+.ms-ink-hints>.ms-ink-chip:first-child{margin-left:auto}
+.ms-ink-hints[hidden]{display:none}
+.ms-ink-chip,.score-ink-compact .score-ink-pages .ms-ink-chip{flex:none;width:auto;min-width:0;min-height:44px;max-width:100%;padding:0 14px;border:2px solid #F59E0B;border-radius:22px;background:#FFF8EC;color:#B45309;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score-ink-performance .ms-ink-hints,.score-ink-fullscreen .ms-ink-hints{display:none!important}

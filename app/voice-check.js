@@ -19,11 +19,15 @@ const shortDate=s=>{const d=V.parseYmd(s);return d?(d.getMonth()+1)+'.'+d.getDat
 let pending=null,live=null;
 
 /* ---------- reference tones (Web Audio; created inside the tap for iPhone Safari) ---------- */
+/* 기준음 소리 (설정 › 연습): the piano (app/piano.js, the default) gets the same note, time, length and level; 맑은 소리
+ * is this sine exactly as before. Until the piano files are decoded, the piano plays this sine itself. */
+const PIANO=window.VzipPiano||null;
 function tones(){
  const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return null;
- const ctx=new Audio(),sources=new Set();
+ const ctx=new Audio(),sources=new Set();PIANO?.warm();
  return {ctx,
   play(midi,at,dur,level=.16){
+   if(PIANO?.usePiano()){const n=PIANO.play(ctx,midi,{when:at,dur,level});sources.add(n);PIANO.onEnd(n,()=>sources.delete(n));return;}
    const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=hz(midi);
    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(level,at+.03);g.gain.setValueAtTime(level,Math.max(at+.03,at+dur-.08));g.gain.linearRampToValueAtTime(0,at+dur);
    o.connect(g).connect(ctx.destination);sources.add(o);o.onended=()=>{sources.delete(o);o.disconnect();g.disconnect();};o.start(at);o.stop(at+dur+.02);
@@ -206,6 +210,7 @@ function errorHtml(s){
 }
 function paint(s){
  if(!s.host.isConnected)return;
+ if(s.step==='intro')PIANO?.warm(); // the piano files load while the setup is read (nothing is written)
  s.host.innerHTML=s.step==='intro'?introHtml(s):s.step==='rec'?recHtml():s.step==='saving'?'<div class="vc-run"><p class="vc-note" role="status">녹음 저장 중…</p></div>':s.step==='rate'?rateHtml(s):s.step==='done'?doneHtml(s):errorHtml(s);
  bindRun(s);
 }

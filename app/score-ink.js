@@ -1747,7 +1747,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    canHold:event=>ready&&!busy&&!performance&&!exportBusy&&!active&&!selection?.drag&&!memo?.drag&&event.isPrimary!==false&&(tool==='pan'||profiles.penOnly&&event.pointerType==='touch'),
    draw:async(n,target,width)=>{if(closed||!doc)throw Error('closed');const page=await doc.getPage(n),natural=page.getViewport({scale:1}),ratio=natural.height/natural.width,viewport=page.getViewport({scale:width/natural.width*Math.min(devicePixelRatio||1,2,Math.sqrt(4000000/(width*width*ratio)))});
     target.width=Math.max(1,Math.floor(viewport.width));target.height=Math.max(1,Math.floor(viewport.height));await page.render({canvasContext:target.getContext('2d'),viewport}).promise;return ratio;},pages:()=>doc?.numPages||0,page:()=>pageNo,aspect:()=>aspect,
-   pageAspect:async n=>{const v=(await doc.getPage(n)).getViewport({scale:1});return v.height/v.width;},rows:()=>binding?store.list(binding):[],markers:()=>profiles.markers,outside,
+   pageAspect:async n=>{const v=(await doc.getPage(n)).getViewport({scale:1});return v.height/v.width;},rows:()=>binding?store.list(binding):[],markers:()=>profiles.markers,outside,crop:(rows,a)=>cropHandwriting(rows,a).image,
    go:async n=>{if(closed||!doc||!viewReady&&!busy||!Number.isInteger(n)||n<1||n>doc.numPages)return false;if(n!==pageNo){pageNo=n;closeThumbnails();await renderPage();}return !closed&&pageNo===n;}})||null;}catch{measures=null;}
   // 더보기 › 필기를 지적으로 가져오기 (app/score-ink-points-bulk.js): reads the strokes and marks, never changes them.
   try{window.VzipScoreInkBulk?.attach({el,menu:el.querySelector('.score-ink-actions'),songId,score,signal:controller.signal,closed:()=>closed,current,outside,say,
