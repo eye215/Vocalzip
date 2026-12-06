@@ -68,3 +68,7 @@ html body[data-vz-route="settings"] .v-app{padding-bottom:calc(var(--vz-nav-stac
 html body:not([data-vz-route="song-suggest"]):not([data-vz-route="recording"]) .vz-media-selection,html body.vz-media-selecting:not([data-vz-route="song-suggest"]) .sel-bar{bottom:calc(var(--vz-nav-stack) + 4px)!important;width:min(calc(100% - 24px),560px)!important;border-radius:20px!important;padding-bottom:12px!important}
 html body.vz-media-selecting:not([data-vz-route="song-suggest"]) .v-app,html body.vz-media-has-selection .v-app{padding-bottom:calc(var(--vz-nav-stack) + 120px)!important}
 html body.vz-media-selecting:not([data-vz-route="song-suggest"]) .vz-collection-record,html body.vz-media-has-selection .vz-collection-record{bottom:calc(var(--vz-nav-stack) + 96px)!important}
+/* 레슨 탭 (lesson profile): the dock is 오늘·내 곡·레슨·성장, or 오늘·내 곡·성장 when the person said they take no lessons.
+   app/core.js VZ.syncDock hides [data-dock-lesson] and sets data-dock="3"; nothing else moves. */
+html body>nav.v-nav[data-dock="3"]>ul{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+html body>nav.v-nav li[data-dock-lesson][hidden]{display:none!important}

@@ -435,6 +435,12 @@ VZ.readSong = (form, name) => {
 const routes = {};
 VZ.route = (name, def) => { routes[name] = def; };
 VZ.nav = hash => { if (location.hash === hash) VZ.render(); else location.hash = hash; };
+/** The dock: 오늘 · 내 곡 · 레슨 · 성장, or without 레슨 when the person said they take no lessons (st: VzipLessonProfile.state). */
+VZ.syncDock = st => {
+  const nav = document.querySelector('.v-nav'), item = nav?.querySelector('[data-dock-lesson]'); if (!item) return;
+  const on = !window.VzipLessonProfile || window.VzipLessonProfile.lessonsOn(st);
+  item.hidden = !on; nav.dataset.dock = on ? '4' : '3';
+};
 window.vzipNavigate = tab => VZ.nav('#/' + ({lessons:'lessons', practice:'record', media:'library', archive:'growth', manage:'settings'}[tab] || 'home'));
 let current = null, guard = null, lastHash = location.hash, lastTab = 'home', shown = false;
 /** A view may block navigation (e.g. while recording). Return a message to confirm. */
@@ -457,8 +463,13 @@ VZ.render = () => {
   // tab:'keep' (설정 and its pages): the bottom tab stays on the screen the user came from.
   // tabFrom:[tabs] (성장's 단계 · 다음 연습 · 소리 길 흔적): the screen's own tab, except when it is entered from a screen
   // of one of those tabs (오늘's 단계 chips) — then that tab stays lit. A cold load (nothing shown before) is its own tab.
-  const kept = def.tab === 'keep' || (shown && Array.isArray(def.tabFrom) && def.tabFrom.includes(lastTab));
-  const tab = lastTab = kept ? lastTab : def.tab || r.name;
+  // Who owns the route (app/lesson-profile-model.js, D1 changed 2026-12-06): 기록 left the dock; its routes light 레슨,
+  // 성장 or 내 곡. A 레슨 route while lessons are off keeps the tab the person came from. The dock shows 레슨 unless the
+  // person said no (VZ.syncDock).
+  const P = window.VzipLessonProfile, st = P ? P.state(db) : null, own = P ? P.tabOf(r.name, def.tab, st) : def.tab;
+  VZ.syncDock?.(st);
+  const kept = own === 'keep' || (shown && Array.isArray(def.tabFrom) && def.tabFrom.includes(lastTab));
+  const tab = lastTab = kept ? lastTab : own || r.name;
   shown = true;
   document.querySelector('.v-nav a[data-nav="' + tab + '"]')?.setAttribute('aria-current', 'page');
   const title = typeof def.title === 'function' ? def.title(r) : def.title;
