@@ -96,6 +96,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/history.sql
       - name: History clean-up of permanently deleted planner rows (T2-11; applies its migration twice)
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/history-purge.sql
+      - name: Row table (vocal_rows) — RLS per account, LWW upsert, tombstones win, per-row history
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/vocal-rows.sql
       - name: Apply server analysis queue migration twice (safe to re-run)
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261109_server_analysis_jobs.sql
