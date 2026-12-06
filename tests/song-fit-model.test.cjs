@@ -273,7 +273,8 @@ test('a song set: 목 풀기 + 사이렌, 호흡, 발성, 음감, 리듬 from th
   for(const s of b.steps.filter(s=>s.fit)){assert.ok(s.fit.why,s.exercise+' has a why');}
   assert.deepEqual(b.steps.filter(s=>s.fit?.tag==='song').map(s=>s.exercise),['loosen-siren','voice-mum','ear-scale','rhythm-ta']);
   assert.equal(b.steps.find(s=>s.exercise==='breath-s').fit.tag,undefined); // the same measurement: it counts
-  assert.equal(b.steps.find(s=>s.exercise==='voice-mum').title,'지속음 · B4 · D5');
+  assert.equal(b.steps.find(s=>s.exercise==='voice-mum').title,'지속음 · B4 · C5'); // D5 is over the comfortable C5: sung there
+  assert.equal(songSet(db0(),'pick').steps.find(s=>s.exercise==='voice-mum').title,'지속음 · B4 · D5'); // range unknown: the song's notes
   assert.equal(b.steps.find(s=>s.exercise==='ear-scale').title,'스케일 · G 장조');
   assert.match(b.steps.find(s=>s.exercise==='loosen-siren').fit.why,/최저음 D4 ↔ 최고음 E5/);
   assert.ok(b.steps.length<=D.MAX_STEPS);
@@ -286,7 +287,7 @@ test('a song set keeps 고르기: a group off rests, an exercise off gives way t
   const b=songSet(db,'lesson',{comfort:comfortOf(),first:['5','3']});
   assert.ok(!b.steps.some(s=>s.group==='rhythm'));
   const ear=b.steps.find(s=>s.group==='ear');assert.ok(ear.exercise!=='ear-scale');assert.deepEqual([ear.fit.kind,ear.fit.tag,ear.fit.why],['basic',undefined,'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요']);
-  const hold=b.steps.find(s=>s.group==='voice');assert.equal(hold.exercise,'voice-hum');assert.equal(hold.title,'지속음 · D5 · B4');
+  const hold=b.steps.find(s=>s.group==='voice');assert.equal(hold.exercise,'voice-hum');assert.equal(hold.title,'지속음 · C5 · B4');
   assert.equal(D.songWhy(b.steps.find(s=>s.kind==='song'),b.steps),'최근 레슨 곡이라 넣었어요');
   const r=songSet(db0(),'lesson',{first:['5']}).steps.find(s=>s.exercise==='rhythm-ta');
   assert.equal(r.title,'리듬 · 5마디');assert.match(r.fit.why,/^레슨 지적 마디부터/);

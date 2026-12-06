@@ -400,10 +400,10 @@ function stepFit(kind,fit,{first,tag}){
   }
   return null;
 }
-/** The title a song step shows (before the comfortable range is known: the song's own notes). */
-function titleOf(e,f){
+/** The title a song step shows: the notes to be sung (inside the comfortable range when it is known; else the song's). */
+function titleOf(e,f,comfort=null){
   const s=f.flats;
-  if(f.kind==='hold'){const h=holdsFor(f.notes,null,{first:f.first});return '지속음 · '+h.map(x=>noteName(x.song,s)).join(' · ');}
+  if(f.kind==='hold'){const h=holdsFor(f.notes,comfort,{first:f.first});return '지속음 · '+h.map(x=>noteName(x.midi,s)).join(' · ');}
   if(f.kind==='scale')return '스케일 · '+f.key.word;
   if(f.kind==='rhythm'){const n=list(f.first).find(x=>f.measures.some(m=>m.no===x))||f.measures[0]?.no;return '리듬 · '+n+'마디';}
   return e.title;
@@ -433,7 +433,7 @@ function build(db,options,ctx={}){
       const sf=fit.rangeOnly&&!['loosen','siren'].includes(u.kind)?null:stepFit(u.kind,f,{first,tag:u.tag});
       if(!sf)continue;
       const st={...exerciseStep(e),fit:sf};
-      st.title=titleOf(e,sf);
+      st.title=titleOf(e,sf,ctx.comfort||null);
       const shown=apply(adapt(e),sf,{comfort:ctx.comfort||null,step:typeof ctx.stepOf==='function'?Number(ctx.stepOf('rhythm'))||0:0});
       st.fit={...sf,why:shown?.fitNote||''};
       if(u.kind==='breath'&&shown?.outs)st.title='“스~” '+shown.outs.at(-1)+'초';

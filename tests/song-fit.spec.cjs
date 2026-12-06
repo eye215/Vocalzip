@@ -163,8 +163,9 @@ test('each mode picks its song; 바꾸기 changes it within the mode; the rows s
   await ready(page);
   await expect(card.locator('[data-basis-song]')).toHaveText('Gravity Song');
   expect(await basisRow(page)).toMatchObject({mode:'lesson', songId:'s1'});
-  await expect(page.locator('[data-step="ex-voice-mum"]')).toContainText('지속음 · B4 · D5');
-  await expect(page.locator('[data-step="ex-voice-mum"] [data-fit-why]')).toContainText('2마디 ‘de-fy-ing’ B4');
+  // The long notes as sung: inside the comfortable range (this voice tops at A4, so B4 and D5 are both sung on A4).
+  await expect(page.locator('[data-step="ex-voice-mum"]')).toContainText('지속음 · A4');
+  await expect(page.locator('[data-step="ex-voice-mum"] [data-fit-why]')).toContainText('2마디 ‘de-fy-ing’ B4→A4');
   await expect(page.locator('[data-step="ex-breath-s"] [data-fit-why]')).toContainText('가장 긴 프레이즈(3–5마디, ♩=60로 11초)');
   await expect(page.locator('[data-step="ex-ear-scale"]')).toContainText('스케일 · G 장조');
   await expect(page.locator('[data-step="ex-rhythm-ta"]')).toContainText('리듬 · 1마디');
