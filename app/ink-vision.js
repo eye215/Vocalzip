@@ -47,28 +47,37 @@ function pieces(rows, aspect = 1.414) {
 }
 
 /* ---------- words and hints ---------- */
-/** The sung lyrics of the converted score, per score (this app session): [{measure (printed number), lyric}]. */
+/** The sung lyrics of the converted score, per score (this app session): [{measure (printed number), lyric}].
+ * A score without them is asked again after a minute (it may be converted meanwhile). */
 const lyricCache = new Map();
-function lyricEvents(score, songId) {
+function lyricEntry(score, songId) {
   const N = window.VzipScoreNotes, load = VZ.vocalRangeLoadScore;
-  if (!score?.id || !N?.read || !load) return Promise.resolve(null);
+  if (!score?.id || !N?.read || !load) return null;
   if (lyricCache.has(score.id)) return lyricCache.get(score.id);
   const ref = VZ.song?.(songId)?.vocalRange, partId = ref?.source === 'score' && ref.scoreId === score.id ? ref.partId || '' : '';
-  const p = Promise.resolve().then(() => load(score)).then(r => {
+  const entry = {done:false, slow:false};
+  entry.p = Promise.resolve().then(() => load(score)).then(r => {
     if (!r?.xml) return null;
     const events = N.read(r.xml, {partId})?.part?.events || [];
     return events.filter(e => e && e.lyric).map(e => ({measure:parseInt(e.measure, 10), lyric:String(e.lyric)}));
-  }).catch(() => null).then(v => { if (v === null) lyricCache.delete(score.id); return v; });
-  lyricCache.set(score.id, p);
+  }).catch(() => null).then(v => {
+    entry.done = true;
+    if (v === null) setTimeout(() => { if (lyricCache.get(score.id) === entry) lyricCache.delete(score.id); }, 60000);
+    return v;
+  });
+  lyricCache.set(score.id, entry);
   while (lyricCache.size > 4) lyricCache.delete(lyricCache.keys().next().value);
-  return p;
+  return entry;
 }
-/** The lyrics around measures {from, to} (one measure either side), ≤ the hint limit; '' without them. */
+/** The lyrics around measures {from, to} (one measure either side), ≤ the hint limit; '' without them. It waits
+ * LYRICS_WAIT once per score for the file; when that was too slow, later questions do not wait for it again. */
 async function nearLyrics(score, songId, m) {
   const from = Number(m?.from), to = Number(m?.to ?? m?.from);
   if (!Number.isFinite(from) || !Number.isFinite(to)) return '';
+  const entry = lyricEntry(score, songId);
+  if (!entry || entry.slow && !entry.done) return '';
   let timer;
-  const events = await Promise.race([lyricEvents(score, songId), new Promise(r => { timer = setTimeout(() => r(null), LYRICS_WAIT); })]).finally(() => clearTimeout(timer));
+  const events = await Promise.race([entry.p, new Promise(r => { timer = setTimeout(() => { entry.slow = true; r(null); }, LYRICS_WAIT); })]).finally(() => clearTimeout(timer));
   if (!events?.length) return '';
   const lo = Math.min(from, to) - 1, hi = Math.max(from, to) + 1;
   const syl = events.filter(e => e.measure >= lo && e.measure <= hi).map(e => e.lyric);
