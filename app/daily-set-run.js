@@ -649,7 +649,8 @@ Object.assign(ENGINES,{
    * The lane shows the real pitch (not folded) between the two notes, with a faint up-and-down path to follow. */
   siren(r){
     const e=r.e,tries=e.tries||M?.SIREN?.tries||3,hold=e.hold||M?.SIREN?.hold||10,c=r.comfort||{low:52,high:64},out=[],takes=[],mic=()=>!!M&&(!!r.mic||(r.state==='result'&&!!r.wasMic));
-    const lowNote=Math.min(c.high-7,c.low+1),highNote=Math.max(lowNote+7,c.high-1),WAIT=6,REVIEW=1.8,END=M?.SIREN?.end||.8;
+    // The width grows with 소리 길's step (D.adapt → e.span); D.sirenNotes places it around the comfortable range.
+    const {low:lowNote,high:highNote}=D.sirenNotes?D.sirenNotes(c,e.span):{low:Math.min(c.high-7,c.low+1),high:Math.max(Math.min(c.high-7,c.low+1)+7,c.high-1)},WAIT=6,REVIEW=1.8,END=M?.SIREN?.end||.8;
     let k=0,phase='listen',left=0,samples=[],v0=null,wait=0,clock=0,quiet=0,lo=null,hi=null,lt=0;
     const rows=PL?PL.rowsFor(lowNote-2,highNote+2,{targets:[lowNote,highNote]}):[];
     const guide=[{kind:'glide',points:[{t:0,m:lowNote},{t:hold*.45,m:highNote},{t:hold*.9,m:lowNote}]},{kind:'row',midi:lowNote},{kind:'row',midi:highNote}];
@@ -1144,7 +1145,7 @@ function mount(host,ctx){
     reduced:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,q:sel=>host.querySelector(sel)};
   const needsRange=['hold','follow','vibrato','scale','siren','harmony'].includes(mode);
   // The exercise as it is done at the step reached (“멈” 롱톤 8초 · 높은 음, 비브라토 “오~”).
-  if(r.e&&D.adapt)r.e=D.adapt(r.e,area=>areaNow(area)?.step||0);
+  if(r.e&&D.adapt)r.e=D.adapt(r.e,area=>areaNow(area)?.step||0,areaNow);
   r.comfort=needsRange?ctx.comfort():null;
   r.say=value=>text(r.q('[data-run-say]'),value);
   r.word=(value,key)=>{const el=r.q('[data-run-word]');if(el){text(el,value);el.dataset.tone=key||'';}};
@@ -1221,6 +1222,8 @@ function mount(host,ctx){
     '<h2 class="dset-say" id="pset-step-title" data-run-say></h2>'+
     '<div class="dset-singbox" data-run-singbox></div>'+
     '<p class="dset-why" data-run-why>'+esc(ctx.why?.(st)||st.why||'')+'</p>'+
+    // Made to the person's record or step (D.adapt: “스~” 길이 · 사이렌 폭): one green line that says so.
+    (r.e?.adaptNote?'<p class="dset-adapt" data-run-adapt><i class="ph ph-sliders-horizontal" aria-hidden="true"></i>'+esc(r.e.adaptNote)+'</p>':'')+
     (task?'<p class="dset-task-why" data-run-task="'+esc(task.key)+'">'+esc(task.why)+'</p>':'')+
     // Why this song is in the set (곡에 적용하기 · 녹음 · a goal about a song): one short line.
     (songWhy?'<p class="dset-task-why" data-run-song-why>'+esc(songWhy)+'</p>':'')+

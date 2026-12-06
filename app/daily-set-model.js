@@ -104,18 +104,18 @@ const GROUPS=[
  * optIn: true — an exercise that is OFF until the person turns it on in 고르기 (so adding it changes no existing set).
  *   고르기 keeps it on as off[id] === false (the same map of booleans; an absent entry means the default, off).
  * 'hold' with tops:[semitones from the top of the comfortable range…] and vowels:[…] is 고음 (맨 위 음 유지).
- * adapt: 'sustain' | 'vibrato' — the exercise grows with the area's step (adapt() below). */
+ * adapt: 'sustain' | 'vibrato' | 'breath' | 'path' — the exercise grows with the area's step or record (adapt() below). */
 const CATALOG=[
   {id:'loosen-neck',group:'loosen',title:'목·어깨 풀기',why:'목과 어깨 힘이 풀리면 소리가 훨씬 편하게 나와요',minutes:3,mic:false,mode:'timed',
     steps:[{text:'어깨를 귀까지 올렸다가 툭 떨어뜨려요',seconds:55},{text:'고개를 천천히 좌우로 기울여요',seconds:55},{text:'입을 크게 벌려 하품하듯 목 안을 열어요',seconds:55}]},
   {id:'loosen-liptrill',group:'loosen',title:'립트릴',why:'입술을 떨면 목에 힘을 주지 않고 숨을 흘려보낼 수 있어요',minutes:3,mic:false,mode:'timed',
     steps:[{text:'입술을 가볍게 붙이고 “부르르” 떨어요',seconds:55},{text:'떨면서 낮은 음에서 높은 음으로 천천히 올라가요',seconds:55},{text:'높은 음에서 낮은 음으로 미끄러지듯 내려와요',seconds:55}]},
   {id:'loosen-siren',group:'loosen',title:'사이렌',why:'낮은 음에서 높은 음까지 미끄러지듯 이으면 소리 길이 부드럽게 열려요',minutes:3,mic:true,mode:'siren',
-    tries:3,hold:10,syllable:'우~',text:'“우~”로 낮은 음에서 높은 음까지 미끄러지듯 올라갔다 내려와요',measure:['path']},
+    tries:3,hold:10,syllable:'우~',text:'“우~”로 낮은 음에서 높은 음까지 미끄러지듯 올라갔다 내려와요',measure:['path'],adapt:'path'},
   {id:'loosen-hum',group:'loosen',title:'허밍',why:'작은 허밍은 목을 부드럽게 깨워 줘요',minutes:3,mic:false,mode:'timed',
     steps:[{text:'입을 다물고 편한 음으로 “음~” 해요',seconds:55},{text:'코와 입술이 간질간질 울리는지 느껴 봐요',seconds:55},{text:'“음~”으로 아는 노래 한 줄을 흥얼거려요',seconds:55}]},
   {id:'breath-s',group:'breath',title:'“스~” 길게 내쉬기',why:'숨을 고르게 오래 내쉴수록 긴 소절이 편해져요',minutes:3,mic:false,mode:'breath',
-    inhale:4,outs:[8,8,10,10,12,12,14,14,16],rest:2,sound:'스~',measure:null},
+    inhale:4,outs:[8,8,10,10,12,12,14,14,16],rest:2,sound:'스~',measure:null,adapt:'breath'},
   {id:'breath-pulse',group:'breath',title:'“스, 스, 스” 끊어 내쉬기',why:'배로 숨을 끊어 쓰는 힘이 리듬 있는 노래를 받쳐 줘요',minutes:3,mic:false,mode:'timed',
     steps:[{text:'4초 들이쉬고 “스, 스, 스” 짧게 세 번 내쉬어요',seconds:50},{text:'배가 톡톡 들어가는지 손을 대고 느껴 봐요',seconds:50},{text:'“스, 스, 스, 스~” 마지막은 길게 내쉬어요',seconds:50}]},
   {id:'voice-liptrill5',group:'voice',title:'립트릴 5음',why:'입술을 떨며 음을 오르내리면 목에 힘이 덜 들어가요',minutes:3,mic:false,mode:'follow',
@@ -531,14 +531,52 @@ const syllableOf=(e,i)=>e?.vowels?.[i]||e?.syllable||'';
  *   'sustain' (“멈” 롱톤)  6 s; 8 s once 지속음 2단계 is earned (3·4단계 ask for 8 s); and from 4단계 a last note
  *                          2 semitones under the top of the comfortable range (5단계: 높은 음에서도)
  *   'vibrato'              from 비브라토 4단계 the second round is sung on “오~” (5단계: 모음을 바꿔도)
+ *   'breath' (“스~” 길게 내쉬기, owner 2026-12-05: "스 사이렌 이거도 난이도, 기록에 따라서")  the out-breaths follow
+ *                          the person's own “스~” 길게 record (the best of the recent 호흡 measures, areaOf('breath')
+ *                          .recent): breathOuts() below. No record yet: the catalog's 8 → 16 s.
+ *   'path' (사이렌)        the glide's target width grows with 소리 길's step: under 2단계 as before (the comfortable
+ *                          range, 7 semitones at least); from 2단계 an octave and a semitone (3·4단계 ask an octave);
+ *                          from 4단계 19 semitones (5단계 asks an octave and a half). sirenNotes() places it.
  * and every hold exercise, under 2단계 of the area it measures first: the easier numbers of ease() below.
+ * areaOf(area) (optional) → the 기본기 area as app/levels-model.js skill() gives it (only `recent` is read).
  */
-function adapt(e,stepOf){
-  return ease(grow(e,stepOf),stepOf);
+function adapt(e,stepOf,areaOf){
+  return ease(grow(e,stepOf,areaOf),stepOf);
 }
-function grow(e,stepOf){
+const ADAPT_AREA={sustain:'sustain',vibrato:'vibrato',breath:'breath',path:'path'};
+/** The 9 out-breaths of “스~” 길게 내쉬기 for a best “스~” of `best` seconds: up to 80 % of it (even seconds, 8–24 s),
+ * from 8 s under that (6 s at least), in 2-second steps, each length twice. null without a usable record. */
+function breathOuts(best){
+  const b=Number(best);if(!Number.isFinite(b)||b<4)return null;
+  const top=Math.min(24,Math.max(8,Math.floor(b*.8/2)*2)),start=Math.max(6,top-8);
+  return Array.from({length:9},(_,i)=>Math.min(top,start+2*Math.floor(i/2)));
+}
+/** 사이렌's bottom and top notes for a target width `span` (semitones) in the comfortable range c {low, high}: as
+ * before (just inside the range, 7 semitones at least); a wider target first goes down to 2 under the range's
+ * bottom, then up to 2 over its top — never further, so the width can stay under the target in a narrow range. */
+function sirenNotes(c,span=0){
+  let low=Math.min(c.high-7,c.low+1),high=Math.max(low+7,c.high-1);
+  let need=Math.max(0,Math.round(Number(span)||0)-(high-low));
+  const down=Math.min(need,Math.max(0,low-(c.low-2)));low-=down;need-=down;
+  high+=Math.min(need,Math.max(0,(c.high+2)-high));
+  return {low,high};
+}
+const SIREN_SPAN=[{step:4,span:19,hold:14,say:'한 옥타브 반'},{step:2,span:13,hold:12,say:'한 옥타브'}];
+function grow(e,stepOf,areaOf){
   if(!e||!e.adapt)return e;
-  const step=Number(typeof stepOf==='function'?stepOf(e.adapt==='sustain'?'sustain':'vibrato'):0)||0;
+  const area=ADAPT_AREA[e.adapt]||'vibrato';
+  if(e.adapt==='breath'){
+    const a=typeof areaOf==='function'?areaOf(area):null;
+    const best=Math.max(0,...list(a?.recent).map(x=>Number(x?.value)).filter(Number.isFinite));
+    const outs=breathOuts(best);if(!outs)return e;
+    const sec=Math.round(best*10)/10;
+    return {...e,outs,adaptNote:'내 “스~” 기록 '+sec+'초에 맞춰 '+outs[0]+'초에서 '+outs.at(-1)+'초까지 2초씩 늘려요',adaptFrom:{area,best:sec}};
+  }
+  const step=Number(typeof stepOf==='function'?stepOf(area):0)||0;
+  if(e.adapt==='path'){
+    const s=SIREN_SPAN.find(x=>step>=x.step);if(!s)return e;
+    return {...e,span:s.span,hold:Math.max(e.hold||0,s.hold),adaptNote:'지금 단계에 맞춰 '+s.say+' 넘게 올라갔다 내려와요'};
+  }
   if(e.adapt==='sustain'){
     const hold=step>=2?8:e.hold,high=step>=4;
     if(hold===e.hold&&!high)return e;
@@ -676,6 +714,6 @@ const runsOn=(db,date)=>live(db,'practices').filter(p=>p.dailySet&&p.date===date
 return {GROUPS,SONG,VOICE,voiceDone,CATALOG,APPLY_TASKS,ROTATION,PERFORMANCE_DAYS,applyTask,applyInfo,restToday,nextPerformance,NEXT_MAX,NEXT_MINUTES,TAKE_SECONDS,MAX_STEPS,PREFS_ID,PREFS_KIND,groupOf,exercise,exercisesOf,
   prefs,cleanPrefs,offWith,storedOff,setExercise,setGroup,savePrefs,resetPrefs,rotation,pick,dayNumber,
   ownKey,nextItems,focusOf,ownSteps,build,leadKey,songPart,songWhy,setApplySong,isOwn,totalMinutes,modeOf,isGuideRun,labelOf,shortTitle,timeline,progress,finishItem,stop,
-  word,holdStart,holdTick,holdResult,comfort,baseNote,notesFor,noteTags,syllableOf,adapt,noteName,
+  word,holdStart,holdTick,holdResult,comfort,baseNote,notesFor,noteTags,syllableOf,adapt,breathOuts,sirenNotes,noteName,
   rowId,measuresOf,summary,save,runsOn,COACH_MAX,setCoach,coachNotes};
 });

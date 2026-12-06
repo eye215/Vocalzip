@@ -366,6 +366,39 @@ test('an exercise grows with its area: “멈” 롱톤 6 s → 8 s (지속음 2
   assert.equal(mum.hold,6,'the catalogue itself never changes');
 });
 
+test('“스~” 길게 내쉬기 follows my own “스~” record (2026-12-05): up to 80 % of the best, 2 s steps, each twice; none → as before',()=>{
+  const e=D.exercise('breath-s'),area=values=>id=>({id,recent:values.map((value,i)=>({date:'2026-12-0'+(i+1),value}))});
+  assert.deepEqual(D.breathOuts(25),[12,12,14,14,16,16,18,18,20]);
+  assert.deepEqual(D.breathOuts(18),[6,6,8,8,10,10,12,12,14]);
+  assert.deepEqual(D.breathOuts(10),[6,6,8,8,8,8,8,8,8],'a short record: 6 → 8 s, never under 6');
+  assert.deepEqual(D.breathOuts(60),[16,16,18,18,20,20,22,22,24],'never over 24 s (the set stays a few minutes)');
+  assert.equal(D.breathOuts(3),null);assert.equal(D.breathOuts(null),null);assert.equal(D.breathOuts(NaN),null);
+  const seen=[];const grown=D.adapt(e,()=>0,id=>{seen.push(id);return area([12.4,25.2,18])(id);});
+  assert.deepEqual(seen,['breath']);
+  assert.deepEqual(grown.outs,[12,12,14,14,16,16,18,18,20],'the best of the recent records');
+  assert.equal(grown.adaptNote,'내 “스~” 기록 25.2초에 맞춰 12초에서 20초까지 2초씩 늘려요');
+  assert.equal(grown.id,'breath-s');
+  assert.equal(D.adapt(e,()=>0),e,'no record source: the catalog numbers');
+  assert.equal(D.adapt(e,()=>0,area([])),e,'no record yet: the catalog numbers');
+  assert.equal(D.adapt(e,()=>0,()=>null),e);
+  assert.deepEqual(e.outs,[8,8,10,10,12,12,14,14,16],'the catalogue itself never changes');
+});
+
+test('사이렌 grows with 소리 길: as before under 2단계, an octave + 1 from 2단계, 19 semitones from 4단계, 2 beyond the range at most',()=>{
+  const e=D.exercise('loosen-siren'),at=n=>a=>(assert.equal(a,'path'),n);
+  for(const n of [0,1])assert.equal(D.adapt(e,at(n)),e);
+  const oct=D.adapt(e,at(2));assert.deepEqual([oct.span,oct.hold],[13,12]);assert.match(oct.adaptNote,/한 옥타브 넘게/);
+  assert.equal(D.adapt(e,at(3)).span,13);
+  const wide=D.adapt(e,at(5));assert.deepEqual([wide.span,wide.hold],[19,14]);assert.match(wide.adaptNote,/한 옥타브 반/);
+  assert.equal(e.hold,10,'the catalogue itself never changes');
+  // As before without a span: just inside the range, 7 at least (the e2e test's B3–G#4 for 58–69).
+  assert.deepEqual(D.sirenNotes({low:58,high:69}),{low:59,high:68});
+  assert.deepEqual(D.sirenNotes({low:60,high:64}),{low:57,high:64},'a narrow range: still 7');
+  assert.deepEqual(D.sirenNotes({low:58,high:69},13),{low:56,high:69},'down to 2 under first');
+  assert.deepEqual(D.sirenNotes({low:58,high:69},19),{low:56,high:71},'then up to 2 over: 15 of 19 in this range');
+  assert.deepEqual(D.sirenNotes({low:50,high:74},13),{low:51,high:73},'a wide range already holds it');
+});
+
 test('기본기 1·2단계 are easier (2026-11-30): under 2단계 of the area a hold measures first, it is done at ±35 cent (음정: 3 s), then as before',()=>{
   const L=require('../app/levels-model.js'),at=n=>()=>n,ex=id=>D.exercise(id);
   assert.deepEqual(L.EASE,{below:2,pitch:{tolerance:35,hold:3},sustain:{tolerance:35},high:{tolerance:35}});
