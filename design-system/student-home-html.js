@@ -271,7 +271,8 @@ export async function createFloatingHome(opts={}){
  const dock=root.querySelector('.vz-nav');
  // v4 IA (docs/design/VOCALZIP_DESIGN_SYSTEM_V4_2026-11-12.md): four tabs 오늘 · 내 곡 · 기록 · 성장.
  // The approved source still has 홈 · 내 곡 · 보관함 · 일정, so relabel in place; 보관함 lives under 내 곡 › 전체 녹음.
- [...(dock?.querySelectorAll('.vz-nav-item')||[])].forEach((button,i)=>{const label=button.querySelector('span');if(label)label.textContent=['오늘','내 곡','기록','성장'][i];});
+ // 레슨 탭 (2026-12-06, D1 changed): 오늘 · 내 곡 · 레슨 · 성장 — 기록 left the dock (its calendar is 성장 › 달력).
+ [...(dock?.querySelectorAll('.vz-nav-item')||[])].forEach((button,i)=>{const label=button.querySelector('span');if(label)label.textContent=['오늘','내 곡','레슨','성장'][i];});
  const iconFont=el("style",`@font-face{font-family:"Phosphor";src:url("${new URL('../vendor/phosphor/Phosphor.woff2',import.meta.url)}") format("woff2");font-display:block}#vocalzip-refined-preview .vz-nav-item i::before,#vocalzip-refined-preview .vz-floating-record i::before{content:attr(data-glyph)}`);
  shadow.append(iconFont);
  const sharedShell=el("style",`/* Match the common four-tab dock and circular recording action. */
@@ -279,7 +280,7 @@ export async function createFloatingHome(opts={}){
 #vocalzip-refined-preview .vz-card{padding:var(--vz-card-padding);border-radius:var(--vz-radius-card)}
 #vocalzip-refined-preview .vz-floating-record{background:transparent;color:#5B1FC2;isolation:isolate;box-shadow:0 6px 18px rgba(122,50,245,.26)}#vocalzip-refined-preview .vz-floating-record::before{content:"";position:absolute;inset:-2.5px;border-radius:50%;z-index:-1;background:conic-gradient(from 0deg,#C9AEFB,#7A32F5,#E9DDFF,#9A5BFF,#C9AEFB);animation:vzMicSpin 3.2s linear infinite}#vocalzip-refined-preview .vz-floating-record::after{content:"";position:absolute;inset:0;border-radius:50%;z-index:-1;background:#fff}#vocalzip-refined-preview .vz-floating-record .vz-mic-anim{display:block;width:40px;height:40px;overflow:visible;color:#5B1FC2}#vocalzip-refined-preview .vz-floating-record .vz-mic-body,#vocalzip-refined-preview .vz-floating-record .vz-mic-wave{transform-box:fill-box;transform-origin:center}#vocalzip-refined-preview .vz-floating-record .vz-mic-body{animation:vzMicBob 1.6s ease-in-out infinite}#vocalzip-refined-preview .vz-floating-record .vz-mic-wave{stroke:#9A5BFF;animation:vzMicWave 1.6s ease-out infinite}#vocalzip-refined-preview .vz-floating-record .vz-mic-wave2{animation-delay:.5s}@keyframes vzMicSpin{to{transform:rotate(360deg)}}@keyframes vzMicBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.2px)}}@keyframes vzMicWave{0%{opacity:0;transform:scale(.6)}30%{opacity:1}100%{opacity:0;transform:scale(1.25)}}@media(prefers-reduced-motion:reduce){#vocalzip-refined-preview .vz-floating-record::before,#vocalzip-refined-preview .vz-floating-record .vz-mic-body,#vocalzip-refined-preview .vz-floating-record .vz-mic-wave{animation:none}#vocalzip-refined-preview .vz-floating-record .vz-mic-wave2{opacity:0}}
 #vocalzip-refined-preview .vz-nav{box-sizing:border-box;height:var(--vz-nav-height);padding:var(--vz-nav-padding);border:1px solid var(--vz-nav-border,rgba(255,255,255,.68));border-radius:999px;background:var(--vz-nav-surface,rgba(255,255,255,.58));box-shadow:var(--vz-nav-shadow,0 5px 20px rgba(55,33,85,.045));-webkit-backdrop-filter:blur(var(--vz-nav-blur,24px));backdrop-filter:blur(var(--vz-nav-blur,24px))}
-#vocalzip-refined-preview .vz-nav{grid-template-columns:repeat(4,minmax(0,1fr));}\n#vocalzip-refined-preview .vz-nav-item{box-sizing:border-box;height:var(--vz-nav-item-height);min-height:var(--vz-nav-item-height);gap:2px;border-radius:999px;font-size:var(--vz-type-nav-size);font-weight:var(--vz-font-medium)}
+#vocalzip-refined-preview .vz-nav{grid-template-columns:repeat(4,minmax(0,1fr));}#vocalzip-refined-preview .vz-nav[data-dock="3"]{grid-template-columns:repeat(3,minmax(0,1fr));}#vocalzip-refined-preview .vz-nav-item[hidden]{display:none;}\n#vocalzip-refined-preview .vz-nav-item{box-sizing:border-box;height:var(--vz-nav-item-height);min-height:var(--vz-nav-item-height);gap:2px;border-radius:999px;font-size:var(--vz-type-nav-size);font-weight:var(--vz-font-medium)}
 #vocalzip-refined-preview .vz-nav-item.vz-active{background:var(--vz-color-selected-bg);color:var(--vz-nav-active-label);font-weight:600}
 #vocalzip-refined-preview .vz-nav-item i{font-size:var(--vz-icon-tool-size)}
 #vocalzip-refined-preview .vz-floating-record{width:var(--vz-floating-size);min-width:var(--vz-floating-size);height:var(--vz-floating-size);bottom:calc(max(var(--vz-nav-bottom),env(safe-area-inset-bottom)) + var(--vz-floating-bottom));box-shadow:0 6px 18px rgba(122,50,245,.26)}
@@ -288,7 +289,7 @@ export async function createFloatingHome(opts={}){
  shadow.append(sharedShell);
  [...root.querySelectorAll('.vz-nav-item')].forEach((button,i)=>{
   const svg=button.querySelector('svg');if(!svg)return;
-  const icon=el('i');icon.setAttribute('aria-hidden','true');icon.dataset.glyph=['\ue2c2','\ue340','\ue10a','\ue150'][i];svg.replaceWith(icon);
+  const icon=el('i');icon.setAttribute('aria-hidden','true');icon.dataset.glyph=['\ue2c2','\ue340','\ue600','\ue150'][i];svg.replaceWith(icon);
  });
  root.querySelector('.vz-floating-record svg').outerHTML='<svg class="vz-mic-anim" width="40" height="40" viewBox="-3.5 0.5 31 23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="vz-mic-body"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/><path d="M12 17v4"/></g><path class="vz-mic-wave" d="M2.5 6.5a8 8 0 0 0 0 9"/><path class="vz-mic-wave" d="M21.5 6.5a8 8 0 0 1 0 9"/><path class="vz-mic-wave vz-mic-wave2" d="M-0.5 4.5a11 11 0 0 0 0 13"/><path class="vz-mic-wave vz-mic-wave2" d="M24.5 4.5a11 11 0 0 1 0 13"/></svg>'; // 소리 물결 마이크 (공통 녹음 버튼과 같은 그림)
  const q=selector=>root.querySelector(selector);
@@ -574,8 +575,11 @@ export async function createFloatingHome(opts={}){
  swap(".vz-header-actions button:first-child svg","\ue0ce");swap(".vz-header-actions button:last-child svg","\ue272");
  swap(".vz-week .vz-title > svg:not(.vz-chevron)","\ue150");
  q(".vz-floating-record").onclick=event=>opts.onRecord?.(event.currentTarget);
- const routes=["home","songs","calendar","vocal-growth"];
+ const routes=["home","songs","lesson-home","vocal-growth"];
  [...root.querySelectorAll(".vz-nav-item")].forEach((button,i)=>{button.dataset.nav=routes[i];button.onclick=()=>opts.onNavigate?.(routes[i]);});
+ /** 레슨 받아요 = no (app/lesson-profile-model.js): the dock is 오늘 · 내 곡 · 성장. Hides the item only; nothing else moves. */
+ host.setLessonTab=on=>{const item=root.querySelectorAll(".vz-nav-item")[2];if(!item||!dock)return;item.hidden=!on;dock.dataset.dock=on?"4":"3";};
+ host.setLessonTab(opts.lessons!==false);
  return host;
 }
 

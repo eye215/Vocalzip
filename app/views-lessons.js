@@ -362,7 +362,8 @@ const rtIcon = {
   star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c.6 5.4 3.1 9.9 10.5 10.5-7.4.6-9.9 5.1-10.5 10.5C11.4 17.1 8.9 12.6 1.5 12 8.9 11.4 11.4 6.9 12 1.5z" fill="currentColor"/></svg>'
 };
 const RING_C = 2 * Math.PI * 16.3;
-VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
+// 성장 › 달력 (레슨 탭, 2026-12-06: 기록 left the dock): the same calendar under the 성장 tabs; its own buttons stay.
+VZ.route('calendar', {title:'성장', tab:'growth', noSettings:true,
   actions:() => '<button type="button" class="rt-head-btn rt-chart" data-cal-chart aria-label="이번 달 연습 요약" aria-expanded="' + calSummaryOpen + '" aria-controls="vz-cal-summary"><i class="ph ph-chart-bar" aria-hidden="true"></i></button>' +
     '<button type="button" class="rt-head-btn rt-add" data-add aria-label="기록 추가"><i class="ph ph-plus" aria-hidden="true"></i><span>직접 적기</span></button>',
   render(route) {
@@ -375,7 +376,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
   // 기록 holds lessons, homework, practices and performances (V4 IA): one small row of ways in.
   const links = '<nav class="vz-record-links rt-links" aria-label="기록 바로가기">' + [['lessons', 'pencil-simple', '레슨'], ['homework', 'check', '숙제'], ['practices', 'timer', '연습 기록'], ['performances', 'music-notes', '나의 공연']]
     .map(([route, icon, label]) => '<a href="#/' + route + '"><i class="ph ph-' + icon + '" aria-hidden="true"></i><span>' + label + '</span></a>').join('') + '</nav>';
-  return links + '<div class="rt-summary" id="vz-cal-summary" data-calendar-summary' + (calSummaryOpen ? '' : ' hidden') + '></div>' +
+  return (VZ.growthTabs ? VZ.growthTabs('calendar') : '') + links + '<div class="rt-summary" id="vz-cal-summary" data-calendar-summary' + (calSummaryOpen ? '' : ' hidden') + '></div>' +
     '<section class="card vz-calendar-month rt-cal" aria-label="달력"><div class="rt-cal-head"><button type="button" class="rt-cal-mv" data-mv="-1"><i class="ph ph-caret-left" aria-hidden="true"></i></button><strong data-title aria-live="polite"></strong><button type="button" class="rt-cal-mv" data-mv="1"><i class="ph ph-caret-right" aria-hidden="true"></i></button></div>' +
     '<div class="rt-grid" data-grid></div><div class="rt-cal-foot"><button type="button" class="rt-cal-link" data-today>오늘</button><button type="button" class="rt-cal-link rt-cal-view" data-cal-view aria-expanded="false"><span></span><i class="ph ph-caret-down" aria-hidden="true"></i></button></div></section><div class="rt-day" data-day></div>';
 }, leave() { calPicked = false; }, async mount(main) {

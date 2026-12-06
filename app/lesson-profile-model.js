@@ -187,8 +187,34 @@ const status = l => l?.status || 'done';
 const bySchedule = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.startTime || '').localeCompare(String(b.startTime || ''));
 /** The next scheduled lesson from today on, or null. */
 const nextLesson = (data, today) => live(data, 'lessons').filter(l => status(l) === 'scheduled' && isDay(l.date) && l.date >= today).sort(bySchedule)[0] || null;
-/** The last lesson that took place (done, on or before today), or null. */
-const lastLesson = (data, today) => live(data, 'lessons').filter(l => status(l) === 'done' && isDay(l.date) && l.date <= today).sort(bySchedule).at(-1) || null;
+/** The last lesson that took place, or null: done on or before today, or a past day's lesson still marked scheduled
+ * (never a cancelled one, and never today's lesson that has not been marked done). */
+const lastLesson = (data, today) => live(data, 'lessons').filter(l => status(l) !== 'cancelled' && isDay(l.date) && (l.date < today || (status(l) === 'done' && l.date <= today))).sort(bySchedule).at(-1) || null;
+const lessonIdsOf = t => Array.isArray(t.lessonIds) ? t.lessonIds : t.lessonId ? [t.lessonId] : [];
+/**
+ * 지난 레슨 → 다음 레슨 (the summary card): counts from records that exist, after the last lesson's day up to today.
+ * IM: app/issue-model.js, T: app/practice-time-model.js. Each part is null / 0 when there is nothing to count.
+ * → {from, directions:{tried, total}|null, homework:{done, total}|null, practices, takes} or null without a last lesson.
+ *   directions: the 디렉션 not yet 안정화, and how many got a trial or a 전·후 take since; homework: the 숙제 of the last lesson.
+ */
+function progress(data, {IM = null, T = null, last = null, today = '', dayOf} = {}) {
+  if (!last || !isDay(last.date)) return null;
+  const from = last.date, after = d => isDay(d) && d > from && (!today || d <= today);
+  let directions = null, takes = 0;
+  if (IM) {
+    const rows = IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(x => x && x.status !== 'stable');
+    const tried = x => IM.solutionsOf(data, x.issueId).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, x.issueId).some(t => after(t.date));
+    if (rows.length) directions = {tried:rows.filter(tried).length, total:rows.length};
+    takes = IM.takeRows(data).filter(t => after(t.date)).length;
+  }
+  const tasks = live(data, 'assignments').filter(t => lessonIdsOf(t).includes(last.id));
+  const homework = tasks.length ? {done:tasks.filter(t => t.status === 'done').length, total:tasks.length} : null;
+  const practices = T ? T.period(data, {from:addDays(from, 1), to:today, today}).count : 0;
+  return {from, directions, homework, practices, takes};
+}
+/** The 디렉션 list's three parts: 하는 중 (not 안정화) · 몸에 붙음 (안정화) · 전체. */
+const SEGMENTS = Object.freeze([['doing', '하는 중'], ['stable', '몸에 붙음'], ['all', '전체']]);
+const inSegment = (seg, st) => seg === 'all' || (seg === 'stable' ? st === 'stable' : st !== 'stable');
 /** The chips under the lesson card: the next three dates of a repeating lesson, or [] (R: lesson-repeat-model). */
 function repeatDates(data, l, R) {
   const every = l && R ? R.ruleOf(data, l) : 0;
@@ -217,5 +243,5 @@ function passes(doc, remaining) {
 }
 
 return {ID, KIND, V, DOCK, ROUTE_TAB, DAYS, REPEATS, MODES, REFERENCE, row, answered, hasLessons, ledgerUsed, state, lessonsOn, feesOn, write, dock, tabOf,
-  nextDate, setupLesson, addSetupLesson, readFees, leftOf, setupPlan, nextLesson, lastLesson, repeatDates, passes, addDays};
+  nextDate, setupLesson, addSetupLesson, readFees, leftOf, setupPlan, nextLesson, lastLesson, progress, SEGMENTS, inSegment, repeatDates, passes, addDays};
 });
