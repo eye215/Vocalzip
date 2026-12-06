@@ -310,6 +310,7 @@ const songPart=s=>autoSong(s)||s.kind==='record';
  * steps: the whole list (a 녹음 step says whether it follows 곡에 적용하기). */
 function songWhy(st,steps=[]){
   if(!st||!st.songId)return '';
+  if(st.apply&&st.songBasis)return ({lesson:'최근 레슨 곡이라 넣었어요',performance:'다가오는 공연 곡이라 넣었어요',pick:'오늘 고른 곡이에요'})[st.songBasis]||'오늘 고른 곡이에요'; // 곡 맞춤 (app/song-fit-model.js)
   if(st.apply)return st.picked?'오늘 고른 곡이에요':st.planId?'이번 달 집중곡이라 넣었어요':'최근에 연습한 곡이라 넣었어요';
   if(st.kind==='record')return list(steps).some(s=>s.apply&&s.songId===st.songId)?'곡에 적용한 걸 녹음해요':'오늘 연습한 곡을 녹음해요';
   if(st.lead)return ''; // 숙제 · 레슨 지적 say why already (step.why)
