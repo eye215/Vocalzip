@@ -323,7 +323,7 @@ function paintQueue(host, song) {
 /* ---------- sheets ---------- */
 function keySheet(song) {
   const o = optsOf(song.id);
-  VZ.menu({title:'키', body:'<div class="vz-piano-sheet"><div class="vz-mr-key-capsule vz-piano-capsule" role="group" aria-label="키"><button type="button" data-k="-1" aria-label="반음 내리기"><i class="ph ph-minus" aria-hidden="true"></i></button><output data-k-value>' + keyLabel(o.transpose) + '</output><button type="button" data-k="1" aria-label="반음 올리기"><i class="ph ph-plus" aria-hidden="true"></i></button></div><p class="vz-piano-hint">반음 단위로 피아노를 다시 만들어요. 원키로 돌아가려면 0이 될 때까지 눌러요.</p><button type="button" class="btn block" data-k-done>적용</button></div>',
+  VZ.sheet({variant:'compact', title:'키', body:'<div class="vz-piano-sheet"><div class="vz-mr-key-capsule vz-piano-capsule" role="group" aria-label="키"><button type="button" data-k="-1" aria-label="반음 내리기"><i class="ph ph-minus" aria-hidden="true"></i></button><output data-k-value>' + keyLabel(o.transpose) + '</output><button type="button" data-k="1" aria-label="반음 올리기"><i class="ph ph-plus" aria-hidden="true"></i></button></div><p class="vz-piano-hint">반음 단위로 피아노를 다시 만들어요. 원키로 돌아가려면 0이 될 때까지 눌러요.</p><button type="button" class="btn block" data-k-done>적용</button></div>',
     onMount:(el, close) => {
       let n = o.transpose;
       const paintK = () => { el.querySelector('[data-k-value]').textContent = keyLabel(n); el.querySelector('[data-k="-1"]').disabled = n <= KEY_MIN; el.querySelector('[data-k="1"]').disabled = n >= KEY_MAX; };
@@ -342,7 +342,7 @@ function loopSheet(song) {
   const o = optsOf(song.id), e = player.entry; if (!e) return;
   const cur = N.measureAt(e.model, N.beatAt(e.model, player.audio?.currentTime || 0, {tempoScale:e.speed}))?.no || e.model.measures[0]?.no;
   const from = o.loop?.from ?? cur, idx = e.model.measures.findIndex(m => m.no === String(from)), to = o.loop?.to ?? e.model.measures[Math.min(e.model.measures.length - 1, idx + 3)]?.no;
-  VZ.menu({title:'반복', body:'<form class="vz-piano-sheet" data-loop-form><div class="vz-piano-pair"><label class="field"><span>시작</span><select name="from">' + measureOptions(e, from) + '</select></label><label class="field"><span>끝</span><select name="to">' + measureOptions(e, to) + '</select></label></div><p class="vz-piano-hint" data-loop-msg role="alert"></p><button type="submit" class="btn block">이 마디 반복</button>' + (o.loop ? '<button type="button" class="btn secondary block" data-loop-off>반복 끄기</button>' : '') + '</form>',
+  VZ.sheet({variant:'compact', title:'반복', body:'<form class="vz-piano-sheet" data-loop-form><div class="vz-piano-pair"><label class="field"><span>시작</span><select name="from">' + measureOptions(e, from) + '</select></label><label class="field"><span>끝</span><select name="to">' + measureOptions(e, to) + '</select></label></div><p class="vz-piano-hint" data-loop-msg role="alert"></p><button type="submit" class="btn block">이 마디 반복</button>' + (o.loop ? '<button type="button" class="btn secondary block" data-loop-off>반복 끄기</button>' : '') + '</form>',
     onMount:(el, close) => {
       const form = el.querySelector('form');
       form.onsubmit = ev => {
@@ -359,7 +359,7 @@ function loopSheet(song) {
 function jumpSheet(song) {
   const e = player.entry; if (!e) return;
   const cur = N.measureAt(e.model, N.beatAt(e.model, player.audio?.currentTime || 0, {tempoScale:e.speed}))?.no;
-  VZ.menu({title:'마디로 이동', body:'<form class="vz-piano-sheet"><label class="field"><span>몇 마디부터 들을까요?</span><select name="m">' + measureOptions(e, cur) + '</select></label><button type="submit" class="btn block">이동</button></form>',
+  VZ.sheet({variant:'compact', title:'마디로 이동', body:'<form class="vz-piano-sheet"><label class="field"><span>몇 마디부터 들을까요?</span><select name="m">' + measureOptions(e, cur) + '</select></label><button type="submit" class="btn block">이동</button></form>',
     onMount:(el, close) => {
       el.querySelector('form').onsubmit = ev => {
         ev.preventDefault(); close();
