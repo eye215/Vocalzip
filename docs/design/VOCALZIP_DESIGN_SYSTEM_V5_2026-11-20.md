@@ -43,7 +43,7 @@ Rules:
 
 1. A back arrow returns to the screen the person came from.
 2. The dock always shows one highlighted tab, except on the dark recorder.
-3. 레슨 is the place for lessons, homework, lesson prep and wrap-up, and 디렉션 (2026-12-06; was 기록). The calendar is 성장 › 달력 (`#/calendar`, the same screen with its 레슨 · 숙제 · 연습 기록 · 나의 공연 links and 직접 적기). 내 곡 links to lessons from the song. Old addresses keep working.
+3. 레슨 is the place for lessons, lesson prep and wrap-up, and 디렉션 (2026-12-06; was 기록). On screen 숙제 · 지적 · 문제 are one thing, 디렉션 (owner 2026-12-06); the data is unchanged (`assignments`, `issues`, `scoreAnnotations`). `#/homework` opens the 레슨 tab's 디렉션 list on 이번 주. The calendar is 성장 › 달력 (`#/calendar`, the same screen with its 레슨 · 숙제 · 연습 기록 · 나의 공연 links and 직접 적기). 내 곡 links to lessons from the song. Old addresses keep working.
 4. While 레슨 받아요 = no, the 레슨 screens still open (from links, the calendar, old bookmarks) and the dock keeps the tab the person came from; nothing is hidden or deleted except the dock item.
 
 ### 설정 groups (built 2026-11-20)
@@ -143,3 +143,4 @@ ecord).
 - 2026-11-22: 연습 기록 grouped by day; source label instead of memo tags; empty step rows left out of lists.
 - 2026-11-22: fallback rule for new VZ helpers; loading rows and the share-link error box get fallbacks.
 - 2026-12-06: D1 changed (owner): the dock is 오늘 · 내 곡 · 레슨 · 성장 (오늘 · 내 곡 · 성장 for "레슨 안 받아요"). New 레슨 tab `#/lesson-home` (next lesson, 레슨권 left, 지난 레슨 → 다음 레슨, 디렉션 list). 기록's routes moved to 레슨 / 성장 / 내 곡 (table above); 성장 gets a 달력 tab (요약 · 달력 · 지표 · 곡). 설정 › 연습 gets 레슨 받아요 / 레슨비 기록 switches. First-run lesson questions before 처음 안내. 오늘 shows the next lesson as one compact row (the lesson-day card replaces it on the day before and the day). No route removed. Palette for these screens: accent purple and greys; success green for done marks and 안정화; warning only when the 레슨권 are used up (and the 1-left words); red only for 재발.
+- 2026-12-06: 디렉션 merged on screen (owner, "화면에서는 숙제 지적 문제 합치자"): the 레슨 tab's list is 이번 주 · 하는 중 · 몸에 붙음 · 전체 and holds the 디렉션 groups and the assignment-only rows (할 일 디렉션, 하는 중 ↔ 몸에 붙음 in green); "이번 주" = an active `assignments` row linked to the latest lesson (an accent chip). The summary card says "이번 주 디렉션 n/m 해 봤어요" instead of a 숙제 count. `#/homework` shows the same list on 이번 주 with 레슨 lit; its header button is "+ 할 일 디렉션". Data unchanged.

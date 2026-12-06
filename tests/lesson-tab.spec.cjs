@@ -51,6 +51,72 @@ test('레슨 tab: the next lesson, 레슨권 3회 남음 / 4회, the repeat chip
   await shot(page, 'lesson-tab');
 });
 
+/** weekly() with 숙제 rows: w1 marks the group I1 (its point p4), t1 is a 할 일 디렉션 of L4, t2 an old done one. */
+function withTasks() {
+  const d = weekly(), at = Date.parse('2026-11-28T12:00:00+09:00');
+  d.assignments = [{id:'w1', pointId:'point:p4', lessonId:'L4', lessonIds:['L4'], title:'고음 턱 들림', status:'active', songId:'s1', created:at, updatedAt:at},
+    {id:'t1', lessonId:'L4', lessonIds:['L4'], title:'2절 가사 외우기', status:'active', songId:'s1', startDate:'2026-11-28', dueDate:'2026-12-12', created:at + 1, updatedAt:at + 1, keepMe:'unknown field'},
+    {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 숙제', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
+  return d;
+}
+test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에 붙음 · 전체, the 이번 주 count in the summary, a 할 일 row toggled as the 숙제 check did', async ({page}) => {
+  await boot(page, withTasks(), {hash:'#/songs'});
+  await page.goto('/#/lesson-home');
+  const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  await expect(page.locator('[data-lt-seg="week"]')).toHaveAttribute('aria-pressed', 'true');   // 이번 주 first when it has rows
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('[data-lt-direction="issue:I1"] [data-lt-week]')).toHaveText('이번 주');
+  await expect(page.locator('[data-lt-task="t1"] [data-lt-week]')).toHaveText('이번 주');
+  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveText('하는 중');
+  // The summary: 이번 주 디렉션 (I1 tried on 11-30, t1 not yet), no 숙제 count.
+  await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 1/2 해 봤어요');
+  await expect(page.locator('[data-lesson-home]')).not.toContainText('숙제');
+  await shot(page, 'lesson-tab-directions');
+  const before = JSON.parse(await stored(page)), t1 = before.assignments.find(t => t.id === 't1');
+  // 하는 중 → 몸에 붙음: status and doneAt, as the 숙제 check writes them; it leaves 이번 주 (an active row) and shows green.
+  await page.locator('[data-lt-task-check="t1"]').click();
+  await expect(seg).toHaveText(['이번 주 1', '하는 중 2', '몸에 붙음 2', '전체 4']);
+  const after = JSON.parse(await stored(page)), t1b = after.assignments.find(t => t.id === 't1');
+  expect(t1b.status).toBe('done'); expect(t1b.doneAt).toBeGreaterThan(0);
+  const {status, doneAt, updatedAt, ...rest} = t1b, {status:s0, updatedAt:u0, ...rest0} = t1;
+  expect(rest).toEqual(rest0);                                                                   // every other field kept
+  for (const k of ['issues', 'scoreAnnotations', 'discoveries', 'lessons']) expect(after[k]).toEqual(before[k]);
+  expect(after.assignments.filter(t => t.id !== 't1')).toEqual(before.assignments.filter(t => t.id !== 't1'));
+  await page.locator('[data-lt-seg="stable"]').click();
+  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveText('몸에 붙음');
+  const success = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = 'var(--vz-color-success)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
+  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveCSS('color', success);          // green, like the other done marks
+  await page.locator('[data-lt-task-check="t1"]').click();                                       // and back
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  expect(JSON.parse(await stored(page)).assignments.find(t => t.id === 't1').doneAt).toBeUndefined();
+  expect(page.__errors).toEqual([]);
+});
+
+test('#/homework: the same 디렉션 list on 이번 주 with 레슨 lit; + 할 일 디렉션 adds an assignments row linked to the last lesson', async ({page}) => {
+  await boot(page, withTasks(), {hash:'#/songs'});
+  await page.goto('/#/lesson-home'); await page.locator('[data-lt-seg="all"]').click();
+  await page.goto('/#/homework');
+  await expect(lit(page)).toHaveAttribute('data-nav', 'lesson');
+  await expect(page.locator('#top h1')).toHaveText('디렉션');
+  await expect(page.locator('[data-lt-seg="week"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.lt-dir-list > *')).toHaveCount(2);
+  await shot(page, 'homework-directions');
+  const before = JSON.parse(await stored(page));
+  await page.locator('#top [data-add-task]').click();
+  await expect(page.locator('#top [data-add-task]')).toHaveText('할 일 디렉션');
+  const form = page.locator('#task-form');
+  await expect(form.locator('[name=lesson]')).toHaveValue('L4');
+  await form.locator('[name=title]').fill('후렴 숨 위치 표시하기');
+  await page.locator('button[type=submit][form=task-form]').click();
+  await expect(page.locator('[data-lt-seg="week"]')).toHaveText('이번 주 3');
+  const after = JSON.parse(await stored(page)), made = after.assignments.filter(t => !before.assignments.some(b => b.id === t.id));
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({title:'후렴 숨 위치 표시하기', status:'active', lessonId:'L4', lessonIds:['L4']});
+  expect(made[0].pointId).toBeUndefined();
+  expect(page.__errors).toEqual([]);
+});
+
 test('레슨 tab: 1회 남음 · 곧 소진, then 레슨권을 다 썼어요 with [결제 등록] opening billing on a form', async ({page}) => {
   await boot(page, weekly(), {hash:'#/songs'});
   await putLedger(page, ledger(4, 3));

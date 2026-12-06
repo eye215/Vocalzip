@@ -90,15 +90,23 @@ VZ.taskSheet = ({task, songId = '', lessonId = '', title = '', pointId = ''} = {
     }});
 };
 let hwTab = 'active';
-VZ.route('homework', {title:'숙제', back:true, tab:'calendar', actions:() => '<button type="button" class="icon-btn" data-add-task aria-label="숙제 추가"><i class="ph ph-plus"></i></button>', render() {
+// #/homework (owner 2026-12-06, "화면에서는 숙제 지적 문제 합치자"): the 레슨 tab's 디렉션 list on 이번 주 (app/lesson-tab.js
+// VZ.lessonDirections), with the 레슨 highlight. + 할 일 디렉션 makes an assignments row as 숙제 추가 always did (linked to the
+// lesson 이번 주 is read for, which the sheet can change). Without app/lesson-tab.js (an old cached script) the 숙제 list below.
+VZ.route('homework', {title:'디렉션', back:true, tab:'lesson',
+  leave() { VZ.lessonDirections?.leave?.(); },
+  actions:() => VZ.lessonDirections ? '<button type="button" class="lt-head-add" data-add-task aria-label="할 일 디렉션 추가"><i class="ph ph-plus" aria-hidden="true"></i>할 일 디렉션</button>' : '<button type="button" class="icon-btn" data-add-task aria-label="숙제 추가"><i class="ph ph-plus"></i></button>', render() {
+  if (VZ.lessonDirections) return '<div class="lt" data-homework-directions>' + VZ.lessonDirections.html() + '</div>';
   const all = VZ.db.assignments, active = all.filter(t => t.status !== 'done'), done = all.filter(t => t.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const list = hwTab === 'active' ? active : done;
   return '<div class="seg lesson-tabs" style="margin-bottom:12px"><button type="button" data-hw="active" aria-pressed="' + (hwTab === 'active') + '">진행 중 ' + active.length + '</button><button type="button" data-hw="done" aria-pressed="' + (hwTab === 'done') + '">완료 ' + done.length + '</button></div>' +
     (list.length ? '<div class="list">' + list.map(VZ.taskRow).join('') + '</div>' : VZ.empty('check-square', hwTab === 'active' ? '진행 중인 숙제가 없어요.' : '완료한 숙제가 없어요.', hwTab === 'active' ? '<button type="button" class="btn sm" data-add-task2>숙제 추가</button>' : '')) +
     '<p class="small muted" style="margin:12px 4px">숙제 기간 안에 연습을 기록하면 숙제를 했는지, 몇 번 했고 어땠는지 물어봐요. 숙제를 다 끝내면 체크해 주세요.</p>';
 }, mount(main) {
-  document.querySelector('[data-add-task]').onclick = () => VZ.taskSheet();
-  main.querySelector('[data-add-task2]')?.addEventListener('click', () => VZ.taskSheet());
+  const add = () => VZ.lessonDirections ? VZ.taskSheet({lessonId:VZ.lessonDirections.lessonId()}) : VZ.taskSheet();
+  document.querySelector('[data-add-task]').onclick = add;
+  if (VZ.lessonDirections) { VZ.lessonDirections.mount(main); return; }
+  main.querySelector('[data-add-task2]')?.addEventListener('click', add);
   main.querySelectorAll('[data-hw]').forEach(b => b.onclick = () => { hwTab = b.dataset.hw; VZ.render(); });
 }});
 

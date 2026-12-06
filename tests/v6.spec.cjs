@@ -487,8 +487,9 @@ test('Homework has a period; each practice in it asks whether it was done, how m
   // The date was edited: closing asks first (sheet dirty guard).
   await page.locator('.sheet-page [data-close]').first().click();
   await page.getByRole('dialog', {name:'작성 중인 내용이 있어요'}).getByRole('button', {name:'닫기', exact:true}).click();
-  // The homework shows the period, the total and each time with its memo.
+  // The homework shows the period, the total and each time with its memo (#/homework is the 디렉션 list since 2026-12-06: 하는 중).
   await page.goto('/#/homework');
+  await page.locator('[data-lt-seg="doing"]').click();
   await expect(page.locator('[data-task="' + task.id + '"]')).toContainText('3회 했어요');
   await page.locator('[data-task="' + task.id + '"]').click();
   await expect(sheet(page)).toContainText('연습 1번 · 3회');
@@ -500,6 +501,7 @@ test('Homework row 기록 opens the practice sheet on its song with 했어요, a
     assignments:[{id:'a1', title:'2절 고음 5회', songId:'s1', startDate:day(-1), dueDate:day(3), status:'active'}],
     practices:[{id:'p0', date:day(0), minutes:20, manualMinutes:20, practiceTimeSource:'manual', practiceMode:'song', songId:'s1', technique:[], mediaIds:[], completed:[], memo:''}], comparisonReports:[]}});
   await page.goto('/#/homework');
+  await page.locator('[data-lt-seg="doing"]').click(); // the 디렉션 list (2026-12-06); the row keeps 기록 · 따라 하기 here
   await page.getByRole('button', {name:'2절 고음 5회 연습 기록'}).click();
   const s = sheet(page);
   await expect(s.locator('[name=song]')).toHaveValue('s1');
@@ -1130,6 +1132,7 @@ test('Homework: add with song, complete from home, practice log records it separ
   await sheet(page).locator('[name=title]').fill('On My Own 브릿지 10번');
   await sheet(page).locator('[name=song]').selectOption('s2');
   await sheet(page).getByRole('button', {name:'저장'}).click();
+  await page.locator('[data-lt-seg="all"]').click(); // #/homework is the 디렉션 list since 2026-12-06
   await expect(page.getByText('On My Own 브릿지 10번')).toBeVisible();
   // Practice log marks homework practiced but not completed.
   await page.goto('/#/home');
@@ -1151,7 +1154,7 @@ test('Homework: add with song, complete from home, practice log records it separ
   expect(d.assignments.find(a => a.id === task.id).status).toBe('done');
   expect(d.assignments.find(a => a.id === task.id).doneAt).toBeGreaterThan(0);
   await page.goto('/#/homework');
-  await page.getByRole('button', {name:/완료 1/}).click();
+  await page.getByRole('button', {name:/몸에 붙음 1/}).click(); // 완료 is 몸에 붙음 in the 디렉션 list (2026-12-06)
   await expect(page.getByText('On My Own 브릿지 10번')).toBeVisible();
 });
 

@@ -190,31 +190,86 @@ const nextLesson = (data, today) => live(data, 'lessons').filter(l => status(l) 
 /** The last lesson that took place, or null: done on or before today, or a past day's lesson still marked scheduled
  * (never a cancelled one, and never today's lesson that has not been marked done). */
 const lastLesson = (data, today) => live(data, 'lessons').filter(l => status(l) !== 'cancelled' && isDay(l.date) && (l.date < today || (status(l) === 'done' && l.date <= today))).sort(bySchedule).at(-1) || null;
-const lessonIdsOf = t => Array.isArray(t.lessonIds) ? t.lessonIds : t.lessonId ? [t.lessonId] : [];
+const lessonIdsOf = t => Array.isArray(t.lessonIds) && t.lessonIds.length ? t.lessonIds : t.lessonId ? [t.lessonId] : [];
+
+/* ---------- 디렉션 = 숙제 · 지적 · 문제 on screen (owner 2026-12-06, "화면에서는 숙제 지적 문제 합치자") ----------
+ * The data stays as it is: 숙제 are `assignments`, 디렉션 groups `issues`, points `scoreAnnotations`. "이번 주" is what
+ * app/lesson-day-model.js says (D.weekRows): an ACTIVE assignments row linked to the lesson — with pointId it marks that
+ * 디렉션 (its group, when the point is in one), without it is a 할 일 디렉션 of its own. An assignment-only row shows
+ * 하는 중 (active) or 몸에 붙음 (done), never 재발. */
+/** The lesson 이번 주 belongs to: today's lesson once it has rows linked to it (레슨 정리 on the day), else the last lesson. */
+function weekLesson(data, today) {
+  const last = lastLesson(data, today), tasks = live(data, 'assignments');
+  const todays = live(data, 'lessons').filter(l => status(l) !== 'cancelled' && l.date === today && tasks.some(t => lessonIdsOf(t).includes(l.id))).sort(bySchedule).at(-1);
+  return todays || last;
+}
+/** The 디렉션 group a point belongs to (merged groups followed), or ''. */
+const groupOf = (data, IM, pointId) => { const p = IM && pointId ? IM.point(data, pointId) : null; return p?.issueId ? IM.resolve(data, p.issueId) : ''; };
+/** A row's day for ordering: done day, else start day, else the day it was made. */
+const taskDay = (t, dayOf) => Number(t.doneAt) > 0 && dayOf ? dayOf(Number(t.doneAt)) : isDay(t.startDate) ? t.startDate : Number(t.created) > 0 && dayOf ? dayOf(Number(t.created)) : '';
+/**
+ * The 디렉션 list: the groups (app/issue-model.js) and the assignment-only rows, newest first.
+ * IM: app/issue-model.js · D: app/lesson-day-model.js (이번 주) · lessonId: the lesson 이번 주 is read for (weekLesson).
+ * → [{kind:'issue', id, title, status, last, songIds, trials, count, week}
+ *    | {kind:'task', id, title, status:'active'|'done', last, songId, pointId, week}]
+ * A row with pointId whose point is in a group marks that group (week) and is not listed again; one whose point is in
+ * no group is listed as a row of its own.
+ */
+function directionRows(data, {IM = null, D = null, lessonId = '', today = '', dayOf} = {}) {
+  const issues = IM ? IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(Boolean) : [];
+  const ids = new Set(issues.map(x => x.issueId)), weekIds = new Set(D && lessonId ? D.weekRows(data, lessonId).map(t => String(t.id)) : []);
+  const marked = new Set(), tasks = [];
+  for (const t of live(data, 'assignments')) {
+    const g = t.pointId ? groupOf(data, IM, t.pointId) : '';
+    if (g && ids.has(g)) { if (weekIds.has(String(t.id))) marked.add(g); continue; }
+    tasks.push({kind:'task', id:String(t.id), title:String(t.title || ''), status:t.status === 'done' ? 'done' : 'active', last:taskDay(t, dayOf), songId:typeof t.songId === 'string' ? t.songId : '', pointId:t.pointId || '', week:weekIds.has(String(t.id))});
+  }
+  const rows = [...issues.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId)})), ...tasks];
+  return rows.sort((a, b) => b.week - a.week || String(b.last).localeCompare(String(a.last)));
+}
+/** 몸에 붙음 for either kind: a group at 안정화, an assignment-only row done. */
+const settled = r => r.kind === 'task' ? r.status === 'done' : r.status === 'stable';
 /**
  * 지난 레슨 → 다음 레슨 (the summary card): counts from records that exist, after the last lesson's day up to today.
- * IM: app/issue-model.js, T: app/practice-time-model.js. Each part is null / 0 when there is nothing to count.
- * → {from, directions:{tried, total}|null, homework:{done, total}|null, practices, takes} or null without a last lesson.
- *   directions: the 디렉션 not yet 안정화, and how many got a trial or a 전·후 take since; homework: the 숙제 of the last lesson.
+ * IM: app/issue-model.js, T: app/practice-time-model.js, D: app/lesson-day-model.js. Each part is null / 0 when there is
+ * nothing to count.
+ * → {from, directions:{tried, total}|null, week:{tried, total}|null, practices, takes} or null without a last lesson.
+ *   directions: the 디렉션 groups not yet 안정화, and how many got a trial or a 전·후 take since;
+ *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many were tried since that lesson's day —
+ *         a trial or 전·후 take of the group, or a practice record that did the row.
  */
-function progress(data, {IM = null, T = null, last = null, today = '', dayOf} = {}) {
+function progress(data, {IM = null, T = null, D = null, last = null, today = '', dayOf} = {}) {
   if (!last || !isDay(last.date)) return null;
   const from = last.date, after = d => isDay(d) && d > from && (!today || d <= today);
   let directions = null, takes = 0;
+  const groupTried = id => IM.solutionsOf(data, id).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, id).some(t => after(t.date));
   if (IM) {
     const rows = IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(x => x && x.status !== 'stable');
-    const tried = x => IM.solutionsOf(data, x.issueId).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, x.issueId).some(t => after(t.date));
-    if (rows.length) directions = {tried:rows.filter(tried).length, total:rows.length};
+    if (rows.length) directions = {tried:rows.filter(x => groupTried(x.issueId)).length, total:rows.length};
     takes = IM.takeRows(data).filter(t => after(t.date)).length;
   }
-  const tasks = live(data, 'assignments').filter(t => lessonIdsOf(t).includes(last.id));
-  const homework = tasks.length ? {done:tasks.filter(t => t.status === 'done').length, total:tasks.length} : null;
+  let week = null;
+  const wl = weekLesson(data, today);
+  if (D && wl) {
+    const since = d => isDay(d) && d >= wl.date && (!today || d <= today);
+    const done = t => T ? T.homeworkRows(data, t.id).some(p => since(p.date)) : false;
+    const targets = new Map();
+    for (const t of D.weekRows(data, wl.id)) {
+      const g = t.pointId ? groupOf(data, IM, t.pointId) : '', key = g && IM?.issue(data, g) ? 'g:' + g : 't:' + t.id;
+      targets.set(key, targets.get(key) || done(t) || (key.startsWith('g:') && (IM.solutionsOf(data, g).some(sol => list(sol.rep?.list).some(x => since(x.date))) || IM.takesOf(data, g).some(x => since(x.date)))));
+    }
+    if (targets.size) week = {tried:[...targets.values()].filter(Boolean).length, total:targets.size};
+  }
   const practices = T ? T.period(data, {from:addDays(from, 1), to:today, today}).count : 0;
-  return {from, directions, homework, practices, takes};
+  return {from, directions, week, practices, takes};
 }
-/** The 디렉션 list's three parts: 하는 중 (not 안정화) · 몸에 붙음 (안정화) · 전체. */
-const SEGMENTS = Object.freeze([['doing', '하는 중'], ['stable', '몸에 붙음'], ['all', '전체']]);
-const inSegment = (seg, st) => seg === 'all' || (seg === 'stable' ? st === 'stable' : st !== 'stable');
+/** The 디렉션 list's parts: 이번 주 · 하는 중 (not 몸에 붙음) · 몸에 붙음 · 전체. */
+const SEGMENTS = Object.freeze([['week', '이번 주'], ['doing', '하는 중'], ['stable', '몸에 붙음'], ['all', '전체']]);
+/** r: a directionRows row (or, as before, a status string: a group's status). */
+const inSegment = (seg, r) => {
+  const row = typeof r === 'string' ? {kind:'issue', status:r, week:false} : r;
+  return seg === 'all' || (seg === 'week' ? !!row.week : seg === 'stable' ? settled(row) : !settled(row));
+};
 /** The chips under the lesson card: the next three dates of a repeating lesson, or [] (R: lesson-repeat-model). */
 function repeatDates(data, l, R) {
   const every = l && R ? R.ruleOf(data, l) : 0;
@@ -243,5 +298,5 @@ function passes(doc, remaining) {
 }
 
 return {ID, KIND, V, DOCK, ROUTE_TAB, DAYS, REPEATS, MODES, REFERENCE, row, answered, hasLessons, ledgerUsed, state, lessonsOn, feesOn, write, dock, tabOf,
-  nextDate, setupLesson, addSetupLesson, readFees, leftOf, setupPlan, nextLesson, lastLesson, progress, SEGMENTS, inSegment, repeatDates, passes, addDays};
+  nextDate, setupLesson, addSetupLesson, readFees, leftOf, setupPlan, nextLesson, lastLesson, weekLesson, directionRows, settled, progress, SEGMENTS, inSegment, repeatDates, passes, addDays};
 });

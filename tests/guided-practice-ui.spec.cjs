@@ -137,6 +137,8 @@ test('the homework row\'s 따라 하기 opens a set of one step; while the video
   test.setTimeout(60000);
   await boot(page, {video:10});
   await to(page, '#/homework');
+  // #/homework is the 디렉션 list on 이번 주 since 2026-12-06 (숙제 · 지적 · 문제 merged on screen): this row is 하는 중.
+  await page.locator('[data-lt-seg="doing"]').click();
   const link = page.getByRole('link', {name:'롱톤 5초 유지하기 따라 하기', exact:true});
   await expect(link).toHaveAttribute('href', '#/practice-set?guide=homework%3Aa1');
   await link.click();
@@ -221,6 +223,7 @@ test('the homework row\'s 따라 하기 opens a set of one step; while the video
   expect(total(after.practices)).toBeCloseTo(total(before.practices) + row.minutes, 6);
   // The homework row says it was practised once.
   await to(page, '#/homework');
+  await page.locator('[data-lt-seg="doing"]').click(); // the 디렉션 list (2026-12-06)
   await expect(page.locator('.item', {hasText:'롱톤 5초 유지하기'}).first()).toContainText('1회 했어요');
   expect(await page.evaluate(() => window.__gum)).toBe(0);
 });

@@ -169,9 +169,58 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   R.setRepeat(d, 'c', 7, {uid:'r'});
   assert.deepEqual(P.repeatDates(d, P.nextLesson(d, '2026-12-05'), R), {every:7, dates:['2026-12-12', '2026-12-19', '2026-12-26']});
   const T = require('../app/practice-time-model.js');
-  const p = P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
-  assert.deepEqual(p, {from:'2026-11-28', directions:null, homework:{done:1, total:2}, practices:1, takes:0});
+  const D = require('../app/lesson-day-model.js');
+  // No 숙제 count any more: 이번 주 디렉션 (b's active rows: h2) and whether each was tried since b's day.
+  let p = P.progress(d, {T, D, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
+  assert.deepEqual(p, {from:'2026-11-28', directions:null, week:{tried:0, total:1}, practices:1, takes:0});
+  d.practices.push({id:'p4', date:'2026-12-03', minutes:10, completed:['h2']});
+  p = P.progress(d, {T, D, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
+  assert.deepEqual(p.week, {tried:1, total:1});
+  assert.equal(P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'}).week, null); // without the lesson-day model: nothing made up
   assert.equal(P.progress(d, {last:null}), null);
-  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['하는 중', '몸에 붙음', '전체']);
+  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['이번 주', '하는 중', '몸에 붙음', '전체']);
   assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
+});
+
+test('디렉션 = 숙제 · 지적 · 문제 on screen: groups and assignment-only rows in one list, 이번 주 from lesson-day-model, data untouched', () => {
+  const IM = require('../app/issue-model.js'), D = require('../app/lesson-day-model.js');
+  const made = Date.parse('2026-11-28T12:00:00Z'), dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+  const d = base({lessons:[lesson('a', '2026-11-21'), lesson('b', '2026-11-28'), lesson('c', '2026-12-12', 'scheduled')],
+    issues:[{kind:'issue', id:'issue:g1', title:'숨 미리 쉬기', created:made}],
+    scoreAnnotations:[{kind:'score-point', id:'point:1', text:'숨 미리', created:made, lessonId:'b', issueId:'issue:g1'}, {kind:'score-point', id:'point:2', text:'모음 열기', created:made, lessonId:'b'}],
+    assignments:[{id:'w1', pointId:'point:1', lessonId:'b', lessonIds:['b'], title:'숨 미리', status:'active', created:made},
+      {id:'w2', pointId:'point:2', lessonId:'b', lessonIds:['b'], title:'모음 열기', status:'active', created:made},
+      {id:'t1', lessonId:'b', lessonIds:['b'], title:'2절 가사 외우기', status:'active', created:made},
+      {id:'t2', title:'예전 숙제', status:'done', doneAt:made, created:made - 864e5 * 30},
+      {id:'t3', lessonId:'a', lessonIds:['a'], title:'지난 숙제', status:'active', created:made - 864e5 * 7}],
+    deleted:{assignments:['gone']}});
+  d.assignments.push({id:'gone', lessonId:'b', title:'지운 것', status:'active'});
+  const before = JSON.stringify(d), today = '2026-12-05';
+  assert.equal(P.weekLesson(d, today).id, 'b');
+  const rows = P.directionRows(d, {IM, D, lessonId:'b', today, dayOf});
+  assert.deepEqual(rows.map(r => [r.kind, r.id, r.status, r.week]).sort(), [
+    ['issue', 'issue:g1', 'open', true], ['task', 't1', 'active', true], ['task', 't2', 'done', false], ['task', 't3', 'active', false], ['task', 'w2', 'active', true]]);
+  const by = id => rows.find(r => r.id === id);
+  assert.equal(rows.length, 5);                                       // w1 marks its group (not listed again); 'gone' is deleted
+  assert.equal(by('issue:g1').week, true); assert.equal(by('w2').week, true); assert.equal(by('t1').week, true);
+  assert.equal(by('t2').week, false); assert.equal(by('t3').week, false);
+  assert.deepEqual(rows.slice(0, 3).map(r => r.week), [true, true, true]); // 이번 주 first
+  const count = seg => rows.filter(r => P.inSegment(seg, r)).map(r => r.id).sort();
+  assert.deepEqual(count('week'), ['issue:g1', 't1', 'w2']);
+  assert.deepEqual(count('doing'), ['issue:g1', 't1', 't3', 'w2']);
+  assert.deepEqual(count('stable'), ['t2']);                          // a done assignment-only row is 몸에 붙음
+  assert.equal(count('all').length, 5);
+  // A group at 안정화 is 몸에 붙음 too; an assignment-only row is never 재발.
+  assert.equal(P.inSegment('stable', {kind:'issue', status:'stable'}), true);
+  assert.equal(P.inSegment('doing', {kind:'task', status:'active'}), true);
+  // The summary: 이번 주 디렉션 counted once per group (w1 → g1) and per own row (w2, t1).
+  const p = P.progress(d, {IM, D, T:require('../app/practice-time-model.js'), last:P.lastLesson(d, today), today, dayOf});
+  assert.deepEqual(p.week, {tried:0, total:3});
+  // A done row leaves 이번 주 (lesson-day-model: 이번 주 is an active row), as on 레슨 정리.
+  const e = structuredClone(d); e.assignments.find(t => t.id === 't1').status = 'done';
+  assert.deepEqual(P.progress(e, {IM, D, last:P.lastLesson(e, today), today, dayOf}).week, {tried:0, total:2});
+  // Today's lesson becomes the 이번 주 lesson once 레슨 정리 linked a row to it.
+  const f = structuredClone(d); f.lessons.push(lesson('t', today, 'scheduled')); assert.equal(P.weekLesson(f, today).id, 'b');
+  f.assignments.push({id:'n1', lessonId:'t', lessonIds:['t'], title:'새 할 일', status:'active'}); assert.equal(P.weekLesson(f, today).id, 't');
+  assert.equal(JSON.stringify(d), before);                            // reading writes nothing
 });
