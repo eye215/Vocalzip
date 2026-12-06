@@ -13,6 +13,7 @@
 const VZ = window.VZ, IM = window.VzipIssueModel, S = window.VzipSegmentAB;
 if (!VZ || !IM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
+const PW = window.VzipPointWord || {NOUN:'지적', of:pair => '지적' + pair.split('/')[0]}, N = PW.NOUN; // app/point-word.js
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '/' + d.getDate() : '날짜 미상'; };
 const hm = ms => { const d = new Date(Number(ms)); return Number(ms) > 0 ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const issueHash = id => '#/issue/' + encodeURIComponent(id);
@@ -33,13 +34,13 @@ const sayAttached = role => '‘' + IM.roleName(role) + '’ 녹음으로 붙였
  * other open problems, then every other open problem (folded). [{value, title, sub, group}] */
 function choices({lessonId = '', songIds = [], first = []} = {}) {
   const db = VZ.db, seen = new Set(), out = [];
-  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · 누적 ' + s.count + '회' + (c.before || c.after ? ' · 전 ' + c.before + ' · 후 ' + c.after : ''); };
+  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · ' + (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 들었어요' : '한 번 들었어요') + (c.before || c.after ? ' · 전 ' + c.before + ' · 후 ' + c.after : ''); };
   const add = (id, group) => { const top = IM.resolve(db, id); if (!IM.issue(db, top) || seen.has(top)) return; seen.add(top); out.push({value:top, title:IM.issue(db, top).title, sub:line(top), group}); };
   first.forEach(id => add(id, 'lesson'));
   if (lessonId) {
     const pts = IM.lessonPoints(db, lessonId);
     pts.forEach(p => { if (p.issueId && IM.issue(db, p.issueId)) add(p.issueId, 'lesson'); });
-    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId))).forEach(p => out.push({value:p.id, title:p.text, sub:'아직 문제로 안 묶은 지적 · 붙이면 먼저 묶어요', group:'lesson'}));
+    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId))).forEach(p => out.push({value:p.id, title:p.text, sub:'이 레슨에서 적은 ' + N, group:'lesson'}));
   }
   for (const sid of songIds) IM.ofSong(db, sid, {today:VZ.today(), dayOf:VZ.dayOfMs}).filter(x => x.status !== 'stable').forEach(x => add(x.issueId, 'song'));
   IM.tops(db).filter(r => IM.current(db, r.id).status !== 'stable').forEach(r => add(r.id, 'other'));
@@ -49,7 +50,11 @@ function choices({lessonId = '', songIds = [], first = []} = {}) {
  * attachSheet({media, lessonId, issueId, role, take, silent, onDone})
  *   media: the recording item; lessonId: the lesson it was made in (its problems first); issueId / role: chosen already
  *   (이 구간 녹음 → 후); take: an existing take row (바꾸기: adds 떼기; another problem moves the label); silent: no redraw
- *   (over the recorder). The person always picks 전 or 후 unless `role` was given: the app never guesses.
+ *   (over the recorder). The person picks 전 or 후 here unless `role` was given.
+ * Where the role IS chosen by the app (owner 2026-12-06, "바꿀 수 있어요"): only a 지적별 녹음 started from the lesson-day
+ * flow (app/lesson-day.js: ● 이 지적 녹음 in the score viewer, ● 녹음 in 레슨 정리 → #/record?…&role=before). There the
+ * take gets 전 in a lesson-day context (the lesson's day, or from 레슨 정리) and 후 otherwise (VzipLessonDay.takeRole), and
+ * the toast always says which ("'전' 녹음으로 붙였어요 · 바꾸기") with a one-tap change. Everywhere else it still asks.
  */
 function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = null, silent = false, onDone} = {}) {
   if (!m) return null;
@@ -96,10 +101,11 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         const pick = el.querySelector('[name=ba-issue]:checked')?.value || '', r = pickedRole();
         if (!pick) { VZ.toast('어느 지적인지 골라 주세요.', 'error'); return; }
         if (!r) { VZ.toast('전인지 후인지 골라 주세요.', 'error'); el.querySelector('.ba-role-pick').scrollIntoView?.({block:'nearest'}); return; }
-        if (pick.startsWith('point:')) { close(); L().groupSheet(pick, {silent, onDone:id => attach(id, r)}); return; }
+        // A 지적 without a group yet gets its one-point group now, silently (this tap needs it; the person sees only 지적).
+        if (pick.startsWith('point:')) { const id = save(d => IM.issueFor(d, pick, {now:Date.now(), uid:VZ.uid()}), '', {silent}); if (id && attach(id, r)) close(); return; }
         if (attach(pick, r)) close();
       };
-      // + 새 지적 적기: the 지적 추가 → 문제로 묶기 sheets of 레슨 정리, then back here with that problem chosen.
+      // + 새 지적 적기: the 지적 추가 sheet of 레슨 정리 (then 같은 지적? or a one-point group), then back here with it chosen.
       q('[data-ba-new]').onclick = () => {
         const r = pickedRole(); close();
         L().pointSheet({lesson, silent, onDone:id => attachSheet({media:m, lessonId, issueId:id, role:r || role, take, silent, onDone})});
@@ -140,10 +146,13 @@ function lessonRecs(host, lesson, media) {
 /** #/record?lesson=<id>: the sheet once when the lesson has problems (else a 지적에 붙이기 button on the card, where a
  * new one can be written); #/record?issue=<id>: the sheet with that problem and 후 already chosen, one tap to attach.
  * Other recordings: nothing. The recording is already saved either way. */
-function recorded({item, lessonId = '', issueId = '', card = null} = {}) {
+function recorded({item, lessonId = '', issueId = '', card = null, role = '', point = ''} = {}) {
   if (!item?.id || !card?.isConnected) return;
   const db = VZ.db, issue = issueId && IM.issue(db, issueId) ? IM.resolve(db, issueId) : '';
   if (!issue && !lessonOf(lessonId)) return;
+  // ● 녹음 of a 지적 in 레슨 정리 (#/record?…&issue=&role=before&point=): attached at once with that role, said in a toast
+  // with 바꾸기 (app/lesson-day.js) — the one entry where the app picks the role (see attachSheet above).
+  if (issue && IM.ROLES.some(r => r[0] === role) && VZ.lessonDay?.attachTake) { VZ.lessonDay.attachTake({mediaId:item.id, issueId:issue, role, lessonId, date:M.dateOf(item) || VZ.today(), pointId:point}); return; }
   const done = () => { const b = card.querySelector('[data-ba-after]'); if (b) b.remove(); };
   const offer = () => attachSheet({media:item, lessonId:lessonOf(lessonId) ? lessonId : '', issueId:issue, role:issue ? 'after' : '', silent:true, onDone:done});
   const row = document.createElement('div');
@@ -155,7 +164,7 @@ function recorded({item, lessonId = '', issueId = '', card = null} = {}) {
   if (issue || lessonHas) offer();
 }
 
-// ---------- 문제 상세: the 전·후 녹음 card ----------
+// ---------- 지적 상세: the 전·후 녹음 card ----------
 let cardPlayer = null;
 const stopCard = () => { cardPlayer?.destroy(); cardPlayer = null; };
 async function card(host, issueId) {
@@ -175,7 +184,7 @@ async function card(host, issueId) {
     const m = alive(media, t.mediaId), where = fromLesson(t, m) ? '레슨' : '연습';
     return '<li class="ba-take" data-ba-take="' + esc(t.id) + '">' + roleChip(t.role) +
       '<button type="button" class="ba-take-main" data-ba-edit="' + esc(t.id) + '" aria-label="' + esc(IM.roleName(t.role) + ' · ' + md(t.date) + ' ' + where + ', 바꾸기') + '"><strong>' + esc(md(t.date) + ' ' + where + ' · ' + roleWords(t.role)) + '</strong>' +
-      (m ? '<small>' + esc([where === '레슨' ? '레슨 중 녹음' : '연습 녹음', m.durationSeconds ? VZ.clock(m.durationSeconds) : '', t.verdict ? '내 귀로: ' + IM.verdictName(t.verdict) : '', t.from ? '합친 문제에서' : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</button>' +
+      (m ? '<small>' + esc([where === '레슨' ? '레슨 중 녹음' : '연습 녹음', m.durationSeconds ? VZ.clock(m.durationSeconds) : '', t.verdict ? '내 귀로: ' + IM.verdictName(t.verdict) : '', t.from ? '합친 ' + N + '에서' : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</button>' +
       (m ? '<button type="button" class="ba-play" data-ba-play="' + esc(t.id) + '" aria-label="' + esc(md(t.date) + ' ' + IM.roleName(t.role) + ' 녹음 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button>' : L().mediaChip(t.mediaId)) +
       '<div class="ba-take-player" data-ba-take-player hidden></div></li>';
   }).join('') + '</ul>';
@@ -222,7 +231,7 @@ let cmpPlayer = null;
 const stopCmp = () => { cmpPlayer?.destroy(); cmpPlayer = null; };
 function compareView(r) {
   const id = r.params[0], row = IM.issue(VZ.db, id);
-  if (!row) return VZ.empty('stack', '지적을 찾을 수 없어요.', '<a class="btn sm" href="#/issues">문제 목록</a>');
+  if (!row) return VZ.empty('stack', '지적을 찾을 수 없어요.', '<a class="btn sm" href="#/issues">' + N + ' 목록</a>');
   return '<div class="ba-compare" data-ba-compare-screen="' + esc(id) + '">' + (VZ.loadingRows?.(2) || '') + '</div>';
 }
 async function compareMount(main, r) {

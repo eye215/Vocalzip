@@ -667,7 +667,7 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
       const goal = lessonId ? null : VZ.goalRecordingSaved?.({mediaId:id, goalId:state.goalId, songId:state.songId, durationSeconds:item.durationSeconds, date:item.recordedDate, autoLinkable:kind !== 'lesson' && !state.type.performance()});
       goal?.then(done => { if (done?.completed) review.querySelector('[data-log]')?.replaceWith(Object.assign(document.createElement('a'), {className:'btn secondary', href:'#/home', textContent:'오늘로'})); }).catch(error => console.error(error));
       // 레슨 지적 전·후 녹음 (app/issue-takes.js): from a lesson or a 지적 (#/record?issue=), offered after any goal question.
-      Promise.resolve(goal).catch(() => null).then(() => VZ.issueTakes?.recorded({item, lessonId, issueId:r.query.get('issue') || '', card:review.querySelector('.card')}));
+      Promise.resolve(goal).catch(() => null).then(() => VZ.issueTakes?.recorded({item, lessonId, issueId:r.query.get('issue') || '', card:review.querySelector('.card'), role:r.query.get('role') || '', point:r.query.get('point') || ''}));
     } catch (e) {
       btn.disabled = false; btn.innerHTML = '<i class="ph ph-arrow-clockwise"></i>다시 저장';
       fail.hidden = false;

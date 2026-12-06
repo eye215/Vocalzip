@@ -33,6 +33,8 @@
  * set. Readers take the store and never change it. */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipIssueModel = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
 'use strict';
+// The word the person sees for a 지적 (app/point-word.js; Node: required). Messages added by the lesson-day work use it.
+const PW = (typeof globalThis !== 'undefined' && globalThis.VzipPointWord) || (typeof require === 'function' ? require('./point-word.js') : null) || {NOUN:'지적', of:pair => '지적' + pair.split('/')[0]};
 const ISSUES = 'issues', TRIALS = 'discoveries', POINTS = 'scoreAnnotations';
 const POINT = 'score-point', ISSUE = 'issue', SOLUTION = 'solution', STATUS = 'status', TRIAL = 'trial', TAKE = 'take';
 /** Route names (app/issues.js registers them with these). */
@@ -256,7 +258,7 @@ const quote = t => '‘' + t + '’';
 function prepText(p, pick = null) {
   const on = (k, id) => !pick || (pick[k] || []).includes(id), lines = [];
   for (const q of p.questions) if (on('questions', q.solutionId)) lines.push('- 질문: ' + quote(q.text) + '가 아직 잘 안 돼요. 다른 방법이 있을까요? (' + q.title + ')');
-  for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- 지적: ' + i.title + ' · ' + statusName(i.status) + ' · ' + i.count + '번 들었어요');
+  for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- ' + PW.NOUN + ': ' + i.title + ' · ' + statusName(i.status) + ' · ' + i.count + '번 들었어요');
   for (const w of p.works) if (on('works', w.solutionId)) lines.push('- 보여 드리기: ' + quote(w.text) + (w.rate == null ? ' · 시도 ' + w.n + '회' : ' · 효과 있음 ' + w.rate + '%'));
   for (const h of p.homework) if (on('homework', h.id)) lines.push('- 숙제: ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
   return lines.join('\n');
@@ -339,7 +341,7 @@ function takeReference(a, b, {S = null, ok = () => true} = {}) {
 
 // ---------- writers (inside VZ.change) ----------
 const findIn = (d, k, id) => ensure(d, k).find(r => r && r.id === id) || null;
-const titleOf = t => { const s = clean(t, TITLE_MAX); return s || fail('지적 이름을 적어 주세요.'); };
+const titleOf = t => { const s = clean(t, TITLE_MAX); return s || fail(PW.NOUN + ' 이름을 적어 주세요.'); };
 const skillsOf = v => [...new Set((Array.isArray(v) ? v : []).filter(k => SKILLS.some(s => s[0] === k)))].slice(0, 3);
 const songsOf = v => [...new Set((Array.isArray(v) ? v : []).filter(validId))].slice(0, 10);
 const severityIn = v => v === '' || v == null ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 5 ? Number(v) : fail('심각도는 1~5 중에서 골라 주세요.');
@@ -367,7 +369,7 @@ function addPoint(d, raw, {now = Date.now(), uid = ''} = {}) {
 }
 /** Words, severity, tag of a point; every other field stays. severity '' takes it away. */
 function editPoint(d, id, patch, {now = Date.now()} = {}) {
-  const p = findIn(d, POINTS, id); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
+  const p = findIn(d, POINTS, id); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if ('text' in patch) { const t = clean(patch.text, POINT_MAX + 1); if (!t) fail('지적 내용을 적어 주세요.'); if ([...t].length > POINT_MAX) fail('지적은 ' + POINT_MAX + '자까지 적을 수 있어요.'); p.text = t; }
   if ('severity' in patch) { const s = severityIn(patch.severity); if (s) p.severity = s; else delete p.severity; }
   if ('tag' in patch) { if (!patch.tag) delete p.tag; else if (TAGS.some(t => t[0] === patch.tag)) p.tag = patch.tag; else fail('분류를 확인해 주세요.'); }
@@ -380,7 +382,7 @@ function editPoint(d, id, patch, {now = Date.now()} = {}) {
  * or a new one-point group made now, silently (the person sees only 지적). Only that point is touched; never in bulk.
  * → the issue id. */
 function issueFor(d, pointId, {now = Date.now(), uid = ''} = {}) {
-  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
+  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (p.issueId && issue(d, p.issueId)) return resolve(d, p.issueId);
   return createIssue(d, {title:p.text, songIds:p.songId ? [p.songId] : [], pointIds:[p.id]}, {now, uid}).id;
 }
@@ -463,14 +465,14 @@ function aiPairs(raw, {pointIds = [], groupIds = []} = {}) {
 /** [같아요] on a sameAs() choice: a group → the new point is linked to it (or, when the new point has a group of its own,
  * that group is merged into it); an earlier loose point → both go into one new group (named after the earlier one). */
 function confirmSame(d, pointId, choice, {now = Date.now(), uid = ''} = {}) {
-  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
+  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (choice?.kind === 'issue') {
-    const into = resolve(d, choice.issueId); if (!issue(d, into)) fail('지적을 찾을 수 없어요.');
+    const into = resolve(d, choice.issueId); if (!issue(d, into)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
     if (p.issueId && issue(d, p.issueId) && resolve(d, p.issueId) !== into) { merge(d, resolve(d, p.issueId), into); return into; }
     link(d, p.id, into); return into;
   }
   if (choice?.kind === 'point') {
-    const old = findIn(d, POINTS, choice.pointId); if (!isOccurrence(old)) fail('지적을 찾을 수 없어요.');
+    const old = findIn(d, POINTS, choice.pointId); if (!isOccurrence(old)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
     if (old.issueId && issue(d, old.issueId)) { link(d, p.id, resolve(d, old.issueId)); return resolve(d, old.issueId); }
     if (p.issueId && issue(d, p.issueId)) { link(d, old.id, resolve(d, p.issueId)); return resolve(d, p.issueId); }
     return createIssue(d, {title:old.text, songIds:[...new Set([old.songId, p.songId].filter(Boolean))], pointIds:[old.id, p.id]}, {now, uid}).id;
@@ -481,8 +483,8 @@ function confirmSame(d, pointId, choice, {now = Date.now(), uid = ''} = {}) {
 function reorder(d, ids) { ids.forEach((id, i) => { const p = findIn(d, POINTS, id); if (isOccurrence(p)) p.rank = i + 1; }); }
 /** Links a point to a problem (the person confirmed it). Only issueId changes. */
 function link(d, pointId, issueId) {
-  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail('지적을 찾을 수 없어요.');
-  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  const p = findIn(d, POINTS, pointId); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   p.issueId = issueId; return p;
 }
 function unlink(d, pointId) { const p = findIn(d, POINTS, pointId); if (isOccurrence(p)) delete p.issueId; return p; }
@@ -490,14 +492,14 @@ const statusId = (d, issueId, at) => { while (findIn(d, ISSUES, 'ist:' + issueId
 /** A new status row (never an edit of an old one). */
 function setStatus(d, issueId, status, {now = Date.now(), note = ''} = {}) {
   if (!STATUS_KEYS.includes(status)) fail('상태를 확인해 주세요.');
-  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   const at = statusId(d, issueId, now), row = {id:'ist:' + issueId + ':' + at, kind:STATUS, issueId, at, status};
   const n = clean(note, NOTE_MAX); if (n) row.note = n;
   ensure(d, ISSUES).push(row); return row;
 }
 /** A new problem {title, skillKeys?, songIds?} with its 미해결 row; points given are linked to it. */
 function createIssue(d, {title, skillKeys = [], songIds = [], pointIds = []} = {}, {now = Date.now(), uid = ''} = {}) {
-  if (!validId(uid)) fail('지적을 확인해 주세요.');
+  if (!validId(uid)) fail(PW.of('을/를') + ' 확인해 주세요.');
   const row = {id:'issue:' + uid, kind:ISSUE, title:titleOf(title), created:now};
   const sk = skillsOf(skillKeys), so = songsOf(songIds); if (sk.length) row.skillKeys = sk; if (so.length) row.songIds = so;
   ensure(d, ISSUES).push(row);
@@ -506,7 +508,7 @@ function createIssue(d, {title, skillKeys = [], songIds = [], pointIds = []} = {
   return row;
 }
 function editIssue(d, id, patch) {
-  const r = findIn(d, ISSUES, id); if (!r || r.kind !== ISSUE) fail('지적을 찾을 수 없어요.');
+  const r = findIn(d, ISSUES, id); if (!r || r.kind !== ISSUE) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if ('title' in patch) r.title = titleOf(patch.title);
   for (const [k, f] of [['skillKeys', skillsOf], ['songIds', songsOf]]) if (k in patch) { const v = f(patch[k]); if (v.length) r[k] = v; else delete r[k]; }
   return r;
@@ -514,7 +516,7 @@ function editIssue(d, id, patch) {
 /** Shows `from` as part of `into` (only from.mergedInto is written). A merge that would make a loop is refused. */
 function merge(d, from, into) {
   const a = findIn(d, ISSUES, from), b = issue(d, into);
-  if (!a || a.kind !== ISSUE || !b) fail('지적을 찾을 수 없어요.');
+  if (!a || a.kind !== ISSUE || !b) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (from === into || resolve(d, into) === from || members(d, from).includes(into)) fail('서로를 가리키게 합칠 수는 없어요.');
   a.mergedInto = into; return a;
 }
@@ -527,7 +529,7 @@ function split(d, issueId, pointIds, {title, now = Date.now(), uid = ''} = {}) {
   return createIssue(d, {title:title || pts[0].text, skillKeys:old?.skillKeys, songIds:[...new Set(pts.map(p => p.songId).filter(Boolean))], pointIds}, {now, uid});
 }
 function addSolution(d, {issueId, source = 'teacher', lessonId = '', text} = {}, {now = Date.now(), uid = ''} = {}) {
-  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (!SOURCES.some(s => s[0] === source)) fail('누구의 방법인지 골라 주세요.');
   const t = clean(text, TEXT_MAX + 1); if (!t) fail('해결책을 적어 주세요.'); if ([...t].length > TEXT_MAX) fail('해결책은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
   if (!validId(uid)) fail('해결책을 확인해 주세요.');
@@ -578,7 +580,7 @@ function removePoint(d, id) { drop(d, POINTS, [id]); }
 /** Confirmed focus: issueTargets [{issueId, times}] on the week row (`week:<monday>`) or month row (`month:<YYYY-MM>`). */
 function setFocus(d, planId, issueId, times = 2) {
   const m = /^(week|month):(\d{4}-\d{2}(?:-\d{2})?)$/.exec(String(planId)); if (!m) fail('기간을 확인해 주세요.');
-  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   const plans = ensure(d, 'practicePlans');
   let row = plans.find(p => p && p.id === planId);
   if (!row) { row = {id:planId, period:m[1], date:m[1] === 'month' ? m[2] + '-01' : m[2]}; plans.push(row); }
@@ -600,7 +602,7 @@ const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS
 /** "This recording is the 전 / 후 of this problem". date: the recording's own day. The same (issueId, mediaId) again
  * changes the role of the row that is there (no second row). Nothing about the recording is written. */
 function attachTake(d, {issueId, mediaId, role, date, lessonId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
-  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (!validId(mediaId)) fail('녹음을 찾을 수 없어요.');
   roleIn(role);
   const same = takeRows(d).find(t => t.issueId === issueId && t.mediaId === mediaId);

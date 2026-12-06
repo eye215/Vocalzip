@@ -199,3 +199,11 @@ test('AI로 같은 지적 찾기: what is sent is only this lesson\'s points and
   assert.deepEqual(IM.aiPairs([{newPointId:'point:n1', groupId:'issue:G', reason:5}], ids), [{newPointId:'point:n1', groupId:'issue:G', reason:''}]);
   assert.deepEqual(IM.aiPairs(null, ids), []);
 });
+test('point-word: one noun, particles that follow it (a rename is one line)', () => {
+  const W = require('../app/point-word.js');
+  assert.equal(W.NOUN, '지적');
+  assert.deepEqual(['이/가', '을/를', '은/는', '과/와', '으로/로', '이에요/예요'].map(W.of), ['지적이', '지적을', '지적은', '지적과', '지적으로', '지적이에요']);
+  assert.deepEqual(['포인트', '피드백', '고칠 점'].map(w => W.josa(w, '을/를')), ['포인트를', '피드백을', '고칠 점을']);
+  assert.deepEqual(['포인트', '피드백', '고칠 점', '하늘'].map(w => W.josa(w, '으로/로')), ['포인트로', '피드백으로', '고칠 점으로', '하늘로']);
+  assert.equal(W.josa('포인트', '이에요/예요'), '포인트예요');
+});
