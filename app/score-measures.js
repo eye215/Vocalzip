@@ -9,10 +9,11 @@
  *   (drawn in this layer), ▶ on the list rows and the press-and-hold menu of a measure box.
  * - 표기의 기능 (app/score-mark-model.js): a 시작점 · 반복 · 컷 mark is listed over the measures its function uses, and
  *   every time the marks are read they are handed to the sync, which gives them their actions.
- * - 내 버전에 옮기기 (app/my-score.js): a measure of the page shown that carries pen writing gets a chip "✏️ N마디에 필기가
- *   있어요 · 내 버전에 옮기기" that opens the 내 버전 editor of that measure with a crop of the writing for reference.
- *   Only with the conversion's measure boxes on this page and that measure number in the converted notes; the
- *   writing itself is never changed or read as notes.
+ * - 마디 골라서 지적·음표 고치기 (app/my-score.js): one quiet ⋯ menu item, only for a converted score. It opens "어느 마디요?"
+ *   with the measures of the page shown (✏️ on those with pen writing), a range by a second tap and 마디 번호로 찾기; then
+ *   지적 적기 (the 지적 추가 form, from/to filled in), 음표 고치기 (내 버전) (with a crop of the pen writing for reference)
+ *   or 필기를 글로 바꿔 지적으로 (the ⋯ menu's own 필기를 지적으로 가져오기, which asks before sending). Nothing is shown on
+ *   the score itself (owner, on a real iPhone: per-measure chips over lesson ink were noise); the writing is never changed.
  * - 마디 선택 (a way of placing 표기, app/score-ink.js): while such a marker is in hand the boxes show lightly even
  *   with 마디 위치 보기 off (peek), and the viewer asks which measure lies under a point and what the mark draws.
  *   window.VzipScoreMeasuresUI.mount(viewer) → {load, shown, changed, ready, peek, measureAt, measuresIn, measuresOn, marks, pieces, count, destroy}
@@ -54,20 +55,8 @@ function mount(v) {
   const layer = node('svg', {'data-ink-measures':'', 'aria-hidden':'true'});
   layer.setAttribute('hidden', ''); canvas.after(layer);
   let toggle = null, list = null, sync = null;
-  const hintsEl = document.createElement('div');
-  // Under the score, never over it: a chip on the page would catch taps meant for the score. On a wide screen it sits
-  // at the end of the page row, which has room, so the page (fitted to the height there) does not shrink when it
-  // appears; on a phone, a line of its own just above the page row (the page is as wide as the screen: nothing moves).
-  hintsEl.className = 'ms-ink-hints'; hintsEl.dataset.inkMyscore = ''; hintsEl.hidden = true;
-  const pagesRow = () => { let up = stage.parentElement; while (up && !up.querySelector('.score-ink-pages')) up = up.parentElement; return up?.querySelector('.score-ink-pages') || null; };
-  const placeHints = () => {
-    const pages = pagesRow();
-    if (!pages) { if (hintsEl.previousElementSibling !== stage) stage.after(hintsEl); return; }
-    if (innerWidth >= 600) { if (hintsEl.parentElement !== pages) pages.append(hintsEl); }
-    else if (pages.previousElementSibling !== hintsEl) pages.before(hintsEl); // the page row stays the last line
-  };
-  placeHints();
-  let hintSeq = 0;
+  let fix = null, fixKnown; // 마디 골라서 지적·음표 고치기: the menu item, and the converted measure numbers (Set) once read
+  const FIX = '마디 골라서 지적·음표 고치기';
 
   /** Geometry of a page: on the staves seen in its picture when it was shown, else from the file. */
   const geometry = n => {
@@ -157,12 +146,28 @@ function mount(v) {
       toggle = make('measure-boxes', 'columns'); list = make('measure-list', 'list-numbers');
       toggle.onclick = () => setOn(!prefs.on); list.onclick = openList;
       actions.append(toggle, list);
+      if (fix) actions.append(fix); // 음표 고치기 stays after these two
     }
     const label = (b, t) => { b.setAttribute('aria-label', t); b.title = t; b.querySelector('.score-ink-menu-label').textContent = t; };
     label(toggle, '마디 위치 보기'); toggle.setAttribute('aria-pressed', String(prefs.on));
     if (count !== undefined) list.dataset.count = String(count);
     label(list, '표시한 마디' + (Number(list.dataset.count) > 0 ? ' ' + list.dataset.count : ''));
     sync?.menu(actions);
+  }
+  /** 마디 골라서 지적·음표 고치기 in the ⋯ menu: for a converted score — with measure boxes, or converted notes without
+   * them (then the picker has only 마디 번호로 찾기). Never removed while the viewer is open. */
+  function syncFix() {
+    if (fix || !alive || !window.VZ?.myScore || !v.songId) return;
+    const actions = el.querySelector('.score-ink-actions'); if (!actions) return;
+    const b = fix = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.setAttribute('data-ink-myscore-fix', ''); b.hidden = true;
+    b.innerHTML = '<i class="ph ph-hand-pointing" aria-hidden="true"></i><span class="score-ink-menu-label">' + FIX + '</span>';
+    b.setAttribute('aria-label', FIX); b.title = FIX; b.onclick = openFix;
+    actions.append(b);
+    if (layout) b.hidden = false;
+    Promise.resolve(window.VZ.myScore.measures(v.songId, score.id)).then(known => {
+      if (!alive || fix !== b) return;
+      fixKnown = known || new Set(); if (known?.size) b.hidden = false;
+    }).catch(() => {});
   }
   function setOn(next) {
     prefs.on = !!next;
@@ -180,31 +185,23 @@ function mount(v) {
     }
     return out;
   }
-  /** ✏️ N마디에 필기가 있어요 · 내 버전에 옮기기 — up to three measures of the page shown. */
-  async function inkHints() {
-    const mine = ++hintSeq, n = v.page();
-    const hide = () => { if (mine === hintSeq) { hintsEl.hidden = true; hintsEl.replaceChildren(); } };
-    if (!alive || !layout || !v.songId || !window.VZ?.myScore) return hide();
-    let pens;
-    try { look(n); pens = penByMeasure(n); } catch { return hide(); }
-    if (!pens.size) return hide();
-    const known = await window.VZ.myScore.measures(v.songId, score.id);
-    if (!alive || mine !== hintSeq || n !== v.page()) return;
-    const numbers = [...pens.keys()].filter(no => known?.has(no)).slice(0, 3);
-    if (!numbers.length) return hide();
-    hintsEl.replaceChildren(...numbers.map(no => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'ms-ink-chip'; b.dataset.inkMyscoreMeasure = no;
-      b.textContent = '✏️ ' + no + '마디에 필기가 있어요 · 내 버전에 옮기기';
-      b.onclick = async () => {
-        let ink = '';
-        try { ink = v.crop ? v.crop(pens.get(no), v.aspect()) : ''; } catch { ink = ''; }
-        try { await v.outside?.(); } catch {}
-        if (!alive) return;
-        window.VZ.myScore.open(v.songId, {scoreId:score.id, no, ink, side:innerWidth >= 900});
-      };
-      return b;
-    }));
-    placeHints(); hintsEl.hidden = false;
+  /** 어느 마디요?: the measures of the page shown (✏️ where there is pen writing), or by number. */
+  async function openFix() {
+    if (!alive || !window.VZ?.myScore) return;
+    try { await v.outside?.(); } catch {}
+    if (!alive) return;
+    const n = v.page();
+    let here = [], pens = new Map();
+    if (layout) try {
+      look(n);
+      const pg = shownPage === n ? geometry(n) : null;
+      here = [...new Set((pg?.systems || []).flatMap(sys => sys.measures.map(m => String(m.number))))];
+      pens = penByMeasure(n);
+    } catch { here = []; pens = new Map(); }
+    window.VZ.myScore.pick(v.songId, {scoreId:score.id, page:n, here, known:fixKnown, inked:new Set(pens.keys()),
+      ink:no => { try { return pens.has(no) && v.crop ? v.crop(pens.get(no), v.aspect()) : ''; } catch { return ''; } },
+      side:innerWidth >= 900,
+      bulk:el.querySelector('[data-ink-bulk-points]') ? () => el.querySelector('[data-ink-bulk-points]')?.click() : null});
   }
   async function count() {
     if (!layout || !alive) return;
@@ -214,7 +211,6 @@ function mount(v) {
       const data = summarize(rows);
       syncMenu(data.measures); sync?.marked?.(data.items);
     } catch {}
-    inkHints();
   }
   /** Shows the measures of a list row: goes to the page, brings them into view and marks them for a moment. */
   async function reveal(item) {
@@ -264,11 +260,12 @@ function mount(v) {
         if (layout && shownPage === v.page()) look(shownPage);
         sync?.refresh(); syncMenu(0); paintLayer(); count();
       } catch { layout = null; }
+      try { syncFix(); } catch {} // also without measure boxes: it asks app/my-score.js whether there are converted notes
     },
     /** The viewer drew page n. */
     shown(n) {
       if (!alive) return;
-      shownPage = n; clearTimeout(lookTimer); inkHints();
+      shownPage = n; clearTimeout(lookTimer);
       // With the boxes on the staves are read before they are drawn; otherwise a moment later, off the page turn.
       try { if (prefs.on || peeking || flashed || sync?.now(n) != null) look(n); else if (layout) lookTimer = setTimeout(() => { if (alive) try { look(n); } catch {} }, 400); paintLayer(); } catch {}
     },
@@ -305,7 +302,7 @@ function mount(v) {
     count:() => layout?.measures || 0,
     /** Handwriting changed (or was repainted): the count follows shortly. */
     changed() { if (!alive || !layout || timer) return; timer = setTimeout(() => { timer = 0; count(); }, 300); },
-    destroy() { hintsEl.remove(); alive = false; clearTimeout(timer); clearTimeout(lookTimer); clearTimeout(flashTimer); try { sheet?.close(); } catch {} try { sync?.destroy(); } catch {} layer.remove(); toggle?.remove(); list?.remove(); }
+    destroy() { fix?.remove(); alive = false; clearTimeout(timer); clearTimeout(lookTimer); clearTimeout(flashTimer); try { sheet?.close(); } catch {} try { sync?.destroy(); } catch {} layer.remove(); toggle?.remove(); list?.remove(); }
   };
 }
 window.VzipScoreMeasuresUI = {mount};
