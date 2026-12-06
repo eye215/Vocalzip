@@ -63,6 +63,9 @@ test('Storage screen moves existing files to R2 only when asked, keeps ids, and 
   await boot(page);
   // One file in the previous cloud storage, one only on this device.
   await page.evaluate(async b => {
+    // The app's own add-only backup of device-only files (M.backupLocal) would race this check on a slow engine;
+    // hold it so the check is about this screen alone. Released after the tap below.
+    VZ.media.holdBackup(true);
     const legacy = {id:'old-1', name:'예전 녹음', type:'audio/wav', size:b.length, path:'ui-test-user/old-1.wav', created:Date.now(), source:'practice', songId:'s1'};
     window.__rows['old-1'] = legacy;
     window.vzipCloudMediaList = async () => Object.entries(window.__rows).map(([id, m]) => ({...m, id, cloud:true}));
@@ -73,6 +76,7 @@ test('Storage screen moves existing files to R2 only when asked, keeps ids, and 
   await expect(page.getByText('이 기기에만 있음')).toBeVisible();
   expect(r2.store.size).toBe(0); // nothing moves by itself
   await page.getByRole('button', {name:'남은 2개 파일 R2로 옮기기'}).click();
+  await page.evaluate(() => VZ.media.holdBackup(false));
   await expect(page.getByText('✓ 모든 파일이 R2에 있어요.')).toBeVisible({timeout:30000});
   const rows = await page.evaluate(() => window.__rows);
   expect(rows['old-1']).toMatchObject({storageProvider:'r2', r2Key:'u/ui-test-user/old-1/original.wav', songId:'s1', legacyStorage:{path:'ui-test-user/old-1.wav'}});

@@ -4,7 +4,7 @@
  * A newer app may one day put `appFloor` at the top of the synced payload (vocal_data.payload): the lowest app level
  * that may still upload the records. Shapes read here: a number, or {planner:<level>, at:<ms>} (05 §3.12) — any other
  * numeric field than `at` counts as a level too, so a later area (say `lessons:3`) needs no reader change.
- * This file only READS it. Nothing in Phase 1 writes appFloor.
+ * This file only READS it. Only 연습 기록 옮기기 마치기 (app/rows-move.js) writes it: appFloor.rows = 2.
  *
  * When this app's CLIENT_LEVEL is below the floor, cloud-sync.js (sync()) stops before it changes anything:
  *  - no payload upload, and the device copy is not rewritten with a merge made by this older merge();
@@ -22,7 +22,9 @@
 ((root) => {
 'use strict';
 // Raise by one in the release that first understands data an older app must not upload over (with the floor write).
-const CLIENT_LEVEL = 1;
+// 2 (2026-12-06, 앱 기록 줄이기): understands kinds moved to row storage (app/rows.js). 연습 기록 옮기기 마치기 writes
+// appFloor.rows = 2, so an older app cannot send its full copy of the moved rows back into the payload.
+const CLIENT_LEVEL = 2;
 const MODE_KEY = 'vzip_app_floor_mode_v1', SEEN_KEY = 'vzip_app_floor_seen_v1';
 const num = v => typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
 /** The level a payload asks for (0 when it asks for none or the value is not readable). */

@@ -53,6 +53,8 @@ const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipA
 const otherAccountMessage='이 기기에서 사용한 계정이 있어요. 기존 계정으로 로그인해 주세요.';
 let accountRejected=false;
 window.vzipCloudSessionId=()=>sessionVerified?activeSessionId:null;
+// 앱 기록 줄이기 (sync/row-sync.js): the signed-in client for vocal_rows, never while this app is below the floor.
+window.vzipRowsCloud=()=>{if(!client||!user||(window.VzipAccountScope&&!sessionVerified)||floorBlocked)return null;const owner=user.id;return {client,owner,check:()=>{if(user?.id!==owner||(window.VzipAccountScope&&!sessionVerified))throw Error('계정이 변경되어 동기화를 중단했어요.');}};};
 function say(message){status.textContent=message;const a=document.querySelector('#vzip-auth-message');if(a){a.textContent=message;a.hidden=message==='로그인하면 다른 기기에서도 기록을 불러올 수 있어요.'}}
 function localData(){try{return JSON.parse(localStorage.getItem(dataKey)||'null')}catch{return null}}
 function count(data){return (data?.lessons?.length||0)+(data?.practices?.length||0)+(data?.assignments?.length||0)}
@@ -279,6 +281,10 @@ async function sync({silent=false,reload=false}={}){
  const syncOwner=user.id,checkOwner=()=>{if(user?.id!==syncOwner||(window.VzipAccountScope&&!sessionVerified))throw Error('계정이 변경되어 동기화를 중단했어요.');};
  busy=true;let local=null,merged=null,changedLocal=false,bridge=null,confirmed=null;
  try{
+  // A kind kept in the row store (app/rows.js) is joined only once IndexedDB is read: wait for it.
+  if(window.VzipRows?.ready)await window.VzipRows.ready;
+  // Rows first: what vocal_rows confirms now does not need to ride in the payload below (it never waits on failure).
+  if(window.VzipRowSync?.run)await Promise.race([window.VzipRowSync.run(),wait(8000)]);
   bridge=snapshotBridge();if(bridge&&floorGate()!=='block')await bridge.recover();
   // The same records in another text (key order, the empty `deleted` a merge writes) are not a change. The revision
   // bridge compares the stored text itself, so with it the device copy stays character-for-character as before.
@@ -307,7 +313,9 @@ async function sync({silent=false,reload=false}={}){
    else prepare(localData());
    if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
    // Keep other accounts' unsynced archive data on this device; scope only the outbound payload.
-   checkOwner();const payload=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
+   checkOwner();const scoped=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
+   // A moved kind (app/rows.js) sends only the rows vocal_rows does not hold yet; the device copy keeps what it has.
+   const payload=window.VzipRows?.outbound?window.VzipRows.outbound(scoped):scoped;
    if(remote&&Merge.same(payload,remote)){confirmed=remote;break;}
    if(bridge){const saved=await bridge.write(row,payload);confirmed=saved.payload;merged=localData();break;}
    const stamp=nextVersion(row?.updated_at);
@@ -326,6 +334,7 @@ async function sync({silent=false,reload=false}={}){
   checkOwner();localStorage.setItem('vzip_cloud_linked_user',user.id);ready=true;syncFailed=false;
   if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
   announceChecked(syncOwner,false);
+  window.VzipRowSync?.run?.();
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}
