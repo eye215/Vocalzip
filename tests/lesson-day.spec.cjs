@@ -490,3 +490,40 @@ test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 with
   expect(takes).toHaveLength(1);
   expect(takes[0]).toMatchObject({role:'after', date:'2026-12-08'});
 });
+
+test('레슨 정리 suggests recordings made in the lesson time only through VZ.lessonRecMatches; the tap opens the 녹음 연결 sheet (else the lesson screen) and links nothing itself', async ({page}) => {
+  await boot(page, day(), {time:KST('2026-12-05', '21:30')});
+  await fakeBilling(page);
+  const before = await stored(page);
+  // Without the function (the suggestion work not merged yet): nothing shows.
+  await go(page, '#/lesson-wrap/LD');
+  await expect(wrap(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(wrap(page).locator('[data-ld-recs]')).toBeHidden();
+  // With it, 2 in the lesson time (1 the same day only, not counted): one quiet line.
+  await page.evaluate(() => {
+    window.__asked = [];
+    VZ.lessonRecMatches = async l => { window.__asked.push(typeof l === 'string' ? l : l.id); return {inTime:[{id:'m1', at:1, why:'레슨 시간'}, {id:'m2', at:2, why:'레슨 시간'}], sameDay:[{id:'m3', why:'같은 날'}]}; };
+  });
+  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  const line = wrap(page).locator('[data-ld-recs]');
+  await expect(line).toHaveText('이 레슨 시간에 녹음한 게 2개 있어요 · 연결');
+  expect(await page.evaluate(() => window.__asked)).toEqual(['LD']);
+  expect(await stored(page)).toBe(before); // opening writes nothing
+  // No exported sheet: 연결 goes to the lesson screen (기존 녹음 연결 lives there). Nothing was linked.
+  await line.getByRole('button', {name:'연결'}).click();
+  await expect(page).toHaveURL(/#\/lesson\/LD$/);
+  expect(await stored(page)).toBe(before);
+  // With the sheet exported: the tap opens it for this lesson; linking is that sheet's own [연결 저장].
+  await page.evaluate(() => { window.__sheet = []; VZ.linkMediaSheet = l => window.__sheet.push(l.id); });
+  await go(page, '#/lesson-wrap/LD');
+  await wrap(page).locator('[data-ld-recs] [data-ld-recs-link]').click();
+  expect(await page.evaluate(() => window.__sheet)).toEqual(['LD']);
+  expect(await stored(page)).toBe(before);
+  // None in the lesson time: nothing shows.
+  await page.evaluate(() => { VZ.lessonRecMatches = async () => ({inTime:[], sameDay:[{id:'m3', why:'같은 날'}]}); });
+  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  await expect(wrap(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(wrap(page).locator('[data-ld-recs]')).toBeHidden();
+});

@@ -10,7 +10,8 @@
  *                        "이번 주" (owner 2026-12-06 "화면에서는 숙제 지적 문제 합치자": on screen they are one thing; the data
  *                        stays: an active `assignments` row linked to the lesson, with pointId — on: add or reactivate it, off:
  *                        asked, then the row goes as the existing delete does) and + 할 일 디렉션 (a row without pointId,
- *                        하는 중 ↔ 몸에 붙음); then 레슨비 (what completing deducts · 정산 열기) and [레슨 완료]
+ *                        하는 중 ↔ 몸에 붙음); "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" when VZ.lessonRecMatches
+ *                        exists (opens the 녹음 연결 sheet; nothing links without its 연결 저장); then 레슨비 (what completing deducts · 정산 열기) and [레슨 완료]
  *                        (VZ.resolveLesson: the existing billing question — the ONLY place a deduction can start).
  *   VZ.directionWeek     for other screens (the lesson tab's 이번 주): rows(lessonId) · isOn(pointId, lessonId) ·
  *                        of(pointId, lessonId) · todos(lessonId) · word(row) — read only, from app/lesson-day-model.js.
@@ -517,19 +518,20 @@ async function wrapMount(main, r) {
     const w = D.wrap(VZ.db, l, {deducted:done}), prog = host.querySelector('[data-ld-progress]');
     if (prog) { prog.dataset.done = w.done; prog.firstChild.textContent = '3개 중 ' + w.done + '개 했어요 '; }
   })();
-  // 레슨 시간에 녹음이 있어요 · 이 레슨에 붙이기 (lesson.recordings, the existing link).
+  // "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" (owner-approved, 2026-12-06): only when VZ.lessonRecMatches exists (the
+  // recording-suggestion work, app/views-lessons.js on its own branch). The tap opens that lesson's 녹음 연결 sheet
+  // (VZ.linkMediaSheet when exported, else the lesson screen, where 기존 녹음 연결 is); nothing is linked here — only that
+  // sheet's [연결 저장] links. Without the function nothing shows. Reading only.
   const recs = host.querySelector('[data-ld-recs]');
-  if (recs && VZ.media) {
-    const gone = new Set(VZ.db.deleted?.media || []);
-    const media = (await VZ.media.list().catch(() => VZ.media.cached())).filter(m => m && !gone.has(m.id));
-    const found = D.inLesson(media, l, {zone:zone()});
-    if (found.length && recs.isConnected) {
-      recs.hidden = false;
-      recs.innerHTML = '<i class="ph ph-waveform" aria-hidden="true"></i> 레슨 시간에 녹음이 있어요' + (found.length > 1 ? ' (' + found.length + '개)' : '') + ' · <button type="button" class="ld-link" data-ld-recs-link>이 레슨에 붙이기</button>';
+  if (recs && typeof VZ.lessonRecMatches === 'function') {
+    let found = null; try { found = await VZ.lessonRecMatches(l); } catch { found = null; }
+    const n = Array.isArray(found?.inTime) ? found.inTime.length : 0;
+    if (n > 0 && recs.isConnected) {
+      recs.hidden = false; recs.dataset.ldRecsCount = String(n);
+      recs.innerHTML = '<i class="ph ph-waveform" aria-hidden="true"></i> 이 레슨 시간에 녹음한 게 ' + n + '개 있어요 · <button type="button" class="ld-link" data-ld-recs-link>연결</button>';
       recs.querySelector('[data-ld-recs-link]').onclick = () => {
-        const ids = found.map(m => m.id);
-        if (VZ.change(d => { const x = d.lessons.find(y => y.id === l.id); if (!x) return; x.recordings ||= []; for (const id of ids) if (!x.recordings.some(r => r.id === id)) x.recordings.push({id, note:''}); }))
-          VZ.toast('녹음 ' + ids.length + '개를 이 레슨에 붙였어요. 녹음 파일은 그대로예요.');
+        const cur = lessonById(l.id) || l;
+        if (typeof VZ.linkMediaSheet === 'function') VZ.linkMediaSheet(cur); else VZ.nav('#/lesson/' + encodeURIComponent(l.id));
       };
     }
   }
