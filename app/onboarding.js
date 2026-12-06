@@ -80,11 +80,13 @@ function unmount(){
 function hideLayer(){if(layer){inert(false);layer.hidden=true;}}
 function showLayer(){if(layer){layer.hidden=false;inert(true);}}
 
-function open({step=0,again=false}={}){
+/** lesson: ask the four 레슨 questions first (a new account with no answer, no lessons, no billing ledger; see check());
+ * lessonOnly: only those questions (설정 › 레슨 질문 다시 보기, #/onboarding?lesson=1). */
+function open({step=0,again=false,lesson=false,lessonOnly=false}={}){
  if(!enabled())return;
  if(st){showLayer();return;}
  const r=O.row(V.db),goal=r?.goal||null;
- st={step:Math.max(0,Math.min(O.STEPS-1,Number(step)||0)),again,sub:'',msg:'',
+ st={step:Math.max(0,Math.min(O.STEPS-1,Number(step)||0)),again,sub:'',msg:'',lq:(lesson||lessonOnly)&&LP()?1:0,lonly:!!lessonOnly&&!!LP(),lesson:lessonFrom(),
   stage:{kind:goal&&O.STAGE_WORD[goal.kind]?goal.kind:'',title:goal?.title||'',date:goal?.date||'',noDate:!!(goal&&O.STAGE_WORD[goal.kind]&&!goal.date),songs:stageSongTitles(goal)},
   rec:{phase:'idle',secs:0,level:0,msg:'',songId:'',newSong:''},ana:null,pick:null,planned:null,
   about:aboutFrom(),week:weekFrom()};
@@ -92,11 +94,11 @@ function open({step=0,again=false}={}){
  mount();paint();
  if(st.step===3)resumeAnalysis();
 }
-function close({home=false}={}){
+function close({home=false,to=''}={}){
  if(!st&&!layer)return;
  stopCapture();
  st=null;unmount();V.setGuard(null);
- if(home||routeName()==='onboarding')V.nav('#/home');
+ if(to)V.nav(to);else if(home||routeName()==='onboarding')V.nav('#/home');
 }
 function later(){dismissed=true;close();}
 function stageSongTitles(goal){
@@ -133,7 +135,7 @@ function frame(body,{back=true,next=''}={}){
 }
 function paint(){
  if(!st||!layer)return;
- const html=[step0,step1,step2,step3,step4,step5,step6][st.step]();
+ const html=st.lq?lessonStep():[step0,step1,step2,step3,step4,step5,step6][st.step]();
  layer.innerHTML=html;
  layer.querySelector('.vz-onb-body')?.scrollTo?.(0,0);
  (layer.querySelector('[data-onb-focus]')||layer.querySelector('h2'))?.focus?.({preventScroll:true});
@@ -256,6 +258,132 @@ function step6(){
   {next:(steps.length?btn('data-onb-start','지금 시작'):'')+btn('data-onb-home','홈으로',steps.length?'quiet':'primary')+(t?btn('data-onb-tutorial','앱 사용법 보기','quiet'):'')});
 }
 
+/* ---------- 레슨 질문 (레슨 탭, owner 2026-12-06): four questions before 0단계, or alone from 설정 ----------
+ * Q1 레슨 받고 있어요? · Q2 레슨은 언제부터 받았어요? · Q3 레슨비도 여기서 기록할래요? · Q4 지금 레슨비를 알려 주세요.
+ * Nothing is written until the last tap of the path (Q1 아니요, Q3 아니요, Q4 시작하기 or 건너뛰기): then the answer row
+ * (practicePlans 'lesson-profile') and, when Q2 named a weekday, one scheduled lesson; Q4 시작하기 first asks 레슨비 정산
+ * (billing/, VZ.billingSetup) to make the pass, the payment and the "already used" adjustment, and writes only after it
+ * answered yes. "아니요" never deletes anything. */
+const LP=()=>window.VzipLessonProfile;
+const lessonSetupOn=()=>window.VZIP_LESSON_SETUP_ENABLED!==false&&!!LP()&&!!V.lessonProfile;
+function lessonFrom(){
+ const P=LP(),cur=P?P.state(V.db):null;
+ return {take:cur?.lessons===false?false:cur?.lessons===true?true:null,since:cur?.since||'',teacher:'',weekday:'',time:'',every:7,
+  fees:cur?.fees===false&&cur?.source==='answer'?false:cur?.fees===true?true:null,mode:'pack',count:'',amount:'',paidDate:'',used:'',busy:false};
+}
+const LESSON_NAMES=['레슨 받아요?','레슨은 언제부터','레슨비 기록','지금 레슨비'];
+function lframe(kicker,body,next){
+ const n=st.lq,dots=[1,2,3,4].map(i=>'<i'+(i<=n?' data-on':'')+'></i>').join(''),busy=st.lesson.busy;
+ return '<div class="vz-onb-top"><button type="button" class="vz-onb-back" data-onb-back aria-label="이전 질문"'+(n>1&&!busy?'':' hidden')+'>‹</button>'+
+  '<div class="vz-onb-dots" role="progressbar" aria-label="레슨 질문 '+n+' / 4, '+esc(LESSON_NAMES[n-1])+'" aria-valuemin="1" aria-valuemax="4" aria-valuenow="'+n+'">'+dots+'</div>'+
+  '<button type="button" class="vz-onb-later" data-onb-later'+(busy?' disabled':'')+'>나중에</button></div>'+
+  '<div class="vz-onb-body vz-onb-lesson" data-onb-lesson="'+n+'"><p class="vz-onb-kicker">'+esc(kicker)+'</p>'+body+err()+'</div><div class="vz-onb-foot">'+next+'</div>';
+}
+const lchoice=(attr,on,icon,title,sub)=>'<button type="button" class="vz-onb-choice vz-onb-pick" role="radio" aria-checked="'+on+'" '+attr+'><span class="vz-onb-pick-ico" aria-hidden="true"><i class="ph ph-'+icon+'"></i></span><span class="vz-onb-pick-words"><strong>'+esc(title)+'</strong><span>'+esc(sub)+'</span></span></button>';
+function monthOptions(value){
+ const [y,m]=today().split('-').map(Number),out=['<option value="">잘 모르겠어요</option>'];
+ for(let i=0;i<120;i++){const d=new Date(y,m-1-i,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');out.push('<option value="'+k+'"'+(k===value?' selected':'')+'>'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</option>');}
+ return out.join('');
+}
+function lessonStep(){
+ const L=st.lesson,P=LP();
+ if(st.lq===1)return lframe('처음 설정','<h2 tabindex="-1">레슨 받고 있어요?</h2><p class="vz-onb-lead">레슨에 맞는 메뉴를 보여 드려요. 나중에 설정에서 바꿀 수 있어요.</p>'+
+  '<div class="vz-onb-choices" role="radiogroup" aria-label="레슨 받는지">'+lchoice('data-onb-lq-take="1"',L.take===true,'chalkboard-teacher','네, 레슨 받아요','레슨 날짜·선생님 말씀·레슨비를 같이 적어요')+lchoice('data-onb-lq-take="0"',L.take===false,'user','아니요, 혼자 연습해요','레슨 메뉴 없이 시작해요')+'</div>',
+  btn('data-onb-lq-next','다음','primary',L.take==null?' disabled':''));
+ if(st.lq===2){
+  const days=P.DAYS.map((d,i)=>'<option value="'+i+'"'+(String(L.weekday)===String(i)?' selected':'')+'>'+d+'요일</option>').join('');
+  return lframe('레슨','<h2 tabindex="-1">레슨은 언제부터 받았어요?</h2><p class="vz-onb-lead">대충이면 돼요. 적지 않아도 돼요.</p>'+
+   '<label class="vz-onb-field"><span>시작한 달</span><select class="vz-onb-input" name="lqSince">'+monthOptions(L.since)+'</select></label>'+
+   '<label class="vz-onb-field"><span>선생님 이름 <small>(선택)</small></span><input class="vz-onb-input" name="lqTeacher" value="'+esc(L.teacher)+'" maxlength="60" placeholder="예: 김선생님" autocomplete="off"></label>'+
+   '<div class="vz-onb-field"><span class="vz-onb-label">다음 레슨 <small>(선택)</small></span><div class="vz-onb-pair"><select class="vz-onb-input" name="lqWeekday" aria-label="요일"><option value="">요일</option>'+days+'</select><input class="vz-onb-input" type="time" name="lqTime" value="'+esc(L.time)+'" aria-label="시간"></div>'+
+   '<div class="vz-onb-seg" role="radiogroup" aria-label="반복">'+P.REPEATS.map(([k,w])=>'<button type="button" role="radio" data-onb-lq-every="'+k+'" aria-checked="'+(L.every===k)+'">'+w+'</button>').join('')+'</div></div>'+
+   '<p class="vz-onb-muted">선생님 이름은 적어 두기만 해요. 선생님 계정과 이어지지는 않아요.</p>',
+   btn('data-onb-lq-next','다음')+btn('data-onb-lq-skip','건너뛰기','quiet'));
+ }
+ if(st.lq===3)return lframe('레슨비','<h2 tabindex="-1">레슨비도 여기서 기록할래요?</h2><p class="vz-onb-lead">몇 번 남았는지 알려 드리고, 레슨이 끝나면 한 번씩 빼 드려요.</p>'+
+  '<div class="vz-onb-choices" role="radiogroup" aria-label="레슨비 기록">'+lchoice('data-onb-lq-fees="1"',L.fees===true,'receipt','네, 기록할래요','남은 횟수 알림 · 다 쓰면 알려 드려요')+lchoice('data-onb-lq-fees="0"',L.fees===false,'x','아니요, 안 할래요','레슨 날짜와 선생님 말씀만 적어요')+'</div>',
+  btn('data-onb-lq-next','다음','primary',L.fees==null||L.busy?' disabled':''));
+ const once=L.mode==='once',left=P.leftOf(L);
+ return lframe('레슨비','<h2 tabindex="-1">지금 레슨비를 알려 주세요</h2><p class="vz-onb-lead">가장 최근에 낸 것 하나만 적으면 돼요.</p>'+
+  '<div class="vz-onb-field"><span class="vz-onb-label">내는 방식</span><div class="vz-onb-seg" role="radiogroup" aria-label="내는 방식">'+P.MODES.map(([k,w])=>'<button type="button" role="radio" data-onb-lq-mode="'+k+'" aria-checked="'+(L.mode===k)+'">'+w+'</button>').join('')+'</div></div>'+
+  '<div class="vz-onb-pair'+(once?' vz-onb-one':'')+'">'+(once?'':'<label class="vz-onb-unit"><input class="vz-onb-input" name="lqCount" inputmode="numeric" value="'+esc(L.count)+'" placeholder="'+(L.mode==='month'?'한 달에':'몇')+'" aria-label="'+(L.mode==='month'?'한 달에 몇 회':'몇 회')+'"><span>회</span></label>')+
+  '<label class="vz-onb-unit"><input class="vz-onb-input" name="lqAmount" inputmode="numeric" value="'+esc(L.amount)+'" placeholder="금액" aria-label="낸 금액"><span>원</span></label></div>'+
+  '<label class="vz-onb-field"><span>낸 날 <small>(몰라도 돼요)</small></span><input class="vz-onb-input" type="date" name="lqPaid" value="'+esc(L.paidDate)+'" max="'+today()+'"></label>'+
+  '<p class="vz-onb-muted vz-onb-tight">날짜를 모르면 오늘 날짜로 적고 메모를 남겨요.</p>'+
+  (once?'':'<label class="vz-onb-field"><span>그 뒤로 레슨 몇 번 했어요?</span><span class="vz-onb-unit"><input class="vz-onb-input" name="lqUsed" inputmode="numeric" value="'+esc(L.used)+'" placeholder="0" aria-label="그 뒤로 한 레슨"><span>번</span></span></label>')+
+  '<div class="vz-onb-left" data-onb-lq-left'+(left==null?' hidden':'')+'><span>남은 레슨</span><b>'+(left==null?'':left+'회')+'</b></div>'+
+  (L.busy?'<p class="vz-onb-muted" role="status" data-onb-lq-busy>레슨비 정산에 적는 중이에요…</p>':''),
+  btn('data-onb-lq-start','시작하기','primary',L.busy?' disabled':'')+btn('data-onb-lq-skip','건너뛰기','quiet',L.busy?' disabled':''));
+}
+function readLesson(){
+ const L=st.lesson,q=n=>layer.querySelector('[name="'+n+'"]');
+ if(q('lqSince'))L.since=q('lqSince').value;if(q('lqTeacher'))L.teacher=q('lqTeacher').value;
+ if(q('lqWeekday'))L.weekday=q('lqWeekday').value;if(q('lqTime'))L.time=q('lqTime').value;
+ if(q('lqCount'))L.count=q('lqCount').value;if(q('lqAmount'))L.amount=q('lqAmount').value;
+ if(q('lqPaid'))L.paidDate=q('lqPaid').value;if(q('lqUsed'))L.used=q('lqUsed').value;
+}
+function lessonInput(){
+ readLesson();
+ if(st.lq!==4)return;
+ const left=LP().leftOf(st.lesson),box=layer.querySelector('[data-onb-lq-left]');
+ if(box){box.hidden=left==null;box.querySelector('b').textContent=left==null?'':left+'회';}
+}
+const lgo=n=>{st.lq=n;st.msg='';paint();};
+/** The last tap of a path: the answer and step 2's lesson, written together (tried on a copy first). */
+function lessonWrite(fees){
+ const P=LP(),L=st.lesson,now=Date.now(),d=new Date(),uid=V.uid();
+ const input={weekday:L.weekday===''?null:Number(L.weekday),time:L.time,teacher:L.teacher,every:L.every};
+ return write(db=>{
+  P.write(db,{lessons:true,fees,since:L.since||''},{now});
+  P.addSetupLesson(db,input,{today:today(),nowMin:d.getHours()*60+d.getMinutes(),now,uid,R:window.VzipLessonRepeat});
+ });
+}
+function lessonDone(message){
+ if(message)V.toast(message);
+ if(st.lonly){close({to:'#/settings'});return;}
+ st.lq=0;st.msg='';paint(); // on to 0단계 of 처음 안내
+}
+async function lessonClick(t,d){
+ const L=st.lesson,P=LP();
+ if('onbBack' in d){readLesson();return lgo(st.lq===3&&L.take===true?2:Math.max(1,st.lq-1));}
+ if('onbLqTake' in d){L.take=d.onbLqTake==='1';paint();return;}
+ if('onbLqFees' in d){L.fees=d.onbLqFees==='1';paint();return;}
+ if('onbLqEvery' in d){readLesson();L.every=Number(d.onbLqEvery)||0;paint();return;}
+ if('onbLqMode' in d){readLesson();L.mode=d.onbLqMode;if(L.mode==='once'){L.count='';L.used='';}paint();return;}
+ if('onbLqSkip' in d){
+  readLesson();
+  if(st.lq===2){L.since='';L.teacher='';L.weekday='';L.time='';return lgo(3);}
+  if(st.lq===4){const r=lessonWrite(true);if(r.error)return say(r.error);return lessonDone('레슨비는 나중에 레슨비 정산에서 적어요.');}
+ }
+ if('onbLqNext' in d){
+  readLesson();
+  if(st.lq===1){
+   if(L.take===false){const r=write(db=>{P.write(db,{lessons:false,fees:false},{now:Date.now()});});if(r.error)return say(r.error);return lessonDone('');}
+   return lgo(2);
+  }
+  if(st.lq===2){
+   try{if(L.weekday!=='')P.setupLesson({weekday:Number(L.weekday),time:L.time,teacher:L.teacher,every:L.every},{today:today()});}catch(error){return say(error.message);}
+   return lgo(3);
+  }
+  if(st.lq===3){
+   if(L.fees===true)return lgo(4);
+   const r=lessonWrite(false);if(r.error)return say(r.error);return lessonDone('');
+  }
+ }
+ if('onbLqStart' in d){
+  readLesson();
+  let plan;try{plan=P.setupPlan(L,{today:today(),teacher:L.teacher});}catch(error){return say(error.message);}
+  if(!V.billingSetup)return say('레슨비 정산을 열 수 없어요. 건너뛰고 나중에 적어 주세요.');
+  L.busy=true;paint();
+  let res;try{res=await V.billingSetup(plan);}catch(error){res={ok:false,message:error?.message||'레슨비 정산에 적지 못했어요.'};}
+  if(!st||st.lesson!==L)return;
+  L.busy=false;
+  if(!res?.ok){paint();return say(res?.message||'레슨비 정산에 적지 못했어요. 다시 시도하거나 건너뛰어 주세요.');}
+  const r=lessonWrite(true);if(r.error){paint();return say(r.error);}
+  return lessonDone(res.created?'남은 레슨 '+plan.left+'회로 레슨비 정산에 적었어요.':res.message||'');
+ }
+}
+
 /* ---------- reading the form (only on a tap) ---------- */
 function readStage(){
  const q=n=>layer.querySelector('[name="'+n+'"]'),s=st.stage;
@@ -272,6 +400,7 @@ function onInput(e){
  if(!st)return;
  const t=e.target;
  if(st.msg)say('');
+ if(st.lq)return lessonInput(t);
  if(st.step===0&&st.sub==='stage'){
   if(t.name==='date'||t.name==='nodate'){readStage();const d=layer.querySelector('[name="date"]');if(d)d.disabled=st.stage.noDate;const b=layer.querySelector('[data-onb-dday]');if(b)b.textContent=ddayText();}
  }
@@ -292,7 +421,8 @@ function onClick(e){
  if(!st)return;
  const t=e.target.closest('button');if(!t||t.disabled)return;
  const d=t.dataset;
- if('onbLater' in d)return later();
+ if('onbLater' in d){if(st.lq&&st.lesson.busy)return;return st.lonly?(dismissed=true,close({to:'#/settings'})):later();}
+ if(st.lq)return lessonClick(t,d);
  if('onbBack' in d){if(st.step===0&&st.sub){st.sub='';st.msg='';paint();return;}if(st.step===4&&!O.row(V.db)?.mediaId){go(2);return;}return go(Math.max(0,st.step-1));}
  if('onbGoal' in d){
   const key=d.onbGoal;
@@ -500,7 +630,13 @@ async function check(){
  if(!media||M().cloudError?.())return;
  if(st||dismissed||routeName()!=='home'||document.querySelector('.sheet-back'))return;
  const s=O.shouldOpen({db:V.db,media,mediaOk:true,checked:true});
- if(s)open({step:s.step});
+ if(!s)return;
+ // 레슨 받아요? (app/lesson-profile-model.js): only for an account with no answer, no lessons and an empty (not failed)
+ // billing read, and only from the start. The read writes nothing.
+ let lesson=false;
+ if(s.step===0&&!O.row(V.db)?.step&&lessonSetupOn()){checking=true;try{lesson=!!(await V.lessonProfile.load())?.ask;}catch{lesson=false;}finally{checking=false;}}
+ if(st||dismissed||routeName()!=='home'||document.querySelector('.sheet-back'))return;
+ open({step:s.step,lesson});
 }
 const soon=()=>setTimeout(check,0);
 window.addEventListener('hashchange',()=>{
@@ -515,6 +651,7 @@ V.route('onboarding',{title:'처음 안내',tab:'home',noSettings:true,noAutoRef
  mount(main,r){
   if(!enabled()){V.nav('#/home');return;}
   if(st){showLayer();return;}
+  if(r.query.get('lesson')==='1'&&lessonSetupOn()){open({lessonOnly:true});return;}
   const again=r.query.get('again')==='1',row=O.row(V.db);
   open({again,step:again?0:(Number.isInteger(row?.step)&&!row?.doneAt?row.step:0)});
  }});

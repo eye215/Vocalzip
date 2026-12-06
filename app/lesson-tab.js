@@ -14,6 +14,8 @@ if (!VZ || !P) return;
 const esc = VZ.esc, IM = () => window.VzipIssueModel, R = () => window.VzipLessonRepeat, T = () => window.VzipPracticeTime;
 const PW = () => window.VzipPointWord || {NOUN:'디렉션'};
 const noun = () => PW().NOUN || '디렉션';
+/** The noun with its particle ('이/가' → 디렉션이 / 챌린지가), from app/point-word.js when it can say it. */
+const nounJ = pair => { try { if (PW().of) return PW().of(pair); } catch {} return noun() + pair.split('/')[0]; };
 const DOW = '일월화수목금토';
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '/' + d.getDate() : ''; };
 const dow = ymd => { const d = VZ.parseYmd(ymd); return d ? DOW[d.getDay()] : ''; };
@@ -92,7 +94,7 @@ function lessonCard(next, info) {
 function directionsHtml() {
   const M = IM(); if (!M) return '';
   const today = VZ.today(), all = M.tops(VZ.db).map(r => M.summary(VZ.db, r.id, {today, dayOf})).filter(Boolean).sort((a, b) => String(b.last).localeCompare(String(a.last)));
-  if (!all.length) return '<section class="lt-dir" data-lt-directions><h2 class="sec">' + esc(noun()) + '</h2>' + VZ.empty('target', '아직 ' + noun() + '이 없어요. 레슨에서 받은 말을 레슨 화면이나 악보에 적으면 여기 모여요.') + '</section>';
+  if (!all.length) return '<section class="lt-dir" data-lt-directions><h2 class="sec">' + esc(noun()) + '</h2>' + VZ.empty('target', '아직 ' + nounJ('이/가') + ' 없어요. 레슨에서 받은 말을 레슨 화면이나 악보에 적으면 여기 모여요.') + '</section>';
   const n = k => all.filter(x => P.inSegment(k, x.status)).length, shown = all.filter(x => P.inSegment(segment, x.status));
   const row = x => {
     const song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';
@@ -100,7 +102,7 @@ function directionsHtml() {
     return '<a class="item lt-dir-row" href="#/issue/' + encodeURIComponent(x.issueId) + '" data-lt-direction="' + esc(x.issueId) + '" data-status="' + esc(x.status) + '"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (STATUS_ICON[x.status] || 'target') + '"></i></span><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">' + esc(sub) + '</span></span><span class="lt-st" data-status="' + esc(x.status) + '">' + esc(M.statusName(x.status)) + '</span></a>';
   };
   return '<section class="lt-dir" data-lt-directions aria-label="' + esc(noun()) + '"><div class="seg lt-seg" role="group" aria-label="' + esc(noun()) + ' 나눠 보기">' + P.SEGMENTS.map(([k, label]) => '<button type="button" data-lt-seg="' + k + '" aria-pressed="' + (segment === k) + '">' + label + ' ' + n(k) + '</button>').join('') + '</div>' +
-    (shown.length ? '<div class="list lt-dir-list">' + shown.map(row).join('') + '</div>' : '<p class="small muted lt-dir-none">' + (segment === 'stable' ? '아직 몸에 붙은 ' + noun() + '이 없어요. 상태를 안정화로 바꾸면 여기 모여요.' : '지금 하는 중인 ' + noun() + '이 없어요.') + '</p>') + '</section>';
+    (shown.length ? '<div class="list lt-dir-list">' + shown.map(row).join('') + '</div>' : '<p class="small muted lt-dir-none">' + (segment === 'stable' ? '아직 몸에 붙은 ' + nounJ('이/가') + ' 없어요. 상태를 안정화로 바꾸면 여기 모여요.' : '지금 하는 중인 ' + nounJ('이/가') + ' 없어요.') + '</p>') + '</section>';
 }
 function render() {
   const db = VZ.db, today = VZ.today(), next = P.nextLesson(db, today), last = P.lastLesson(db, today);

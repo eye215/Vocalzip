@@ -91,3 +91,25 @@ textarea.vz-onb-input{min-height:72px;resize:vertical}
 @media (prefers-reduced-motion:reduce){.vz-onb-level i,.vz-onb-progress i{transition:none}}
 /* 새 계정 화면 정리 (B1, app/views-more.js): tools that wait until there are more than five recordings. */
 [data-onb-few]{display:none!important}
+/* 레슨 질문 (레슨 탭, 2026-12-06): four questions before 0단계 or alone from 설정. Accent purple and greys only. */
+.vz-onb-kicker{margin:4px 0 0;font-size:13px;font-weight:700;color:#7A32F5}
+.vz-onb-lesson h2{margin-top:4px}
+.vz-onb-lesson .vz-onb-field small{font-weight:600;color:#9C97AD}
+.vz-onb-pick{flex-direction:row;align-items:center;gap:14px;min-height:76px}
+.vz-onb-pick[aria-checked=true]{border-color:#7A32F5;background:#FBF8FF;box-shadow:0 0 0 1px #7A32F5 inset}
+.vz-onb-pick-ico{display:grid;flex:none;place-items:center;width:44px;height:44px;border-radius:12px;background:#F3ECFF;color:#7A32F5;font-size:22px}
+.vz-onb-pick-words{display:flex;flex-direction:column;gap:3px;min-width:0}
+.vz-onb-pick-words>span{font-size:14px;color:#6B6680}
+.vz-onb-seg{display:flex;gap:4px;margin-top:8px;padding:4px;border-radius:14px;background:#F3ECFF}
+.vz-onb-seg button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;font:inherit;font-size:15px;font-weight:700;color:#4A4560;cursor:pointer}
+.vz-onb-seg button[aria-checked=true]{background:#fff;color:#7A32F5;box-shadow:0 1px 3px rgba(59,15,140,.08)}
+.vz-onb-lesson .vz-onb-pair{margin:0 0 16px}
+.vz-onb-lesson .vz-onb-field .vz-onb-pair{margin:0}
+.vz-onb-one{grid-template-columns:1fr}
+.vz-onb-unit{position:relative;display:block}
+.vz-onb-unit .vz-onb-input{padding-right:40px}
+.vz-onb-unit>span{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:15px;color:#6B6680;pointer-events:none}
+.vz-onb-tight{margin:-10px 0 16px}
+.vz-onb-left{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;border-radius:14px;background:#F3ECFF;font-size:15px;color:#4A4560}
+.vz-onb-left[hidden]{display:none}
+.vz-onb-left b{font-size:22px;font-weight:800;color:#7A32F5}
