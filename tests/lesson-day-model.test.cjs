@@ -144,3 +144,58 @@ test('editPoint lessonId: 이 레슨 지적으로 moves the point to the lesson,
   IM.editPoint(d, 'point:b', {lessonId:'L1'}, {now:3});
   assert.deepEqual(IM.lessonPoints(d, 'L1').map(p => [p.id, p.rank]), [['point:a', 1], ['point:b', 2]]);
 });
+test('sameAs (a): the same song and overlapping measures is asked even when the words differ, with the old words and day; at most 3', () => {
+  const d = base();
+  d.lessons.push({id:'Lmid', date:'2026-12-01', status:'done'});
+  IM.addPoint(d, {text:'호흡이 짧아요', lessonId:'Lold', songId:'s1', measures:{from:12, to:14}}, {now:1, uid:'m1'});
+  IM.addPoint(d, {text:'발음이 뭉개져요', lessonId:'Lmid', songId:'s1', measures:{from:14, to:16}}, {now:2, uid:'m2'});
+  IM.createIssue(d, {title:'발음이 뭉개져요', pointIds:['point:m2']}, {now:3, uid:'GM'});
+  IM.addPoint(d, {text:'다른 곡 같은 마디', lessonId:'Lold', songId:'s2', measures:{from:12, to:14}}, {now:4, uid:'m3'});
+  IM.addPoint(d, {text:'뒤쪽 마디', lessonId:'Lold', songId:'s1', measures:{from:40, to:41}}, {now:5, uid:'m4'});
+  IM.addPoint(d, {text:'고음에서 소리가 얇아짐', lessonId:'L1', songId:'s1', measures:{from:13, to:15}}, {now:10, uid:'n'});
+  const snap = JSON.stringify(d), got = IM.sameAs(d, 'point:n');
+  assert.equal(JSON.stringify(d), snap);
+  assert.deepEqual(got.map(x => [x.kind, x.issueId || x.pointId, x.why, x.text, x.last]), [
+    ['issue', 'issue:GM', 'measures', '발음이 뭉개져요', '2026-12-01'],
+    ['point', 'point:m1', 'measures', '호흡이 짧아요', '2026-11-24']]);
+  // At most 3, measures first.
+  for (let i = 0; i < 4; i++) IM.addPoint(d, {text:'고음에서 소리가 얇아짐 ' + i, lessonId:'Lold', songId:'s9'}, {now:5 + i / 10, uid:'w' + i});
+  const many = IM.sameAs(d, 'point:n');
+  assert.equal(many.length, 3);
+  assert.deepEqual(many.slice(0, 2).map(x => x.why), ['measures', 'measures']);
+  // A point already in that group is not asked about it.
+  IM.link(d, 'point:n', 'issue:GM');
+  assert.equal(IM.sameAs(d, 'point:n').some(x => x.issueId === 'issue:GM'), false);
+});
+test('recentGroups (예전 지적이랑 같아요): this song first, then the last day heard', () => {
+  const d = base();
+  d.lessons.push({id:'Lmid', date:'2026-12-01', status:'done'});
+  IM.addPoint(d, {text:'가', lessonId:'Lold', songId:'s1'}, {now:1, uid:'a'});
+  IM.addPoint(d, {text:'나', lessonId:'Lmid', songId:'s2'}, {now:2, uid:'b'});
+  IM.addPoint(d, {text:'다', lessonId:'Lold', songId:'s2'}, {now:3, uid:'c'});
+  for (const x of ['a', 'b', 'c']) IM.issueFor(d, 'point:' + x, {now:5, uid:'g' + x});
+  assert.deepEqual(IM.recentGroups(d, {songId:'s1'}).map(g => g.issueId), ['issue:ga', 'issue:gb', 'issue:gc']);
+  assert.deepEqual(IM.recentGroups(d, {}).map(g => g.issueId), ['issue:gb', 'issue:ga', 'issue:gc']);
+  assert.equal(IM.recentGroups(d, {max:1}).length, 1);
+});
+test('AI로 같은 지적 찾기: what is sent is only this lesson\'s points and the group titles; the reply is checked against them', () => {
+  const d = base();
+  IM.addPoint(d, {text:'고음에서 턱이 들림', lessonId:'Lold', songId:'s1'}, {now:1, uid:'old'});
+  IM.issueFor(d, 'point:old', {now:2, uid:'G'});
+  IM.addPoint(d, {text:'턱 힘 빼기', lessonId:'L1', songId:'s1', measures:{from:3, to:4}, severity:4}, {now:10, uid:'n1'});
+  IM.addPoint(d, {text:'숨 끝까지', lessonId:'L1'}, {now:11, uid:'n2'});
+  IM.issueFor(d, 'point:n2', {now:12, uid:'self'}); // a group of this lesson only: not an "earlier" 지적
+  const ask = IM.aiAsk(d, 'L1', {songTitle:id => id === 's1' ? '가상 노래' : ''});
+  assert.deepEqual(ask, {points:[{id:'point:n1', text:'턱 힘 빼기', song:'가상 노래', measures:'3-4'}, {id:'point:n2', text:'숨 끝까지', song:'', measures:''}],
+    groups:[{id:'issue:G', title:'고음에서 턱이 들림'}]});
+  const ids = {pointIds:ask.points.map(p => p.id), groupIds:ask.groups.map(g => g.id)};
+  const note = '여기요\n```json\n[{"newPointId":"point:n1","groupId":"issue:G","reason":"둘 다 턱 이야기"},' +
+    '{"newPointId":"point:n1","groupId":"issue:G","reason":"중복"},{"newPointId":"point:x","groupId":"issue:G"},' +
+    '{"newPointId":"point:n2","groupId":"issue:made-up"},{"newPointId":"point:n2"},"text",null]\n```';
+  assert.deepEqual(IM.aiPairs({note}, ids), [{newPointId:'point:n1', groupId:'issue:G', reason:'둘 다 턱 이야기'}]);
+  assert.deepEqual(IM.aiPairs({note:'{"pairs":[{"newPointId":"point:n2","groupId":"issue:G","reason":' + JSON.stringify('긴'.repeat(100)) + '}]}'}, ids)[0].reason.length, 80);
+  assert.deepEqual(IM.aiPairs({note:'모르겠어요'}, ids), []);
+  assert.deepEqual(IM.aiPairs({note:'[{"newPointId":'}, ids), []);
+  assert.deepEqual(IM.aiPairs([{newPointId:'point:n1', groupId:'issue:G', reason:5}], ids), [{newPointId:'point:n1', groupId:'issue:G', reason:''}]);
+  assert.deepEqual(IM.aiPairs(null, ids), []);
+});

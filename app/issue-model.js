@@ -384,18 +384,81 @@ function issueFor(d, pointId, {now = Date.now(), uid = ''} = {}) {
   if (p.issueId && issue(d, p.issueId)) return resolve(d, p.issueId);
   return createIssue(d, {title:p.text, songIds:p.songId ? [p.songId] : [], pointIds:[p.id]}, {now, uid}).id;
 }
-/** "지난번이랑 같은 지적이에요?" for a point just added: [{kind:'issue', issueId, title, count, last} | {kind:'point', pointId,
- * title, last}] — the groups suggest() finds, then earlier points not in any group with alike words (other lessons only).
- * At most `max`. Nothing is written. */
-function sameAs(data, pointId, {dayOf = localDay, max = 2} = {}) {
+/** "지난번이랑 같은 지적이에요?" for a point: at most `max` (3) choices, nothing written, nothing linked without a tap.
+ *  (a) the same song and overlapping measures as an earlier point (another lesson) — even when the words differ;
+ *      its group when it has one, else that point. why:'measures'.
+ *  (b) alike words: the groups suggest() finds, then earlier points in no group (other lessons). why:'words'.
+ * Each: {kind:'issue', issueId, title, text, last, count, why} | {kind:'point', pointId, title, text, last, why} — text is
+ * the earlier point's own words and last its lesson day, so the person sees what they are comparing with. */
+const overlaps = (a, b) => !!a?.measures && !!b?.measures && a.songId && a.songId === b.songId && a.measures.from <= b.measures.to && b.measures.from <= a.measures.to;
+function sameAs(data, pointId, {dayOf = localDay, max = SUGGEST_MAX} = {}) {
   const p = point(data, pointId); if (!p) return [];
   const own = p.issueId && issue(data, p.issueId) ? resolve(data, p.issueId) : '';
-  const groups = suggest(data, {text:p.text, tag:p.tag, songId:p.songId}, {exclude:own, dayOf}).map(s => ({kind:'issue', issueId:s.issueId, title:s.title, count:s.count, last:s.last, score:s.score}));
   const ids = new Set(issueRows(data).map(r => r.id));
-  const loose = occurrences(data).filter(x => x.id !== p.id && !(x.issueId && ids.has(x.issueId)) && !x.retired && (!p.lessonId || x.lessonId !== p.lessonId) && num(x.created) <= num(p.created))
-    .map(x => ({kind:'point', pointId:x.id, title:x.text, last:occDate(data, x, dayOf), score:likeness(p.text, x.text) + (p.songId && x.songId === p.songId ? .1 : 0)}))
-    .filter(x => x.score >= SUGGEST_MIN).sort((a, b) => b.score - a.score || b.last.localeCompare(a.last));
-  return [...groups, ...loose].slice(0, max);
+  const earlier = occurrences(data).filter(x => x.id !== p.id && !x.retired && (!p.lessonId || x.lessonId !== p.lessonId) && num(x.created) <= num(p.created));
+  const out = [], seen = new Set();
+  const put = c => { const k = c.kind === 'issue' ? c.issueId : c.pointId; if (k === own || seen.has(k)) return; seen.add(k); out.push(c); };
+  const groupOf = x => x.issueId && ids.has(x.issueId) ? resolve(data, x.issueId) : '';
+  // (a) the same place in the same song, newest first.
+  for (const x of earlier.filter(x => overlaps(p, x)).sort((a, b) => occDate(data, b, dayOf).localeCompare(occDate(data, a, dayOf)) || num(b.created) - num(a.created))) {
+    const g = groupOf(x), last = occDate(data, x, dayOf);
+    if (g) { if (g === own) continue; const r = issue(data, g); put({kind:'issue', issueId:g, title:r.title, text:x.text, last, count:pointsOf(data, g, dayOf).length, why:'measures', measures:{...x.measures}}); }
+    else put({kind:'point', pointId:x.id, title:x.text, text:x.text, last, why:'measures', measures:{...x.measures}});
+  }
+  // (b) alike words.
+  for (const s of suggest(data, {text:p.text, tag:p.tag, songId:p.songId}, {exclude:own, dayOf})) {
+    const near = pointsOf(data, s.issueId, dayOf).filter(x => x.id !== p.id).sort((a, b) => likeness(p.text, b.text) - likeness(p.text, a.text))[0];
+    put({kind:'issue', issueId:s.issueId, title:s.title, text:near?.text || s.title, last:s.last, count:s.count, why:'words'});
+  }
+  earlier.filter(x => !groupOf(x)).map(x => ({x, score:likeness(p.text, x.text) + (p.songId && x.songId === p.songId ? .1 : 0)})).filter(o => o.score >= SUGGEST_MIN)
+    .sort((a, b) => b.score - a.score || num(b.x.created) - num(a.x.created))
+    .forEach(({x}) => put({kind:'point', pointId:x.id, title:x.text, text:x.text, last:occDate(data, x, dayOf), why:'words'}));
+  return out.slice(0, max);
+}
+/** "예전 지적이랑 같아요" (picked by hand): recent groups, this song's first, then by the last day heard. At most `max`. */
+function recentGroups(data, {songId = '', exclude = '', max = 20, dayOf = localDay} = {}) {
+  return tops(data).filter(r => r.id !== exclude).map(r => {
+    const pts = pointsOf(data, r.id, dayOf), songs = new Set([...(r.songIds || []), ...pts.map(x => x.songId).filter(Boolean)]);
+    const last = pts.map(x => occDate(data, x, dayOf)).filter(Boolean).sort().at(-1) || '';
+    return {kind:'issue', issueId:r.id, title:r.title, text:r.title, last, count:pts.length, mine:!!songId && songs.has(songId), why:'hand'};
+  }).sort((a, b) => (b.mine - a.mine) || b.last.localeCompare(a.last) || (a.issueId < b.issueId ? -1 : 1)).slice(0, max);
+}
+// ---------- "AI로 같은 지적 찾기" (owner 2026-12-06) — what is sent, and the reply checked; nothing written ----------
+const AI_GROUPS = 40, AI_REASON = 80;
+/** What the AI is sent for a lesson: its points (text, song title, measures) and the existing group titles (at most 40,
+ * the most recently heard first). Nothing else: no recordings, scores, ink, notes or other lessons' words.
+ * songTitle(id) → the title. → {points:[{id, text, song, measures}], groups:[{id, title}]} */
+function aiAsk(data, lessonId, {songTitle = () => '', dayOf = localDay, max = AI_GROUPS} = {}) {
+  const pts = lessonPoints(data, lessonId).filter(p => !p.retired);
+  const mine = new Set(pts.map(p => p.issueId && issue(data, p.issueId) ? resolve(data, p.issueId) : '').filter(Boolean));
+  const points = pts.map(p => ({id:p.id, text:p.text, song:p.songId ? String(songTitle(p.songId) || '') : '', measures:p.measures ? p.measures.from + (p.measures.to !== p.measures.from ? '-' + p.measures.to : '') : ''}));
+  // Groups that only hold this lesson's own points are not "earlier" 지적.
+  const groups = recentGroups(data, {max:1e4, dayOf}).filter(g => !(mine.has(g.issueId) && pointsOf(data, g.issueId, dayOf).every(x => x.lessonId === lessonId)))
+    .sort((a, b) => b.last.localeCompare(a.last) || (a.issueId < b.issueId ? -1 : 1)).slice(0, max).map(g => ({id:g.issueId, title:g.title}));
+  return {points, groups};
+}
+/** The AI's reply checked: strict JSON pairs {newPointId, groupId, reason} (an array, or {pairs:[…]}, possibly inside the
+ * note text or a ``` fence). Only ids that were sent survive; one pair per point (the first); a reason is cut to 80
+ * letters. Anything else is dropped. → [{newPointId, groupId, reason}] */
+function aiPairs(raw, {pointIds = [], groupIds = []} = {}) {
+  const P = new Set(pointIds), G = new Set(groupIds);
+  let v = raw;
+  if (isObj(v) && !Array.isArray(v.pairs) && typeof v.note === 'string') v = v.note;
+  if (typeof v === 'string') {
+    const t = v.replace(/```(?:json)?/gi, '').trim();
+    const at = [t.indexOf('['), t.indexOf('{')].filter(i => i >= 0), from = at.length ? Math.min(...at) : -1;
+    if (from < 0) return [];
+    const close = t[from] === '[' ? ']' : '}', to = t.lastIndexOf(close);
+    try { v = JSON.parse(t.slice(from, to + 1)); } catch { return []; }
+  }
+  const rows = Array.isArray(v) ? v : isObj(v) && Array.isArray(v.pairs) ? v.pairs : [];
+  const out = [], done = new Set();
+  for (const r of rows) {
+    if (!isObj(r) || typeof r.newPointId !== 'string' || typeof r.groupId !== 'string' || !P.has(r.newPointId) || !G.has(r.groupId) || done.has(r.newPointId)) continue;
+    done.add(r.newPointId);
+    out.push({newPointId:r.newPointId, groupId:r.groupId, reason:clean(typeof r.reason === 'string' ? r.reason : '', AI_REASON)});
+  }
+  return out;
 }
 /** [같아요] on a sameAs() choice: a group → the new point is linked to it (or, when the new point has a group of its own,
  * that group is merged into it); an earlier loose point → both go into one new group (named after the earlier one). */
@@ -580,6 +643,6 @@ return {ISSUES, TRIALS, ROUTES, TITLE_MAX, TEXT_MAX, NOTE_MAX, POINT_MAX, MIN_TR
   isOccurrence, occurrences, issueRows, solutionRows, statusRows, trialRows, issue, solution, point, resolve, members, tops, occDate, lessonGone, pointsOf, pastLessons,
   stats, silentLessons, current, statusName, proposals, trialsOf, reproduction, resultName, rateText, solutionsOf, norm, likeness, suggest, focus, openOrder, prep, prepText,
   counts, summary, ofSong, home, lessonPoints, unlinked, homeworkOf, deletePlan,
-  addPoint, editPoint, issueFor, sameAs, confirmSame, reorder, link, unlink, setStatus, createIssue, editIssue, merge, unmerge, split, addSolution, editSolution, trialId, addTrial, editTrial,
+  addPoint, editPoint, issueFor, sameAs, recentGroups, aiAsk, aiPairs, confirmSame, reorder, link, unlink, setStatus, createIssue, editIssue, merge, unmerge, split, addSolution, editSolution, trialId, addTrial, editTrial,
   removeTrial, removeSolution, removeIssue, removePoint, setFocus, clearFocus};
 });
