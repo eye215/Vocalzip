@@ -156,11 +156,16 @@ function readFees({mode = 'pack', count = '', amount = '', used = '', paidDate =
   const a = int(amount, 1, 100000000); if (a == null) fail('레슨비를 원 단위로 적어 주세요.');
   const u = used === '' || used == null ? 0 : int(used, 0, 100); if (u == null) fail('그 뒤로 한 레슨 수를 확인해 주세요.');
   if (u > c) fail('한 레슨이 낸 횟수보다 많아요.');
+  // billing keeps no pass whose count is all used up (billing/core.js check: 0 lessons left means 0 won too)
+  if (u === c) fail('낸 만큼 다 했으면 남은 레슨이 없어요. 이 단계는 건너뛰고, 다음에 낼 때 레슨비 정산에 적어요.');
   if (paidDate && !isDay(paidDate)) fail('낸 날을 확인해 주세요.');
   return {mode, count:c, amount:a, used:u, paidDate:paidDate || ''};
 }
-/** Lessons left for the live "남은 레슨 n회" line, or null while the fields are not complete. */
-function leftOf(input) { try { const f = readFees(input); return f.count - f.used; } catch { return null; } }
+/** Lessons left for the live "남은 레슨 n회" line (count − used; the amount is not needed), or null while unreadable. */
+function leftOf({mode = 'pack', count = '', used = ''} = {}) {
+  const c = mode === 'once' ? 1 : int(count, 1, 100), u = used === '' || used == null ? 0 : int(used, 0, 100);
+  return c == null || u == null || u > c ? null : c - u;
+}
 /**
  * The ledger records step 4 asks billing to make, all at once: {reference, pass, payment, adjustment|null, left}.
  * Amounts in won, counts in 1/100 회 (billing's units). Without a payment date: the setup day, with the memo saying so.
