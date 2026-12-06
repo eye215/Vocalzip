@@ -139,24 +139,33 @@ async function openScore(lesson, {songId = '', fromWrap = false, ink = false} = 
 
 // ---------- the score viewer: [지적 n] · [레슨 정리] and the 지적 panel ----------
 function viewer(c) {
-  const header = c.el?.querySelector?.('.score-ink-header');
-  if (!header) return null;
-  let alive = true, chips = null;
+  const root = c.el?.querySelector ? c.el : null;
+  if (!root) return null;
+  let alive = true, chips = null, items = null;
   const tap = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.ldPoints != null) panel(c, {});
+    if (b.dataset.ldPoints != null) { if (b.closest('[data-ink-full-actions]')) root.querySelector('[data-ink-more]')?.click(); panel(c, {}); }
     else if (b.dataset.ldWrap) VZ.nav('#/lesson-wrap/' + encodeURIComponent(b.dataset.ldWrap));
   };
+  // The viewer is always compact (app/score-ink.js compactLayout): its old header row is hidden and 다른 악보 sits in the
+  // sheet head, so the chips go there, just before it. In fullscreen the head hides too: the same two live in 더보기.
   const paint = () => {
-    if (!alive || !header.isConnected) return;
+    if (!alive || !root.isConnected) return;
     const lesson = lessonNow(c.songId), n = songPoints(c.songId).length;
-    if (!chips) {
+    if (!chips || !chips.isConnected) {
       chips = document.createElement('div'); chips.className = 'ld-viewer-chips'; chips.dataset.ldViewer = ''; chips.onclick = tap;
-      const other = header.querySelector('[data-ink-other-scores]');
-      if (other) other.before(chips); else header.append(chips);
+      const other = root.querySelector('[data-ink-other-scores]'), head = root.querySelector('.sheet-head');
+      if (other) other.before(chips); else if (head) head.append(chips); else root.querySelector('.score-ink-header')?.append(chips);
     }
     chips.innerHTML = '<button type="button" class="ld-chip" data-ld-points aria-label="' + esc('이 곡 ' + N + ' ' + n + '개') + '"><i class="ph ph-chat-circle-text" aria-hidden="true"></i>' + esc(N) + ' ' + n + '</button>' +
       (lesson ? '<button type="button" class="ld-chip accent" data-ld-wrap="' + esc(lesson.id) + '">레슨 정리</button>' : '');
+    if (items) menuItems(lesson, n);
+  };
+  const item = (attr, icon, text) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.setAttribute(attr, ''); b.innerHTML = '<i class="ph ph-' + icon + '" aria-hidden="true"></i><span class="score-ink-menu-label">' + esc(text) + '</span>'; b.setAttribute('aria-label', text); b.title = text; b.onclick = tap; return b; };
+  const menuItems = (lesson, n) => {
+    const [pts, wrapB] = items;
+    pts.querySelector('.score-ink-menu-label').textContent = '이 곡 ' + N + ' ' + n + '개'; pts.setAttribute('aria-label', '이 곡 ' + N + ' ' + n + '개');
+    wrapB.hidden = !lesson; if (lesson) wrapB.dataset.ldWrap = lesson.id;
   };
   paint();
   const onData = () => paint(), timer = setInterval(paint, 60000);
@@ -175,7 +184,17 @@ function viewer(c) {
     if (want.ink) setTimeout(() => inkGuide(c), 600);
     else if (songPoints(c.songId).length) setTimeout(() => { if (alive) panel(c, {lessonId:want.lessonId, fromWrap:want.fromWrap}); }, 400);
   }
-  return {destroy() { alive = false; clearInterval(timer); window.removeEventListener('vzip:data-changed', onData); offMode?.(); chips?.remove(); chips = null; }};
+  return {
+    /** The viewer's 더보기 (app/score-points.js passes it on): 이 곡 디렉션 and, during the lesson, 레슨 정리. */
+    menu(actions, after) {
+      if (!actions) { items?.forEach(b => b.remove()); items = null; return; }
+      if (!items) items = [item('data-ld-points', 'chat-circle-text', '이 곡 ' + N), item('data-ld-wrap', 'check-square', '레슨 정리')];
+      const [pts, wrapB] = items;
+      if (!pts.isConnected) { if (after?.isConnected) after.after(pts, wrapB); else actions.append(pts, wrapB); }
+      menuItems(lessonNow(c.songId), songPoints(c.songId).length);
+    },
+    destroy() { alive = false; clearInterval(timer); window.removeEventListener('vzip:data-changed', onData); offMode?.(); chips?.remove(); chips = null; items?.forEach(b => b.remove()); items = null; }
+  };
 }
 /** 필기를 지적으로 가져오기 lives in the viewer's 더보기 (app/score-ink-points-bulk.js, which asks before sending): open it. */
 function inkGuide(c, tries = 0) {

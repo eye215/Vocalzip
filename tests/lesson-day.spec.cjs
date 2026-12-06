@@ -291,3 +291,130 @@ test('the 디렉션 word on the issue screens, the lesson screen, 다음 레슨 
   await shot(page, 'issue-screen-direction');
   expect(await stored(page)).toBe(before);
 });
+
+// ---------- the score viewer: the 디렉션 panel, ● 이 디렉션 녹음 with the MR one measure ahead, the take as 전 ----------
+// The score of tests/score-points.spec.cjs: 12 measures of 4/4, the MR matched one measure a second from 1 s (5–8 twice);
+// the MR is a stand-in player whose clock the test reads (no real audio); the microphone is Chromium's fake device.
+const SP = require('./helpers/score-pdf-fixture.cjs');
+const {boot:bootR2, fakeR2, R2} = require('./helpers/r2-fixture.cjs');
+const nodeCrypto = require('node:crypto'), nodeFs = require('node:fs'), nodePath = require('node:path');
+const PDFROOT = process.env.VZ_PDFJS_ROOT || '/tmp/vzip-score-pdfjs/node_modules/pdfjs-dist';
+const SCORE12 = 'score-ld', PDF12 = 'u/ui-test-user/' + SCORE12 + '/original.pdf', MXL12 = 'u/ui-test-user/' + SCORE12 + '/omr.mxl';
+const SYS12 = [
+  {page:1, y:80, x0:30, x1:270, measures:[[1, 250], [2, 250], [3, 250], [4, 250]]},
+  {page:1, y:200, x0:30, x1:270, measures:[[5, 250], [6, 250], [7, 250], [8, 250]]},
+  {page:2, y:100, x0:30, x1:270, measures:[[9, 250], [10, 250], [11, 250], [12, 250]]}
+];
+const MR = {id:'mr-1', kind:'file', title:'연습 MR', fileName:'mr.wav', type:'audio/wav', r2Key:'u/ui-test-user/mr-1/original.wav', created:1};
+const PLAYED = [[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [6, 5], [7, 6], [8, 7], [9, 4], [10, 5], [11, 6], [12, 7], [13, 8]].map(([t, m]) => ({t, m}));
+async function viewerDay(page, time) {
+  const r2 = await fakeR2(page), bytes = SP.pdf(SYS12), file = SP.mxl(SP.musicxml(SYS12));
+  r2.store.set(PDF12, {bytes, type:'application/pdf', etag:'"pdf"'});
+  r2.store.set(MXL12, {bytes:file, type:'application/vnd.recordare.musicxml', etag:'"mxl"'});
+  const job = {id:'1'.repeat(24), scoreId:SCORE12, status:'done', created:1, finished:2, error:null, resultKey:MXL12, resultSize:file.length, movements:1};
+  await page.route(R2 + '/v1/omr**', route => route.fulfill({json:{job}, headers:{'access-control-allow-origin':'*'}}));
+  await page.context().route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/**', route => {
+    const suffix = new URL(route.request().url()).pathname.split('pdfjs-dist@4.10.38/')[1], f = nodePath.join(PDFROOT, suffix);
+    if (!suffix || suffix.includes('..') || !nodeFs.existsSync(f)) return route.abort();
+    return route.fulfill({path:f, contentType:f.endsWith('.mjs') ? 'text/javascript' : 'application/octet-stream', headers:{'access-control-allow-origin':'*'}});
+  });
+  await page.addInitScript(() => { const wait = setInterval(() => { const M = window.VZ?.media; if (!M?.player || M.player.__fake) return; const make = M.player;
+    M.player = (host, item, opts) => { if (!/^mr-/.test(String(item?.id || ''))) return make(host, item, opts);
+      const el = new EventTarget(); Object.assign(el, {currentTime:0, paused:true, readyState:4, duration:16, error:null, src:'blob:stand-in', playbackRate:1, ended:false, muted:false, play() { this.paused = false; return Promise.resolve(); }, pause() { this.paused = true; }});
+      const p = {el, item, load:() => Promise.resolve(), play:async () => { el.paused = false; }, pause:() => { el.paused = true; }, seek:t => { el.currentTime = t; }, destroy() {}}; window.__mr = p; return p; };
+    M.player.__fake = true; clearInterval(wait); }, 5); });
+  await page.clock.install({time:new Date(time)});
+  await bootR2(page);
+  await fakeBilling(page); // the done lesson L0 would otherwise go to the device's 정산 대기 (a toast over the screenshots)
+  const point = (id, lessonId, from, to, text, day) => ({id:'point:' + id, kind:'score-point', songId:'s1', lessonId, measures:{from, to}, text, created:at(day, '20:10'), updated:at(day, '20:10'), updatedAt:at(day, '20:10')});
+  await page.evaluate(([lessons, rows, size, mr, played, key]) => VZ.change(d => {
+    d.lessons = lessons; d.scoreAnnotations = rows; d.songs[0].mrTracks = [mr];
+    d.songs[0].scores = [{id:'score-ld', songId:'s1', title:'연습 악보', r2Key:key, size, uploadedAt:Date.now(), mrSync:{'mr-1':window.VzipScoreSyncModel.entry({anchors:played, count:12, duration:16, now:1700000000000})}}];
+  }, {silent:true}), [[lesson('L0', '2026-11-28', {status:'done', songIds:['s1']}), lesson('LD', '2026-12-05', {songIds:['s1']})],
+    [point('old', 'L0', 3, 4, '고음에서 턱이 들림', '2026-11-28'), point('a', 'LD', 6, 6, '숨을 미리 마시기', '2026-12-05')], bytes.length, MR, PLAYED, PDF12]);
+}
+const keep = page => page.evaluate(() => JSON.stringify(['lessons', 'issues', 'discoveries', 'scoreAnnotations'].map(k => VZ.db[k] || [])));
+
+test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take goes on as 전 with 바꾸기', async ({page}) => {
+  test.setTimeout(90000);
+  await viewerDay(page, KST('2026-12-05', '20:30'));
+  const before = await keep(page);
+  await page.goto('/#/song/s1'); await page.getByRole('tab', {name:'악보', exact:true}).click();
+  await page.getByRole('button', {name:'연습 악보 열기', exact:true}).click();
+  const dialog = page.getByRole('dialog', {name:'악보 개인 필기'});
+  await expect(dialog.locator('[data-ink-save-state]')).toContainText('필기 준비됨', {timeout:20000});
+  await expect(dialog.locator('[data-ink-measure-sync]')).toHaveCount(1, {timeout:15000});
+  const chips = dialog.locator('[data-ld-viewer]');
+  await expect(chips.locator('[data-ld-points]')).toHaveText('디렉션 2');
+  await expect(chips.locator('[data-ld-wrap="LD"]')).toHaveText('레슨 정리');
+  expect(await page.evaluate(() => { const h = document.querySelector('[data-ld-viewer]').closest('.sheet-head'); return h.scrollWidth <= h.clientWidth && document.querySelector('.score-ink-sheet').scrollWidth <= innerWidth; })).toBe(true);
+  await shot(page, 'viewer-chips');
+  await chips.locator('[data-ld-points]').click();
+  const panel = sheet(page, '이 곡 디렉션');
+  await expect(panel.locator('[data-ld-mine] [data-ld-pt]')).toHaveCount(1);
+  await expect(panel.locator('[data-ld-mine] [data-ld-pt="point:a"] .ld-pt-m')).toHaveText('6마디');
+  await expect(panel.locator('[data-ld-rest] [data-ld-pt="point:old"]')).toBeVisible();
+  await expect(panel.locator('[data-ld-pt="point:a"] [data-ld-rec]')).toHaveText('● 이 디렉션 녹음');
+  await expect(panel.locator('.ld-note')).toContainText('MR을 그 마디 한 마디 앞부터');
+  await noOldWords(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(page, 'viewer-direction-panel');
+  expect(await keep(page)).toBe(before); // opening the viewer and the panel wrote nothing
+
+  // ● 이 디렉션 녹음: 6마디 sounds at 6 s, so the MR starts at 5 s (one measure before), with the microphone.
+  await panel.locator('[data-ld-pt="point:a"] [data-ld-rec]').click();
+  await expect(page.locator('.toast').filter({hasText:'MR과 함께'})).toHaveText('0:05부터 MR과 함께 녹음해요 · 6마디');
+  await expect.poll(() => page.evaluate(() => window.__mr && !window.__mr.el.paused && window.__mr.el.currentTime)).toBe(5);
+  const bar = dialog.locator('[data-score-audio]');
+  await bar.getByRole('button', {name:'정지', exact:true}).click();
+  await bar.getByRole('button', {name:'저장', exact:true}).click();
+  const toast = page.locator('.ld-toast');
+  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘전’ 녹음으로 붙였어요');
+  await expect(toast).toHaveAttribute('data-ld-role-toast', 'before');
+  await shot(page, 'role-toast');
+  const take = async () => { const d = await db(page); return (d.discoveries || []).filter(r => r.kind === 'take'); };
+  let takes = await take();
+  expect(takes).toHaveLength(1);
+  const d1 = await db(page), group = d1.issues.find(g => g.id === takes[0].issueId);
+  expect(group).toMatchObject({kind:'issue', title:'숨을 미리 마시기'}); // the one-디렉션 group, made on this save
+  expect(d1.scoreAnnotations.find(p => p.id === 'point:a').issueId).toBe(group.id);
+  expect(takes[0]).toMatchObject({role:'before', date:'2026-12-05'});
+  const media = await page.evaluate(async () => (await VZ.media.list()).map(m => ({id:m.id, songId:m.songId, withMr:m.withMr})));
+  expect(media.find(m => m.id === takes[0].mediaId)).toMatchObject({songId:'s1', withMr:{id:'mr-1', from:5}});
+  // 바꾸기: one tap, the same take becomes 후; the recording itself is untouched.
+  await toast.getByRole('button', {name:'바꾸기'}).click();
+  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘후’ 녹음으로 바꿨어요');
+  takes = await take();
+  expect(takes).toHaveLength(1);
+  expect(takes[0]).toMatchObject({role:'after', mediaId:media.find(m => m.id === takes[0].mediaId).id});
+  // In fullscreen the head hides: the same two are in 더보기. 레슨 정리 leaves the score for the wrap screen.
+  await dialog.locator('[data-ink-more]').click();
+  const more = dialog.locator('.score-ink-actions');
+  await expect(more.locator('button[data-ld-points]')).toHaveAttribute('aria-label', '이 곡 디렉션 2개');
+  await more.locator('button[data-ld-wrap="LD"]').click();
+  await expect(wrap(page)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('후 녹음 1');
+});
+
+test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson goes on as 후', async ({page}) => {
+  test.setTimeout(90000);
+  await viewerDay(page, KST('2026-12-08', '11:00'));
+  await page.goto('/#/song/s1'); await page.getByRole('tab', {name:'악보', exact:true}).click();
+  await page.getByRole('button', {name:'연습 악보 열기', exact:true}).click();
+  const dialog = page.getByRole('dialog', {name:'악보 개인 필기'});
+  await expect(dialog.locator('[data-ink-save-state]')).toContainText('필기 준비됨', {timeout:20000});
+  const chips = dialog.locator('[data-ld-viewer]');
+  await expect(chips.locator('[data-ld-points]')).toHaveText('디렉션 2');
+  await expect(chips.locator('[data-ld-wrap]')).toHaveCount(0);
+  await chips.locator('[data-ld-points]').click();
+  const panel = sheet(page, '이 곡 디렉션');
+  await panel.locator('[data-ld-pt="point:old"] [data-ld-rec]').click();
+  const bar = dialog.locator('[data-score-audio]');
+  await bar.getByRole('button', {name:'정지', exact:true}).click();
+  await bar.getByRole('button', {name:'저장', exact:true}).click();
+  await expect(page.locator('.ld-toast [data-ld-role-words]')).toHaveText('‘후’ 녹음으로 붙였어요');
+  const takes = (await db(page)).discoveries.filter(r => r.kind === 'take');
+  expect(takes).toHaveLength(1);
+  expect(takes[0]).toMatchObject({role:'after', date:'2026-12-08'});
+});

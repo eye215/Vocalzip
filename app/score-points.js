@@ -439,7 +439,7 @@ function viewer(ctx) {
   return {
     /** ⋯ menu of the viewer: 부르면서 체크 (with how many points). */
     menu(actions) {
-      if (!actions) { button?.remove(); button = null; listButton?.remove(); listButton = null; return; }
+      if (!actions) { try { day?.menu?.(null); } catch {} button?.remove(); button = null; listButton?.remove(); listButton = null; return; }
       if (!button) {
         button = document.createElement('button'); button.type = 'button'; button.className = 'icon-btn'; button.setAttribute('data-ink-points-run', '');
         button.innerHTML = '<i class="ph ph-list-checks" aria-hidden="true"></i><span class="score-ink-menu-label"></span>';
@@ -463,6 +463,7 @@ function viewer(ctx) {
       button.setAttribute('aria-label', text + (n ? ' · 지적 ' + n + '개' : ' · 지적 추가')); button.title = text;
       const l = button.querySelector('.score-ink-menu-label'); l.textContent = text;
       const small = document.createElement('small'); small.className = 'score-sync-menu-note'; small.textContent = n ? '지적 ' + n + '개' : '지적 추가'; l.append(small);
+      try { day?.menu?.(actions, listButton); } catch {}
     },
     /** 이 마디에 지적 추가 (measure: a box of VzipScoreMeasures.sequence). */
     add(measure) {
