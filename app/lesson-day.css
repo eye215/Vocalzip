@@ -1,4 +1,4 @@
-/* 레슨 날 흐름 (app/lesson-day.js): 레슨 정리, the score viewer's 챌린지 chips and panel, the role toast. The 홈 레슨 카드
+/* 레슨 날 흐름 (app/lesson-day.js): 레슨 정리, the score viewer's 디렉션 chips and panel, the role toast. The 홈 레슨 카드
  * carries its own style inside the home's shadow root. */
 .ld-wrap{display:grid;gap:14px}
 .ld-wrap-head{display:grid;gap:6px}

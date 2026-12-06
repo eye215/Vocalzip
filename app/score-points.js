@@ -108,8 +108,8 @@ const iPad = () => /iPad/.test(navigator.userAgent || '') || navigator.platform 
 function editor(songId, preset = {}, onDone) {
   const old = preset.point ? pointById(preset.point.id) || preset.point : null;
   const lessons = lessonsOf(songId), latest = P.latestLesson(VZ.db.lessons, songId, VZ.today());
-  // 레슨 중 (or on the lesson's day) a new point of this song is offered to that lesson: "이 레슨 지적으로", ticked, never silent.
-  const now = !old && preset.lessonId === undefined ? VZ.lessonDay?.lessonFor?.(songId) || null : null;
+  // 레슨 중 a new point of this song is offered to that lesson: "이 레슨 디렉션으로", ticked, never silent (app/lesson-day.js).
+  const now = !old && preset.lessonId === undefined ? VZ.lessonDay?.lessonNow?.(songId) || null : null;
   const lessonId = old ? old.lessonId || '' : preset.lessonId !== undefined ? preset.lessonId : now?.id || latest?.id || '';
   const from = old ? old.measures.from : preset.from || '', to = old ? (old.measures.to !== old.measures.from ? old.measures.to : '') : preset.to && preset.to !== preset.from ? preset.to : '';
   const tag = old?.tag || '';
@@ -150,7 +150,7 @@ function editor(songId, preset = {}, onDone) {
       } catch (err) { error.textContent = err.message; return; }
       if (!put(row)) return;
       done(old ? '지적을 고쳤어요.' : '지적을 추가했어요.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
-      if (!old) VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 지적이에요? (not during the lesson: a quiet mark instead)
+      if (!old) VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 디렉션이에요? (not during the lesson: a quiet mark instead)
     };
     const change = (patch, message) => { const cur = pointById(old.id); if (!cur) { error.textContent = '다른 기기에서 지운 지적이에요.'; return; } let row; try { row = P.edit(cur, patch); } catch (err) { error.textContent = err.message; return; } if (put(row)) done(message); };
     el.querySelector('[data-pts-retire]')?.addEventListener('click', () => change({retired:Date.now()}, '이제 체크에서 빼 둘게요. 기록은 남아 있어요.'));

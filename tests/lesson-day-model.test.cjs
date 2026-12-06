@@ -1,6 +1,7 @@
 // 레슨 날 흐름 (app/lesson-day-model.js): the 홈 레슨 카드 by time (전 / 중 / 후 / none, in the person's time zone), the
-// parts of 레슨 정리, the role of a 지적별 녹음, recordings inside the lesson time; and the one-point group, the same-지적
-// suggestion → link / merge (app/issue-model.js). Invented data only.
+// parts of 레슨 정리, the role of a 디렉션별 녹음 by context, the in-lesson "같은 디렉션?" mark instead of a question,
+// recordings inside the lesson time; the one-point group, the same-디렉션 suggestion → link / merge, the AI request and
+// reply checks (app/issue-model.js); the point word and its particles (app/point-word.js). Invented data only.
 const test = require('node:test'), assert = require('node:assert/strict');
 const D = require('../app/lesson-day-model.js');
 const IM = require('../app/issue-model.js');
@@ -62,6 +63,40 @@ test('take role: 전 from 레슨 정리 or on the lesson day, 후 otherwise', ()
   assert.equal(D.takeRole({lesson:l, day:'2026-12-08'}), 'before');
   assert.equal(D.takeRole({lesson:l, day:'2026-12-09'}), 'after');
   assert.equal(D.takeRole({}), 'after');
+});
+test('take role by context: 전 on the lesson\'s day (before, during and after it) or from 레슨 정리 on any day; 후 otherwise', () => {
+  const l = L(), d = {lessons:[l]};
+  // As app/lesson-day.js decides: the lesson whose day it is (the point's own lesson, or today's lesson of its song).
+  const roleAt = (ms, {fromWrap = false} = {}) => { const day = D.clock(ms, SEOUL).date; return D.takeRole({fromWrap, lesson:D.during(d, 's1', {now:ms, zone:SEOUL}) || l, day}); };
+  assert.equal(roleAt(at('2026-12-08', '09:00')), 'before'); // that morning, before the lesson
+  assert.equal(roleAt(at('2026-12-08', '20:30')), 'before'); // 레슨 중
+  assert.equal(roleAt(at('2026-12-08', '23:50')), 'before'); // that night, after it
+  assert.equal(roleAt(at('2026-12-07', '20:30')), 'after'); // the day before
+  assert.equal(roleAt(at('2026-12-09', '00:10')), 'after'); // the next day
+  assert.equal(roleAt(at('2026-12-12', '15:00'), {fromWrap:true}), 'before'); // ● 녹음 from 레슨 정리
+  // The day is the person's: 2026-12-08 23:30 in Seoul is still 12-08 there (14:30 UTC).
+  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T14:30:00Z'), SEOUL).date}), 'before');
+  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T14:30:00Z'), 'America/Los_Angeles').date}), 'before');
+  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T15:30:00Z'), SEOUL).date}), 'after');
+});
+test('during the lesson no "같은 디렉션?" question pops up: a quiet mark instead; before and after it, the question', () => {
+  const d = {lessons:[L(), L({id:'L9', date:'2026-12-08', startTime:'10:00', endTime:'11:00', songIds:['s2']})]};
+  const p = {id:'point:x', kind:'score-point', text:'턱', songId:'s1', lessonId:'L1'};
+  assert.equal(D.sameAsk(d, p, {now:at('2026-12-08', '20:00'), zone:SEOUL}), 'mark'); // its lesson is happening
+  assert.equal(D.sameAsk(d, p, {now:at('2026-12-08', '20:59'), zone:SEOUL}), 'mark');
+  assert.equal(D.sameAsk(d, p, {now:at('2026-12-08', '19:59'), zone:SEOUL}), 'ask');
+  assert.equal(D.sameAsk(d, p, {now:at('2026-12-08', '21:00'), zone:SEOUL}), 'ask'); // after it: asked (or later in 레슨 정리)
+  // A point of the song with no lesson (made on the score) during a lesson of that song: the mark too.
+  assert.equal(D.sameAsk(d, {...p, lessonId:''}, {now:at('2026-12-08', '20:30'), zone:SEOUL}), 'mark');
+  assert.equal(D.sameAsk(d, {...p, lessonId:'', songId:'s3'}, {now:at('2026-12-08', '20:30'), zone:SEOUL}), 'ask'); // another song
+  assert.equal(D.sameAsk(d, {...p, lessonId:'L9', songId:'s2'}, {now:at('2026-12-08', '10:30'), zone:SEOUL}), 'mark');
+  // A completed lesson is not happening any more.
+  assert.equal(D.sameAsk({lessons:[L({status:'done'})]}, p, {now:at('2026-12-08', '20:30'), zone:SEOUL}), 'ask');
+  assert.equal(D.sameAsk(d, null), 'ask');
+  // onNow: only 중 (the viewer's [레슨 정리] and the add sheet's tick).
+  assert.equal(D.onNow(d, 's1', {now:at('2026-12-08', '20:10'), zone:SEOUL})?.id, 'L1');
+  assert.equal(D.onNow(d, 's1', {now:at('2026-12-08', '19:10'), zone:SEOUL}), null);
+  assert.equal(D.onNow(d, 's2', {now:at('2026-12-08', '20:10'), zone:SEOUL}), null);
 });
 test('wrap: the three parts touched', () => {
   const l = L();
@@ -178,33 +213,46 @@ test('recentGroups (예전 지적이랑 같아요): this song first, then the la
   assert.deepEqual(IM.recentGroups(d, {}).map(g => g.issueId), ['issue:gb', 'issue:ga', 'issue:gc']);
   assert.equal(IM.recentGroups(d, {max:1}).length, 1);
 });
-test('AI로 같은 지적 찾기: what is sent is only this lesson\'s points and the group titles; the reply is checked against them', () => {
+test('AI로 같은 디렉션 찾기: what is sent is only the point texts and group titles; the strict JSON reply is checked against them', () => {
   const d = base();
   IM.addPoint(d, {text:'고음에서 턱이 들림', lessonId:'Lold', songId:'s1'}, {now:1, uid:'old'});
   IM.issueFor(d, 'point:old', {now:2, uid:'G'});
   IM.addPoint(d, {text:'턱 힘 빼기', lessonId:'L1', songId:'s1', measures:{from:3, to:4}, severity:4}, {now:10, uid:'n1'});
   IM.addPoint(d, {text:'숨 끝까지', lessonId:'L1'}, {now:11, uid:'n2'});
   IM.issueFor(d, 'point:n2', {now:12, uid:'self'}); // a group of this lesson only: not an "earlier" 지적
-  const ask = IM.aiAsk(d, 'L1', {songTitle:id => id === 's1' ? '가상 노래' : ''});
-  assert.deepEqual(ask, {points:[{id:'point:n1', text:'턱 힘 빼기', song:'가상 노래', measures:'3-4'}, {id:'point:n2', text:'숨 끝까지', song:'', measures:''}],
-    groups:[{id:'issue:G', title:'고음에서 턱이 들림'}]});
-  const ids = {pointIds:ask.points.map(p => p.id), groupIds:ask.groups.map(g => g.id)};
-  const note = '여기요\n```json\n[{"newPointId":"point:n1","groupId":"issue:G","reason":"둘 다 턱 이야기"},' +
-    '{"newPointId":"point:n1","groupId":"issue:G","reason":"중복"},{"newPointId":"point:x","groupId":"issue:G"},' +
-    '{"newPointId":"point:n2","groupId":"issue:made-up"},{"newPointId":"point:n2"},"text",null]\n```';
+  const ask = IM.aiAsk(d, 'L1');
+  // Only the point texts and the group titles, each with a short label instead of its stored id; the labels map back here.
+  assert.deepEqual(IM.aiSend(ask), {points:[{id:'p1', text:'턱 힘 빼기'}, {id:'p2', text:'숨 끝까지'}], groups:[{id:'g1', title:'고음에서 턱이 들림'}]});
+  assert.deepEqual(ask.ids, {p1:'point:n1', p2:'point:n2', g1:'issue:G'});
+  assert.doesNotMatch(JSON.stringify(IM.aiSend(ask)), /가상 노래|3-4|severity|L1|point:|issue:|s1/);
+  const ids = ask;
+  const note = '여기요\n```json\n[{"newPointId":"p1","groupId":"g1","reason":"둘 다 턱 이야기"},' +
+    '{"newPointId":"p1","groupId":"g1","reason":"중복"},{"newPointId":"p9","groupId":"g1"},{"newPointId":"point:n2","groupId":"issue:G"},' +
+    '{"newPointId":"p2","groupId":"g7"},{"newPointId":"p2"},"text",null]\n```';
   assert.deepEqual(IM.aiPairs({note}, ids), [{newPointId:'point:n1', groupId:'issue:G', reason:'둘 다 턱 이야기'}]);
-  assert.deepEqual(IM.aiPairs({note:'{"pairs":[{"newPointId":"point:n2","groupId":"issue:G","reason":' + JSON.stringify('긴'.repeat(100)) + '}]}'}, ids)[0].reason.length, 80);
+  assert.deepEqual(IM.aiPairs({note:'{"pairs":[{"newPointId":"p2","groupId":"g1","reason":' + JSON.stringify('긴'.repeat(100)) + '}]}'}, ids)[0].reason.length, 80);
   assert.deepEqual(IM.aiPairs({note:'모르겠어요'}, ids), []);
   assert.deepEqual(IM.aiPairs({note:'[{"newPointId":'}, ids), []);
-  assert.deepEqual(IM.aiPairs([{newPointId:'point:n1', groupId:'issue:G', reason:5}], ids), [{newPointId:'point:n1', groupId:'issue:G', reason:''}]);
+  assert.deepEqual(IM.aiPairs([{newPointId:'p1', groupId:'g1', reason:5}], ids), [{newPointId:'point:n1', groupId:'issue:G', reason:''}]);
+  assert.deepEqual(IM.aiPairs({note:'[{"newPointId":"p1","groupId":"g1"}] 그리고 [1]'}, ids), []); // not one JSON value: dropped
+  assert.deepEqual(IM.aiPairs('{"newPointId":"p1","groupId":"g1"}', ids), []); // one object, not pairs
+  assert.equal(JSON.stringify(d).includes('"reason"'), false); // nothing written
   assert.deepEqual(IM.aiPairs(null, ids), []);
 });
-test('point-word: one noun, particles that follow it (a rename is one line)', () => {
+test('point-word: one noun, 디렉션, with the particles of a word ending in a consonant (a rename is one line)', () => {
   const W = require('../app/point-word.js');
-  assert.equal(W.NOUN, '챌린지'); // owner 2026-12-06
-  assert.deepEqual(['이/가', '을/를', '은/는', '과/와', '으로/로', '이에요/예요'].map(W.of), ['챌린지가', '챌린지를', '챌린지는', '챌린지와', '챌린지로', '챌린지예요']);
+  assert.equal(W.NOUN, '디렉션'); // owner 2026-12-06, final
+  assert.deepEqual(['이/가', '을/를', '은/는', '과/와', '으로/로', '이에요/예요', '이랑/랑'].map(W.of), ['디렉션이', '디렉션을', '디렉션은', '디렉션과', '디렉션으로', '디렉션이에요', '디렉션이랑']);
+  // The owner's example sentences, as the screens build them.
+  assert.equal('지난번이랑 같은 ' + W.of('이에요/예요') + '?', '지난번이랑 같은 디렉션이에요?');
+  assert.equal('이 레슨 ' + W.of('으로/로'), '이 레슨 디렉션으로');
+  assert.equal('예전 ' + W.of('이랑/랑') + ' 같아요', '예전 디렉션이랑 같아요');
   assert.deepEqual(['이/가', '을/를', '으로/로', '이에요/예요'].map(x => W.josa('지적', x)), ['지적이', '지적을', '지적으로', '지적이에요']);
+  assert.deepEqual(['챌린지', '포인트'].map(w => W.josa(w, '이/가')), ['챌린지가', '포인트가']); // a word ending in a vowel
   assert.deepEqual(['포인트', '피드백', '고칠 점'].map(w => W.josa(w, '을/를')), ['포인트를', '피드백을', '고칠 점을']);
-  assert.deepEqual(['포인트', '피드백', '고칠 점', '하늘'].map(w => W.josa(w, '으로/로')), ['포인트로', '피드백으로', '고칠 점으로', '하늘로']);
+  assert.deepEqual(['포인트', '피드백', '고칠 점', '하늘'].map(w => W.josa(w, '으로/로')), ['포인트로', '피드백으로', '고칠 점으로', '하늘로']); // ㄹ takes 로
   assert.equal(W.josa('포인트', '이에요/예요'), '포인트예요');
+  // The issue model's messages take the same noun.
+  assert.throws(() => IM.issueFor({scoreAnnotations:[]}, 'point:none', {uid:'x'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
+  assert.equal(IM.ROLES[0][2], '디렉션 받기 전');
 });

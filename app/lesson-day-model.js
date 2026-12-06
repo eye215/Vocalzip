@@ -9,6 +9,8 @@
  *                               two days, while the lesson is still 예정 (not completed or cancelled). One lesson: the one
  *                               happening now, else today's coming one, else the one waiting to be wrapped up, else tomorrow's.
  *   during(data, songId, ...)   a lesson for this song that is happening now (중), else today's (전 · 후 today), else null
+ *   onNow(data, songId, ...)    only the lesson of this song happening now (중), else null
+ *   sameAsk(data, point, ...)   'mark' (no popup during the lesson) or 'ask' ("지난번이랑 같은 디렉션이에요?")
  *   wrap(data, lesson, ...)     레슨 정리: which of its three parts were touched — {points, billing, homework, done, total:3}
  *   takeRole({...})             the role a 지적별 녹음 gets: 'before' (전) when recorded in a lesson-day context, else 'after'
  *   inLesson(media, lesson, …)  recordings whose time falls inside the lesson time and that the lesson does not list yet */
@@ -73,6 +75,20 @@ function during(data, songId, {now = Date.now(), zone = ''} = {}) {
   const c = clock(now, zone), mine = lessonsOf(data).filter(l => l.status === 'scheduled' && (!songId || songsOf(l).includes(songId)));
   return mine.find(l => stateOf(l, c) === 'during') || mine.filter(l => l.date === c.date).sort((a, b) => span(a).start - span(b).start)[0] || null;
 }
+/** The lesson of `songId` happening right now (중: start → end), else null. The score viewer's [레슨 정리] and the add sheet's
+ * "이 레슨 디렉션으로" (ticked) follow it. */
+function onNow(data, songId, {now = Date.now(), zone = ''} = {}) {
+  const c = clock(now, zone);
+  return lessonsOf(data).find(l => l.status === 'scheduled' && (!songId || songsOf(l).includes(songId)) && stateOf(l, c) === 'during') || null;
+}
+/** "같은 디렉션?" right after a point was added: 'mark' while its lesson, or a lesson of its song, is happening (no
+ * question pops up during the lesson: a quiet mark, resolved later in 레슨 정리), else 'ask'. */
+function sameAsk(data, point, {now = Date.now(), zone = ''} = {}) {
+  if (!isObj(point)) return 'ask';
+  const c = clock(now, zone), own = point.lessonId ? lessonsOf(data).find(l => l.id === point.lessonId) : null;
+  if (own && stateOf(own, c) === 'during') return 'mark';
+  return point.songId && onNow(data, point.songId, {now, zone}) ? 'mark' : 'ask';
+}
 /** Is `ymd` a lesson-day context for this lesson (the lesson's day itself)? */
 const isLessonDay = (lesson, ymd) => !!lesson && isDay(lesson.date) && lesson.date === ymd;
 /** 지적별 녹음: 전 when recorded from 레슨 정리, or on the lesson's day (a lesson-day context); 후 otherwise. */
@@ -111,5 +127,5 @@ function inLesson(media, lesson, {zone = ''} = {}) {
 }
 /** Points in measure order (no measures last, then by when they were made). */
 const byMeasure = (a, b) => (a.measures?.from ?? 1e6) - (b.measures?.from ?? 1e6) || (a.measures?.to ?? 0) - (b.measures?.to ?? 0) || (Number(a.created) || 0) - (Number(b.created) || 0);
-return {clock, minOf, span, stateOf, card, during, takeRole, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
+return {clock, minOf, span, stateOf, card, during, onNow, sameAsk, takeRole, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
 });

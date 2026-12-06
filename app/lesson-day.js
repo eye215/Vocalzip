@@ -1,26 +1,29 @@
 /* 레슨 날 흐름 (owner 2026-12-06: "ㅇ 그렇게 해", "근데 레슨 중에 정리해", "ㅇ 둘다 해"). VZ.lessonDay.
+ * The person sees a 레슨 지적 as "디렉션" (app/point-word.js, N below); data names stay (score-point, issues).
  *   오늘 home            the 홈 레슨 카드, only around a scheduled lesson (app/lesson-day-model.js card()):
- *                        전  "오늘 20:00 레슨 · 곡 2" · [지난 지적 보기] (#/lesson-prep/<id>) [악보 열기]
+ *                        전  "오늘 20:00 레슨 · 곡 2" · [지난 디렉션 보기] (#/lesson-prep/<id>) [악보 열기]
  *                        중  [악보 열기] [레슨 정리], the same size
  *                        후  "레슨 정리하기 · 3개 중 n개 했어요" (a reminder while the lesson is still 예정, up to 2 days)
- *   #/lesson-wrap/<id>   레슨 정리, usable during the lesson (iPad, one hand): + 지적 first (text, measures optional),
- *                        this lesson's 지적 in measure order with ● 녹음 and a quiet "같은 지적?" mark, 악보에 적은 지적
- *                        offered (one tap each), 필기를 지적으로 · AI로 같은 지적 찾기, 숙제 (pick 지적 → 숙제 sheet,
- *                        + 직접 적기), 레슨비 (what completing deducts · 정산 열기), [레슨 완료] (VZ.resolveLesson, which asks
- *                        the billing question). Each lesson song has [악보 열기].
- *   score viewer         [지적 n] in the header → this song's 지적 (this lesson's first) with [● 이 지적 녹음] (the MR starts
- *                        one measure before the 지적 when the MR is matched to the measures, app/score-sync.js; else
- *                        녹음 alone), [▶ 듣기], [악보에서 보기]; [레슨 정리] while a lesson of this song is on today.
- *   지적별 녹음           the saved take is attached to the 지적's group (made on that tap when it has none) as 전 in a
+ *   #/lesson-wrap/<id>   레슨 정리, used DURING the lesson (iPad, one hand): + 한 줄 디렉션 first (text, measures optional),
+ *                        this lesson's 디렉션 in measure order with ● 녹음 and a quiet "같은 디렉션?" mark, 악보에 적은
+ *                        디렉션 offered (one tap each), 악보 필기 가져오기 · AI로 같은 디렉션 찾기, 숙제 (pick one → 숙제 sheet,
+ *                        + 직접 적기, at any time), then 레슨비 (what completing deducts · 정산 열기) and [레슨 완료]
+ *                        (VZ.resolveLesson: the existing billing question — the ONLY place a deduction can start).
+ *   score viewer         [디렉션 n] in the header → this song's 디렉션 (this lesson's first) with [● 이 디렉션 녹음] (the MR
+ *                        starts one measure before it when the MR is matched to the measures, app/score-sync.js; else
+ *                        녹음 alone), [▶ 듣기], [악보에서 보기]; [레슨 정리] while a lesson of this song is happening (중).
+ *   디렉션별 녹음         the saved take is attached to the point's group (made on that tap when it has none) as 전 in a
  *                        lesson-day context (its lesson's day, or from 레슨 정리), else 후 — always said, one tap to change.
+ *   같은 디렉션?          after a point is added: "지난번이랑 같은 디렉션이에요?" (same song + overlapping measures, then alike
+ *                        words, at most 3), except during the lesson: then only the quiet mark. Nothing links without 같아요.
  * Opening any of these writes nothing. Every write follows a tap, inside VZ.change; issues / discoveries only through
- * app/issue-model.js. The recording files are never changed, moved or cut. Words: the noun comes from app/point-word.js. */
+ * app/issue-model.js. The recording files are never changed, moved or cut. */
 (() => {
 'use strict';
 const VZ = window.VZ, D = window.VzipLessonDay, IM = window.VzipIssueModel;
 if (!VZ || !D || !IM) return;
 const esc = VZ.esc, P = () => window.VzipScorePointsModel;
-const PW = window.VzipPointWord || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]}, N = PW.NOUN;
+const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0]}, N = PW.NOUN;
 const L = () => VZ.lessonIssues;
 const zone = () => window.VzipLocalDay?.zone?.() || '';
 const clockNow = () => D.clock(Date.now(), zone());
@@ -37,6 +40,8 @@ const measureText = m => m ? (m.from === m.to ? m.from + '마디' : m.from + '�
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : ''; };
 /** The lesson of this song happening now, else today's (scheduled): where a point made on the score belongs. */
 const lessonFor = songId => D.during(VZ.db, songId, {now:Date.now(), zone:zone()});
+/** The lesson of this song happening right now (중), else null: the viewer's [레슨 정리] and the add sheet's tick. */
+const lessonNow = songId => D.onNow(VZ.db, songId, {now:Date.now(), zone:zone()});
 const groupOf = (db, p) => p?.issueId && IM.issue(db, p.issueId) ? IM.resolve(db, p.issueId) : '';
 const songPoints = songId => IM.occurrences(VZ.db).filter(p => p.songId === songId && !p.retired);
 const aiOn = () => !!(window.vzipCloudCoach && window.vzipCloudSignedIn?.());
@@ -54,8 +59,7 @@ function askSame(pointId, redraw) { L()?.sameSheet(pointId, {onNo:() => { notSam
 /** After a 지적 was added on the score (app/score-points.js): "지난번이랑 같은 지적이에요?" — not during the lesson. */
 function offerSame(pointId) {
   const db = VZ.db, p = IM.point(db, pointId); if (!p) return;
-  const l = lessonById(p.lessonId), on = lessonFor(p.songId);
-  if ((l && stateOf(l) === 'during') || (on && stateOf(on) === 'during')) return; // 레슨 중: the mark, later
+  if (D.sameAsk(db, p, {now:Date.now(), zone:zone()}) === 'mark') return; // 레슨 중: no popup, the quiet mark in 레슨 정리
   const choices = IM.sameAs(db, pointId, {dayOf});
   if (choices.length) setTimeout(() => L()?.sameSheet(pointId, {choices, onNo:() => notSame.add(pointId)}), 0);
 }
@@ -145,7 +149,7 @@ function viewer(c) {
   };
   const paint = () => {
     if (!alive || !header.isConnected) return;
-    const lesson = lessonFor(c.songId), n = songPoints(c.songId).length;
+    const lesson = lessonNow(c.songId), n = songPoints(c.songId).length;
     if (!chips) {
       chips = document.createElement('div'); chips.className = 'ld-viewer-chips'; chips.dataset.ldViewer = ''; chips.onclick = tap;
       const other = header.querySelector('[data-ink-other-scores]');
@@ -450,9 +454,9 @@ function confirmSend(ask, lesson) {
     const finish = v => { if (!answered) { answered = true; resolve(v); } };
     VZ.sheet({title:'AI로 같은 ' + N + ' 찾기', confirmClose:false, onClose:() => finish(false),
       body:'<div class="ld-ai-send" data-ld-ai-send><p>보내기 전에 무엇을 보내는지 먼저 보여 드려요. 아래 글만 AI(NVIDIA)에 보내요.</p>' +
-        '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '의 ' + esc(N) + ' ' + ask.points.length + '개</h3><ul data-ld-ai-points>' + ask.points.map(p => '<li>' + esc([p.song, p.measures ? p.measures + '마디' : '', p.text].filter(Boolean).join(' · ')) + '</li>').join('') + '</ul>' +
+        '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '의 ' + esc(N) + ' ' + ask.points.length + '개</h3><ul data-ld-ai-points>' + ask.points.map(p => '<li>' + esc(p.text) + '</li>').join('') + '</ul>' +
         '<h3 class="ld-h3">지난 ' + esc(N) + ' 이름 ' + ask.groups.length + '개</h3><ul data-ld-ai-groups class="ld-ai-groups">' + ask.groups.map(g => '<li>' + esc(g.title) + '</li>').join('') + '</ul>' +
-        '<p class="small muted">녹음, 악보, 필기, 피드백 원문과 다른 메모는 보내지 않아요. 받은 답은 추천이에요. 같아요를 누른 것만 묶여요.</p></div>',
+        '<p class="small muted">곡 이름, 마디, 날짜, 녹음, 악보, 필기, 피드백 원문과 다른 메모는 보내지 않아요. 받은 답은 추천이에요. 같아요를 누른 것만 묶여요.</p></div>',
       foot:'<div class="btn-row"><button type="button" class="btn ghost" data-ld-ai-cancel>취소</button><button type="button" class="btn" data-ld-ai-send-go style="flex:2">보내기</button></div>',
       onMount:(el, close) => {
         const q = s => el.querySelector(s) || el.parentNode.querySelector(s);
@@ -461,22 +465,23 @@ function confirmSend(ask, lesson) {
       }});
   });
 }
-const AI_TASK = '새 레슨 지적과 같은 내용의 지난 지적 찾기';
-const AI_SUMMARY = 'answers[0]의 points(이번 레슨 지적)마다 groups(지난 지적 이름) 중 같은 내용을 말하는 것이 있으면 짝지어 주세요. 확실한 것만, 한 지적에 하나만. ' +
-  '주어진 id만 쓰세요. 다른 말 없이 JSON 배열만 출력하세요: [{"newPointId":"…","groupId":"…","reason":"20자 안의 이유"}]. 같은 것이 없으면 [].';
+const AI_TASK = '새 레슨 지적(디렉션)과 같은 내용의 지난 지적 찾기';
+const AI_SUMMARY = 'answers[0]의 points(이번 레슨 지적, id p1…)마다 groups(지난 지적 이름, id g1…) 중 같은 내용을 말하는 것이 있으면 짝지어 주세요. 확실한 것만, 한 지적에 하나만. ' +
+  '주어진 id만 쓰세요. 다른 말 없이 JSON 배열만 출력하세요: [{"newPointId":"p1","groupId":"g1","reason":"20자 안의 이유"}]. 같은 것이 없으면 [].';
 async function aiSame(lessonId, status) {
   const lesson = lessonById(lessonId); if (!lesson) return;
   const say = t => { if (status?.isConnected) status.textContent = t; };
   if (!aiOn()) { say('지금은 AI를 쓸 수 없어요. 로그인을 확인해 주세요.'); return; }
-  const ask = IM.aiAsk(VZ.db, lessonId, {songTitle:id => VZ.songTitle(id) || '', dayOf});
+  const ask = IM.aiAsk(VZ.db, lessonId, {dayOf});
   if (!ask.points.length) { say('이 레슨에 적은 ' + PW.of('이/가') + ' 없어요.'); return; }
   if (!ask.groups.length) { say('비교할 지난 ' + PW.of('이/가') + ' 없어요.'); return; }
   if (!await confirmSend(ask, lesson)) return;
   say('지난 ' + PW.of('과/와') + ' 비교하고 있어요…');
   let res;
-  try { res = await window.vzipCloudCoach({mode:'text', task:AI_TASK, summary:AI_SUMMARY, answers:[JSON.stringify(ask)]}); }
+  // Exactly what the confirm showed: the labelled point texts and group titles (IM.aiSend), with the fixed question.
+  try { res = await window.vzipCloudCoach({mode:'text', task:AI_TASK, summary:AI_SUMMARY, answers:[JSON.stringify(IM.aiSend(ask))]}); }
   catch (e) { say('AI로 찾지 못했어요: ' + (e?.message || '연결 오류') + ' · 같은 마디 추천과 직접 고르기는 그대로 쓸 수 있어요.'); return; }
-  const db = VZ.db, pairs = IM.aiPairs(res, {pointIds:ask.points.map(p => p.id), groupIds:ask.groups.map(g => g.id)})
+  const db = VZ.db, pairs = IM.aiPairs(res, ask)
     .filter(x => { const p = IM.point(db, x.newPointId); return p && IM.issue(db, x.groupId) && groupOf(db, p) !== IM.resolve(db, x.groupId); });
   aiFound.set(lessonId, pairs);
   if (!pairs.length) { say('AI가 같은 ' + PW.of('을/를') + ' 찾지 못했어요.'); return; }
@@ -519,5 +524,5 @@ function aiOnList(main) {
   box.querySelector('[data-ld-ai-go]').onclick = () => aiSame(l.id, box.querySelector('[data-ld-ai-status]'));
 }
 
-VZ.lessonDay = {attachHome, viewer, lessonFor, lessonCheck, wireLessonCheck, offerSame, attachTake, roleToast, openScore, aiOnList, aiSame};
+VZ.lessonDay = {attachHome, viewer, lessonFor, lessonNow, sameAsk:p => D.sameAsk(VZ.db, p, {now:Date.now(), zone:zone()}), lessonCheck, wireLessonCheck, offerSame, attachTake, roleToast, openScore, aiOnList, aiSame};
 })();

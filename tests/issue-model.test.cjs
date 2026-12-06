@@ -304,7 +304,7 @@ test('takes: attach writes one row with the recording’s own day; the same pair
   M.attachTake(d, {issueId:'issue:I9', mediaId:'rec-a', role:'before', date:'2026-11-21'}, {now:at('2026-12-08'), rand:rnd()});
   assert.deepEqual(M.takesOfMedia(d, 'rec-a').map(x => [x.issueId, x.role]), [['issue:I1', 'after'], ['issue:I9', 'before']]);
   // Refusals say why in plain words; nothing else in the store moved.
-  assert.throws(() => M.attachTake(d, {issueId:'issue:none', mediaId:'x', role:'before', date:'2026-11-21'}), /지적/);
+  assert.throws(() => M.attachTake(d, {issueId:'issue:none', mediaId:'x', role:'before', date:'2026-11-21'}), /디렉션/);
   assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'', date:'2026-11-21'}), /전인지 후인지/);
   assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'after', date:'12/6'}), /날짜/);
   assert.deepEqual(d.lessons, recs);

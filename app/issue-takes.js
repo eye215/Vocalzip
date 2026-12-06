@@ -13,7 +13,7 @@
 const VZ = window.VZ, IM = window.VzipIssueModel, S = window.VzipSegmentAB;
 if (!VZ || !IM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
-const PW = window.VzipPointWord || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]}, N = PW.NOUN; // app/point-word.js
+const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0]}, N = PW.NOUN; // app/point-word.js
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '/' + d.getDate() : '날짜 미상'; };
 const hm = ms => { const d = new Date(Number(ms)); return Number(ms) > 0 ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const issueHash = id => '#/issue/' + encodeURIComponent(id);
@@ -68,13 +68,13 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
   const others = list.filter(c => c.group === 'other');
   const meta = [hm(m.created), m.durationSeconds ? VZ.clock(m.durationSeconds) : ''].filter(Boolean).join(' · ') || M.label(m);
   let player = null;
-  return VZ.sheet({title:'이 녹음은 어떤 지적이에요?', confirmClose:false, onClose:() => player?.destroy(),
+  return VZ.sheet({title:'이 녹음은 어떤 ' + PW.of('이에요/예요') + '?', confirmClose:false, onClose:() => player?.destroy(),
     body:'<div class="ba-sheet" data-ba-attach="' + esc(m.id) + '"><p class="ba-sheet-rec"><span>' + esc(meta) + '</span><button type="button" class="ba-listen" data-ba-listen aria-expanded="false"><i class="ph-fill ph-play" aria-hidden="true"></i>듣기</button></p><div class="ba-sheet-player" data-ba-sheet-player hidden></div>' +
-      '<div class="ba-issues" role="radiogroup" aria-label="어느 지적의 녹음인가요">' + group('lesson', lesson && list.some(c => c.group === 'lesson' && c.value !== current) ? '이 레슨에서 들은 지적' : '') + group('song', list.some(c => c.group === 'lesson') ? '이 곡의 다른 지적' : '') +
-      (others.length ? '<details class="ba-others"' + (others.some(c => c.value === current) ? ' open' : '') + '><summary>다른 지적 ' + others.length + '개</summary>' + others.map(radio).join('') + '</details>' : '') +
-      '<button type="button" class="ba-issue ba-new" data-ba-new><span class="ba-dot dashed" aria-hidden="true"></span><span class="ba-issue-text"><strong>+ 새 지적 적기</strong></span></button></div>' +
+      '<div class="ba-issues" role="radiogroup" aria-label="어느 ' + N + '의 녹음인가요">' + group('lesson', lesson && list.some(c => c.group === 'lesson' && c.value !== current) ? '이 레슨에서 들은 ' + N : '') + group('song', list.some(c => c.group === 'lesson') ? '이 곡의 다른 ' + N : '') +
+      (others.length ? '<details class="ba-others"' + (others.some(c => c.value === current) ? ' open' : '') + '><summary>다른 ' + N + ' ' + others.length + '개</summary>' + others.map(radio).join('') + '</details>' : '') +
+      '<button type="button" class="ba-issue ba-new" data-ba-new><span class="ba-dot dashed" aria-hidden="true"></span><span class="ba-issue-text"><strong>+ 새 ' + N + ' 적기</strong></span></button></div>' +
       '<fieldset class="ba-role-pick"><legend>언제 부른 거예요?</legend><div class="ba-seg">' + IM.ROLES.map(([k, n, words]) => '<label class="ba-seg-item ' + k + '"><input type="radio" name="ba-role" value="' + k + '"' + (chosenRole === k ? ' checked' : '') + '><span>' + esc(n + ' · ' + words) + '</span></label>').join('') + '</div></fieldset>' +
-      '<p class="ba-note">녹음 파일은 그대로예요. 어느 지적의 전·후인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
+      '<p class="ba-note">녹음 파일은 그대로예요. 어느 ' + N + '의 전·후인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
     foot:'<div class="ba-foot">' + (take ? '<button type="button" class="btn ghost ba-detach" data-ba-detach>떼기</button>' : '') + '<button type="button" class="btn block" data-ba-go>붙이기</button></div><button type="button" class="btn ghost block ba-later" data-ba-later>나중에 할게요</button>',
     onMount(el, close) {
       const foot = el.parentNode.querySelector('.sheet-foot') || el;
@@ -99,7 +99,7 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
       };
       q('[data-ba-go]').onclick = () => {
         const pick = el.querySelector('[name=ba-issue]:checked')?.value || '', r = pickedRole();
-        if (!pick) { VZ.toast('어느 지적인지 골라 주세요.', 'error'); return; }
+        if (!pick) { VZ.toast('어느 ' + N + '인지' + ' 골라 주세요.', 'error'); return; }
         if (!r) { VZ.toast('전인지 후인지 골라 주세요.', 'error'); el.querySelector('.ba-role-pick').scrollIntoView?.({block:'nearest'}); return; }
         // A 지적 without a group yet gets its one-point group now, silently (this tap needs it; the person sees only 지적).
         if (pick.startsWith('point:')) { const id = save(d => IM.issueFor(d, pick, {now:Date.now(), uid:VZ.uid()}), '', {silent}); if (id && attach(id, r)) close(); return; }
@@ -128,7 +128,7 @@ function lessonRecs(host, lesson, media) {
     const box = document.createElement('div');
     box.className = 'ba-rec'; box.dataset.baRec = m.id;
     box.innerHTML = (takes.length ? '<span class="ba-rec-tags">' + takes.map(t => '<button type="button" class="ba-tag" data-ba-tag="' + esc(t.id) + '" aria-label="' + esc(IM.roleName(t.role) + ' · ' + titleOf(t.top) + ', 바꾸기') + '">' + roleChip(t.role) + '<span>' + esc(titleOf(t.top)) + '</span></button>').join('') + '</span>' : '') +
-      '<button type="button" class="ba-rec-go" data-ba-rec-go="' + esc(m.id) + '">' + (takes.length ? '바꾸기' : '지적에 붙이기') + '</button>';
+      '<button type="button" class="ba-rec-go" data-ba-rec-go="' + esc(m.id) + '">' + (takes.length ? '바꾸기' : N + '에 붙이기') + '</button>';
     const open = row.querySelector('.media-open');
     if (open) open.before(box); else row.append(box);
   });
@@ -157,7 +157,7 @@ function recorded({item, lessonId = '', issueId = '', card = null, role = '', po
   const offer = () => attachSheet({media:item, lessonId:lessonOf(lessonId) ? lessonId : '', issueId:issue, role:issue ? 'after' : '', silent:true, onDone:done});
   const row = document.createElement('div');
   row.className = 'btn-row ba-after-row';
-  row.innerHTML = '<button type="button" class="btn secondary" data-ba-after><i class="ph ph-arrows-left-right" aria-hidden="true"></i>지적에 붙이기</button>' + (issue ? '<a class="btn ghost" href="' + issueHash(issue) + '" data-ba-back>지적으로 돌아가기</a>' : '');
+  row.innerHTML = '<button type="button" class="btn secondary" data-ba-after><i class="ph ph-arrows-left-right" aria-hidden="true"></i>' + N + '에 붙이기</button>' + (issue ? '<a class="btn ghost" href="' + issueHash(issue) + '" data-ba-back>' + PW.of('으로/로') + ' 돌아가기</a>' : '');
   card.append(row);
   row.querySelector('[data-ba-after]').onclick = offer;
   const lessonHas = lessonId && IM.lessonPoints(db, lessonId).some(p => p.issueId && IM.issue(db, p.issueId));
@@ -172,8 +172,8 @@ async function card(host, issueId) {
   stopCard();
   const db = VZ.db, list = IM.takesOf(db, issueId), c = IM.takeCounts(db, issueId), sum = IM.summary(db, issueId, {today:VZ.today(), dayOf:VZ.dayOfMs});
   const song = (sum?.songIds || []).find(id => VZ.song(id)) || '';
-  host.innerHTML = '<section class="card ba-card" data-ba-takes aria-labelledby="ba-card-title"><h3 id="ba-card-title">전·후 녹음</h3><p class="small muted ba-card-sub">레슨·연습에서 이 지적에 붙인 녹음이에요.</p>' +
-    (list.length ? '<div data-ba-rows>' + (VZ.loadingRows?.(Math.min(list.length, 3)) || '') + '</div>' : '<p class="small muted" data-ba-empty>아직 붙인 녹음이 없어요. 지적받기 전과 고친 뒤 녹음을 붙이면 나란히 들어 볼 수 있어요.</p>') +
+  host.innerHTML = '<section class="card ba-card" data-ba-takes aria-labelledby="ba-card-title"><h3 id="ba-card-title">전·후 녹음</h3><p class="small muted ba-card-sub">레슨·연습에서 이 ' + N + '에 붙인 녹음이에요.</p>' +
+    (list.length ? '<div data-ba-rows>' + (VZ.loadingRows?.(Math.min(list.length, 3)) || '') + '</div>' : '<p class="small muted" data-ba-empty>아직 붙인 녹음이 없어요. ' + N + ' 받기 전과 고친 뒤 녹음을 붙이면 나란히 들어 볼 수 있어요.</p>') +
     '<div class="ba-card-btns"><a class="btn" href="#/record?' + (song ? 'song=' + encodeURIComponent(song) + '&' : '') + 'issue=' + encodeURIComponent(issueId) + '" data-ba-record><i class="ph-fill ph-microphone" aria-hidden="true"></i>이 구간 녹음</a><button type="button" class="btn secondary" data-ba-pick>녹음 붙이기</button></div>' +
     (c.before && c.after ? '<a class="btn ghost block ba-compare-link" href="' + issueHash(issueId) + '/compare" data-ba-compare>전 ↔ 후 비교 듣기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</section>';
   host.querySelector('[data-ba-pick]').onclick = () => pickSheet(issueId, song);
@@ -231,7 +231,7 @@ let cmpPlayer = null;
 const stopCmp = () => { cmpPlayer?.destroy(); cmpPlayer = null; };
 function compareView(r) {
   const id = r.params[0], row = IM.issue(VZ.db, id);
-  if (!row) return VZ.empty('stack', '지적을 찾을 수 없어요.', '<a class="btn sm" href="#/issues">' + N + ' 목록</a>');
+  if (!row) return VZ.empty('stack', PW.of('을/를') + ' 찾을 수 없어요.', '<a class="btn sm" href="#/issues">' + N + ' 목록</a>');
   return '<div class="ba-compare" data-ba-compare-screen="' + esc(id) + '">' + (VZ.loadingRows?.(2) || '') + '</div>';
 }
 async function compareMount(main, r) {
@@ -242,7 +242,7 @@ async function compareMount(main, r) {
   const sum = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), song = (sum?.songIds || []).find(s => VZ.song(s)) || '';
   const head = '<p class="small muted ba-cmp-title">' + esc([row.title, song ? VZ.songTitle(song) : ''].filter(Boolean).join(' · ')) + '</p>';
   if (!befores.length || !afters.length) {
-    host.innerHTML = '<section class="card ba-cmp-card">' + head + '<p data-ba-cmp-missing>비교하려면 전 녹음과 후 녹음이 하나씩 있어야 해요. 지금은 전 ' + befores.length + '개 · 후 ' + afters.length + '개예요.</p><a class="btn secondary block" href="' + issueHash(id) + '">지적으로 가서 녹음 붙이기</a></section>';
+    host.innerHTML = '<section class="card ba-cmp-card">' + head + '<p data-ba-cmp-missing>비교하려면 전 녹음과 후 녹음이 하나씩 있어야 해요. 지금은 전 ' + befores.length + '개 · 후 ' + afters.length + '개예요.</p><a class="btn secondary block" href="' + issueHash(id) + '">' + PW.of('으로/로') + ' 가서 녹음 붙이기</a></section>';
     return;
   }
   if (cmp.issueId !== id) Object.assign(cmp, {issueId:id, before:'', after:'', side:'after'});

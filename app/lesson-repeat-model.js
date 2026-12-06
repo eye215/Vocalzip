@@ -3,9 +3,13 @@
  * the completion / cancel taps).
  *
  * Stored on the lesson row only, as optional fields (an old app keeps them untouched and simply never makes the next one):
- *   repeat   {every: 7 | 14}  — the rule. Only the LATEST lesson of a series carries the rule that is used.
+ *   repeat   {every: 7 | 14, slot?: 'YYYY-MM-DD', start?: 'HH:MM', end?: 'HH:MM'}
+ *            the rule. Only the LATEST lesson of a series carries the rule that is used. slot / start / end are the
+ *            lesson's own date and time when the rule was chosen (or the regular date a made lesson stands for), so
+ *            이번만 바꾸기 — moving this one lesson's date or time in its sheet — does not move the lessons after it.
  *   seriesId '<uid>'          — the lessons made from one another share it; it stays when the rule is stopped.
- * The day and time come from the lesson itself: the next one is `date + every`, with the same startTime / endTime.
+ * The day and time come from the lesson itself: the next one is `slot + every` (no slot: `date + every`; never on or
+ * before this lesson's date), at the rule's start / end (none: this lesson's startTime / endTime).
  *
  * The next lesson is made ONCE, when the person completes or cancels (이번 주 쉬기) the latest lesson of a series — never
  * when a screen opens. Its id is deterministic (`rep-<seriesId>-<YYYYMMDD>`), so two devices that both complete the lesson
@@ -40,6 +44,13 @@ function addDays(ymd, n) {
   const [y, m, d] = ymd.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, d + n));
   return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate());
 }
+/** The rule as stored: every, and the regular date and time it stands for (only the valid parts). */
+function ruleFor(every, date, start, end) {
+  const r = {every}, hm = t => typeof t === 'string' && /^\d{2}:\d{2}$/.test(t);
+  if (isDay(date)) r.slot = date;
+  if (hm(start)) { r.start = start; if (hm(end)) r.end = end; }
+  return r;
+}
 const nextId = (seriesId, date) => 'rep-' + seriesId + '-' + String(date).replace(/-/g, '');
 const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.startTime || '').localeCompare(String(b.startTime || '')) || (String(a.id) < String(b.id) ? -1 : 1);
 /** The lessons of a series, oldest first. */
@@ -56,13 +67,17 @@ function plan(data, id) {
   if (!l || !everyOf(l) || !validId(l.seriesId) || !isDay(l.date)) return null;
   const last = latest(data, l.seriesId);
   if (!last || last.id !== l.id) return null; // a later lesson of the series exists: it carries on from there
-  const date = addDays(l.date, everyOf(l)), rid = nextId(l.seriesId, date);
+  const every = everyOf(l), rule = l.repeat, slot = isDay(rule.slot) ? rule.slot : l.date;
+  let date = addDays(slot, every); while (date <= l.date) date = addDays(date, every);
+  const rid = nextId(l.seriesId, date), hm = t => typeof t === 'string' && /^\d{2}:\d{2}$/.test(t);
+  const start = hm(rule.start) ? rule.start : typeof l.startTime === 'string' ? l.startTime : '';
+  const end = hm(rule.start) ? (hm(rule.end) ? rule.end : '') : typeof l.endTime === 'string' ? l.endTime : '';
   if ((Array.isArray(data?.lessons) && data.lessons.some(x => isObj(x) && x.id === rid)) || gone(data).has(rid)) return null;
   if (live(data).some(x => x.date === date && status(x) !== 'cancelled')) return null; // that day has a lesson already
-  const row = {id:rid, date, startTime:typeof l.startTime === 'string' ? l.startTime : '', endTime:typeof l.endTime === 'string' ? l.endTime : '',
+  const row = {id:rid, date, startTime:start, endTime:end,
     place:typeof l.place === 'string' ? l.place : '', teacher:typeof l.teacher === 'string' ? l.teacher : '',
     songIds:Array.isArray(l.songIds) ? l.songIds.filter(validId) : [], songId:typeof l.songId === 'string' ? l.songId : '',
-    prepMemo:'', status:'scheduled', feedback:'', memo:'', recordings:[], repeat:{every:everyOf(l)}, seriesId:l.seriesId};
+    prepMemo:'', status:'scheduled', feedback:'', memo:'', recordings:[], repeat:ruleFor(every, date, start, end), seriesId:l.seriesId};
   return {id:rid, row};
 }
 /** Makes the next lesson after `id` was completed or cancelled (once). → the new row, or null. */
@@ -73,8 +88,9 @@ function ensureNext(d, id, {now = Date.now()} = {}) {
   d.lessons.push(row);
   return row;
 }
-/** 반복 on a lesson (the sheet's choice). every 7 / 14 sets the rule on this lesson (a series id is given the first time);
- * 0 is 반복 그만: the rule comes off the latest lesson of its series. Other lessons are not touched. */
+/** 반복 on a lesson (the sheet's choice). every 7 / 14 sets the rule on this lesson from its own date and time (a series
+ * id is given the first time); 0 is 반복 그만: the rule comes off the latest lesson of its series. Other lessons are not
+ * touched. */
 function setRepeat(d, id, every, {uid = ''} = {}) {
   const l = (Array.isArray(d.lessons) ? d.lessons : []).find(x => isObj(x) && x.id === id);
   if (!l) fail('레슨을 찾을 수 없어요.');
@@ -82,7 +98,7 @@ function setRepeat(d, id, every, {uid = ''} = {}) {
   if (!n) return stop(d, id);
   if (!EVERY.includes(n)) fail('반복을 확인해 주세요.');
   if (!validId(l.seriesId)) { if (!validId(uid)) fail('반복을 확인해 주세요.'); l.seriesId = 'series-' + uid; }
-  l.repeat = {...(isObj(l.repeat) ? l.repeat : {}), every:n};
+  l.repeat = {...(isObj(l.repeat) ? l.repeat : {}), ...ruleFor(n, l.date, l.startTime, l.endTime)};
   return l;
 }
 /** 반복 그만: the rule comes off the latest lesson of the series (or the lesson itself without a series). */
