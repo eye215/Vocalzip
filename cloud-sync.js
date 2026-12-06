@@ -869,6 +869,10 @@ window.vzipCloudLessonDelete=async({owner,lesson,mediaIds=[],lessonSignature,id}
  }
  throw Error('레슨의 서버 이력 정리가 진행 중이거나 다른 기기에서 수정 중이에요. 미완료 삭제에서 다시 확인해 주세요.');
 };
+/* T2-11 (app/history-purge.js): the server history clean-up of permanently deleted planner rows. Ready: true, false (the
+ * function is not on the server yet) or null (cannot tell now). One call = one bounded page; never throws. */
+window.vzipCloudHistoryPurgeReady=async()=>{if(!window.vzipCloudSignedIn?.()||!client?.rpc)return null;try{const {data,error}=await client.rpc('vzip_history_purge_capabilities');if(error)return window.VzipHistoryPurge?.classify(error)==='missing'?false:null;return data?.version===1;}catch{return null;}};
+window.vzipCloudHistoryPurge=async(kind,ids,after,limit)=>{const owner=user?.id;if(!owner||!window.vzipCloudSignedIn?.()||!client?.rpc)return {error:{code:'42501',message:'signed out'}};try{const {data,error}=await client.rpc('vzip_purge_history_entries',{p_kind:kind,p_ids:ids,p_after:after,p_limit:limit});return user?.id===owner?{data,error}:{error:{code:'42501',message:'account changed'}};}catch(error){return {error};}};
 async function unlinkCloudMedia(owner,id){
  for(let attempt=0;attempt<5;attempt++){
   if(user?.id!==owner)throw Error('로그인 계정이 변경됐어요.');

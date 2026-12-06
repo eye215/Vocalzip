@@ -17,6 +17,8 @@ const esc = VZ.esc, M = VZ.media;
 const today = () => VZ.today(), dayOf = ms => VZ.dayOfMs(ms), opts = () => ({today:today(), dayOf});
 const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : '날짜 미상'; };
 const hash = id => '#/issue/' + encodeURIComponent(id);
+// A delete confirm's line about the server backup (T2-11, app/history-purge.js); nothing when that is not on the server.
+const backup = (sep = ' ') => { const t = VZ.historyPurge?.line('') || ''; return t ? sep + t : ''; };
 const lessonOf = id => VZ.db.lessons.find(l => l.id === id) || null;
 const lessonName = id => { if (!id) return ''; const l = lessonOf(id); return l ? md(l.date) + ' 레슨' : VZ.MISSING.lesson; };
 const STATUS_TONE = {open:'', understanding:'accent', practicing:'accent', improving:'ok', stable:'ok', relapsed:'warn'};
@@ -194,7 +196,7 @@ function solutionSheet({issueId, lessonId = '', solution:s = null} = {}) {
       const form = el.querySelector('form');
       el.parentNode.querySelector('[data-iss-del-sol]')?.addEventListener('click', async () => {
         const n = IM.trialsOf(VZ.db, s.id).length;
-        if (!await VZ.confirm('해결책 삭제', '이 해결책' + (n ? '과 시도 ' + n + '개' : '') + '를 삭제할까요? 녹음은 지우지 않아요.', {ok:'삭제', danger:true})) return;
+        if (!await VZ.confirm('해결책 삭제', '이 해결책' + (n ? '과 시도 ' + n + '개' : '') + '를 삭제할까요? 녹음은 지우지 않아요.' + backup(), {ok:'삭제', danger:true})) return;
         if (save(d => IM.removeSolution(d, s.id), '해결책을 삭제했어요.')) close();
       });
       form.onsubmit = e => {
@@ -219,7 +221,7 @@ function trialSheet({solutionId, trial:t = null} = {}) {
     onMount:(el, close) => {
       const form = el.querySelector('form');
       el.parentNode.querySelector('[data-iss-del-trial]')?.addEventListener('click', async () => {
-        if (!await VZ.confirm('시도 삭제', '이 시도 기록을 삭제할까요? 녹음은 지우지 않아요.', {ok:'삭제', danger:true})) return;
+        if (!await VZ.confirm('시도 삭제', '이 시도 기록을 삭제할까요? 녹음은 지우지 않아요.' + backup(), {ok:'삭제', danger:true})) return;
         if (save(d => IM.removeTrial(d, t.id), '시도 기록을 삭제했어요.')) close();
       });
       form.onsubmit = e => {
@@ -274,7 +276,7 @@ function editIssueSheet(issueId) {
       const form = el.querySelector('form');
       el.parentNode.querySelector('[data-iss-del-issue]').onclick = async () => {
         const plan = IM.deletePlan(VZ.db, issueId);
-        if (!await VZ.confirm('문제 삭제', '‘' + r.title + '’를 삭제할까요?\n지적 ' + plan.points.length + '건은 남기고 묶음만 풀어요.\n해결책 ' + plan.solutions.length + '개, 상태 기록 ' + plan.statuses.length + '개, 시도 ' + plan.trials.length + '개는 지워져요.' + (plan.takes.length ? ' 전·후 표시 ' + plan.takes.length + '개도 떼요.' : '') + ' 녹음·레슨·곡은 그대로예요.' + (plan.unmerge.length ? '\n여기에 합친 문제 ' + plan.unmerge.length + '개는 다시 따로 보여요.' : ''), {ok:'삭제', danger:true})) return;
+        if (!await VZ.confirm('문제 삭제', '‘' + r.title + '’를 삭제할까요?\n지적 ' + plan.points.length + '건은 남기고 묶음만 풀어요.\n해결책 ' + plan.solutions.length + '개, 상태 기록 ' + plan.statuses.length + '개, 시도 ' + plan.trials.length + '개는 지워져요.' + (plan.takes.length ? ' 전·후 표시 ' + plan.takes.length + '개도 떼요.' : '') + ' 녹음·레슨·곡은 그대로예요.' + (plan.unmerge.length ? '\n여기에 합친 문제 ' + plan.unmerge.length + '개는 다시 따로 보여요.' : '') + backup('\n'), {ok:'삭제', danger:true})) return;
         if (save(d => IM.removeIssue(d, issueId), '문제를 삭제했어요.')) { close(); location.replace('#/issues'); }
       };
       form.onsubmit = e => {
