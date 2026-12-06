@@ -15,6 +15,8 @@
 (() => {
 'use strict';
 const VZ = window.VZ, P = window.VzipPiano, N = window.VzipScoreNotes, R = window.VzipScoreRange, Q = window.VzipPianoQueue;
+/** 악보 내 버전 (app/my-score-model.js), read when used: the fixed measures and the 연습키. */
+const MY = () => window.VzipMyScore || null;
 if (!VZ || !P || !N || !R) return;
 const esc = VZ.esc;
 const clock = t => VZ.clock ? VZ.clock(t) : Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -30,8 +32,18 @@ const tracks = new Map(); // render key → {url, duration}; at most KEEP, the o
 const KEEP = 4;
 const scores = new Map(); // song id → Promise<found>
 const notes = new Map(); // score id|job → Promise<{r, key}>
-const opts = new Map(); // song id → {transpose, speed, accomp, loop}
-const optsOf = id => { if (!opts.has(id)) opts.set(id, {transpose:0, speed:1, accomp:false, loop:null}); return opts.get(id); };
+const opts = new Map(); // song id → {transpose, speed, accomp, loop, mine, practiceKey}
+/** 키 starts at the song's 연습키 (연습키 − 원키, VzipMyScore.transposeOf) and can still be changed; 내 버전 is used when the
+ * song has one (mine:false = 원본). */
+const optsOf = id => {
+  if (!opts.has(id)) {
+    let t = 0; try { t = MY()?.transposeOf(VZ.db, id) || 0; } catch {}
+    t = Math.max(KEY_MIN, Math.min(KEY_MAX, Math.round(t)));
+    opts.set(id, {transpose:t, speed:1, accomp:false, loop:null, mine:true, practiceKey:t});
+  }
+  return opts.get(id);
+};
+const versionFor = (song, scoreId) => { try { return MY()?.versionOf(VZ.db, song.id, scoreId) || null; } catch { return null; } };
 function remember(key, entry) {
   tracks.set(key, entry);
   for (const [k, v] of [...tracks]) {
@@ -86,10 +98,13 @@ async function build(song, onProgress) {
   if (found.state !== 'ready') throw Error(found.state === 'offline' ? '로그인하고 클라우드에 올라간 악보에서 만들 수 있어요.' : '악보가 음표로 변환되지 않았어요.');
   const {r, key, scoreKey} = await readNotes(found), o = optsOf(song.id);
   const accomp = !!(o.accomp && r.accompaniment);
-  const k = [key, r.pick, o.transpose, o.speed, accomp ? 1 : 0].join('|');
-  const base = {songId:song.id, model:r.part, hasAccompaniment:!!r.hasAccompaniment, partName:r.part.part, scoreKey, transpose:o.transpose, speed:o.speed, accomp, guessed:!!r.guessed};
+  // 내 버전: the fixed measures replace the converted ones (the converted file itself is never changed).
+  const version = versionFor(song, found.score.id), mine = !!(o.mine && version);
+  const model = mine ? MY().apply(r.part, version) : r.part;
+  const k = [key, r.pick, o.transpose, o.speed, accomp ? 1 : 0, mine ? 'v' + version.updatedAt + ':' + Object.keys(version.measures).length : 'o'].join('|');
+  const base = {songId:song.id, model, hasAccompaniment:!!r.hasAccompaniment, partName:r.part.part, scoreKey, transpose:o.transpose, speed:o.speed, accomp, guessed:!!r.guessed, mine, hasVersion:!!version};
   if (tracks.has(k)) return {...base, ...tracks.get(k), k};
-  let events = N.seconds(r.part).map(e => ({midi:e.midi, t:e.t, dur:e.dur}));
+  let events = N.seconds(model).map(e => ({midi:e.midi, t:e.t, dur:e.dur}));
   if (accomp) events = events.concat(N.seconds({...r.accompaniment, tempo:r.part.tempo}).map(e => ({midi:e.midi, t:e.t, dur:e.dur, vel:.5})));
   const buffer = await P.render(events, {sampleRate:22050, tempoScale:o.speed, transpose:o.transpose, onProgress});
   const url = URL.createObjectURL(P.wav(buffer)), entry = {url, duration:buffer.duration};
@@ -158,12 +173,15 @@ function toggle(song) {
   if (player.entry && player.entry.songId === song.id) {
     if (!a.paused) { a.pause(); return; }
     const o = optsOf(song.id), k = player.entry;
-    if (k.transpose === o.transpose && k.speed === o.speed && k.accomp === !!(o.accomp && k.hasAccompaniment)) { a.play().catch(() => {}); return; }
+    if (k.transpose === o.transpose && k.speed === o.speed && k.accomp === !!(o.accomp && k.hasAccompaniment) && k.mine === !!(o.mine && versionFor(song, host()?.dataset.scoreId || '')) && !versionChanged(song, k)) { a.play().catch(() => {}); return; }
   }
   if (!player.queue.some(x => x === song.id)) { player.queue = []; player.qi = -1; }
   unlock(); playSong(song);
 }
-/** After a 키 / 속도 / 반주 change: make it again and carry on from the same place in the music. */
+const host = () => view();
+/** The 내 버전 was saved again since this track was made. */
+const versionChanged = (song, entry) => { const v = versionFor(song, host()?.dataset.scoreId || ''); return !!(entry.mine && v && !entry.k.includes('v' + v.updatedAt + ':')); };
+/** After a 키 / 속도 / 반주 / 원본·내 버전 change: make it again and carry on from the same place in the music. */
 function changed(song) {
   if (player.entry?.songId !== song.id) { paint(); return; }
   const was = playing();
@@ -242,6 +260,7 @@ function rowHtml(song, found) {
     '<div class="vz-piano-row"><button type="button" class="vz-piano-play" data-piano-play aria-label="피아노 멜로디 재생"><i class="ph-fill ph-play" aria-hidden="true"></i></button>' +
     '<div class="vz-piano-name"><strong><i class="ph ph-piano-keys" aria-hidden="true"></i>피아노 멜로디</strong><small data-piano-sub>악보 노래 파트에서 만들어요</small></div>' +
     '<button type="button" class="icon-btn vz-piano-queue-btn" data-piano-queue aria-label="피아노 멜로디 이어 듣기"><i class="ph ph-playlist" aria-hidden="true"></i></button></div>' +
+    '<div class="vz-piano-version-box" data-piano-version hidden></div>' +
     '<div class="vz-piano-panel" data-piano-panel hidden>' +
       '<div class="vz-piano-bar"><input type="range" data-piano-seek min="0" max="1" step="0.1" value="0" aria-label="재생 위치"><span class="vz-piano-band" data-piano-band hidden></span></div>' +
       '<div class="vz-piano-times"><span data-piano-now>0:00</span><span data-piano-loop-label></span><span data-piano-dur>0:00</span></div>' +
@@ -283,8 +302,9 @@ function paint() {
   const sub = host.querySelector('[data-piano-sub]');
   if (player.error && (!player.entry || mine)) sub.textContent = player.error;
   else if (player.busy && player.busySong === song.id) sub.textContent = player.progress != null ? '피아노 소리 만드는 중 ' + Math.round(player.progress * 100) + '%' : '피아노 소리 만드는 중…';
-  else if (e) sub.textContent = '악보 ' + (e.partName ? '"' + e.partName + '" ' : '노래 ') + '파트에서 만듦 · ' + clock(e.duration);
+  else if (e) sub.textContent = [e.hasVersion ? (e.mine ? '내 버전' : '원본') : '', e.transpose && e.transpose === o.practiceKey ? '연습키 ' + keyLabel(e.transpose) : '', '악보 ' + (e.partName ? '"' + e.partName + '" ' : '노래 ') + '파트에서 만듦', clock(e.duration)].filter(Boolean).join(' · ');
   else sub.textContent = '악보 노래 파트에서 만들어요';
+  paintVersion(host, song, o);
   const panel = host.querySelector('[data-piano-panel]');
   panel.hidden = !e;
   if (e) {
@@ -306,6 +326,15 @@ function paint() {
     paintTime();
   }
   paintQueue(host, song);
+}
+/** 원본 / 내 버전 (only when the song's score has a 내 버전) and the line about the 연습키. */
+function paintVersion(host, song, o) {
+  const box = host.querySelector('[data-piano-version]'); if (!box) return;
+  const has = !!versionFor(song, host.dataset.scoreId || '');
+  const keyNote = o.practiceKey ? '<p class="vz-piano-hint" data-piano-practice-key>키는 연습키(곡 정보에 적어 둔 키)에 맞춰 ' + keyLabel(o.practiceKey) + '로 시작해요. 키 버튼으로 바꿀 수 있어요.</p>' : '';
+  box.hidden = !has && !keyNote;
+  box.innerHTML = (has ? '<div class="seg vz-piano-mix vz-piano-version" role="group" aria-label="칠 악보"><button type="button" data-piano-version-choice="orig" aria-pressed="' + !o.mine + '">원본</button><button type="button" data-piano-version-choice="mine" aria-pressed="' + !!o.mine + '">내 버전</button></div>' : '') + keyNote;
+  box.querySelectorAll('[data-piano-version-choice]').forEach(b => b.onclick = () => { const want = b.dataset.pianoVersionChoice === 'mine'; if (o.mine === want) return; o.mine = want; changed(song); });
 }
 function paintQueue(host, song) {
   const card = host.querySelector('[data-piano-queue-card]');
@@ -386,6 +415,7 @@ VZ.renderSongPiano = (host, song) => {
     if (found.state === 'offline') { host.innerHTML = '<p class="vz-piano-line" data-piano-hint>로그인하면 변환된 악보로 피아노 멜로디를 들을 수 있어요.</p>'; return; }
     if (found.state !== 'ready') { host.innerHTML = '<p class="vz-piano-line" data-piano-hint><i class="ph ph-piano-keys" aria-hidden="true"></i>악보 탭에서 <b>음표로 변환</b>하면 피아노 멜로디로 들을 수 있어요.</p>'; return; }
     host.innerHTML = rowHtml(song, found);
+    host.dataset.scoreId = found.score.id;
     player.host = host;
     const current = () => songOf(song.id) || song;
     host.querySelector('[data-piano-play]').onclick = () => toggle(current());
@@ -401,6 +431,6 @@ VZ.renderSongPiano = (host, song) => {
 };
 /** For tests and the rhythm drill: what is playing, read-only. */
 VZ.pianoMelody = {state:() => ({songId:player.entry?.songId || null, playing:playing(), queue:[...player.queue], qi:player.qi, duration:player.entry?.duration || 0,
-  transpose:player.entry?.transpose ?? null, speed:player.entry?.speed ?? null, accomp:player.entry?.accomp ?? null, time:player.audio?.currentTime || 0, busy:player.busy, error:player.error}),
+  transpose:player.entry?.transpose ?? null, speed:player.entry?.speed ?? null, accomp:player.entry?.accomp ?? null, mine:player.entry?.mine ?? null, time:player.audio?.currentTime || 0, busy:player.busy, error:player.error}),
   audio:() => player.audio};
 })();

@@ -1059,10 +1059,12 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
       }
       if (songTab === 'scores') {
         // The score list keeps its own host; the reference range (악보 기준 음역) sits below it.
-        body.innerHTML = '<div data-score-list></div><div data-vocal-range></div>';
+        // 음표 악보 (app/my-score.js): 원본 / 내 버전 and the measures fixed, only with a converted score.
+        body.innerHTML = '<div data-score-list></div><div data-vocal-range></div><div data-my-score></div>';
         if (VZ.renderScores) VZ.renderScores(body.querySelector('[data-score-list]'), VZ.song(s.id) || s, {add:adding === 'score'});
         if (adding === 'score') adding = '';
         VZ.vocalRangeCard?.(body.querySelector('[data-vocal-range]'), VZ.song(s.id) || s);
+        VZ.renderMyScore?.(body.querySelector('[data-my-score]'), VZ.song(s.id) || s);
       }
       else if (songTab === 'lyrics') {
         const current = VZ.song(s.id) || s;
