@@ -352,8 +352,18 @@ test('ink hint: a measure with pen writing on a page with measure boxes gets the
   await expect(chips(dialog)).toHaveCount(1, {timeout:15000});
   await expect(chips(dialog)).toHaveText('✏️ 2마디에 필기가 있어요 · 내 버전에 옮기기');
   expect(omr.asked).toBeGreaterThan(0);
-  const before = await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations));
   const box = await chips(dialog).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(44);
+  // The chip sits in the page row under the score: never over the score, the tool row or out of the screen.
+  const stage = await dialog.locator('[data-ink-stage]').boundingBox(), tools = await dialog.locator('.score-ink-bar').boundingBox(), vw = page.viewportSize().width;
+  expect(box.y).toBeGreaterThanOrEqual(stage.y + stage.height - .5);
+  expect(box.y >= tools.y + tools.height - .5 || box.y + box.height <= tools.y + .5).toBe(true);
+  expect(box.x).toBeGreaterThanOrEqual(-.5); expect(box.x + box.width).toBeLessThanOrEqual(vw + .5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await chips(dialog).evaluate(b => b.scrollWidth <= b.clientWidth + 1)).toBe(true); // the words are not cut off
+  // A tap on the top of the score is a tap on the score: no editor.
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + 20); await page.waitForTimeout(300);
+  await expect(page.locator('.ms-editor-back')).toHaveCount(0);
+  const before = await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations));
   // The next page has no writing: no chip there.
   await dialog.getByRole('button', {name:'다음 악보 페이지', exact:true}).click();
   await expect(dialog.locator('[data-ink-page]')).toHaveText('2 / 2쪽');
@@ -371,6 +381,9 @@ test('ink hint: a measure with pen writing on a page with measure boxes gets the
   expect(await page.evaluate(() => (window.VZ.db.practicePlans || []).filter(p => p.kind === 'score-version').length)).toBe(0);
   await ed.getByRole('button', {name:'돌아가기'}).click();
   await expect(ed).toHaveCount(0);
+  // Closed means gone: nothing of the editor is left over the viewer, whose controls take taps again.
+  await expect(page.locator('.ms-editor-back')).toHaveCount(0);
+  await dialog.locator('[data-ink-more]').click({trial:true, timeout:3000});
 });
 
 for (const [name, options] of [

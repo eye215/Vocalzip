@@ -99,7 +99,13 @@
 .vz-piano-version{margin-top:4px}
 
 /* ---------- score viewer: ✏️ N마디에 필기가 있어요 · 내 버전에 옮기기 ---------- */
-.score-ink-stage>.ms-ink-hints{position:sticky;top:0;left:0;z-index:4;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;height:0;overflow:visible;padding:0 8px;pointer-events:none}
-.score-ink-stage>.ms-ink-hints[hidden]{display:none}
-.ms-ink-chip{pointer-events:auto;margin-top:8px;min-height:44px;max-width:100%;padding:0 14px;border:2px solid #F59E0B;border-radius:22px;background:#FFF8EC;color:#B45309;font-size:13px;font-weight:700;box-shadow:0 6px 18px #23143c1f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.score-ink-performance .ms-ink-hints{display:none}
+/* 필기 → 내 버전: under the score, never over it — at the end of the page row on a wide screen (a line of its own there
+ * only if the row runs out of room), a line of its own just above the page row on a phone; scrolls sideways when there are several. */
+.score-ink-pages:has(>.ms-ink-hints:not([hidden])){flex-wrap:wrap;row-gap:6px}
+.ms-ink-hints{flex:none;display:flex;gap:6px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.score-ink-pages>.ms-ink-hints{order:1;flex:1 1 280px}
+.ms-ink-hints::-webkit-scrollbar{display:none}
+.ms-ink-hints>.ms-ink-chip:first-child{margin-left:auto}
+.ms-ink-hints[hidden]{display:none}
+.ms-ink-chip,.score-ink-compact .score-ink-pages .ms-ink-chip{flex:none;width:auto;min-width:0;min-height:44px;max-width:100%;padding:0 14px;border:2px solid #F59E0B;border-radius:22px;background:#FFF8EC;color:#B45309;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score-ink-performance .ms-ink-hints,.score-ink-fullscreen .ms-ink-hints{display:none!important}

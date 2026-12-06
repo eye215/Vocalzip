@@ -55,7 +55,18 @@ function mount(v) {
   layer.setAttribute('hidden', ''); canvas.after(layer);
   let toggle = null, list = null, sync = null;
   const hintsEl = document.createElement('div');
-  hintsEl.className = 'ms-ink-hints'; hintsEl.dataset.inkMyscore = ''; hintsEl.hidden = true; stage.prepend(hintsEl);
+  // Under the score, never over it: a chip on the page would catch taps meant for the score. On a wide screen it sits
+  // at the end of the page row, which has room, so the page (fitted to the height there) does not shrink when it
+  // appears; on a phone, a line of its own just above the page row (the page is as wide as the screen: nothing moves).
+  hintsEl.className = 'ms-ink-hints'; hintsEl.dataset.inkMyscore = ''; hintsEl.hidden = true;
+  const pagesRow = () => { let up = stage.parentElement; while (up && !up.querySelector('.score-ink-pages')) up = up.parentElement; return up?.querySelector('.score-ink-pages') || null; };
+  const placeHints = () => {
+    const pages = pagesRow();
+    if (!pages) { if (hintsEl.previousElementSibling !== stage) stage.after(hintsEl); return; }
+    if (innerWidth >= 600) { if (hintsEl.parentElement !== pages) pages.append(hintsEl); }
+    else if (pages.previousElementSibling !== hintsEl) pages.before(hintsEl); // the page row stays the last line
+  };
+  placeHints();
   let hintSeq = 0;
 
   /** Geometry of a page: on the staves seen in its picture when it was shown, else from the file. */
@@ -193,7 +204,7 @@ function mount(v) {
       };
       return b;
     }));
-    hintsEl.hidden = false;
+    placeHints(); hintsEl.hidden = false;
   }
   async function count() {
     if (!layout || !alive) return;
