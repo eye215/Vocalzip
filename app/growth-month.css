@@ -429,3 +429,10 @@
 .stats-mini[data-ps-done] .stat{padding:12px 10px}
 .stats-mini[data-ps-done] .stat span{font-size:12px;line-height:17px;word-break:keep-all}
 .stats-mini[data-ps-done] .stat small{display:block;color:#667085;font-size:11px;line-height:15px}
+/* 새 계정 화면 정리 (app/onboarding.js, 2026-12-05): 첫 변화까지 녹음 n/3 and the 단계 card's two short lines. */
+.gm-first-change{display:grid;gap:6px}
+.gm-first-title{margin:0;font-size:16px;font-weight:800;letter-spacing:-.02em}
+.gm-first-title b{color:#7A32F5}
+.gm-first-text{margin:0;font-size:14px;line-height:1.5;color:#475467}
+.gm-first-go{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:14px;background:#7A32F5;color:#fff;font-weight:800;font-size:15px;text-decoration:none}
+.gme-fresh-note{margin:10px 0 0;font-size:13px;line-height:1.5;color:#667085}

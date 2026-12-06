@@ -196,6 +196,8 @@ async function omrStates(host, list) {
 }
 /** The complete PDF row opens the integrated viewer; secondary actions remain independent. */
 /** options.add: the PDF 올리기 sheet opens at once (악보 올리기 from the 🎲 룰렛, app/song-roulette.js). */
+/** The PDF upload sheet on its own (처음 안내's 악보 카드): the same sheet as the 악보 tab's PDF 올리기. song: a song row or id. */
+VZ.scoreUploadSheet = (song, onDone = () => {}) => { const s = typeof song === 'string' ? VZ.song(song) : song; if (s) uploadSheet(s, onDone); return !!s; };
 VZ.renderScores = (host, song, options = {}) => {
  const draw=()=>{
   const list=scoresOf(song.id),keys=songKeys(song.id);
