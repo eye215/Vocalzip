@@ -364,7 +364,10 @@ function jumpSheet(song) {
       el.querySelector('form').onsubmit = ev => {
         ev.preventDefault(); close();
         const start = N.measureStart(e.model, ev.target.elements.m.value); if (start == null || !player.audio) return;
-        player.audio.currentTime = N.timeAt(e.model, start, {tempoScale:e.speed});
+        const to = N.timeAt(e.model, start, {tempoScale:e.speed}), lr = loopRange(e), o = optsOf(song.id);
+        // A jump out of the repeated measures ends the repeat (it would pull straight back otherwise).
+        if (lr && (to < lr.from - .01 || to >= lr.to - .03)) { o.loop = null; VZ.toast('반복을 끄고 ' + ev.target.elements.m.value + '마디로 갔어요.'); paint(); }
+        player.audio.currentTime = to;
         if (player.audio.paused) player.audio.play().catch(() => {});
         paintTime();
       };
