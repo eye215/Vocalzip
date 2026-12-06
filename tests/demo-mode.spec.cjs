@@ -145,10 +145,11 @@ test('체험 모드 leaves the person’s data exactly as it was and sends nothi
 
   // The network: nothing but this site's own files and the two public libraries the app itself loads, all GET.
   const during = requests.slice(mark);
-  const libs = new Set(requests.slice(0, mark).filter(r => !r.url.startsWith('http://127.0.0.1:4322/')).map(r => r.url));
+  const site = new URL(page.url()).origin + '/';
+  const libs = new Set(requests.slice(0, mark).filter(r => !r.url.startsWith(site)).map(r => r.url));
   for (const r of during) {
     expect(r.method, r.url).toBe('GET');
-    expect(r.url.startsWith('http://127.0.0.1:4322/') || libs.has(r.url), r.url).toBe(true);
+    expect(r.url.startsWith(site) || libs.has(r.url), r.url).toBe(true);
     expect(r.url).not.toMatch(/supabase\.co|workers\.dev|r2\.|upload|storage\/v1|functions\/v1/);
   }
   // The frame's own traffic was seen (its page and scripts), so the checks above covered it.
