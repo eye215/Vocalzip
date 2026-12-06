@@ -206,7 +206,7 @@ test('uploaded HTML blob and all original stylesheet blocks are reused literally
   const expected=[...original.querySelectorAll('style')].map(e=>e.textContent.replace(/@import\s+url\([^;]*\);/g,''));
   const shadow=host.shadowRoot,actual=[...shadow.querySelectorAll('style[data-source-style]')].map(e=>e.textContent);
   const same=selector=>original.querySelector(selector).innerHTML===shadow.querySelector(selector).innerHTML;
-  return {styles:JSON.stringify(actual)===JSON.stringify(expected),count:actual.length,fab:!!shadow.querySelector('.vz-floating-record svg.vz-mic-anim'),nav:[...shadow.querySelectorAll('.vz-nav-item')].map(e=>e.querySelector('i')?.dataset.glyph).join(',')==='\ue2c2,\ue340,\ue10a,\ue150',scripts:shadow.querySelectorAll('script,#vz-record-dialog,#vz-toast').length};
+  return {styles:JSON.stringify(actual)===JSON.stringify(expected),count:actual.length,fab:!!shadow.querySelector('.vz-floating-record svg.vz-mic-anim'),nav:[...shadow.querySelectorAll('.vz-nav-item')].map(e=>e.querySelector('i')?.dataset.glyph).join(',')==='\ue2c2,\ue340,\ue600,\ue150',scripts:shadow.querySelectorAll('script,#vz-record-dialog,#vz-toast').length};
  });
  expect(result).toEqual({styles:true,count:10,fab:true,nav:true,scripts:0});
  await expect(page.locator('.vz-nav-item')).toHaveCount(4);
@@ -373,11 +373,11 @@ test('the ring and the week\'s days show only today\'s and this week\'s actual p
  await expect(ring(page).locator('.vz-ring-num')).toHaveAttribute('data-digits','4'); // 800%
  expect((await db(page)).practices.map(p=>[p.id,p.manualMinutes])).toEqual([['boundary',240],['tomorrow',60],['last-week',45]]);
 });
-test('four home navigation buttons (v4 IA) and floating recording reach existing routes',async({page})=>{
- await boot(page);const before=await db(page);await expect(page.getByRole('navigation',{name:'하단 메뉴'}).getByRole('button')).toHaveText(['오늘','내 곡','기록','성장']);
+test('four home navigation buttons (오늘 · 내 곡 · 레슨 · 성장, D1 changed 2026-12-06) and floating recording reach existing routes',async({page})=>{
+ await boot(page);const before=await db(page);await expect(page.getByRole('navigation',{name:'하단 메뉴'}).getByRole('button')).toHaveText(['오늘','내 곡','레슨','성장']);
  const dock=await page.evaluate(()=>{const root=document.querySelector('.vz-student-home').shadowRoot,nav=root.querySelector('.vz-nav');return {icons:[...nav.querySelectorAll('.vz-nav-item i')].map(i=>i.dataset.glyph),background:getComputedStyle(nav).backgroundColor,font:document.fonts.check('22px Phosphor')}});
-  expect(dock.icons).toEqual(['\ue2c2','\ue340','\ue10a','\ue150']);expect(dock.background).toBe('rgba(255, 255, 255, 0.58)');expect(dock.font).toBe(true);
- for(const [label,route]of [['내 곡','songs'],['기록','calendar'],['성장','vocal-growth'],['녹음 시작','record']]){
+  expect(dock.icons).toEqual(['\ue2c2','\ue340','\ue600','\ue150']);expect(dock.background).toBe('rgba(255, 255, 255, 0.58)');expect(dock.font).toBe(true);
+ for(const [label,route]of [['내 곡','songs'],['레슨','lesson-home'],['성장','vocal-growth'],['녹음 시작','record']]){
   await page.goto('/#/home');await ready(page);
    await page.getByRole('button',{name:label,exact:true}).click();
    if(route==='record')await expect(page.locator('.vz-record-expansion')).toBeVisible();
@@ -421,46 +421,44 @@ test('the week\'s days follow the current week across Monday and reach today in 
  await expectTop(page,'0분','30분','0분','3시간 30분');await expect(row.locator('.vz-week-strip-text')).toHaveText('이번 주 0일 연습');
  await expect(row.locator('[data-practiced=true]')).toHaveCount(0);await expect(dots.first()).toHaveAttribute('data-today','true');
  await row.click();
- await page.getByRole('dialog',{name:'이번 주 연습',exact:true}).getByRole('button',{name:'기록에서 보기',exact:true}).click();
+ await page.getByRole('dialog',{name:'이번 주 연습',exact:true}).getByRole('button',{name:'달력에서 보기',exact:true}).click();
  await expect(page).toHaveURL(/#\/calendar\?date=2026-11-09$/);
  await expect(page.locator('[data-grid] [data-d="2026-11-09"]')).toHaveAttribute('aria-pressed','true');
  expect((await db(page)).practices).toEqual(value.practices);
 });
 test('다가오는 일, the top, 오늘 부를 곡 and profile retain their real destinations',async({page})=>{
  await boot(page);const before=await db(page);
- // 다가오는 일 (home step 3): the next lesson and the next stage as two date cards side by side, under 캘린더 ›.
+ // 다가오는 일 (home step 3): the next stage as a date card, under 캘린더 ›. The next lesson is the one compact row at the
+ // top since 2026-12-06 (레슨 탭, app/lesson-tab.js), opening the 레슨 tab; its date card left 다가오는 일.
  const cards=page.locator('[data-home-upcoming] .vz-up-card');
  await expect(page.locator('[data-home-upcoming] .vz-sec-title')).toHaveText('다가오는 일');
- await expect(cards).toHaveCount(2);
- for(const [i,key] of ['lesson','stage'].entries())await expect(cards.nth(i)).toHaveAttribute('data-row',key);
- await expect(cards.locator('.vz-up-date')).toHaveText(['금6','일8']);
- await expect(cards.locator('.vz-up-title>span')).toHaveText(['레슨','무대']);await expect(cards.locator('.vz-up-dday')).toHaveText(['D-2','D-4']);
- // The lesson's line: its time and the open homework to do by it; the stage's: its title.
- await expect(cards.locator('.vz-up-line')).toHaveText(['18:30 · 숙제 1개','가을 뮤지컬 오디션']);
- const [a,b]=[await cards.nth(0).boundingBox(),await cards.nth(1).boundingBox()];expect(Math.abs(a.width-b.width)).toBeLessThanOrEqual(1);expect(Math.abs(a.y-b.y)).toBeLessThanOrEqual(.5);expect(b.x-a.x-a.width).toBeCloseTo(10,0);
- for(const [name,route]of [['다음 레슨, 11.6 (금) 18:30, D-2, 숙제 1개','lesson/l1'],[/^(공연|오디션|무대), 가을 뮤지컬 오디션, 11\.8 \(일\) 14:00, D-4$/,'show/stage1'],['캘린더 보기','calendar?date='+TODAY],['이번 주 연속 1일, 이번 주 연습 30분, 목표 3시간, 달성률 17%, 자세히 보기','calendar?date='+TODAY],
+ await expect(cards).toHaveCount(1);
+ await expect(cards.nth(0)).toHaveAttribute('data-row','stage');
+ await expect(cards.locator('.vz-up-date')).toHaveText(['일8']);
+ await expect(cards.locator('.vz-up-title>span')).toHaveText(['무대']);await expect(cards.locator('.vz-up-dday')).toHaveText(['D-4']);
+ await expect(cards.locator('.vz-up-line')).toHaveText(['가을 뮤지컬 오디션']);
+ await expect(page.locator('[data-lesson-row] [data-lesson-row-open] b')).toHaveText('다음 레슨 · 금 18:30 · 2일 뒤');
+ for(const [name,route]of [[/^다음 레슨 · 금 18:30 · 2일 뒤, .*레슨 탭 열기$/,'lesson-home'],[/^(공연|오디션|무대), 가을 뮤지컬 오디션, 11\.8 \(일\) 14:00, D-4$/,'show/stage1'],['캘린더 보기','calendar?date='+TODAY],['이번 주 연속 1일, 이번 주 연습 30분, 목표 3시간, 달성률 17%, 자세히 보기','calendar?date='+TODAY],
   [/^큰 단계 Lv 1, 첫 소리, /,'levels'],['호흡, 아직, 자세히 보기','levels/breath'],['리듬, 아직, 자세히 보기','levels/rhythm'],['This Is the Moment 연습하기','record?song=s1'],['설정','settings']]){
   await page.goto('/#/home');await ready(page);await page.getByRole('button',{name,exact:typeof name==='string'}).click();
   // The week's days first show the numbers and where the target comes from; the calendar is one tap further.
-  if(String(name).startsWith('이번 주'))await page.getByRole('dialog',{name:'이번 주 연습',exact:true}).getByRole('button',{name:'기록에서 보기',exact:true}).click();
+  if(String(name).startsWith('이번 주'))await page.getByRole('dialog',{name:'이번 주 연습',exact:true}).getByRole('button',{name:'달력에서 보기',exact:true}).click();
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/'+route);
  }
  const after=await db(page);for(const key of ['songs','lessons','assignments','practices','performances','dailyGoals','practicePlans'])expect(after[key]).toEqual(before[key]);
 });
-test('the next lesson stays a date card on the day of the lesson too (the "지금 할 것" card that took it left home)',async({page})=>{
+test('the next lesson is one compact row (레슨 탭, 2026-12-06); on the day before and the day the lesson-day card takes its place',async({page})=>{
  await boot(page);const before=await db(page);
- const lessonRow=page.locator('.vz-up-card[data-row=lesson]');
- await page.evaluate(date=>VZ.change(d=>{d.lessons[0].date=date;}),TODAY);
- await expect(lessonRow).toHaveCount(1);await expect(lessonRow).toHaveAccessibleName('다음 레슨, 11.4 (수) 18:30, D-day, 숙제 1개');
- await expect(lessonRow.locator('.vz-up-date')).toHaveText('수4');await expect(lessonRow.locator('.vz-up-dday')).toHaveText('D-day');
- await lessonRow.click();await expect.poll(()=>new URL(page.url()).hash).toBe('#/lesson/l1');await page.goto('/#/home');await ready(page);
- await page.evaluate(()=>VZ.change(d=>{d.lessons[0].date='2026-11-06';}));
- await expect(lessonRow).toHaveAccessibleName('다음 레슨, 11.6 (금) 18:30, D-2, 숙제 1개');
- // Without open homework the line says where (place, else teacher); without a time, only that.
- await page.evaluate(()=>VZ.change(d=>{d.assignments[0].status='done';}));
- await expect(lessonRow.locator('.vz-up-line')).toHaveText('18:30 · 연습실');await expect(lessonRow).toHaveAccessibleName('다음 레슨, 11.6 (금) 18:30, D-2');
- await page.evaluate(()=>VZ.change(d=>{d.lessons[0].startTime='';d.lessons[0].place='';}));
- await expect(lessonRow.locator('.vz-up-line')).toHaveText('김선생');
+ const row=page.locator('[data-lesson-row]'),open=row.locator('[data-lesson-row-open]');
+ await expect(page.locator('.vz-up-card[data-row=lesson]')).toHaveCount(0);
+ await expect(open.locator('b')).toHaveText('다음 레슨 · 금 18:30 · 2일 뒤');
+ await open.click();await expect.poll(()=>new URL(page.url()).hash).toBe('#/lesson-home');await page.goto('/#/home');await ready(page);
+ // Without a time the title says the day only.
+ await page.evaluate(()=>VZ.change(d=>{d.lessons[0].startTime='';}));
+ await expect(open.locator('b')).toHaveText('다음 레슨 · 금 · 2일 뒤');
+ // On the lesson's day the lesson-day card (app/lesson-day.js) is there instead: never both.
+ await page.evaluate(date=>VZ.change(d=>{d.lessons[0].date=date;d.lessons[0].startTime='18:30';}),TODAY);
+ await expect(row).toHaveCount(0);await expect(page.locator('.vz-up-card[data-row=lesson]')).toHaveCount(0);
  await expect(page.locator('.vz-student-home .vz-event')).toHaveCount(0);
  const after=await db(page);for(const key of ['songs','performances','dailyGoals','practicePlans','practices'])expect(after[key]).toEqual(before[key]);
 });
@@ -469,14 +467,14 @@ test('the bell holds only what needs a check (곡 확인 · 분석 실패), with
  const rows=page.locator('[data-home-upcoming] .vz-up-card'),bell=page.locator('.vz-header-actions button').first(),dot=page.locator('.vz-bell-dot');
  const sheet=page.getByRole('dialog',{name:'확인할 것',exact:true});
  // Nothing to check: no dot, and the sheet says so (다음 레슨 · 무대 are in 요약 and 숙제 in 오늘의 연습, not here).
- await expect(rows).toHaveCount(2);await expect(dot).toBeHidden();await expect(bell).toHaveAttribute('aria-label','알림');
+ await expect(rows).toHaveCount(1);await expect(dot).toBeHidden();await expect(bell).toHaveAttribute('aria-label','알림'); // 무대 (the lesson is the row above since 2026-12-06)
  await bell.click();await expect(sheet).toBeVisible();await expect(sheet).toContainText('확인할 게 없어요');
  await expect(sheet).not.toContainText('다음 레슨');await expect(sheet).not.toContainText('숙제');
  await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);
  const counts=(review,songFail,vocalFail)=>({vocal:{done:0,wait:0,fail:vocalFail,total:vocalFail},song:{auto:0,review,wait:0,fail:songFail,total:review+songFail}});
  await page.evaluate(c=>{VZ.serverAnalysisCounts=()=>c;VZ.render();},counts(2,1,1));await ready(page);
- // The same counts the 확인 필요 summary row used: shown once, in the bell — 다가오는 일 keeps its two cards.
- await expect(rows).toHaveCount(2);await expect(page.locator('.vz-student-home [data-row=attention]')).toHaveCount(0);
+ // The same counts the 확인 필요 summary row used: shown once, in the bell — 다가오는 일 keeps its card.
+ await expect(rows).toHaveCount(1);await expect(page.locator('.vz-student-home [data-row=attention]')).toHaveCount(0);
  await expect(dot).toBeVisible();await expect(bell).toHaveAttribute('aria-label','알림, 확인할 것 4건');
  for(const [key,text,route] of [['review','곡 확인 2건','song-suggest'],['failed','분석 실패 2건','processing-log']]){
   await bell.click();await expect(sheet).toBeVisible();
@@ -1167,20 +1165,25 @@ test('large text and long user content remain operable and scroll above the floa
 test('six real schedule combinations never restore sample events',async({page},testInfo)=>{
  const value=seed();value.assignments=[];value.dailyGoals=[];value.practices=[];
  await boot(page,value);
- const lesson=date=>({id:'l1',date,startTime:'18:30',endTime:'19:30',status:'scheduled',songId:'s1',songIds:['s1'],teacher:'김선생',place:'연습실'}),stage=seed().performances;
- for(const [name,data,rows]of [
-  ['both',{lessons:[lesson('2026-11-06')],performances:stage},['lesson','stage']],
-  ['stages',{lessons:[],performances:stage},['stage']],
-  ['lesson',{lessons:[lesson('2026-11-06')],performances:[]},['lesson']],
-  ['none',{lessons:[],performances:[]},[]],
-  ['today',{lessons:[lesson(TODAY)],performances:stage},['lesson','stage']],
-  ['practice',{lessons:[lesson('2026-11-06')],performances:stage,practices:seed().practices},['lesson','stage']]]){
+ // A fresh id each time: a lesson id taken out by an earlier step is a deletion mark (deleted.lessons), and the 레슨 tab's
+ // reads (app/lesson-profile-model.js) never bring a deleted lesson back.
+ let made=0;const lesson=date=>({id:'l'+(++made),date,startTime:'18:30',endTime:'19:30',status:'scheduled',songId:'s1',songIds:['s1'],teacher:'김선생',place:'연습실'}),stage=seed().performances;
+ for(const [name,data,rows,lessonRow]of [
+  // The next lesson is the compact row (app/lesson-tab.js) since 2026-12-06, not a 다가오는 일 card; on its day the
+  // lesson-day card takes the row's place.
+  ['both',{lessons:[lesson('2026-11-06')],performances:stage},['stage'],1],
+  ['stages',{lessons:[],performances:stage},['stage'],0],
+  ['lesson',{lessons:[lesson('2026-11-06')],performances:[]},[],1],
+  ['none',{lessons:[],performances:[]},[],0],
+  ['today',{lessons:[lesson(TODAY)],performances:stage},['stage'],0],
+  ['practice',{lessons:[lesson('2026-11-06')],performances:stage,practices:seed().practices},['stage'],1]]){
   await page.setViewportSize({width:390,height:940});
   await page.evaluate(data=>VZ.change(d=>{d.lessons=data.lessons;d.performances=data.performances;d.practices=data.practices||[];}),data);
   await expect(page.locator('.vz-student-home .vz-event')).toHaveCount(0);
   const cards=page.locator('[data-home-upcoming] .vz-up-card');
   await expect(cards).toHaveCount(rows.length);if(!rows.length)await expect(page.locator('[data-home-upcoming]')).toBeHidden();else await expect(page.locator('[data-home-upcoming]')).toBeVisible();
   for(const [i,key] of rows.entries())await expect(cards.nth(i)).toHaveAttribute('data-row',key);
+  await expect(page.locator('[data-lesson-row]'),name).toHaveCount(lessonRow);
   await noSample(page);
   for(const row of await cards.all())expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // One card alone takes the whole row (its line gets the room); two share it.
@@ -1199,8 +1202,8 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
  value.assignments.push(...[2,3,4,5,6,7,8,9,10,11].map(n=>({id:'a'+n,lessonId:'l1',title:'숙제 '+n,status:'active',startDate:'2026-11-01'})));
  await boot(page,value);const before=await db(page);
  const cards=page.locator('[data-home-upcoming] .vz-up-card');
- await expect(cards.locator('.vz-up-line')).toHaveText(['18:30 · 숙제 11개',long]);
- await expect(cards.locator('.vz-up-title>span')).toHaveText(['레슨','오디션']);
+ await expect(cards.locator('.vz-up-line')).toHaveText([long]); // the lesson is the compact row since 2026-12-06
+ await expect(cards.locator('.vz-up-title>span')).toHaveText(['오디션']);
  const cut=()=>page.locator('.vz-student-home').evaluate(h=>[...h.shadowRoot.querySelectorAll('.vz-up-card,.vz-up-line,.vz-up-title,.vz-recent-pill,.vz-pick-words>span,.vz-pick-why')].map(e=>{const r=e.getBoundingClientRect(),p=e.closest('.vz-up-card,.vz-recent-pill')?.getBoundingClientRect()||r;
   return {cls:e.className,cut:e.scrollWidth>e.clientWidth+1,ellipsis:getComputedStyle(e).textOverflow,inside:r.left>=p.left-.5&&r.right<=p.right+.5,right:r.right};}));
  for(const width of widths){
@@ -1218,7 +1221,7 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
   await page.evaluate(()=>scrollTo(0,0));
  }
  // No songs for today: 다가오는 일 is the last block and still clears the button; one card alone spans the row.
- await page.evaluate(()=>VZ.change(d=>{d.songs=[];d.performances=[];}));
+ await page.evaluate(()=>VZ.change(d=>{d.songs=[];d.lessons=[];})); // the stage stays (the lesson is the compact row since 2026-12-06)
  await expect(page.locator('.vz-recent')).toBeHidden();await expect(cards).toHaveCount(1);
  for(const width of widths){
   await page.setViewportSize({width,height:844});await noOverflow(page);
@@ -1227,7 +1230,7 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
   const end=await page.locator('[data-home-upcoming]').boundingBox(),fab=await page.getByRole('button',{name:'녹음 시작',exact:true}).boundingBox();expect(end.y+end.height+12).toBeLessThanOrEqual(fab.y);
  }
  // Neither: the whole section leaves.
- await page.evaluate(()=>VZ.change(d=>{d.lessons=[];}));
+ await page.evaluate(()=>VZ.change(d=>{d.performances=[];}));
  await expect(page.locator('[data-home-upcoming]')).toBeHidden();await expect(cards).toHaveCount(0);await noOverflow(page);
  const after=await db(page);for(const key of ['dailyGoals','practicePlans','practices','assignments'])expect(after[key]).toEqual(before[key]);
 });
@@ -1540,10 +1543,10 @@ test('tablets show the full 주간 연습 card under 다가오는 일 (rings, ar
  await expect(card.locator('.vz-days>div[data-today=true]')).toHaveAttribute('data-date',TODAY);
  const order=await page.evaluate(()=>[...document.querySelector('.vz-student-home').shadowRoot.querySelector('.vz-col-side').children].map(e=>e.className.split(' ').find(c=>/^vz-(upcoming|weekly-line|week|recent)$/.test(c))));
  expect(order).toEqual(['vz-upcoming','vz-weekly-line','vz-week','vz-recent']);
- // In the side column: 다가오는 일 at the top beside 오늘의 연습, its two cards side by side, 16px between the blocks.
+ // In the side column: 다가오는 일 at the top beside 오늘의 연습 (one card: the lesson is the compact row since 2026-12-06), 16px between the blocks.
  const side=await page.locator('.vz-student-home').evaluate(h=>{const r=h.shadowRoot,b=s=>r.querySelector(s).getBoundingClientRect();return {up:b('[data-home-upcoming]'),pc:b('[data-home-today]'),weekly:b('[data-home-weekly]'),week:b('.vz-col-side .vz-week'),cards:[...r.querySelectorAll('.vz-up-card')].map(e=>e.getBoundingClientRect().y)};});
  // (Wednesday with practice last week: the 지난주 요약 row is there, between 다가오는 일 and the 주간 연습 card.)
- expect(Math.abs(side.up.y-side.pc.y)).toBeLessThan(1);expect(Math.abs(side.cards[0]-side.cards[1])).toBeLessThan(1);
+ expect(Math.abs(side.up.y-side.pc.y)).toBeLessThan(1);expect(side.cards.length).toBe(1);
  expect(side.weekly.height).toBeGreaterThanOrEqual(44);expect(Math.round(side.weekly.y-side.up.bottom)).toBe(10);expect(Math.round(side.week.y-side.weekly.bottom)).toBe(16);
  await card.getByRole('button',{name:'이전 주',exact:true}).click();
  await expect(card).toHaveAttribute('data-week-start','2026-10-26');await expect(card.locator('.vz-time b')).toHaveText('20');

@@ -35,7 +35,7 @@ const noOverflow=page=>page.evaluate(()=>document.documentElement.scrollWidth<=i
 
 test('기록 opens on this week: header pills, rings and dots, the chosen day with one card of sections',async({page})=>{
  await boot(page,'#/calendar');
- await expect(page.locator('#top h1')).toHaveText('기록');
+ await expect(page.locator('#top h1')).toHaveText('성장'); // 성장 › 달력 since 2026-12-06 (기록 left the dock)
  await expect(page.locator('#top [data-cal-chart]')).toHaveAttribute('aria-label','이번 달 연습 요약');
  await expect(page.locator('#top [data-add]')).toHaveText('직접 적기');
  await expect(page.locator('.vz-record-links a')).toHaveText(['레슨','숙제','연습 기록','나의 공연']);

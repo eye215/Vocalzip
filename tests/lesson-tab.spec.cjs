@@ -84,7 +84,9 @@ test('dock: 오늘 · 내 곡 · 레슨 · 성장; old 기록 addresses open wit
   await expect(page.locator('nav.v-nav')).toHaveAttribute('data-dock', '4');
   // Each from a tab that is not in its tabFrom (those keep their behaviour), so the address shows its own owner.
   for (const [hash, tab] of [['#/calendar', 'growth'], ['#/lessons', 'lesson'], ['#/homework', 'lesson'], ['#/lesson/L4', 'lesson'], ['#/issues', 'lesson'], ['#/practices', 'growth'], ['#/performances', 'songs'], ['#/plan/day/2026-12-05', 'growth'], ['#/journal', 'growth']]) {
-    await page.goto(tab === 'lesson' ? '/#/songs' : '/#/lesson-home');
+    const from = tab === 'lesson' ? 'songs' : 'lesson';
+    await page.goto(from === 'songs' ? '/#/songs' : '/#/lesson-home');
+    await expect(lit(page)).toHaveAttribute('data-nav', from);      // settle on the starting tab first
     await page.goto('/' + hash);
     await expect(lit(page), hash).toHaveAttribute('data-nav', tab);
   }

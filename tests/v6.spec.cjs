@@ -338,7 +338,7 @@ test('Vocal lab keeps the viewport on date, metric, and satisfaction selection',
 
 test('Bottom navigation reaches the four main screens and the record button without horizontal overflow', async ({page}) => {
  await boot(page);
- for(const [label,route,heading]of [['내 곡','songs','내 곡'],['녹음 시작','record','녹음'],['기록','calendar','기록']]){
+ for(const [label,route,heading]of [['내 곡','songs','내 곡'],['녹음 시작','record','녹음'],['레슨','lesson-home','레슨']]){ // 레슨 replaced 기록 (2026-12-06)
   await page.goto('/#/home');await expect(page.locator('.vz-student-home')).toBeVisible();
   await page.getByRole('button',{name:label,exact:true}).click();await expect(page).toHaveURL(new RegExp('#/'+route+'$'));
   await expect(page.locator('#top h1')).toHaveText(heading);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -3401,7 +3401,7 @@ test('v4 IA: 보관함 survives as 내 곡 › 전체 녹음 with the old route 
  await expect(page.locator('#top h1')).toHaveText('내 곡');
  await expect(page.getByRole('navigation',{name:'내 곡 보기'}).getByRole('link',{name:'전체 녹음'})).toHaveAttribute('aria-current','page');
  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('data-nav','songs');
- for(const [route,tab] of [['calendar','calendar'],['homework','calendar'],['performances','calendar'],['vocal-growth','growth']]){
+ for(const [route,tab] of [['calendar','growth'],['homework','lesson'],['performances','songs'],['vocal-growth','growth']]){ // 기록's routes have new owners (2026-12-06)
   await page.goto('/#/'+route);await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('data-nav',tab);
  }
  expect(await page.evaluate(()=>localStorage.getItem('vocal-zip_mvp_v1'))).toBe(before);

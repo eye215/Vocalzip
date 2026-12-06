@@ -32,7 +32,7 @@ test('1. settings pages keep the bottom tab the user came from', async ({page}) 
   await boot(page, '#/calendar');
   for (const hash of ['#/settings', '#/processing-log', '#/data-export', '#/shares']) {
     await go(page, hash); await expect(page).toHaveURL(new RegExp(hash + '$'));
-    expect(await currentTab(page), hash).toBe('calendar');
+    expect(await currentTab(page), hash).toBe('growth'); // #/calendar is 성장 › 달력 since 2026-12-06
   }
   await go(page, '#/songs'); await expect.poll(() => currentTab(page)).toBe('songs');
   await go(page, '#/settings'); await expect(page.locator('.vz-settings')).toBeVisible();

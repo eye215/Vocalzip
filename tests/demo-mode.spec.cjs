@@ -88,7 +88,7 @@ test('체험 모드 leaves the person’s data exactly as it was and sends nothi
 
   // Every tab and the main screens, the band always there.
   // (오늘 draws its own tab bar in its shadow root; the other screens use .v-nav.)
-  for (const [nav, label] of [['songs', '내 곡'], ['calendar', '기록'], ['growth', '성장'], ['home', '오늘']]) {
+  for (const [nav, label] of [['songs', '내 곡'], ['lesson', '레슨'], ['growth', '성장'], ['home', '오늘']]) { // 레슨 replaced 기록 (2026-12-06)
     await f.locator('.v-nav a[data-nav="' + nav + '"]:visible, .vz-student-home .vz-nav-item:visible').filter({hasText:label}).first().click();
     await expect.poll(() => inFrame(page, () => document.body.dataset.vzRoute || '')).toMatch(nav === 'growth' ? /growth/ : new RegExp('^' + nav));
     await page.waitForTimeout(400);
