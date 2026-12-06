@@ -116,7 +116,9 @@ function build(db={},media=[],options={}){
  const byRoutine=new Map();
  for(const g of goals){const id=routineOf(g);if(!id)continue;const row=byRoutine.get(id)||{id,title:text(routineViews.get(id)?.title||g.title),done:0,total:0};row.total++;if(g.completed===true)row.done++;byRoutine.set(id,row);}
  const assignments=live(db,'assignments');
- const hwPractices=practices.filter(p=>inWeek(p.date)&&Array.isArray(p.completed)&&p.completed.length);
+ // A removed 숙제 moved aside by 끊긴 연결 고치기 (completedGone, app/link-repair-model.js) still counts as it did before.
+ const done=p=>({...p,completed:[...list(p.completed),...list(p.completedGone)]});
+ const hwPractices=practices.map(done).filter(p=>inWeek(p.date)&&p.completed.length);
  const hwTasks=new Map();
  for(const p of hwPractices)for(const id of new Set(p.completed)){
   const row=hwTasks.get(id)||{id,title:text(assignments.find(a=>a.id===id)?.title)||'삭제된 숙제',sessions:0,reps:0};
