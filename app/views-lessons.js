@@ -310,6 +310,8 @@ VZ.lessonRecMatches = async lesson => {
   const l = typeof lesson === 'string' ? VZ.db.lessons.find(x => x.id === lesson) : lesson;
   return recMatches(l, await M.list().catch(() => []));
 };
+/** 레슨 정리's "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" opens this same sheet (lesson object or id). */
+VZ.linkMediaSheet = lesson => { const l = typeof lesson === 'string' ? VZ.db.lessons.find(x => x.id === lesson) : lesson; if (l) return linkMediaSheet(l); };
 async function linkMediaSheet(l) {
   const media = await M.list().catch(() => []);
   const linked = new Set((l.recordings || []).map(x => x.id));

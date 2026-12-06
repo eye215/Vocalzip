@@ -66,6 +66,11 @@ test('the sheet shows the in-time and same-day suggestions with reasons, nothing
   expect(out.inTime.map(r => r.id)).toEqual(['m-in1', 'm-in2', 'm-in3']); expect(out.sameDay.map(r => r.id)).toEqual(['m-same']);
   await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
   expect(await stored(page)).toBe(before);
+  // 레슨 정리 opens the same sheet by lesson id (VZ.linkMediaSheet); still nothing written.
+  await page.keyboard.press('Escape'); await expect(sheet(page)).toHaveCount(0);
+  await page.evaluate(() => VZ.linkMediaSheet('L1'));
+  await expect(sheet(page).locator('[data-rec-in-time] input[type=checkbox]')).toHaveCount(3);
+  expect(await stored(page)).toBe(before);
 });
 
 test('모두 고르기 ticks exactly the in-time rows; 연결 저장 writes exactly those links and keeps the existing links and notes', async ({page}) => {
