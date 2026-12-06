@@ -169,13 +169,8 @@ test('저장 공간 관리 shows the read-only link check and the app level, and
   const before = await page.evaluate(k => localStorage.getItem(k), KEY);
   await go(page, '#/storage');
   await expect(page.locator('[data-link-audit]')).toContainText('기록 연결 점검: 끊긴 연결 2건 (곡 1건 · 숙제 1건)');
-<<<<<<< HEAD
   await expect(page.locator('[data-link-audit]')).toContainText('눌러서 하나씩 보고 고칠 수 있어요');
-  await expect(page.locator('[data-app-level]')).toContainText('플래너 레벨 1');
-=======
-  await expect(page.locator('[data-link-audit]')).toContainText('보기만 하고 고치지 않아요');
   await expect(page.locator('[data-app-level]')).toContainText('플래너 레벨 2');
->>>>>>> d723d293 (앱 기록 줄이기 3: 연습 기록 행 저장소(IndexedDB)·서버 행 동기화·#/storage 연습 기록 옮기기(복사·확인·마치기·되돌리기), 앱 레벨 2)
   expect(await page.evaluate(k => localStorage.getItem(k), KEY)).toBe(before);
 });
 
