@@ -51,6 +51,8 @@ const fakeBilling = page => page.evaluate(() => {
   VZ.billingLessonAction = async () => { window.__billing.action++; return {ok:true, message:''}; };
 });
 const billing = page => page.evaluate(() => window.__billing);
+/** The home card on its own: 오늘의 목표 asks once on a new day's first visit (another feature), so that sheet is closed. */
+const homeShot = async (page, name) => { if (!SHOTS) return; await page.evaluate(() => VZ.closeSheets()); await homeCard(page).scrollIntoViewIfNeeded(); await shot(page, name); };
 
 test('반복: 매주 on a new lesson → 레슨 완료 makes the next lesson once, a week later, without the finished lesson\'s results', async ({page}) => {
   await boot(page, base({lessons:[]}), {time:KST('2026-12-05', '21:30')});
@@ -95,7 +97,7 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   await page.clock.fastForward('20:00:00'); // 12-05 17:00
   await expect(card.locator('h2')).toHaveText('오늘 20:00 레슨 · 곡 2');
   await expect(card.locator('[data-ld-go]')).toHaveText(['지난 디렉션 보기', '악보 열기']);
-  await shot(page, 'home-card-before');
+  await homeShot(page, 'home-card-before');
   await noOldWords(page);
   await page.clock.fastForward('03:30:00'); // 20:30
   await expect(card).toHaveAttribute('data-state', 'during');
@@ -104,12 +106,12 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   const [a, b] = await card.locator('[data-ld-go]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
   expect(a).toEqual(b);
   expect(a[1]).toBeGreaterThanOrEqual(48);
-  await shot(page, 'home-card-during');
+  await homeShot(page, 'home-card-during');
   await page.clock.fastForward('01:00:00'); // 21:30
   await expect(card).toHaveAttribute('data-state', 'after');
   await expect(card.locator('h2')).toHaveText('레슨 정리하기 · 3개 중 1개 했어요'); // 디렉션 yes · 숙제 no · 레슨비 not yet
   await expect(card.locator('[data-ld-go]')).toHaveText(['레슨 정리']);
-  await shot(page, 'home-card-after');
+  await homeShot(page, 'home-card-after');
   await noOldWords(page);
   expect(await stored(page)).toBe(before);
   expect(await billing(page)).toEqual({sync:0, action:0});

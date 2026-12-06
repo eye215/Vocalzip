@@ -297,9 +297,10 @@ const HOME_CSS = `
 .ld-home p{margin:4px 0 0 18px;color:#6B6680;font-size:13px;font-weight:600}
 .ld-home-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .ld-home-btns.one{grid-template-columns:1fr}
-.ld-home-btn{min-height:48px;border-radius:14px;border:1px solid #E4DAF8;background:#FAF7FF;color:#5B1FC2;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
-.ld-home-btn.main{background:#7A32F5;border-color:#7A32F5;color:#fff}
-.ld-home[data-state=during] .ld-home-btn{min-height:56px;font-size:16px}
+/* :not(#_) lifts these over the home shadow root's own reset (#vocalzip-refined-preview button{background:none;border:0}). */
+.ld-home-btn:not(#_){min-height:48px;border-radius:14px;border:1px solid #E4DAF8;background:#FAF7FF;color:#5B1FC2;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.ld-home-btn.main:not(#_){background:#7A32F5;border-color:#7A32F5;color:#fff}
+.ld-home[data-state=during] .ld-home-btn:not(#_){min-height:56px;font-size:16px}
 .ld-home-btn:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
 .ld-home-steps{display:flex;gap:6px;margin:8px 0 0 18px;padding:0;list-style:none}
 .ld-home-steps li{font-size:12px;font-weight:700;color:#6B6680;padding:3px 8px;border-radius:99px;background:#F2F0F6}
