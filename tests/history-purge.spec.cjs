@@ -56,7 +56,7 @@ test('server function there: the confirm says the backup goes too, the local del
   expect(await rpcs(page, 'vzip_purge_history_entries')).toEqual([]);
   expect((await queue(page)).items.map(i => [i.kind, i.id])).toEqual([['journals', 'journal:2026-11-24']]);
   await page.clock.runFor(10000);
-  await expect.poll(() => rpcs(page, 'vzip_purge_history_entries')).toEqual([{p_kind:'journals', p_ids:['journal:2026-11-24'], p_after:0, p_limit:50}]);
+  await expect.poll(() => rpcs(page, 'vzip_purge_history_entries')).toEqual([{p_kind:'journals', p_ids:['journal:2026-11-24'], p_after:0, p_limit:10}]);
   await expect.poll(() => queue(page).then(q => [q.items.length, q.done.journals])).toEqual([0, ['journal:2026-11-24']]);
   // The condition too; the app record is not touched by any of this.
   await page.evaluate(() => { location.hash = '#/condition/2026-11-24?slot=day'; });

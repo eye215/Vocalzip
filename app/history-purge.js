@@ -51,11 +51,13 @@ function work() {
     const me = owner(), s = load();
     if (!M.pendingCount(s, me)) return null;
     const at = new Set(s.items.map(key));
-    const r = await M.run(s, {rpc:window.vzipCloudHistoryPurge, owner:me, isDeleted:stillDeleted()});
-    // A delete made while the server answered is in the stored queue: keep it beside this run's results.
-    const kept = new Set(s.items.map(key));
-    for (const it of load().items) if (!at.has(key(it)) && !kept.has(key(it))) s.items.push(it);
-    keep(s);
+    // Kept after every page (page size, where the pass is), so closing the app mid-way loses nothing. A delete made
+    // while the server answered is in the stored queue: it is kept beside this run's results.
+    const save = () => { const kept = new Set(s.items.map(key)); const copy = {...s, items:[...s.items]};
+      for (const it of load().items) if (!at.has(key(it)) && !kept.has(key(it))) copy.items.push(it);
+      keep(copy); };
+    const r = await M.run(s, {rpc:window.vzipCloudHistoryPurge, owner:me, isDeleted:stillDeleted(), onPage:save});
+    save();
     return r;
   })().catch(() => null).then(r => { running = null; plan(r); return r; });
   return running;
@@ -104,6 +106,7 @@ async function mount(main) {
     const rest = left ? ' ' + left + '개는 아직 서버에 반영되지 않아 나중에 다시 해요.' : '';
     const said = !r ? '지금은 서버에 연결하지 못했어요. 나중에 다시 해요.'
       : r.stopped === 'budget' ? '정리하는 중이에요. 남은 것은 잠시 뒤에 이어서 해요.'
+      : r.stopped === 'timeout' ? (r.cleaned ? r.cleaned + '개를 지웠어요. ' : '') + '백업 기록이 커서 조금씩 정리하고 있어요. 앱을 열 때마다 이어서 해요.'
       : r.cleaned ? r.cleaned + '개를 백업 기록에서 지웠어요.' + rest
       : r.stopped ? '지금은 서버에서 정리하지 못했어요. 나중에 다시 해요.'
       : left ? '아직 서버에 반영되지 않은 기록이에요. 동기화된 뒤 다시 해요.' : '백업 기록에 지울 것이 없었어요.';
