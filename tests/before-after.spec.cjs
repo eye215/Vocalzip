@@ -63,19 +63,19 @@ async function targets(locator, min = 44) {
 
 test('lesson screen: attach a clip as 전, change it to 후, detach — the recording stays in IndexedDB and in the list', async ({page}) => {
   await open(page, data(), '#/lesson/L4');
-  await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('지적에 붙이기');
+  await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('디렉션에 붙이기');
   const before = planner(await db(page));
   await recRow(page, 'rec-c').locator('[data-ba-rec-go]').click();
-  const s = sheet(page, '이 녹음은 어떤 지적이에요?');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s).toBeVisible();
   expect(planner(await db(page))).toBe(before); // opening the sheet writes nothing
   // This lesson's problem first, then its point not grouped yet, then + 새 지적 적기; nothing guessed for 전 / 후.
   await expect(s.locator('.ba-issue-text strong').first()).toHaveText('고음에서 턱이 들림');
   await expect(s.locator('.ba-issue')).toContainText(['고음에서 턱이 들림', '숨이 부족해 프레이즈 끝이 흔들림']);
-  await expect(s.locator('[data-ba-new]')).toContainText('+ 새 지적 적기');
+  await expect(s.locator('[data-ba-new]')).toContainText('+ 새 디렉션 적기');
   await expect(s.locator('[name=ba-role]:checked')).toHaveCount(0);
-  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 지적받기 전', '후 · 고친 뒤']);
-  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 지적의 전·후인지 표시만 붙여요.');
+  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤']);
+  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 전·후인지 표시만 붙여요.');
   await s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).click();
   await s.locator('[data-ba-go]').click();
   await expect(page.locator('.toast').last()).toContainText('전인지 후인지 골라 주세요');
@@ -102,7 +102,7 @@ test('lesson screen: attach a clip as 전, change it to 후, detach — the reco
   await s.locator('[data-ba-detach]').click();
   await expect(page.getByRole('dialog', {name:'표시 떼기'})).toContainText('표시만 떼요. 녹음은 그대로예요.');
   await page.getByRole('dialog', {name:'표시 떼기'}).getByRole('button', {name:'떼기'}).click();
-  await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('지적에 붙이기');
+  await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('디렉션에 붙이기');
   d = await db(page);
   expect(takes(d)).toHaveLength(0);
   expect(d.deleted.discoveries).toContain(t[0].id);
@@ -127,7 +127,7 @@ const newest = page => page.evaluate(async () => (await window.vzipReadMedia()).
 
 test('after a lesson recording: the sheet is offered once; 나중에 할게요 writes nothing; 붙이기 keeps the 저장했어요 card', async ({page}) => {
   await open(page, data(), '#/home');
-  const s = sheet(page, '이 녹음은 어떤 지적이에요?');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   const before = planner(await db(page));
   await recordAndSave(page, '/#/record?lesson=L4&song=s1');
   await expect(s).toBeVisible();
@@ -158,24 +158,24 @@ test('after a lesson recording: the sheet is offered once; 나중에 할게요 w
   await expect(page.locator('[data-ba-after]')).toHaveCount(0);
 });
 
-test('a lesson without problems: no sheet pops up, the card offers 지적에 붙이기 where a new one is written', async ({page}) => {
+test('a lesson without problems: no sheet pops up, the card offers 디렉션에 붙이기 where a new one is written', async ({page}) => {
   const d = data();
   d.lessons.push({id:'L6', date:'2026-12-05', startTime:'19:00', status:'done', songIds:['s1'], songId:'s1', created:at('2026-12-05')});
   await open(page, d, '#/home');
   await recordAndSave(page, '/#/record?lesson=L6&song=s1');
   await page.waitForTimeout(500);
-  const s = sheet(page, '이 녹음은 어떤 지적이에요?');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s).toHaveCount(0);
   await page.locator('[data-review] [data-ba-after]').click();
   await expect(s.locator('[data-ba-new]')).toBeVisible();
-  // + 새 지적 적기 reuses 지적 추가 → 문제로 묶기, then comes back with that problem chosen.
+  // + 새 디렉션 적기 reuses 디렉션 추가; with no similar 디렉션 before, it gets its one-point group silently (lesson-day
+  // work, owner 2026-12-06) and comes back with it chosen.
   await s.locator('.ba-seg-item.before').click();
   await s.locator('[data-ba-new]').click();
-  const add = sheet(page, '지적 추가');
+  const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('모음이 좁아져요');
   await page.locator('button[form=iss-point-form]').click();
-  const group = sheet(page, '문제로 묶기');
-  await group.locator('[data-iss-new]').click();
+  await expect(sheet(page, '같은 디렉션 묶기')).toHaveCount(0);
   await expect(s).toBeVisible();
   await expect(s.locator('label.ba-issue', {hasText:'모음이 좁아져요'}).locator('input')).toBeChecked();
   await expect(s.locator('[name=ba-role][value=before]')).toBeChecked();
@@ -190,7 +190,7 @@ test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 atta
   await open(page, data({withTakes:true}), '#/issue/' + encodeURIComponent('issue:I1'));
   const card = page.locator('[data-ba-takes]');
   const before = planner(await db(page));
-  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 지적받기 전', '11/28 레슨 · 고친 뒤']);
+  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 디렉션 받기 전', '11/28 레슨 · 고친 뒤']);
   await expect(card.locator('.ba-take-main small').first()).toContainText('레슨 중 녹음 · 0:10');
   await expect(card.locator('[data-ba-compare]')).toBeVisible();
   await card.locator('[data-ba-play]').first().click();
@@ -207,11 +207,11 @@ test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 atta
   expect(await pick.locator('[data-ba-pick-media]').evaluateAll(b => b.map(x => x.dataset.baPickMedia))).toEqual(['rec-p', 'rec-c', 'rec-a', 'rec-b']);
   await expect(pick.locator('[data-ba-pick-media="rec-b"]')).toContainText('전 붙음');
   await pick.locator('[data-ba-pick-media="rec-p"]').click();
-  const s = sheet(page, '이 녹음은 어떤 지적이에요?');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).locator('input')).toBeChecked();
   await s.locator('.ba-seg-item.after').click();
   await s.locator('[data-ba-go]').click();
-  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 지적받기 전', '11/28 레슨 · 고친 뒤', '12/3 연습 · 고친 뒤']);
+  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 디렉션 받기 전', '11/28 레슨 · 고친 뒤', '12/3 연습 · 고친 뒤']);
   // 이 구간 녹음: the recorder for this problem's song; on save the sheet has the problem and 후 chosen: one tap.
   await expect(card.locator('[data-ba-record]')).toHaveAttribute('href', '#/record?song=s1&issue=' + encodeURIComponent('issue:I1'));
   await recordAndSave(page, '/#/record?song=s1&issue=' + encodeURIComponent('issue:I1'));
@@ -302,7 +302,7 @@ test('deleting a problem drops its takes (said in the question), never a recordi
   await to(page, '#/issue/' + encodeURIComponent('issue:I1'));
   await page.locator('[data-iss-edit-issue]').click();
   await page.locator('[data-iss-del-issue]').click();
-  const ask = page.getByRole('dialog', {name:'문제 삭제'});
+  const ask = page.getByRole('dialog', {name:'디렉션 기록 삭제'});
   await expect(ask).toContainText('전·후 표시 3개도 떼요. 녹음·레슨·곡은 그대로예요.');
   await ask.getByRole('button', {name:'삭제'}).click();
   await expect(page).toHaveURL(/#\/issues$/);
@@ -320,7 +320,7 @@ for (const width of [320, 390]) test('no overflow and 44px targets at ' + width 
   await noOverflow(page);
   await targets(page.locator('[data-recs] .ba-tag, [data-recs] .ba-rec-go, [data-ba-compare-chip]'));
   await recRow(page, 'rec-c').locator('[data-ba-rec-go]').click();
-  const s = sheet(page, '이 녹음은 어떤 지적이에요?');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s).toBeVisible();
   await noOverflow(page);
   await targets(s.locator('.ba-issue, .ba-seg-item span, [data-ba-go], [data-ba-later], [data-ba-listen]'));

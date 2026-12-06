@@ -137,7 +137,7 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
         const row = save(d => { const r = IM.addPoint(d, {text:form.text.value, lessonId:l?.id || '', songId, severity:sev, tag, measures:from ? {from, to} : null}, {now, uid}); link(d, r.id); return r; }, same ? PW.of('을/를') + ' 추가하고 같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 추가했어요.', {silent});
         if (!row) return;
         close();
-        if (same) { onDone?.(IM.resolve(VZ.db, same)); return; }
+        if (same) { askRelapse(same, row.id, {silent}).then(() => onDone?.(IM.resolve(VZ.db, same))); return; }
         afterAdd(row.id, {lesson:l, onDone, silent});
       };
     }});
@@ -170,14 +170,15 @@ function sameSheet(pointId, {choices = null, onDone, onNo, silent = false} = {})
   const sub = c => [c.last ? md(c.last) : '', c.why === 'measures' ? '같은 마디' : c.why === 'ai' ? 'AI 추천' : '', c.kind === 'issue' && c.title !== c.text ? '‘' + c.title + '’' : '', c.kind === 'issue' && c.count > 1 ? heard(c.count) : '', c.reason || ''].filter(Boolean).join(' · ');
   VZ.sheet({title:'지난번이랑 같은 ' + PW.of('이에요/예요') + '?', confirmClose:false,
     body:'<p class="iss-quote" data-iss-quote>“' + esc(p.text) + '”' + (pointMeta(p) ? '<small class="muted"> ' + esc(pointMeta(p)) + '</small>' : '') + '</p><div class="iss-same" data-iss-same>' +
-      list.map((c, i) => '<div class="iss-same-row" data-iss-same-row="' + i + '"><span class="iss-same-text"><strong>“' + esc(c.text || c.title) + '”</strong><small class="muted">' + esc(sub(c)) + '</small></span><button type="button" class="btn sm" data-iss-same-yes="' + i + '">같아요</button></div>').join('') +
+      list.map((c, i) => '<div class="iss-same-row" data-iss-same-row="' + i + '" data-iss-same-id="' + esc(c.kind === 'issue' ? c.issueId : c.pointId) + '"><span class="iss-same-text"><strong>“' + esc(c.text || c.title) + '”</strong><small class="muted">' + esc(sub(c)) + '</small></span><button type="button" class="btn sm" data-iss-same-yes="' + i + '">같아요</button></div>').join('') +
       '</div><p class="small muted">추천이에요. 같아요를 누른 것만 같은 ' + PW.of('으로/로') + ' 묶여요.</p>',
     foot:'<button type="button" class="btn ghost block" data-iss-same-no>아니에요</button>',
     onMount:(el, close) => {
       el.querySelectorAll('[data-iss-same-yes]').forEach(b => b.onclick = () => {
         const c = list[Number(b.dataset.issSameYes)], id = save(d => IM.confirmSame(d, pointId, c, {now:Date.now(), uid:VZ.uid()}), '같은 ' + PW.of('으로/로') + ' 묶었어요.', {silent});
         if (!id) return;
-        close(); onDone?.(id);
+        // 재발일까요? (the one status the app proposes) when the group it joined was settled; then the caller goes on.
+        close(); askRelapse(id, pointId, {silent}).then(() => onDone?.(IM.resolve(VZ.db, id)));
       });
       (el.parentNode.querySelector('[data-iss-same-no]') || el.querySelector('[data-iss-same-no]')).onclick = () => {
         close(); onNo?.();
@@ -570,5 +571,5 @@ const listLink = () => IM.tops(VZ.db).length || IM.unlinked(VZ.db).length ? '<a 
 /** The lesson delete sheet (D8): the lesson's points stay. */
 const deleteNote = lessonId => { const n = IM.lessonPoints(VZ.db, lessonId).length; return n ? '<p class="muted" data-iss-delete-note>이 레슨의 ' + N + ' ' + n + '건은 지우지 않고 남겨요. ' + N + ' 기록에서는 ‘' + VZ.MISSING.lesson + '’으로 보여요.</p>' : ''; };
 
-VZ.lessonIssues = {lessonSection, pointSheet, sameSheet, groupSheet, statusSheet, solutionSheet, trialSheet, prepPanel, homeRows, songCard, growthCard, listLink, deleteNote, mediaChip, save};
+VZ.lessonIssues = {lessonSection, pointSheet, sameSheet, askRelapse, groupSheet, statusSheet, solutionSheet, trialSheet, prepPanel, homeRows, songCard, growthCard, listLink, deleteNote, mediaChip, save};
 })();

@@ -272,8 +272,8 @@ const HOME_CSS = `
 .ld-home[data-state=during]{border-color:#7A32F5;box-shadow:0 6px 22px rgba(122,50,245,.16)}
 .ld-home-head{display:flex;align-items:center;gap:8px;margin:0}
 .ld-home-dot{width:10px;height:10px;border-radius:50%;background:#C9BCEB;flex:none}
-.ld-home[data-state=during] .ld-home-dot{background:#E5484D;box-shadow:0 0 0 4px #FDE8E8}
-.ld-home[data-state=after] .ld-home-dot{background:#F5A524}
+.ld-home[data-state=during] .ld-home-dot{background:#7A32F5;box-shadow:0 0 0 4px #EFE7FE}
+.ld-home[data-state=after] .ld-home-dot{background:#B48CF8}
 .ld-home h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.02em}
 .ld-home p{margin:4px 0 0 18px;color:#6B6680;font-size:13px;font-weight:600}
 .ld-home-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -283,8 +283,8 @@ const HOME_CSS = `
 .ld-home[data-state=during] .ld-home-btn{min-height:56px;font-size:16px}
 .ld-home-btn:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
 .ld-home-steps{display:flex;gap:6px;margin:8px 0 0 18px;padding:0;list-style:none}
-.ld-home-steps li{font-size:12px;font-weight:700;color:#8A8599;padding:3px 8px;border-radius:99px;background:#F3EFFA}
-.ld-home-steps li[data-done]{background:#E9F7EF;color:#1E7A46}
+.ld-home-steps li{font-size:12px;font-weight:700;color:#6B6680;padding:3px 8px;border-radius:99px;background:#F2F0F6}
+.ld-home-steps li[data-done]{background:var(--vz-color-success-soft,#E3F4EC);color:var(--vz-color-success,#23855C)}
 `;
 const timeOf = l => l.startTime || '';
 function cardHtml(c, done) {
@@ -504,7 +504,11 @@ function aiSheet(lessonId) {
     host.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       const rows = list(), i = Number(b.dataset.ldAiYes ?? b.dataset.ldAiNo), x = rows[i]; if (!x) return;
-      if (b.dataset.ldAiYes != null && !save(d => IM.confirmSame(d, x.newPointId, {kind:'issue', issueId:x.groupId}, {now:Date.now(), uid:VZ.uid()}), '같은 ' + PW.of('으로/로') + ' 묶었어요.', {silent:true})) return;
+      if (b.dataset.ldAiYes != null) {
+        const id = save(d => IM.confirmSame(d, x.newPointId, {kind:'issue', issueId:x.groupId}, {now:Date.now(), uid:VZ.uid()}), '같은 ' + PW.of('으로/로') + ' 묶었어요.', {silent:true});
+        if (!id) return;
+        L()?.askRelapse?.(id, x.newPointId, {silent:true}); // 재발일까요? when that group was settled
+      }
       rows.splice(i, 1); paint();
     });
     paint();
