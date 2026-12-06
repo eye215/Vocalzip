@@ -272,6 +272,7 @@ test('homework 따라 하기 (a set of one step): saving it counts one practice 
  // The open homework is today's goal g1: a 필수 미션 box on home; its 따라 하기 is on the homework page.
  await done(mission(page,'호흡을 길게 유지하기'),false);
  await page.evaluate(()=>{location.hash='#/homework';});await expect(page).toHaveURL(/#\/homework$/);
+ await page.locator('[data-lt-seg="doing"]').click(); // #/homework is the 디렉션 list on 이번 주 since 2026-12-06
  await page.getByRole('link',{name:'호흡을 길게 유지하기 따라 하기',exact:true}).click();
  await expect(page).toHaveURL(/#\/practice-set$/);
  await expect(page.locator('[data-pset-run] [data-run-count-all]')).toHaveText('1 / 1');
@@ -317,6 +318,7 @@ test('다음 연습 (the homework due soonest first) is one tap from + 미션; h
 test('active homework card directly opens 따라 하기 in 오늘의 연습',async({page})=>{
  await boot(page);
  await page.goto('/#/homework');
+ await page.locator('[data-lt-seg="doing"]').click(); // #/homework is the 디렉션 list on 이번 주 since 2026-12-06
  await page.getByRole('link',{name:'호흡을 길게 유지하기 따라 하기',exact:true}).click();
  await expect(page).toHaveURL(/#\/practice-set$/);
  await expect(page.locator('[data-pset-run] [data-run-say]')).toHaveText('호흡을 길게 유지하기');
