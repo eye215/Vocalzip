@@ -1,7 +1,7 @@
 /* 레슨 지적 누적 추적 (docs/planner/00-설계결정.md §2.2, §4.1; 04 FR-L-01~07, FR-I-01~11): pure helpers, also loaded by
  * the Node tests (tests/issue-model.test.cjs). The screens are app/issues.js (VZ.lessonIssues).
  *
- * THE ONE PLACE that reads and writes the planner lists `issues` and `discoveries` (kind 'trial'): every screen goes
+ * THE ONE PLACE that reads and writes the planner lists `issues` and `discoveries` (kinds 'trial', 'take'): every screen goes
  * through VzipIssueModel, so the T1-08 guard in tests/data-merge.test.cjs allows only this file.
  *
  * Structure: 발생 → 문제 → 해결책 → 시도.
@@ -16,6 +16,12 @@
  *   시도   discoveries {kind:'trial', id:'trial:<target>:<at base36><rand4>', target, date, at,
  *            result:'works'|'partial'|'not-yet'|'no', songId?, mediaId?, note? ≤200, created} — added; only its
  *            result / note may be changed later. target = a solution id (or, later, a 발성 감각 id: same rate function).
+ *   전·후  discoveries {kind:'take', id:'take:<issueId>:<at base36><rand4>', issueId, mediaId, role:'before'|'after', date,
+ *            created, lessonId?, verdict?:'better'|'same'|'notyet', updatedAt} — "this recording is the 전 / 후 of this
+ *            problem" (owner, 2026-12-06: "레슨받고 특정구간(지적?)에 녹음한거 저장할 수 잇엇으면 before after"). A label
+ *            only: the recording itself is never touched, moved or deleted here. date = the RECORDING's own day (never
+ *            the day it was attached). One live row per (issueId, mediaId): attaching the same pair again changes its
+ *            role. A recording may be attached to several problems. Deleting a take or its problem drops the row only.
  * Homework is linked on the homework side only: assignments.pointId (the point is never touched for it).
  * Counts, dates, rates, "최근 n번 레슨에서 언급 없음" are computed when read: no copy of them is stored anywhere.
  *
@@ -28,7 +34,7 @@
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipIssueModel = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
 'use strict';
 const ISSUES = 'issues', TRIALS = 'discoveries', POINTS = 'scoreAnnotations';
-const POINT = 'score-point', ISSUE = 'issue', SOLUTION = 'solution', STATUS = 'status', TRIAL = 'trial';
+const POINT = 'score-point', ISSUE = 'issue', SOLUTION = 'solution', STATUS = 'status', TRIAL = 'trial', TAKE = 'take';
 /** Route names (app/issues.js registers them with these). */
 const ROUTES = Object.freeze({list:ISSUES, detail:'issue', prep:'lesson-prep'});
 const TITLE_MAX = 80, TEXT_MAX = 500, NOTE_MAX = 200, POINT_MAX = 80, MIN_TRIALS = 3, SUGGEST_MIN = .6, SUGGEST_MAX = 3, MERGE_DEPTH = 10, RECENT_LESSONS = 4, FOCUS_MAX = 3;
@@ -47,7 +53,11 @@ const SOURCES = Object.freeze([['teacher', '선생님'], ['self', '내가 찾은
 const SKILLS = Object.freeze([['pitch-stability', '음정 안정'], ['breath-support', '호흡 지지'], ['passaggio', '파사지오'], ['low-range', '저음'], ['vibrato', '비브라토']]);
 const TAG_SKILL = Object.freeze({pitch:'pitch-stability', breath:'breath-support', path:'passaggio'});
 const TAGS = Object.freeze([['path', '소리 길'], ['pitch', '음정'], ['breath', '호흡'], ['power', '소리 크기·힘'], ['expression', '표현']]);
-const STATUS_KEYS = STATUSES.map(s => s[0]), RESULT_KEYS = RESULTS.map(r => r[0]);
+/** 전·후 녹음: [key, short label, the words on the 전 / 후 choice]. */
+const ROLES = Object.freeze([['before', '전', '지적받기 전'], ['after', '후', '고친 뒤']]);
+/** 내 귀로는? on a 후 take: [key, words, the trial result it records when a solution is chosen]. */
+const VERDICTS = Object.freeze([['better', '좋아졌어요', 'works'], ['same', '비슷해요', 'partial'], ['notyet', '아직이에요', 'not-yet']]);
+const STATUS_KEYS = STATUSES.map(s => s[0]), RESULT_KEYS = RESULTS.map(r => r[0]), ROLE_KEYS = ROLES.map(r => r[0]), VERDICT_KEYS = VERDICTS.map(v => v[0]);
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const validId = s => typeof s === 'string' && s.length > 0 && s.length <= 300;
@@ -77,6 +87,7 @@ const issueRows = data => live(data, ISSUES).filter(r => r.kind === ISSUE && Str
 const solutionRows = data => live(data, ISSUES).filter(r => r.kind === SOLUTION && String(r.id).startsWith('sol:') && validId(r.issueId));
 const statusRows = data => live(data, ISSUES).filter(r => r.kind === STATUS && String(r.id).startsWith('ist:') && validId(r.issueId) && STATUS_KEYS.includes(r.status));
 const trialRows = data => live(data, TRIALS).filter(r => r.kind === TRIAL && String(r.id).startsWith('trial:') && validId(r.target) && RESULT_KEYS.includes(r.result));
+const takeRows = data => live(data, TRIALS).filter(r => r.kind === TAKE && String(r.id).startsWith('take:') && validId(r.issueId) && validId(r.mediaId) && ROLE_KEYS.includes(r.role));
 const issue = (data, id) => issueRows(data).find(r => r.id === id) || null;
 const solution = (data, id) => solutionRows(data).find(r => r.id === id) || null;
 const point = (data, id) => occurrences(data).find(r => r.id === id) || null;
@@ -281,7 +292,49 @@ const homeworkOf = (data, pointIds) => { const ids = new Set(pointIds); return l
 function deletePlan(data, id) {
   const sols = solutionRows(data).filter(s => s.issueId === id).map(s => s.id);
   return {points:occurrences(data).filter(p => p.issueId === id).map(p => p.id), solutions:sols, statuses:statusRows(data).filter(r => r.issueId === id).map(r => r.id),
-    trials:trialRows(data).filter(t => sols.includes(t.target)).map(t => t.id), unmerge:issueRows(data).filter(r => r.mergedInto === id).map(r => r.id)};
+    trials:trialRows(data).filter(t => sols.includes(t.target)).map(t => t.id), unmerge:issueRows(data).filter(r => r.mergedInto === id).map(r => r.id),
+    takes:takeRows(data).filter(t => t.issueId === id).map(t => t.id)};
+}
+
+// ---------- 전·후 녹음 (takes) — read ----------
+const byDay = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || num(a.created) - num(b.created) || (a.id < b.id ? -1 : 1);
+const take = (data, id) => takeRows(data).find(t => t.id === id) || null;
+/** The takes a problem shows: its own and those of problems merged into it (marked `from`, as solutions are), one per
+ * recording (its own row wins over a merged one's). The 전 takes first, then the 후 takes; each by the recording's
+ * day, then when it was attached. A take whose problem no longer exists is not shown. */
+function takesOf(data, id) {
+  const ids = members(data, id), seen = new Map();
+  for (const t of takeRows(data).filter(t => ids.includes(t.issueId)).sort(byDay)) {
+    const had = seen.get(t.mediaId);
+    if (!had || (had.issueId !== id && t.issueId === id)) seen.set(t.mediaId, t);
+  }
+  const rows = [...seen.values()].map(t => ({...t, from:t.issueId === id ? '' : t.issueId}));
+  return [...rows.filter(t => t.role === 'before').sort(byDay), ...rows.filter(t => t.role === 'after').sort(byDay)];
+}
+/** Where one recording is attached: [{...take, top}] (top = the problem it shows under), by day. */
+const takesOfMedia = (data, mediaId) => { const ok = new Set(issueRows(data).map(r => r.id)); return takeRows(data).filter(t => t.mediaId === mediaId && ok.has(t.issueId)).sort(byDay).map(t => ({...t, top:resolve(data, t.issueId)})); };
+/** {before, after} of a problem's takes (merged ones included). */
+const takeCounts = (data, id) => { const t = takesOf(data, id); return {before:t.filter(x => x.role === 'before').length, after:t.filter(x => x.role === 'after').length}; };
+const roleName = k => ROLES.find(r => r[0] === k)?.[1] || '';
+const verdictName = k => VERDICTS.find(v => v[0] === k)?.[1] || '';
+/** 녹음으로 잰 참고값 for a 전 and a 후 take, from their SAVED analysis only (nothing is analysed here, nothing sent).
+ * a, b: the recordings' saved `analysis`. S: VzipSegmentAB. ok: (analysis) => trustworthy (VZ.analysisReliable).
+ * Notes kept on both → S.compare over the whole takes. Otherwise both saved whole-recording 음정 평균 오차 values
+ * (note-based, the same measure) when both are trustworthy and made the same way. Else {status:'none', reason}. */
+function takeReference(a, b, {S = null, ok = () => true} = {}) {
+  const say = reason => ({status:'none', reason});
+  if (!a || !b) return say(!a && !b ? '두 녹음 모두 아직 분석하지 않았어요.' : (!a ? '전' : '후') + ' 녹음을 아직 분석하지 않았어요.');
+  const out = (x, y, source) => { const delta = Math.round((y - x) * 10) / 10; return {status:'ok', before:x, after:y, delta, trend:Math.abs(delta) < 3 ? 'similar' : delta < 0 ? 'lower' : 'higher', source}; };
+  if (S && Array.isArray(a.notes) && Array.isArray(b.notes)) {
+    const end = r => Number(r.seconds) > 0 ? Number(r.seconds) + 1 : 1e6, r = S.compare(a, b, 0, end(a), 0, end(b));
+    if (r.status === 'ok') return out(r.a.meanAbsCents, r.b.meanAbsCents, 'notes');
+    return say('길게 낸 음이 부족해서 재지 못했어요.');
+  }
+  const ia = a.metrics?.intonation, ib = b.metrics?.intonation;
+  if (!Number.isFinite(Number(ia?.meanAbsCents)) || !Number.isFinite(Number(ib?.meanAbsCents)) || !(ia.notes >= 2) || !(ib.notes >= 2)) return say('길게 낸 음이 부족해서 재지 못했어요.');
+  if (!ok(a) || !ok(b)) return say('반주가 크거나 노래한 시간이 짧아 믿을 수 있는 값이 아니에요.');
+  if (Number(a.v || 1) !== Number(b.v || 1)) return say('두 녹음을 다른 방식으로 분석해서 견주지 않아요.');
+  return out(Number(ia.meanAbsCents), Number(ib.meanAbsCents), 'saved');
 }
 
 // ---------- writers (inside VZ.change) ----------
@@ -414,7 +467,7 @@ function removeIssue(d, id) {
   const plan = deletePlan(d, id);
   for (const pid of plan.points) unlink(d, pid);
   for (const mid of plan.unmerge) unmerge(d, mid);
-  drop(d, TRIALS, plan.trials); drop(d, ISSUES, [...plan.solutions, ...plan.statuses, id]);
+  drop(d, TRIALS, [...plan.trials, ...plan.takes]); drop(d, ISSUES, [...plan.solutions, ...plan.statuses, id]);
   return plan;
 }
 /** Deleting one point (its own sheet asks first). Homework made from it keeps its pointId; screens read it as gone. */
@@ -436,7 +489,54 @@ function clearFocus(d, planId, issueId) {
   if (row && Array.isArray(row.issueTargets)) row.issueTargets = row.issueTargets.filter(t => t && t.issueId !== issueId);
 }
 
-return {ISSUES, TRIALS, ROUTES, TITLE_MAX, TEXT_MAX, NOTE_MAX, POINT_MAX, MIN_TRIALS, SUGGEST_MIN, STATUSES, RESULTS, SOURCES, SKILLS, TAG_SKILL, TAGS,
+// ---------- 전·후 녹음 (takes) — write ----------
+/** The id of a new take: the problem, the time in base 36 and 4 random letters (two devices never make the same). */
+const takeId = (issueId, at, rand = Math.random) => 'take:' + issueId + ':' + Number(at).toString(36) + Array.from({length:4}, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36) % 36]).join('');
+const roleIn = r => ROLE_KEYS.includes(r) ? r : fail('전인지 후인지 골라 주세요.');
+const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS, id) : fail('전·후 표시를 찾을 수 없어요.'); };
+/** "This recording is the 전 / 후 of this problem". date: the recording's own day. The same (issueId, mediaId) again
+ * changes the role of the row that is there (no second row). Nothing about the recording is written. */
+function attachTake(d, {issueId, mediaId, role, date, lessonId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
+  if (!issue(d, issueId)) fail('지적을 찾을 수 없어요.');
+  if (!validId(mediaId)) fail('녹음을 찾을 수 없어요.');
+  roleIn(role);
+  const same = takeRows(d).find(t => t.issueId === issueId && t.mediaId === mediaId);
+  if (same) return setTakeRole(d, same.id, role, {now});
+  if (!isDay(date)) fail('녹음 날짜를 확인해 주세요.');
+  let id = takeId(issueId, now, rand); while (findIn(d, TRIALS, id) || gone(d, TRIALS).has(id)) id = takeId(issueId, now, rand);
+  const row = {id, kind:TAKE, issueId, mediaId, role, date, created:now, updatedAt:now};
+  if (lessonId) { if (!validId(lessonId)) fail('레슨을 확인해 주세요.'); row.lessonId = lessonId; }
+  ensure(d, TRIALS).push(row); return row;
+}
+/** Only the role changes (every other field stays). */
+function setTakeRole(d, id, role, {now = Date.now()} = {}) {
+  roleIn(role); const t = liveTake(d, id);
+  if (t.role !== role) { t.role = role; t.updatedAt = now; }
+  return t;
+}
+/** Takes the label off: the take row goes (a tombstone), the recording stays exactly as it is. */
+function detachTake(d, id) { liveTake(d, id); drop(d, TRIALS, [id]); }
+/** 내 귀로는? on a take: better / same / notyet; '' or null takes it away. The problem's status is never touched. */
+function setVerdict(d, id, verdict, {now = Date.now()} = {}) {
+  const t = liveTake(d, id);
+  if (verdict === '' || verdict == null) delete t.verdict;
+  else if (VERDICT_KEYS.includes(verdict)) t.verdict = verdict;
+  else fail('들어 본 느낌을 골라 주세요.');
+  t.updatedAt = now; return t;
+}
+/** The trial a verdict records for a solution that was tried (better → works, same → partial, notyet → not-yet), with
+ * the take's recording and day. One trial per (solution, recording): choosing again changes its result. */
+function trialFromVerdict(d, {takeId:id, solutionId, songId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
+  const t = take(d, id); if (!t) fail('전·후 표시를 찾을 수 없어요.');
+  const result = VERDICTS.find(v => v[0] === t.verdict)?.[2]; if (!result) fail('들어 본 느낌을 먼저 골라 주세요.');
+  if (!solution(d, solutionId)) fail('해결책을 찾을 수 없어요.');
+  const had = trialRows(d).find(x => x.target === solutionId && x.mediaId === t.mediaId);
+  if (had) return editTrial(d, had.id, {result});
+  return addTrial(d, {target:solutionId, result, date:t.date, mediaId:t.mediaId, songId}, {now, rand});
+}
+
+return {ISSUES, TRIALS, ROUTES, TITLE_MAX, TEXT_MAX, NOTE_MAX, POINT_MAX, MIN_TRIALS, SUGGEST_MIN, STATUSES, RESULTS, SOURCES, SKILLS, TAG_SKILL, TAGS, ROLES, VERDICTS,
+  takeRows, take, takesOf, takesOfMedia, takeCounts, roleName, verdictName, takeReference, takeId, attachTake, setTakeRole, detachTake, setVerdict, trialFromVerdict,
   isOccurrence, occurrences, issueRows, solutionRows, statusRows, trialRows, issue, solution, point, resolve, members, tops, occDate, lessonGone, pointsOf, pastLessons,
   stats, silentLessons, current, statusName, proposals, trialsOf, reproduction, resultName, rateText, solutionsOf, norm, likeness, suggest, focus, openOrder, prep, prepText,
   counts, summary, ofSong, home, lessonPoints, unlinked, homeworkOf, deletePlan,
