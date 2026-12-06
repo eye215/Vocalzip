@@ -506,6 +506,8 @@ function seeded(seed){let x=(seed*2654435761)>>>0||1;return ()=>{x^=x<<13;x>>>=0
 /** The target notes (MIDI) of a hold exercise on a date. */
 function notesFor(e,c,date){
   if(!e||!['hold','vibrato'].includes(e.mode)||!c)return [];
+  // 곡 맞춤 (app/song-fit-model.js apply): the song's own notes, already placed in the comfortable range.
+  if(Array.isArray(e.fixed)&&e.fixed.length)return e.fixed.filter(Number.isInteger).slice(0,8);
   if(Array.isArray(e.tops))return e.tops.map(t=>Math.max(c.low,c.high+t));
   if(Array.isArray(e.offsets)){const base=Math.min(baseNote(c),c.high-Math.max(...e.offsets));return [...e.offsets.map(o=>Math.max(c.low,base)+o),...(Number.isInteger(e.highNote)?[Math.max(c.low,c.high+e.highNote)]:[])];}
   const low=c.low+1,high=Math.max(low+3,c.high-2),rand=seeded(dayNumber(date)+e.id.length),out=[];
@@ -618,9 +620,21 @@ function itemOf(st,minutes){
     title:st.title,state:st.skipped?'skipped':st.done?'done':'left',seconds:Math.round(Number(st.elapsed)||0),minutes,
     ...(r.mode?{mode:r.mode}:{}),...(r.timer?{timer:true}:{}),...(r.parts!=null?{parts:r.parts}:{}),...(r.holdSeconds!=null?{holdSeconds:r.holdSeconds}:{}),
     ...(r.accuracy!=null?{accuracy:r.accuracy}:{}),...(Array.isArray(r.notes)?{notes:r.notes}:{}),...(r.rounds!=null?{rounds:r.rounds}:{}),
-    ...(r.longestOut!=null?{longestOut:r.longestOut}:{}),...(measuresOf(r).length?{measures:measuresOf(r)}:{}),...(st.mic?{mic:true}:{}),...(st.apply?{apply:true}:{}),
-    ...(st.roomTask&&APPLY_TASKS[st.roomTask]?{roomTask:st.roomTask}:{}),...coachFields(st)};
+    ...(r.longestOut!=null?{longestOut:r.longestOut}:{}),...(measuresOf(r).length?{measures:songTagged(st,measuresOf(r))}:{}),...(st.mic?{mic:true}:{}),...(st.apply?{apply:true}:{}),
+    ...(st.roomTask&&APPLY_TASKS[st.roomTask]?{roomTask:st.roomTask}:{}),...coachFields(st),...fitFields(st)};
 }
+/* 곡 맞춤 오늘의 연습 (app/song-fit-model.js): a step made from a song's score carries `fit` ({kind, tag, why, …}).
+ * When the song changed what the exercise asks (tag 'song': 사이렌 폭 · 지속음 음 · 스케일 · 리듬 마디), its measures are
+ * kept with basis:'song' — shown on the result, never counted for 기본기 단계 (app/levels-model.js cleanMeasure). An
+ * exercise the song did not change (“스~” 길게 …) keeps plain measures. The item keeps {kind, tag, why} only. */
+const songTagged=(st,ms)=>st?.fit&&st.fit.tag==='song'?ms.map(m=>({...m,basis:'song'})):ms;
+function fitFields(st){
+  const f=st?.fit;if(!f||typeof f!=='object'||typeof f.kind!=='string')return {};
+  return {fit:{kind:f.kind.slice(0,20),...(f.tag==='song'?{tag:'song'}:{}),...(typeof f.why==='string'&&f.why?{why:f.why.slice(0,160)}:{})}};
+}
+/** The basis a set was made for (곡 맞춤): {mode, songId} for a song basis, null for 기초 (old rows have none). */
+const BASIS_MODES=['lesson','performance','pick'];
+const basisOf=s=>{const b=s?.basis;return b&&typeof b==='object'&&BASIS_MODES.includes(b.mode)&&typeof b.songId==='string'&&b.songId?{mode:b.mode,songId:b.songId.slice(0,200)}:null;};
 /* ---------- AI 청취 코멘트 (2026-11-26) ----------
  * The one optional field a run-row item may carry: aiCoach (the comment text, as the 노래 연습실 kept it, at most
  * COACH_MAX characters) with aiCoachAt (when it came). Only the 녹음 step asks for it (app/practice-set.js, after a
@@ -704,7 +718,7 @@ function save(db,s,rows,{now=Date.now(),category=null}={}){
     memo:'[오늘의 연습] '+items.length+'개 중 '+did+'개',mediaIds:media,completed:homework,assignmentReps:Object.fromEntries(homework.map(h=>[h,1])),
     assignmentNotes:old?.assignmentNotes||{},practiceSetId:s.id,
     dailySet:{v:1,minutes:whole,items,...(Object.keys(takes).length?{recording:{songId:take?.songId||'',phrase:take?.phrase||'',beforeId:takes.before||'',afterId:takes.after||''}}:{})},
-    created:old?.created||now};
+    ...(basisOf(s)?{basis:basisOf(s)}:{}),created:old?.created||now};
   if(at<0)db.practices.push(row);else db.practices[at]=row;
   return {minutes:whole,goals:part.goals+checked,rows:part.rows+1,runId:id};
 }
@@ -715,5 +729,5 @@ return {GROUPS,SONG,VOICE,voiceDone,CATALOG,APPLY_TASKS,ROTATION,PERFORMANCE_DAY
   prefs,cleanPrefs,offWith,storedOff,setExercise,setGroup,savePrefs,resetPrefs,rotation,pick,dayNumber,
   ownKey,nextItems,focusOf,ownSteps,build,leadKey,songPart,songWhy,setApplySong,isOwn,totalMinutes,modeOf,isGuideRun,labelOf,shortTitle,timeline,progress,finishItem,stop,
   word,holdStart,holdTick,holdResult,comfort,baseNote,notesFor,noteTags,syllableOf,adapt,breathOuts,sirenNotes,noteName,
-  rowId,measuresOf,summary,save,runsOn,COACH_MAX,setCoach,coachNotes};
+  rowId,measuresOf,summary,save,runsOn,COACH_MAX,setCoach,coachNotes,basisOf};
 });

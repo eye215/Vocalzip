@@ -164,9 +164,10 @@ const rhythmPlan=(step=0)=>step>=3?[{level:2,bpm:RHYTHM.fast},{level:3,bpm:RHYTH
  * tas:[t…] (the “타” played to listen to), expect:[t…] (where the person says “타”), bars:[{kind:'count'|'listen'|'say',
  * from, to, pair}], end}.
  */
-function roundTimeline({level=1,bpm=RHYTHM.bpm}={}){
+function roundTimeline({level=1,bpm=RHYTHM.bpm,patterns=null}={}){
   const beat=60/bpm,bar=4*beat,start=RHYTHM.lead,clicks=[],tas=[],expect=[],bars=[],countIn=[];
-  const pats=PATTERNS[level]||PATTERNS[1];
+  // patterns (곡 맞춤 리듬, app/song-fit-model.js): the onsets of the song's measures, one per pair, instead of PATTERNS.
+  const own=list(patterns).filter(p=>Array.isArray(p)&&p.length),pats=own.length?own:PATTERNS[level]||PATTERNS[1];
   for(let b=0;b<4;b++){const t=start+b*beat;countIn.push(t);clicks.push({t,accent:b===0,soft:false});}
   bars.push({kind:'count',from:start,to:start+bar,pair:-1});
   for(let k=0;k<RHYTHM.pairs;k++){
@@ -175,7 +176,7 @@ function roundTimeline({level=1,bpm=RHYTHM.bpm}={}){
     for(let b=0;b<4;b++){clicks.push({t:listen+b*beat,accent:b===0,soft:false});clicks.push({t:say+b*beat,accent:b===0,soft:true});}
     for(const x of p){tas.push(listen+x*beat);expect.push(say+x*beat);}
   }
-  return {level,bpm,beat,bar,floorTo:Math.min(.5,start),countIn,clicks,tas,expect,bars,end:start+(1+2*RHYTHM.pairs)*bar};
+  return {level,bpm,beat,bar,floorTo:Math.min(.5,start),countIn,clicks,tas,expect,bars,end:start+(1+2*RHYTHM.pairs)*bar,...(own.length?{patterns:pats}:{})};
 }
 /** The middle level (dB) of the frames before `to` (s): the floor of a round. */
 const floorOf=(frames,to)=>{const q=list(frames).filter(f=>f.t<=to).map(f=>f.rms);return q.length?db(median(q)):-90;};
