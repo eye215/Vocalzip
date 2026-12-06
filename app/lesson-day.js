@@ -1,0 +1,523 @@
+/* 레슨 날 흐름 (owner 2026-12-06: "ㅇ 그렇게 해", "근데 레슨 중에 정리해", "ㅇ 둘다 해"). VZ.lessonDay.
+ *   오늘 home            the 홈 레슨 카드, only around a scheduled lesson (app/lesson-day-model.js card()):
+ *                        전  "오늘 20:00 레슨 · 곡 2" · [지난 지적 보기] (#/lesson-prep/<id>) [악보 열기]
+ *                        중  [악보 열기] [레슨 정리], the same size
+ *                        후  "레슨 정리하기 · 3개 중 n개 했어요" (a reminder while the lesson is still 예정, up to 2 days)
+ *   #/lesson-wrap/<id>   레슨 정리, usable during the lesson (iPad, one hand): + 지적 first (text, measures optional),
+ *                        this lesson's 지적 in measure order with ● 녹음 and a quiet "같은 지적?" mark, 악보에 적은 지적
+ *                        offered (one tap each), 필기를 지적으로 · AI로 같은 지적 찾기, 숙제 (pick 지적 → 숙제 sheet,
+ *                        + 직접 적기), 레슨비 (what completing deducts · 정산 열기), [레슨 완료] (VZ.resolveLesson, which asks
+ *                        the billing question). Each lesson song has [악보 열기].
+ *   score viewer         [지적 n] in the header → this song's 지적 (this lesson's first) with [● 이 지적 녹음] (the MR starts
+ *                        one measure before the 지적 when the MR is matched to the measures, app/score-sync.js; else
+ *                        녹음 alone), [▶ 듣기], [악보에서 보기]; [레슨 정리] while a lesson of this song is on today.
+ *   지적별 녹음           the saved take is attached to the 지적's group (made on that tap when it has none) as 전 in a
+ *                        lesson-day context (its lesson's day, or from 레슨 정리), else 후 — always said, one tap to change.
+ * Opening any of these writes nothing. Every write follows a tap, inside VZ.change; issues / discoveries only through
+ * app/issue-model.js. The recording files are never changed, moved or cut. Words: the noun comes from app/point-word.js. */
+(() => {
+'use strict';
+const VZ = window.VZ, D = window.VzipLessonDay, IM = window.VzipIssueModel;
+if (!VZ || !D || !IM) return;
+const esc = VZ.esc, P = () => window.VzipScorePointsModel;
+const PW = window.VzipPointWord || {NOUN:'챌린지', of:pair => '챌린지' + pair.split('/')[1]}, N = PW.NOUN;
+const L = () => VZ.lessonIssues;
+const zone = () => window.VzipLocalDay?.zone?.() || '';
+const clockNow = () => D.clock(Date.now(), zone());
+const dayOf = ms => VZ.dayOfMs(ms);
+const lessonById = id => id ? (VZ.db.lessons || []).find(l => l && l.id === id) || null : null;
+const songsOf = l => VZ.lessonSongIds(l).filter(id => VZ.song(id));
+const scoresOf = id => (VZ.song(id)?.scores || []).filter(s => s && !s.deleted && s.r2Key);
+const save = (fn, message, opts) => L()?.save ? L().save(fn, message, opts) : (VZ.change(fn) ? true : null);
+const stateOf = l => D.stateOf(l, clockNow());
+const addDays = (ymd, n) => { const d = VZ.parseYmd(ymd); if (!d) return ''; d.setDate(d.getDate() + n); return VZ.ymd(d); };
+/** 오늘 / 내일 / 어제 / the date. */
+const dayWord = ymd => { const t = clockNow().date; return ymd === t ? '오늘' : ymd === addDays(t, 1) ? '내일' : ymd === addDays(t, -1) ? '어제' : VZ.dateLabel(ymd); };
+const measureText = m => m ? (m.from === m.to ? m.from + '마디' : m.from + '–' + m.to + '마디') : '';
+const md = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '월 ' + d.getDate() + '일' : ''; };
+/** The lesson of this song happening now, else today's (scheduled): where a point made on the score belongs. */
+const lessonFor = songId => D.during(VZ.db, songId, {now:Date.now(), zone:zone()});
+const groupOf = (db, p) => p?.issueId && IM.issue(db, p.issueId) ? IM.resolve(db, p.issueId) : '';
+const songPoints = songId => IM.occurrences(VZ.db).filter(p => p.songId === songId && !p.retired);
+const aiOn = () => !!(window.vzipCloudCoach && window.vzipCloudSignedIn?.());
+
+// ---------- 같은 지적? (a quiet mark; [아니에요] hides it for this app session, nothing is written) ----------
+const notSame = new Set();
+/** The mark is offered for a point not grouped with others yet that sameAs() finds candidates for. */
+function sameMark(db, p) {
+  if (notSame.has(p.id)) return false;
+  const g = groupOf(db, p);
+  if (g && IM.pointsOf(db, g, dayOf).length > 1) return false;
+  return IM.sameAs(db, p.id, {dayOf}).length > 0;
+}
+function askSame(pointId, redraw) { L()?.sameSheet(pointId, {onNo:() => { notSame.add(pointId); redraw?.(); }}); }
+/** After a 지적 was added on the score (app/score-points.js): "지난번이랑 같은 지적이에요?" — not during the lesson. */
+function offerSame(pointId) {
+  const db = VZ.db, p = IM.point(db, pointId); if (!p) return;
+  const l = lessonById(p.lessonId), on = lessonFor(p.songId);
+  if ((l && stateOf(l) === 'during') || (on && stateOf(on) === 'during')) return; // 레슨 중: the mark, later
+  const choices = IM.sameAs(db, pointId, {dayOf});
+  if (choices.length) setTimeout(() => L()?.sameSheet(pointId, {choices, onNo:() => notSame.add(pointId)}), 0);
+}
+
+// ---------- 이 레슨 지적으로 (the score's 지적 추가 sheet, app/score-points.js) ----------
+const lessonLine = l => [VZ.dateLabel(l.date), l.startTime || ''].filter(Boolean).join(' ') + ' 레슨';
+const lessonCheck = l => '<label class="ld-check" data-ld-lesson-check><input type="checkbox" name="ldThisLesson" checked><span>이 레슨 ' + esc(PW.of('으로/로')) + '<small>' + esc(lessonLine(l)) + '</small></span></label>';
+function wireLessonCheck(form, l) {
+  const box = form.querySelector('[name=ldThisLesson]'), sel = form.elements.lessonId; if (!box || !sel) return;
+  box.onchange = () => { sel.value = box.checked ? l.id : ''; };
+  sel.addEventListener('change', () => { box.checked = sel.value === l.id; });
+}
+
+// ---------- 지적별 녹음: attach the take, say the role, 바꾸기 ----------
+/** 전 in a lesson-day context (the 지적's lesson's day or today's lesson of its song; or from 레슨 정리), else 후. */
+function roleFor(p, fromWrap) {
+  const today = clockNow().date, own = lessonById(p.lessonId), on = p.songId ? lessonFor(p.songId) : null;
+  const lesson = [own, on].find(l => D.isLessonDay(l, today)) || own;
+  return {role:D.takeRole({fromWrap, lesson, day:today}), lesson:D.isLessonDay(lesson, today) || fromWrap ? lesson : null};
+}
+function roleToast(takeId, role) {
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast ld-toast'; el.setAttribute('role', 'status'); el.dataset.ldRoleToast = role;
+  const words = (r, changed) => '‘' + IM.roleName(r) + '’ 녹음으로 ' + (changed ? '바꿨어요' : '붙였어요');
+  el.innerHTML = '<span data-ld-role-words>' + esc(words(role)) + '</span><button type="button" data-ld-role-change>바꾸기</button>';
+  document.body.append(el);
+  let timer = setTimeout(() => el.remove(), 9000);
+  el.querySelector('button').onclick = () => {
+    const next = role === 'before' ? 'after' : 'before';
+    if (!save(d => IM.setTakeRole(d, takeId, next, {now:Date.now()}), '', {silent:true})) return;
+    role = next; el.dataset.ldRoleToast = role; el.querySelector('[data-ld-role-words]').textContent = words(role, true);
+    clearTimeout(timer); timer = setTimeout(() => el.remove(), 6000);
+  };
+}
+/** The take of a 지적: {mediaId, role, date, lessonId, issueId | pointId}. The group is made on this tap when needed. */
+function attachTake({mediaId, issueId = '', pointId = '', role, date = '', lessonId = ''} = {}) {
+  let take = null;
+  const ok = save(d => {
+    const id = issueId ? IM.resolve(d, issueId) : IM.issueFor(d, pointId, {now:Date.now(), uid:VZ.uid()});
+    take = IM.attachTake(d, {issueId:id, mediaId, role, date:date || VZ.today(), lessonId:lessonById(lessonId) ? lessonId : ''}, {now:Date.now()});
+  }, '', {silent:true});
+  // After the recorder's own "저장했어요" toast (same task), so this one stays.
+  if (ok && take) setTimeout(() => roleToast(take.id, role), 60);
+  return ok ? take : null;
+}
+/** ● 이 지적 녹음 in the viewer: armed until the take is saved (vzip:score-take-saved) or thrown away. */
+let armed = null;
+window.addEventListener('vzip:score-take-saved', e => {
+  const x = e.detail || {}, a = armed;
+  if (!a || a.songId !== x.songId || !x.id || Date.now() - a.at > 2 * 3600e3) return;
+  armed = null;
+  const p = IM.point(VZ.db, a.pointId); if (!p) return;
+  const {role, lesson} = roleFor(p, a.fromWrap);
+  attachTake({mediaId:x.id, pointId:p.id, role, date:VZ.today(), lessonId:role === 'before' ? lesson?.id || '' : ''});
+});
+
+// ---------- the score: pick one of the lesson's songs' scores ----------
+let panelWanted = null;
+async function openScore(lesson, {songId = '', fromWrap = false, ink = false} = {}) {
+  const songs = songId ? [songId] : songsOf(lesson);
+  const list = songs.flatMap(id => scoresOf(id).map(score => ({songId:id, score})));
+  if (!list.length || !VZ.openScoreInk) {
+    VZ.toast(songs.length ? '이 곡에 올린 PDF 악보가 없어요. 악보 탭에서 올릴 수 있어요.' : '레슨 곡이 없어요. 레슨 일정에서 곡을 골라 주세요.');
+    if (songs.length === 1) VZ.nav('#/song/' + encodeURIComponent(songs[0]) + '?tab=scores');
+    return;
+  }
+  let pick = list[0];
+  if (list.length > 1) {
+    const v = await VZ.pickSheet({title:'악보 선택', value:null, options:list.map((x, i) => ({value:String(i), label:(VZ.songTitle(x.songId) || '곡') + ' · ' + (x.score.title || x.score.fileName || '악보')}))});
+    if (v == null || v === '') return;
+    pick = list[Number(v)];
+  }
+  panelWanted = {songId:pick.songId, lessonId:lesson?.id || '', fromWrap, ink, at:Date.now()};
+  VZ.openScoreInk(pick.songId, pick.score.id);
+}
+
+// ---------- the score viewer: [지적 n] · [레슨 정리] and the 지적 panel ----------
+function viewer(c) {
+  const header = c.el?.querySelector?.('.score-ink-header');
+  if (!header) return null;
+  let alive = true, chips = null;
+  const tap = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ldPoints != null) panel(c, {});
+    else if (b.dataset.ldWrap) VZ.nav('#/lesson-wrap/' + encodeURIComponent(b.dataset.ldWrap));
+  };
+  const paint = () => {
+    if (!alive || !header.isConnected) return;
+    const lesson = lessonFor(c.songId), n = songPoints(c.songId).length;
+    if (!chips) {
+      chips = document.createElement('div'); chips.className = 'ld-viewer-chips'; chips.dataset.ldViewer = ''; chips.onclick = tap;
+      const other = header.querySelector('[data-ink-other-scores]');
+      if (other) other.before(chips); else header.append(chips);
+    }
+    chips.innerHTML = '<button type="button" class="ld-chip" data-ld-points aria-label="' + esc('이 곡 ' + N + ' ' + n + '개') + '"><i class="ph ph-chat-circle-text" aria-hidden="true"></i>' + esc(N) + ' ' + n + '</button>' +
+      (lesson ? '<button type="button" class="ld-chip accent" data-ld-wrap="' + esc(lesson.id) + '">레슨 정리</button>' : '');
+  };
+  paint();
+  const onData = () => paint(), timer = setInterval(paint, 60000);
+  window.addEventListener('vzip:data-changed', onData);
+  // A take thrown away (버리기) after ● 이 지적 녹음: nothing to attach any more.
+  let saw = false;
+  const offMode = c.audio?.()?.onChange?.(mode => {
+    if (!armed || armed.songId !== c.songId) { saw = false; return; }
+    if (['rec', 'mrrec', 'paused', 'review'].includes(mode)) saw = true;
+    else if (mode === 'idle' && saw && !c.audio?.()?.busy?.()) { armed = null; saw = false; }
+  }) || null;
+  // Opened from the lesson-day [악보 열기]: the panel once, when the song has 지적.
+  const want = panelWanted;
+  if (want && want.songId === c.songId && Date.now() - want.at < 120000) {
+    panelWanted = null;
+    if (want.ink) setTimeout(() => inkGuide(c), 600);
+    else if (songPoints(c.songId).length) setTimeout(() => { if (alive) panel(c, {lessonId:want.lessonId, fromWrap:want.fromWrap}); }, 400);
+  }
+  return {destroy() { alive = false; clearInterval(timer); window.removeEventListener('vzip:data-changed', onData); offMode?.(); chips?.remove(); chips = null; }};
+}
+/** 필기를 지적으로 가져오기 lives in the viewer's 더보기 (app/score-ink-points-bulk.js, which asks before sending): open it. */
+function inkGuide(c, tries = 0) {
+  const el = c.el, b = el?.querySelector('[data-ink-bulk-points]');
+  if (!el?.isConnected) return;
+  if (!b) { if (tries < 20) setTimeout(() => inkGuide(c, tries + 1), 500); return; }
+  if (el.dataset.inkMoreOpen !== 'true') el.querySelector('[data-ink-more]')?.click();
+  b.classList.add('ld-flash'); setTimeout(() => b.classList.remove('ld-flash'), 2400);
+  const name = b.getAttribute('aria-label') || b.title || '필기 가져오기';
+  VZ.toast('더보기의 ‘' + name + '’를 눌러요. 보내기 전에 한 번 물어봐요.');
+}
+const takeBits = (db, p) => { const g = groupOf(db, p); return g ? IM.takeCounts(db, g) : {before:0, after:0}; };
+/** One 지적 row (the panel and 레슨 정리). opts: {rec label, see (악보에서 보기), meta}. */
+function pointRow(db, p, {recLabel = '● 녹음', see = false, meta = '', hw = false} = {}) {
+  const t = takeBits(db, p), mark = sameMark(db, p);
+  return '<li class="ld-pt" data-ld-pt="' + esc(p.id) + '"><div class="ld-pt-main">' + (p.measures ? '<span class="ld-pt-m">' + esc(measureText(p.measures)) + '</span>' : '') +
+    '<button type="button" class="ld-pt-text" data-ld-edit="' + esc(p.id) + '">' + esc(p.text) + '</button>' +
+    '<small class="ld-pt-meta">' + esc([meta, t.before ? '전 녹음 ' + t.before : '', t.after ? '후 녹음 ' + t.after : ''].filter(Boolean).join(' · ')) + '</small>' +
+    (mark ? '<button type="button" class="ld-same" data-ld-same="' + esc(p.id) + '">같은 ' + esc(N) + '?</button>' : '') + '</div>' +
+    '<div class="ld-pt-acts"><button type="button" class="ld-rec" data-ld-rec="' + esc(p.id) + '"><span aria-hidden="true">●</span> ' + esc(recLabel.replace(/^● /, '')) + '</button>' +
+    (t.before + t.after ? '<button type="button" class="ld-act" data-ld-play="' + esc(p.id) + '" aria-expanded="false">▶ 듣기</button>' : '') +
+    (see && p.measures ? '<button type="button" class="ld-act" data-ld-see="' + esc(p.id) + '">악보에서 보기</button>' : '') +
+    (hw ? hwButton(db, p) : '') + '</div><div class="ld-player" data-ld-player hidden></div></li>';
+}
+const hwOf = (db, p) => IM.homeworkOf(db, [p.id]);
+const hwButton = (db, p) => hwOf(db, p).length ? '<button type="button" class="ld-act ok" data-ld-task="' + esc(hwOf(db, p)[0].id) + '">숙제 ✓</button>' : '<button type="button" class="ld-act" data-ld-hw="' + esc(p.id) + '">숙제로</button>';
+/** ▶ 듣기: the latest take of the 지적's group, inline. */
+let player = null;
+async function playLatest(host, b, p) {
+  const box = host.querySelector('[data-ld-pt="' + CSS.escape(p.id) + '"] [data-ld-player]');
+  const open = !box.hidden;
+  player?.destroy?.(); player = null;
+  host.querySelectorAll('[data-ld-player]').forEach(x => { x.hidden = true; x.innerHTML = ''; });
+  host.querySelectorAll('[data-ld-play]').forEach(x => x.setAttribute('aria-expanded', 'false'));
+  if (open) return;
+  const g = groupOf(VZ.db, p), take = g ? IM.takesOf(VZ.db, g).at(-1) : null; if (!take) return;
+  const media = await VZ.media.list().catch(() => VZ.media.cached());
+  const m = media.find(x => x.id === take.mediaId);
+  if (!m) { VZ.toast('이 녹음은 이 기기에 없어요.'); return; }
+  box.hidden = false; b.setAttribute('aria-expanded', 'true');
+  player = VZ.media.player(box, m, {}); player.play?.();
+}
+/** The 지적 panel over the score: this lesson's first (measure order), then the song's others (latest first). */
+async function panel(c, {lessonId = '', fromWrap = false} = {}) {
+  await Promise.resolve(c.outside?.()).catch(() => {});
+  const lesson = lessonById(lessonId) || lessonFor(c.songId);
+  let api = null;
+  const body = () => {
+    const db = VZ.db, all = songPoints(c.songId);
+    const mine = lesson ? all.filter(p => p.lessonId === lesson.id).sort(D.byMeasure) : [];
+    const rest = all.filter(p => !mine.includes(p)).sort((a, b) => IM.occDate(db, b, dayOf).localeCompare(IM.occDate(db, a, dayOf)) || D.byMeasure(a, b));
+    const row = p => pointRow(db, p, {recLabel:'● 이 ' + N + ' 녹음', see:!!c.reveal, meta:p.lessonId ? md(lessonById(p.lessonId)?.date || '') + ' 레슨' : md(IM.occDate(db, p, dayOf))});
+    return '<div class="ld-panel" data-ld-panel><button type="button" class="btn secondary block" data-ld-panel-add>+ ' + esc(N) + '</button>' +
+      (mine.length ? '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '</h3><ol class="ld-pts" data-ld-mine>' + mine.map(row).join('') + '</ol>' : '') +
+      (rest.length ? '<h3 class="ld-h3">' + (mine.length ? '이 곡의 다른 ' + esc(N) : '이 곡 ' + esc(N)) + '</h3><ol class="ld-pts" data-ld-rest>' + rest.map(row).join('') + '</ol>' : '') +
+      (!all.length ? '<p class="small muted">아직 이 곡에 적은 ' + esc(PW.of('이/가')) + ' 없어요.</p>' : '') +
+      '<p class="small muted ld-note">● 녹음은 ' + (c.timing?.()?.model ? 'MR을 그 마디 한 마디 앞부터 틀고 녹음해요.' : '바로 녹음해요. MR과 마디를 맞추면 그 마디 앞부터 MR이 나와요.') + ' 저장하면 이 ' + esc(N) + '의 전·후 녹음으로 붙어요.</p></div>';
+  };
+  api = VZ.sheet({title:'이 곡 ' + N, confirmClose:false, onClose:() => { player?.destroy?.(); player = null; }, body:body(), onMount:(el, close) => {
+    el.classList.add('ld-panel-sheet');
+    const redraw = () => { const host = el.querySelector('[data-ld-panel]'); if (host) { host.outerHTML = body(); } };
+    el.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+      const d = b.dataset, p = IM.point(VZ.db, d.ldRec || d.ldSee || d.ldPlay || d.ldEdit || d.ldSame || '');
+      if (d.ldPanelAdd != null) { close(); VZ.scorePoints?.editor(c.songId, {scoreId:c.scoreId}); return; }
+      if (!p) return;
+      if (d.ldRec) {
+        // Inside the tap (iPhone Safari starts the MR and the microphone only here).
+        const a = c.audio?.(); if (!a?.recordFrom) { VZ.toast('이 악보에서는 녹음할 수 없어요.', 'error'); return; }
+        let time = null;
+        const t = c.timingNow?.() || c.timing?.(), M = P();
+        if (p.measures && t?.model && M) { const w = M.timeline([p], t.seq, t.model)[0]; if (w) time = Math.max(0, w.start - (w.lead > 0 ? w.lead : 0)); }
+        armed = {pointId:p.id, songId:c.songId, fromWrap, at:Date.now()};
+        const go = a.recordFrom(time);
+        close();
+        Promise.resolve(go).catch(err => { armed = null; VZ.toast(err?.message || '녹음을 시작하지 못했어요.', 'error'); });
+        VZ.toast(time != null ? VZ.clock(time) + '부터 MR과 함께 녹음해요 · ' + measureText(p.measures) : '녹음해요 · 저장하면 이 ' + N + '에 붙어요');
+      } else if (d.ldSee) {
+        close();
+        setTimeout(() => { if (!c.reveal?.(p.measures.from, p.measures.to)) VZ.toast('이 악보는 마디 위치를 아직 몰라요. 악보를 변환하면 보여 줄 수 있어요.'); }, 60);
+      } else if (d.ldPlay) playLatest(el, b, p);
+      else if (d.ldEdit) { close(); VZ.scorePoints?.editor && p.measures ? VZ.scorePoints.editor(c.songId, {point:p}) : L()?.pointSheet({point:p}); }
+      else if (d.ldSame) { close(); askSame(p.id); }
+    });
+    const onData = () => { if (!el.isConnected) { window.removeEventListener('vzip:data-changed', onData); return; } redraw(); };
+    window.addEventListener('vzip:data-changed', onData);
+  }});
+  return api;
+}
+
+// ---------- 홈 레슨 카드 ----------
+const HOME_CSS = `
+.ld-home{margin:0 0 14px;padding:14px 14px 12px;border-radius:20px;background:#fff;border:1px solid #ECE4FB;box-shadow:0 6px 18px rgba(91,31,194,.06);font-family:inherit;color:#1e1b2e}
+.ld-home[data-state=during]{border-color:#7A32F5;box-shadow:0 6px 22px rgba(122,50,245,.16)}
+.ld-home-head{display:flex;align-items:center;gap:8px;margin:0}
+.ld-home-dot{width:10px;height:10px;border-radius:50%;background:#C9BCEB;flex:none}
+.ld-home[data-state=during] .ld-home-dot{background:#E5484D;box-shadow:0 0 0 4px #FDE8E8}
+.ld-home[data-state=after] .ld-home-dot{background:#F5A524}
+.ld-home h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.02em}
+.ld-home p{margin:4px 0 0 18px;color:#6B6680;font-size:13px;font-weight:600}
+.ld-home-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.ld-home-btns.one{grid-template-columns:1fr}
+.ld-home-btn{min-height:48px;border-radius:14px;border:1px solid #E4DAF8;background:#FAF7FF;color:#5B1FC2;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.ld-home-btn.main{background:#7A32F5;border-color:#7A32F5;color:#fff}
+.ld-home[data-state=during] .ld-home-btn{min-height:56px;font-size:16px}
+.ld-home-btn:focus-visible{outline:2px solid #7A32F5;outline-offset:2px}
+.ld-home-steps{display:flex;gap:6px;margin:8px 0 0 18px;padding:0;list-style:none}
+.ld-home-steps li{font-size:12px;font-weight:700;color:#8A8599;padding:3px 8px;border-radius:99px;background:#F3EFFA}
+.ld-home-steps li[data-done]{background:#E9F7EF;color:#1E7A46}
+`;
+const timeOf = l => l.startTime || '';
+function cardHtml(c, done) {
+  const l = c.lesson, songs = songsOf(l), when = dayWord(l.date), time = timeOf(l);
+  const titles = songs.map(id => VZ.songTitle(id)).filter(Boolean).join(', ');
+  const sub = [titles, l.teacher ? l.teacher + ' 선생님' : '', l.place].filter(Boolean).join(' · ');
+  const btn = (go, text, main) => '<button type="button" class="ld-home-btn' + (main ? ' main' : '') + '" data-ld-go="' + go + '">' + esc(text) + '</button>';
+  if (c.state === 'during') return '<div class="ld-home-head"><span class="ld-home-dot" aria-hidden="true"></span><h2 id="ld-home-title">레슨 중' + (l.endTime ? ' · ' + esc(l.endTime) + '까지' : '') + '</h2></div>' + (sub ? '<p>' + esc(sub) + '</p>' : '') +
+    '<div class="ld-home-btns">' + btn('score', '악보 열기', true) + btn('wrap', '레슨 정리', true) + '</div>';
+  if (c.state === 'after') {
+    const w = done || D.wrap(VZ.db, l);
+    return '<div class="ld-home-head"><span class="ld-home-dot" aria-hidden="true"></span><h2 id="ld-home-title" data-ld-count="' + w.done + '">레슨 정리하기 · 3개 중 ' + w.done + '개 했어요</h2></div><p>' + esc([when + (time ? ' ' + time : '') + ' 레슨', titles].filter(Boolean).join(' · ')) + '</p>' +
+      '<ul class="ld-home-steps" aria-label="레슨 정리">' + [['points', N], ['homework', '숙제'], ['billing', '레슨비']].map(([k, n]) => '<li' + (w[k] ? ' data-done' : '') + '>' + (w[k] ? '✓ ' : '') + esc(n) + '</li>').join('') + '</ul>' +
+      '<div class="ld-home-btns one">' + btn('wrap', '레슨 정리', true) + '</div>';
+  }
+  return '<div class="ld-home-head"><span class="ld-home-dot" aria-hidden="true"></span><h2 id="ld-home-title">' + esc(when + (time ? ' ' + time : '') + ' 레슨 · 곡 ' + songs.length) + '</h2></div>' + (sub ? '<p>' + esc(sub) + '</p>' : '') +
+    '<div class="ld-home-btns">' + btn('prep', '지난 ' + N + ' 보기') + btn('score', '악보 열기', true) + '</div>';
+}
+/** 레슨비 counts as done when it was deducted already, or when 레슨비 정산 is not used (nothing to settle). */
+async function billingDone(l) {
+  if (l.billingDeductionId) return true;
+  const doc = await VZ.billingLedger?.().catch(() => null) ?? null;
+  if (!doc) return true;
+  return VZ.billingStatusOf?.(doc, l)?.kind === 'deducted';
+}
+function attachHome(host) {
+  const shadow = host?.shadowRoot;
+  if (!shadow || shadow.querySelector('[data-lesson-day]')) return null;
+  let el = null, timer = 0, billed = new Map();
+  const stop = () => { clearInterval(timer); window.removeEventListener('vzip:data-changed', update); };
+  const tap = e => {
+    const b = e.target.closest('[data-ld-go]'); if (!b) return;
+    const l = lessonById(el?.dataset.lesson); if (!l) return;
+    const go = b.dataset.ldGo;
+    if (go === 'prep') VZ.nav('#/lesson-prep/' + encodeURIComponent(l.id));
+    else if (go === 'wrap') VZ.nav('#/lesson-wrap/' + encodeURIComponent(l.id));
+    else if (go === 'score') openScore(l, {});
+  };
+  function update() {
+    if (!host.isConnected) { stop(); return; }
+    let c = null; try { c = D.card(VZ.db, {now:Date.now(), zone:zone()}); } catch (error) { console.error(error); }
+    if (!c) { el?.remove(); el = null; return; }
+    if (!el) {
+      const anchor = shadow.querySelector('[data-first-week]') || shadow.querySelector('[data-home-quick]') || shadow.querySelector('.vz-col-main');
+      if (!anchor) return;
+      el = document.createElement('section'); el.className = 'ld-home'; el.dataset.lessonDay = ''; el.setAttribute('aria-labelledby', 'ld-home-title');
+      el.addEventListener('click', tap); anchor.before(el);
+    }
+    el.dataset.state = c.state; el.dataset.lesson = c.lesson.id;
+    const known = billed.get(c.lesson.id);
+    el.innerHTML = '<style>' + HOME_CSS + '</style>' + cardHtml(c, c.state === 'after' ? D.wrap(VZ.db, c.lesson, {deducted:!!known}) : null);
+    if (c.state === 'after' && known === undefined) {
+      billed.set(c.lesson.id, false);
+      billingDone(c.lesson).then(v => { billed.set(c.lesson.id, v); if (v && el?.isConnected) update(); }).catch(() => {});
+    }
+  }
+  update();
+  timer = setInterval(update, 30000);
+  window.addEventListener('vzip:data-changed', update);
+  return {update};
+}
+
+// ---------- 레슨 정리 #/lesson-wrap/<id> ----------
+const STATE_WORD = {before:'레슨 전', during:'레슨 중', after:'레슨 후'};
+function wrapView(r) {
+  const l = lessonById(r.params[0]);
+  if (!l) return VZ.empty('calendar-x', '레슨을 찾을 수 없어요.', '<a class="btn sm" href="#/lessons">레슨 목록</a>');
+  const db = VZ.db, st = VZ.lessonStatus(l), now = st === 'scheduled' ? stateOf(l) : '';
+  const word = st === 'done' ? '완료' : st === 'cancelled' ? '취소' : STATE_WORD[now] || (l.date > clockNow().date ? '예정' : '레슨 후');
+  const songs = songsOf(l), pts = IM.lessonPoints(db, l.id).filter(p => !p.retired).sort(D.byMeasure);
+  const offers = st === 'cancelled' ? [] : D.offerPoints(db, l, {dayOf});
+  const w = D.wrap(db, l);
+  const hasScore = songs.some(id => scoresOf(id).length);
+  const meta = p => [p.songId && songs.length > 1 ? VZ.songTitle(p.songId) : '', p.fromMark ? '악보 필기' : ''].filter(Boolean).join(' · ');
+  const tasks = (db.assignments || []).filter(t => t && VZ.taskLessons?.(t).includes(l.id));
+  return '<section class="ld-wrap" data-lesson-wrap="' + esc(l.id) + '" data-state="' + esc(now || st) + '">' +
+    '<div class="card ld-wrap-head"><div class="ld-wrap-row"><strong>' + esc(dayWord(l.date) + (VZ.timeRange(l) ? ' ' + VZ.timeRange(l) : '')) + '</strong><span class="badge' + (now === 'during' ? ' accent' : '') + '" data-ld-wrap-state>' + esc(word) + '</span></div>' +
+      ([l.teacher ? l.teacher + ' 선생님' : '', l.place].filter(Boolean).length ? '<p class="small muted">' + esc([l.teacher ? l.teacher + ' 선생님' : '', l.place].filter(Boolean).join(' · ')) + '</p>' : '') +
+      '<p class="ld-progress" data-ld-progress data-done="' + w.done + '">3개 중 ' + w.done + '개 했어요 <small class="muted">· 다 안 해도 돼요</small></p>' +
+      (songs.length ? '<ul class="ld-songs">' + songs.map(id => '<li><span>' + esc(VZ.songTitle(id)) + '</span>' + (scoresOf(id).length ? '<button type="button" class="btn sm secondary" data-ld-score="' + esc(id) + '"><i class="ph ph-music-notes" aria-hidden="true"></i>악보 열기</button>' : '<a class="btn sm ghost" href="#/song/' + esc(encodeURIComponent(id)) + '?tab=scores">악보 올리기</a>') + '</li>').join('') + '</ul>' : '') + '</div>' +
+    // 1. 지적
+    '<section class="ld-part" data-ld-part="points" aria-labelledby="ld-points-title"><h2 class="sec" id="ld-points-title">오늘 받은 ' + esc(N) + (w.points ? ' <span class="ld-tick" aria-label="했어요">✓</span>' : '') + '</h2>' +
+      (st === 'cancelled' ? '<p class="small muted">취소한 레슨이에요.</p>' : '<button type="button" class="btn block ld-add" data-ld-add><i class="ph ph-plus" aria-hidden="true"></i>한 줄 ' + esc(N) + ' <small>글만 적어도 돼요 · 마디는 선택</small></button>') +
+      (pts.length ? '<ol class="ld-pts" data-ld-points>' + pts.map(p => pointRow(db, p, {meta:meta(p)})).join('') + '</ol>' : '<p class="small muted" data-ld-empty>아직 이 레슨에 적은 ' + esc(PW.of('이/가')) + ' 없어요.</p>') +
+      (offers.length ? '<div class="ld-offer" data-ld-offers><p class="small"><strong>이날 악보에 적은 ' + esc(N) + ' ' + offers.length + '개</strong> · 이 레슨 ' + esc(PW.of('으로/로')) + ' 넣을까요? 누른 것만 옮겨요.</p><ul>' +
+        offers.map(p => '<li><span>' + esc((p.measures ? measureText(p.measures) + ' · ' : '') + p.text) + '</span><button type="button" class="btn sm secondary" data-ld-offer="' + esc(p.id) + '">이 레슨 ' + esc(PW.of('으로/로')) + '</button></li>').join('') + '</ul></div>' : '') +
+      '<p class="ld-recs" data-ld-recs hidden></p>' +
+      (hasScore && st !== 'cancelled' ? '<button type="button" class="btn ghost block" data-ld-ink><i class="ph ph-pen-nib" aria-hidden="true"></i>악보 필기 가져오기 <small>악보 더보기에서 · 보내기 전에 물어봐요</small></button>' : '') +
+      (aiOn() && pts.length ? '<div class="ld-ai" data-ld-ai><button type="button" class="btn ghost block" data-ld-ai-go><i class="ph ph-sparkle" aria-hidden="true"></i>AI로 같은 ' + esc(N) + ' 찾기</button><p class="small muted">이 레슨 ' + esc(N) + ' 글과 지난 ' + esc(N) + ' 이름만 보내요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p><p class="small" role="status" data-ld-ai-status></p></div>' : '') +
+    '</section>' +
+    // 2. 숙제
+    '<section class="ld-part" data-ld-part="homework" aria-labelledby="ld-hw-title"><h2 class="sec" id="ld-hw-title">숙제' + (w.homework ? ' <span class="ld-tick" aria-label="했어요">✓</span>' : '') + '</h2>' +
+      (pts.length ? '<p class="small muted">' + esc(PW.of('을/를')) + ' 골라 숙제로 만들면 오늘의 연습에 들어가요.</p><ul class="ld-hw" data-ld-hw-list>' + pts.map(p => '<li><span>' + esc(p.text) + '</span>' + hwButton(db, p) + '</li>').join('') + '</ul>' : '') +
+      (tasks.length ? '<ul class="ld-tasks">' + tasks.map(t => '<li><button type="button" class="ld-act" data-ld-task="' + esc(t.id) + '">' + esc(t.title) + (t.status === 'done' ? ' ✓' : '') + '</button></li>').join('') + '</ul>' : '') +
+      '<button type="button" class="btn ghost block" data-ld-hw-new><i class="ph ph-plus" aria-hidden="true"></i>직접 적기</button></section>' +
+    // 3. 레슨비 and 레슨 완료, at the bottom
+    '<section class="ld-part" data-ld-part="billing" aria-labelledby="ld-bill-title"><h2 class="sec" id="ld-bill-title">레슨비</h2><p class="small" data-ld-bill>불러오는 중…</p><a class="btn sm ghost" href="billing/" data-ld-bill-open><i class="ph ph-receipt" aria-hidden="true"></i>정산 열기</a></section>' +
+    (st === 'scheduled' ? '<div class="ld-finish"><button type="button" class="btn block" data-ld-complete><i class="ph ph-check" aria-hidden="true"></i>레슨 완료</button><p class="small muted" data-ld-complete-note>완료로 기록해요. 레슨비가 차감되면 먼저 물어봐요.</p></div>' :
+      '<a class="btn ghost block" href="#/lesson/' + esc(encodeURIComponent(l.id)) + '">레슨 화면으로</a>') +
+    '</section>';
+}
+async function wrapMount(main, r) {
+  const l = lessonById(r.params[0]); if (!l) return;
+  const host = main.querySelector('[data-lesson-wrap]'); if (!host) return;
+  const redraw = () => VZ.render();
+  host.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || !host.contains(b)) return;
+    const d = b.dataset, db = VZ.db, p = IM.point(db, d.ldRec || d.ldEdit || d.ldSame || d.ldPlay || d.ldHw || d.ldOffer || '');
+    if (d.ldAdd != null) L()?.pointSheet({lesson:l});
+    else if (d.ldScore) openScore(l, {songId:d.ldScore, fromWrap:true});
+    else if (d.ldInk != null) openScore(l, {ink:true});
+    else if (d.ldAiGo != null) aiSame(l.id, host.querySelector('[data-ld-ai-status]'));
+    else if (d.ldHwNew != null) VZ.taskSheet?.({lessonId:l.id, songId:songsOf(l)[0] || ''});
+    else if (d.ldTask) { const t = (db.assignments || []).find(x => x.id === d.ldTask); if (t) VZ.taskSheet?.({task:t}); }
+    else if (d.ldComplete != null) { b.disabled = true; try { await VZ.resolveLesson?.(l.id, 'done'); } finally { if (b.isConnected) b.disabled = false; } }
+    else if (!p) return;
+    else if (d.ldEdit) L()?.pointSheet({point:p});
+    else if (d.ldSame) askSame(p.id, redraw);
+    else if (d.ldPlay) playLatest(host, b, p);
+    else if (d.ldHw) VZ.taskSheet?.({lessonId:l.id, songId:p.songId || '', title:p.text, pointId:p.id});
+    else if (d.ldOffer) save(x => IM.editPoint(x, p.id, {lessonId:l.id}, {now:Date.now()}), '이 레슨 ' + PW.of('으로/로') + ' 옮겼어요.');
+    else if (d.ldRec) {
+      // ● 녹음 from 레슨 정리: the recorder, then the take goes on this 지적 as 전 (said, with 바꾸기). The group is made now.
+      const id = save(x => IM.issueFor(x, p.id, {now:Date.now(), uid:VZ.uid()}), '', {silent:true}); if (!id) return;
+      const role = D.takeRole({fromWrap:true});
+      VZ.nav('#/record?' + (p.songId ? 'song=' + encodeURIComponent(p.songId) + '&' : '') + 'lesson=' + encodeURIComponent(l.id) + '&issue=' + encodeURIComponent(id) + '&role=' + role + '&point=' + encodeURIComponent(p.id));
+    }
+  });
+  // 레슨비: what completing deducts (the existing preview), or what was deducted. Never deducted here.
+  const bill = host.querySelector('[data-ld-bill]'), note = host.querySelector('[data-ld-complete-note]');
+  (async () => {
+    const doc = await VZ.billingLedger?.().catch(() => null) ?? null, st = doc ? VZ.billingStatusOf?.(doc, l) : null;
+    const fee = VZ.lessonStatus(l) === 'scheduled' ? await VZ.billingAutoPreview?.(l).catch(() => null) ?? null : null;
+    if (!bill.isConnected) return;
+    bill.textContent = st?.kind === 'deducted' ? '레슨비 정산에서 이 레슨을 차감했어요.' : fee ? '레슨 완료를 누르면 레슨비 정산에서 레슨권 ' + fee.text + '가 차감돼요.' : doc ? '이 레슨은 자동으로 차감하지 않아요. 필요하면 정산을 열어 주세요.' : '레슨비 정산을 쓰지 않으면 할 일이 없어요.';
+    bill.dataset.ldBillState = st?.kind || (fee ? 'preview' : doc ? 'none' : 'unused');
+    if (fee && note) note.textContent = '완료로 기록할 때 레슨권 ' + fee.text + ' 차감을 먼저 물어봐요.';
+    const done = st?.kind === 'deducted' || !doc || !!l.billingDeductionId;
+    const w = D.wrap(VZ.db, l, {deducted:done}), prog = host.querySelector('[data-ld-progress]');
+    if (prog) { prog.dataset.done = w.done; prog.firstChild.textContent = '3개 중 ' + w.done + '개 했어요 '; }
+  })();
+  // 레슨 시간에 녹음이 있어요 · 이 레슨에 붙이기 (lesson.recordings, the existing link).
+  const recs = host.querySelector('[data-ld-recs]');
+  if (recs && VZ.media) {
+    const gone = new Set(VZ.db.deleted?.media || []);
+    const media = (await VZ.media.list().catch(() => VZ.media.cached())).filter(m => m && !gone.has(m.id));
+    const found = D.inLesson(media, l, {zone:zone()});
+    if (found.length && recs.isConnected) {
+      recs.hidden = false;
+      recs.innerHTML = '<i class="ph ph-waveform" aria-hidden="true"></i> 레슨 시간에 녹음이 있어요' + (found.length > 1 ? ' (' + found.length + '개)' : '') + ' · <button type="button" class="ld-link" data-ld-recs-link>이 레슨에 붙이기</button>';
+      recs.querySelector('[data-ld-recs-link]').onclick = () => {
+        const ids = found.map(m => m.id);
+        if (VZ.change(d => { const x = d.lessons.find(y => y.id === l.id); if (!x) return; x.recordings ||= []; for (const id of ids) if (!x.recordings.some(r => r.id === id)) x.recordings.push({id, note:''}); }))
+          VZ.toast('녹음 ' + ids.length + '개를 이 레슨에 붙였어요. 녹음 파일은 그대로예요.');
+      };
+    }
+  }
+}
+VZ.route('lesson-wrap', {title:'레슨 정리', back:true, tab:'calendar', tabFrom:['home'], render:wrapView, mount:wrapMount});
+
+// ---------- AI로 같은 지적 찾기 ----------
+const aiFound = new Map(); // lessonId → [{newPointId, groupId, reason}] still waiting for 같아요 / 아니에요 (this app session)
+/** What is sent, shown first; true on 보내기. */
+function confirmSend(ask, lesson) {
+  return new Promise(resolve => {
+    let answered = false;
+    const finish = v => { if (!answered) { answered = true; resolve(v); } };
+    VZ.sheet({title:'AI로 같은 ' + N + ' 찾기', confirmClose:false, onClose:() => finish(false),
+      body:'<div class="ld-ai-send" data-ld-ai-send><p>보내기 전에 무엇을 보내는지 먼저 보여 드려요. 아래 글만 AI(NVIDIA)에 보내요.</p>' +
+        '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '의 ' + esc(N) + ' ' + ask.points.length + '개</h3><ul data-ld-ai-points>' + ask.points.map(p => '<li>' + esc([p.song, p.measures ? p.measures + '마디' : '', p.text].filter(Boolean).join(' · ')) + '</li>').join('') + '</ul>' +
+        '<h3 class="ld-h3">지난 ' + esc(N) + ' 이름 ' + ask.groups.length + '개</h3><ul data-ld-ai-groups class="ld-ai-groups">' + ask.groups.map(g => '<li>' + esc(g.title) + '</li>').join('') + '</ul>' +
+        '<p class="small muted">녹음, 악보, 필기, 피드백 원문과 다른 메모는 보내지 않아요. 받은 답은 추천이에요. 같아요를 누른 것만 묶여요.</p></div>',
+      foot:'<div class="btn-row"><button type="button" class="btn ghost" data-ld-ai-cancel>취소</button><button type="button" class="btn" data-ld-ai-send-go style="flex:2">보내기</button></div>',
+      onMount:(el, close) => {
+        const q = s => el.querySelector(s) || el.parentNode.querySelector(s);
+        q('[data-ld-ai-cancel]').onclick = () => { finish(false); close(); };
+        q('[data-ld-ai-send-go]').onclick = () => { finish(true); close(); };
+      }});
+  });
+}
+const AI_TASK = '새 레슨 지적과 같은 내용의 지난 지적 찾기';
+const AI_SUMMARY = 'answers[0]의 points(이번 레슨 지적)마다 groups(지난 지적 이름) 중 같은 내용을 말하는 것이 있으면 짝지어 주세요. 확실한 것만, 한 지적에 하나만. ' +
+  '주어진 id만 쓰세요. 다른 말 없이 JSON 배열만 출력하세요: [{"newPointId":"…","groupId":"…","reason":"20자 안의 이유"}]. 같은 것이 없으면 [].';
+async function aiSame(lessonId, status) {
+  const lesson = lessonById(lessonId); if (!lesson) return;
+  const say = t => { if (status?.isConnected) status.textContent = t; };
+  if (!aiOn()) { say('지금은 AI를 쓸 수 없어요. 로그인을 확인해 주세요.'); return; }
+  const ask = IM.aiAsk(VZ.db, lessonId, {songTitle:id => VZ.songTitle(id) || '', dayOf});
+  if (!ask.points.length) { say('이 레슨에 적은 ' + PW.of('이/가') + ' 없어요.'); return; }
+  if (!ask.groups.length) { say('비교할 지난 ' + PW.of('이/가') + ' 없어요.'); return; }
+  if (!await confirmSend(ask, lesson)) return;
+  say('지난 ' + PW.of('과/와') + ' 비교하고 있어요…');
+  let res;
+  try { res = await window.vzipCloudCoach({mode:'text', task:AI_TASK, summary:AI_SUMMARY, answers:[JSON.stringify(ask)]}); }
+  catch (e) { say('AI로 찾지 못했어요: ' + (e?.message || '연결 오류') + ' · 같은 마디 추천과 직접 고르기는 그대로 쓸 수 있어요.'); return; }
+  const db = VZ.db, pairs = IM.aiPairs(res, {pointIds:ask.points.map(p => p.id), groupIds:ask.groups.map(g => g.id)})
+    .filter(x => { const p = IM.point(db, x.newPointId); return p && IM.issue(db, x.groupId) && groupOf(db, p) !== IM.resolve(db, x.groupId); });
+  aiFound.set(lessonId, pairs);
+  if (!pairs.length) { say('AI가 같은 ' + PW.of('을/를') + ' 찾지 못했어요.'); return; }
+  say('AI가 ' + pairs.length + '개를 찾았어요. 같아요를 누른 것만 묶여요.');
+  aiSheet(lessonId);
+}
+function aiSheet(lessonId) {
+  const list = () => aiFound.get(lessonId) || [];
+  VZ.sheet({title:'AI가 찾은 같은 ' + N, confirmClose:false, body:'<div data-ld-ai-results></div>', onMount:(el, close) => {
+    const host = el.querySelector('[data-ld-ai-results]');
+    const paint = () => {
+      const db = VZ.db, rows = list();
+      if (!rows.length) { close(); return; }
+      host.innerHTML = '<p class="small muted">추천이에요. 같아요를 누른 것만 같은 ' + esc(PW.of('으로/로')) + ' 묶여요.</p>' + rows.map((x, i) => {
+        const p = IM.point(db, x.newPointId), g = IM.issue(db, x.groupId);
+        return '<div class="ld-ai-row" data-ld-ai-row="' + i + '"><p><strong>“' + esc(p?.text || '') + '”</strong></p><p class="small">→ 지난 ' + esc(N) + ' ‘' + esc(g?.title || '') + '’' + (x.reason ? ' <span class="muted">· ' + esc(x.reason) + '</span>' : '') + '</p>' +
+          '<div class="btn-row"><button type="button" class="btn sm" data-ld-ai-yes="' + i + '">같아요</button><button type="button" class="btn sm ghost" data-ld-ai-no="' + i + '">아니에요</button></div></div>';
+      }).join('');
+    };
+    host.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const rows = list(), i = Number(b.dataset.ldAiYes ?? b.dataset.ldAiNo), x = rows[i]; if (!x) return;
+      if (b.dataset.ldAiYes != null && !save(d => IM.confirmSame(d, x.newPointId, {kind:'issue', issueId:x.groupId}, {now:Date.now(), uid:VZ.uid()}), '같은 ' + PW.of('으로/로') + ' 묶었어요.', {silent:true})) return;
+      rows.splice(i, 1); paint();
+    });
+    paint();
+  }});
+}
+/** The 지적 list (#/issues): the same button for the latest lesson that has 지적 (app/issues.js calls this). */
+function aiOnList(main) {
+  if (!main || !aiOn() || main.querySelector('[data-ld-ai-list]')) return;
+  const db = VZ.db, today = clockNow().date;
+  const l = (db.lessons || []).filter(x => x && x.date && x.date <= today && VZ.lessonStatus(x) !== 'cancelled' && IM.lessonPoints(db, x.id).length)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.startTime || '').localeCompare(String(a.startTime || '')))[0];
+  if (!l) return;
+  const box = document.createElement('section');
+  box.className = 'ld-ai ld-ai-list'; box.dataset.ldAiList = '';
+  box.innerHTML = '<button type="button" class="btn ghost block" data-ld-ai-go><i class="ph ph-sparkle" aria-hidden="true"></i>AI로 같은 ' + esc(N) + ' 찾기</button><p class="small muted">' + esc(lessonLine(l)) + '의 ' + esc(N) + ' ' + IM.lessonPoints(db, l.id).length + '개를 지난 ' + esc(PW.of('과/와')) + ' 비교해요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p><p class="small" role="status" data-ld-ai-status></p>';
+  main.append(box);
+  box.querySelector('[data-ld-ai-go]').onclick = () => aiSame(l.id, box.querySelector('[data-ld-ai-status]'));
+}
+
+VZ.lessonDay = {attachHome, viewer, lessonFor, lessonCheck, wireLessonCheck, offerSame, attachTake, roleToast, openScore, aiOnList, aiSame};
+})();

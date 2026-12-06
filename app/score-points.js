@@ -108,7 +108,9 @@ const iPad = () => /iPad/.test(navigator.userAgent || '') || navigator.platform 
 function editor(songId, preset = {}, onDone) {
   const old = preset.point ? pointById(preset.point.id) || preset.point : null;
   const lessons = lessonsOf(songId), latest = P.latestLesson(VZ.db.lessons, songId, VZ.today());
-  const lessonId = old ? old.lessonId || '' : preset.lessonId !== undefined ? preset.lessonId : latest?.id || '';
+  // 레슨 중 (or on the lesson's day) a new point of this song is offered to that lesson: "이 레슨 지적으로", ticked, never silent.
+  const now = !old && preset.lessonId === undefined ? VZ.lessonDay?.lessonFor?.(songId) || null : null;
+  const lessonId = old ? old.lessonId || '' : preset.lessonId !== undefined ? preset.lessonId : now?.id || latest?.id || '';
   const from = old ? old.measures.from : preset.from || '', to = old ? (old.measures.to !== old.measures.from ? old.measures.to : '') : preset.to && preset.to !== preset.from ? preset.to : '';
   const tag = old?.tag || '';
   const lessonOptions = '<option value="">선택 안 함</option>' + lessons.map(l => '<option value="' + esc(l.id) + '"' + (l.id === lessonId ? ' selected' : '') + '>' + esc(VZ.dateLabel(l.date) + ' 레슨') + '</option>').join('') +
@@ -121,6 +123,7 @@ function editor(songId, preset = {}, onDone) {
     '<p class="vz-pts-hint">악보에 적힌 마디 번호예요.</p>' +
     '<label class="field"><span>지적</span><textarea name="text" rows="2" maxlength="' + P.TEXT_MAX + '" required placeholder="예: 여기서 숨 미리, 턱 내리기"' + (from ? ' autofocus' : '') + '>' + esc(old?.text || preset.text || '') + '</textarea></label>' +
     (iPad() ? '<p class="vz-pts-hint" data-pts-scribble>애플펜슬로 이 칸에 바로 써도 글자로 바뀌어요 (iPad 설정 › Apple Pencil › 손글씨 입력)</p>' : '') +
+    (now ? VZ.lessonDay.lessonCheck(now) : '') +
     '<label class="field"><span>어느 레슨에서</span><select name="lessonId">' + lessonOptions + '</select></label>' +
     '<fieldset class="field vz-pts-tags"><legend>분류 (골라도 되고 안 골라도 돼요)</legend><div class="vz-pts-tag-row">' +
     [['', '없음'], ...P.TAGS].map(([k, name]) => '<label class="vz-pts-tag"><input type="radio" name="tag" value="' + k + '"' + (k === tag ? ' checked' : '') + '><span>' + esc(name) + '</span></label>').join('') + '</div></fieldset>' +
@@ -135,6 +138,7 @@ function editor(songId, preset = {}, onDone) {
   VZ.sheet({title:old ? '지적 수정' : '지적 추가', body, foot:'<button type="submit" form="vz-pts-form" class="btn block">저장</button>', onMount:(el, close) => {
     el.classList.add('vz-pts-editor');
     const form = el.querySelector('form'), error = el.querySelector('[data-pts-error]');
+    if (now) VZ.lessonDay.wireLessonCheck(form, now);
     const done = (message, ...after) => { close(); VZ.toast(message); announce(); onDone?.(...after); };
     form.onsubmit = e => {
       e.preventDefault();
@@ -144,7 +148,9 @@ function editor(songId, preset = {}, onDone) {
         if (old) { const cur = pointById(old.id); if (!cur) throw Error('다른 기기에서 지운 지적이에요.'); row = P.edit(cur, raw); }
         else row = P.point({...raw, ...(preset.scoreId ? {scoreId:preset.scoreId} : {}), ...(preset.fromMark ? {fromMark:preset.fromMark} : {})}, {uid:VZ.uid()});
       } catch (err) { error.textContent = err.message; return; }
-      if (put(row)) done(old ? '지적을 고쳤어요.' : '지적을 추가했어요.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
+      if (!put(row)) return;
+      done(old ? '지적을 고쳤어요.' : '지적을 추가했어요.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
+      if (!old) VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 지적이에요? (not during the lesson: a quiet mark instead)
     };
     const change = (patch, message) => { const cur = pointById(old.id); if (!cur) { error.textContent = '다른 기기에서 지운 지적이에요.'; return; } let row; try { row = P.edit(cur, patch); } catch (err) { error.textContent = err.message; return; } if (put(row)) done(message); };
     el.querySelector('[data-pts-retire]')?.addEventListener('click', () => change({retired:Date.now()}, '이제 체크에서 빼 둘게요. 기록은 남아 있어요.'));
@@ -426,6 +432,8 @@ function viewer(ctx) {
   const c = {...ctx};
   let button = null, listButton = null;
   viewerCtx = c;
+  // 레슨 날 흐름 (app/lesson-day.js): the 지적 panel with 지적별 녹음, and [레슨 정리] while a lesson of this song is on.
+  let day = null; try { day = VZ.lessonDay?.viewer?.(c) || null; } catch { day = null; }
   if (pending && pending.songId === c.songId && Date.now() - pending.at < 120000) { pending = null; setTimeout(() => { if (viewerCtx === c) start(c.songId, {ctx:c, wait:true}); }, 0); }
   else if (live && live.songId === c.songId && !live.ctx && live.view !== 'summary') bind(c, true);
   return {
@@ -478,7 +486,7 @@ function viewer(ctx) {
     mark(m) {
       Promise.resolve(c.outside?.()).catch(() => {}).then(() => editor(c.songId, {from:m?.from ?? '', to:m?.to ?? '', text:m?.text || '', fromMark:m?.fromMark || undefined, scoreId:c.scoreId}));
     },
-    destroy() { if (viewerCtx === c) viewerCtx = null; button?.remove(); button = null; listButton?.remove(); listButton = null; if (live?.ctx === c) unbind(); }
+    destroy() { try { day?.destroy(); } catch {} if (viewerCtx === c) viewerCtx = null; button?.remove(); button = null; listButton?.remove(); listButton = null; if (live?.ctx === c) unbind(); }
   };
 }
 window.VzipScorePoints = {viewer};

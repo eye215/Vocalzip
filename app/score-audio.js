@@ -237,7 +237,8 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     try { state = (await navigator.permissions?.query?.({name:'microphone'}))?.state || ''; } catch {}
     if (state !== 'granted') await leave();
   }
-  async function startRecording(withMr) {
+  /** at: the MR second to start from (● 이 지적 녹음, app/lesson-day.js: one measure before the point), over the 시작점. */
+  async function startRecording(withMr, at = null) {
     if (s.mode !== 'idle' || s.busy) return;
     const t = withMr ? track() : null;
     if (withMr && (!t || t.kind === 'youtube')) throw Error('재생+녹음은 업로드한 MR 파일로만 할 수 있어요.');
@@ -250,7 +251,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     await micFront();
     const capture = await M.capture({onTick:() => tick()});
     if (s.closed) { capture.cancel(); return; }
-    const start = mr ? startNow() : null;
+    const start = mr ? (Number.isFinite(at) ? {time:Math.max(0, at), marked:at > 0} : startNow()) : null;
     s.capture = capture; s.withMr = t ? {id:t.id, title:t.title || 'MR'} : null; s.busy = false;
     s.began = start?.time || 0; s.skipped = [];
     s.mode = withMr ? 'mrrec' : 'rec'; s.from = start?.marked ? start.time : null; arm(); paint();
@@ -398,6 +399,17 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     el:bar,
     // For app/score-sync.js. onTick(fn(time, mode)) runs while the MR plays; onChange(fn(mode)) after every repaint.
     track, mode:() => s.mode, quiet, playFrom, loop,
+    /** ● 이 지적 녹음 (app/lesson-day.js), called inside the tap: 재생+녹음 with the file MR from `time` (seconds), or —
+     * time null, or no file MR — 녹음 alone. A playing MR or loop stops first; a take in progress refuses. */
+    recordFrom(time, id) {
+      if (taking()) return Promise.reject(Error('지금 녹음을 끝낸 뒤에 다시 눌러 주세요.'));
+      if (s.mode !== 'idle') { s.mr?.pause?.(); endLoop(); s.mode = 'idle'; }
+      let file = false;
+      if (Number.isFinite(time)) { try { fileFor(id); file = true; } catch { file = false; } }
+      return startRecording(file, file ? time : null);
+    },
+    /** A take is being made or waits for 저장 / 버리기. */
+    busy:() => taking(),
     /** The cut stretches the loop now running jumps over on every round (their names), for the sync to say. */
     loopCuts:() => inLoop().map(k => k.label),
     /** 표기의 기능: what the bar offers for this score's 시작점 and 컷 marks, or null for nothing. plan: {trackId (the

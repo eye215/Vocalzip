@@ -255,6 +255,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    try{V.diary?.attachHome?.(root);}catch(error){console.error(error);}
    // 처음 일주일 (처음 안내, app/onboarding.js): above 빠른 실행 while the first week lasts; nothing at all otherwise.
    try{V.onboarding?.attachHome?.(root);}catch(error){console.error(error);}
+   // 홈 레슨 카드 (레슨 날 흐름, app/lesson-day.js): only around a scheduled lesson (전 · 중 · 후); nothing otherwise.
+   try{V.lessonDay?.attachHome?.(root);}catch(error){console.error(error);}
    // 오늘의 연습 asked for (V.homeShow): once now that home is drawn, and again after the recordings are read (the cards
    // above may have changed height meanwhile).
    const wanted=practiceWanted();
