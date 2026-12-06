@@ -50,6 +50,7 @@ const ask=page=>page.getByRole('dialog',{name:'선택 영역 인식',exact:true}
 const panel=dialog=>dialog.locator('[data-ink-vision-result]');
 const inkWords=page=>page.evaluate(()=>(window.VZ.db.practicePlans||[]).find(p=>p.id==='ink-words')||null);
 const shots=process.env.VZ_SHOTS;
+if(shots)test.use({deviceScaleFactor:2}); // screenshots for the owner at the phone's real sharpness
 test.afterEach(async({page})=>expect(page.__errors||[]).toEqual([]));
 
 test('텍스트로 변환: two memos → two PNG pictures with hints; corrections offered, applied on a tap; learned only on 저장',async({page})=>{

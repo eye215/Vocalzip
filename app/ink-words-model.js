@@ -4,7 +4,7 @@
  * 1. MEMOS (split): the selected strokes are split into separate memos by the gaps between them, and each memo is
  *    sent as its own picture. Distances are in page-width units (y × the page's aspect), as in
  *    app/score-ink-points-bulk-model.js. The gaps follow the writing's size g (glyph(): the 75th percentile of the
- *    strokes' heights): two strokes are one memo when their boxes are within GAP_X·g sideways and GAP_Y·g up/down.
+ *    letters' heights, a letter being the stacked strokes of one syllable): two strokes are one memo when their boxes are within GAP_X·g sideways and GAP_Y·g up/down.
  *    A speck far from everything (smaller than SPECK·g) joins the nearest memo instead of being sent alone; more
  *    than MAX_PARTS memos are joined, nearest first. Order: reading order (lines top to bottom, left to right).
  *    Left out of the picture: 스티커 메모 (tool 'note'), 악보 표기 (mark / glyph / group / measures) and highlighter —
@@ -61,7 +61,17 @@ const quantile = (v, q) => { const s = [...v].sort((a, b) => a - b); return s.le
 /** The writing's height (page-width units): the 75th percentile of the strokes' heights, never under TINY. Korean
  * letters are drawn in several strokes, most of them shorter than the syllable; a long stroke (an arrow) is rare. */
 function glyph(rows, aspect = 1.414) {
-  const h = drawable(rows).map(s => { const b = box(s, aspect); return Math.max(b.y1 - b.y0, (b.x1 - b.x0) * 0.6); });
+  // The strokes of one syllable first become one letter: stacked (their x ranges overlap by 30 % of the narrower one)
+  // and close up/down (within 0.3 × the taller one) — ㄹ over ㅗ over ㅇ is 롱. Side-by-side parts (ㅁ + ㅣ) stay apart.
+  const boxes = drawable(rows).map(s => box(s, aspect)), parent = boxes.map((_, i) => i);
+  const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j], narrow = Math.min(a.x1 - a.x0, b.x1 - b.x0), overlap = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    if (overlap >= 0.3 * narrow && overlap >= 0 && gap(a.y0, a.y1, b.y0, b.y1) <= 0.3 * Math.max(a.y1 - a.y0, b.y1 - b.y0)) parent[root(i)] = root(j);
+  }
+  const letters = new Map();
+  boxes.forEach((b, i) => { const r = root(i); letters.set(r, letters.has(r) ? union(letters.get(r), b) : b); });
+  const h = [...letters.values()].map(b => Math.max(b.y1 - b.y0, (b.x1 - b.x0) * 0.6));
   return Math.max(T.TINY, quantile(h, 0.75));
 }
 /** The separate memos among `rows`, in reading order: [{rows, box:{x0, y0, x1, y1} (width units)}]. One memo stays one. */

@@ -209,3 +209,19 @@ test('hints: ≤ 60 words of ≤ 20 letters, lyrics ≤ 300 characters, near-lyr
   assert.equal(W.hintsOk({other:1}), false);
   assert.ok(Buffer.byteLength(JSON.stringify(W.hints({lyrics:'가'.repeat(400), mine:Array(80).fill(0).map((_, i) => '가'.repeat(10) + i)}))) < 4000);
 });
+
+test('the writing height is a syllable\'s, not a stroke\'s: stacked parts are one letter; a word space keeps one memo', () => {
+  // 롱 and 숨 미리 drawn as their parts (ㄹ / ㅗ / ㅇ …) in a 0.022-high box: polylines in a unit box, y down.
+  const size = .022;
+  const at = (x, y, lines) => lines.map(l => ({id:'g' + String(++n).padStart(3, '0'), page:1, tool:'pen', width:.0007, createdAt:n, points:l.map(([u, v]) => [x + u * size, y + v * size / A, .5])}));
+  const circle = (cx, cy, r) => Array.from({length:13}, (_, i) => [cx + r * Math.cos(i / 12 * 2 * Math.PI), cy + r * Math.sin(i / 12 * 2 * Math.PI)]);
+  const rong = [[[.2, .05], [.8, .05], [.8, .18], [.2, .18], [.2, .32], [.8, .32]], [[.5, .38], [.5, .5]], [[.1, .52], [.9, .52]], circle(.5, .78, .18)];
+  const sum = [[[.5, .05], [.2, .32]], [[.5, .12], [.8, .32]], [[.1, .42], [.9, .42]], [[.5, .42], [.5, .55]], [[.25, .62], [.75, .62], [.75, .95], [.25, .95], [.25, .62]]];
+  const mi = [[[.1, .2], [.55, .2], [.55, .8], [.1, .8], [.1, .2]], [[.8, .05], [.8, .95]]];
+  const ri = [[[.1, .15], [.55, .15], [.55, .45], [.1, .45], [.1, .8], [.6, .8]], [[.8, .05], [.8, .95]]];
+  const g = W.glyph(at(.1, .3, rong), A);
+  assert.ok(g > .8 * size && g < 1.05 * size, 'glyph ' + g);
+  const phrase = [...at(.6, .4, sum), ...at(.6 + 2.2 * size, .4, mi), ...at(.6 + 3.3 * size, .4, ri)];
+  assert.equal(W.split(phrase, A).length, 1);
+  assert.ok(Math.abs(W.plan(phrase, A).glyphPx - 80) < 8);
+});
