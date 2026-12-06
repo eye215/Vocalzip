@@ -226,7 +226,11 @@ const HOME_CSS = '.lt-home{display:block;box-sizing:border-box;min-width:0;margi
   '.lt-home-ico{display:grid;flex:none;place-items:center;width:36px;height:36px;border-radius:var(--vz-list-icon-radius,12px);background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-accent,#7A32F5);font-size:20px}' +
   '.lt-home-words{display:grid;flex:1;min-width:0}.lt-home-words b{overflow:hidden;font-size:15px;line-height:21px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.lt-home-words small{overflow:hidden;font-size:12px;line-height:18px;color:var(--vz-color-ink-muted,#667085);text-overflow:ellipsis;white-space:nowrap}' +
   '.lt-home-chip{flex:none;padding:3px 9px;border-radius:999px;background:var(--vz-color-accent-soft,#F3ECFF);color:var(--vz-color-accent,#7A32F5);font-size:12px;line-height:18px;font-weight:700;white-space:nowrap}' +
-  '.lt-home-chev{flex:none;color:#98A2B3;font-size:16px}';
+  '.lt-home-chev{flex:none;color:#98A2B3;font-size:16px}' +
+  // The home's own button reset (#vocalzip-refined-preview button) is more specific than a class: the card look wins here.
+  '#vocalzip-refined-preview .lt-home-row{background:var(--vz-color-surface,#fff);box-shadow:0 1px 2px rgba(59,15,140,.04),0 4px 12px rgba(59,15,140,.06);border-radius:var(--vz-radius-card,20px);padding:12px 14px 12px 12px}' +
+  // The home is a shadow root: Phosphor's classes do not reach it, its font does (as the dock's glyphs use it).
+  '.lt-home-g{display:block;font-family:"Phosphor";font-style:normal;font-weight:400;line-height:1;speak:never}';
 /** 오늘 (design-system/student-home-app.js): puts the row in the home shadow root, where the lesson-day card goes. */
 VZ.lessonHomeRow = host => {
   const shadow = host?.shadowRoot; if (!shadow) return null;
@@ -243,8 +247,8 @@ VZ.lessonHomeRow = host => {
     const m = homeRowModel(info);
     if (!m) { el?.remove(); el = null; return; }
     if (!place()) return;
-    el.innerHTML = '<style>' + HOME_CSS + '</style><button type="button" class="lt-home-row" data-lesson-row-open aria-label="' + esc(m.aria) + '"><span class="lt-home-ico" aria-hidden="true"><i class="ph ph-chalkboard-teacher"></i></span><span class="lt-home-words"><b>' + esc(m.title) + '</b>' + (m.line ? '<small>' + esc(m.line) + '</small>' : '') + '</span>' +
-      (m.chip ? '<span class="lt-home-chip" data-lesson-row-chip>' + esc(m.chip) + '</span>' : '') + '<i class="ph ph-caret-right lt-home-chev" aria-hidden="true"></i></button>';
+    el.innerHTML = '<style>' + HOME_CSS + '</style><button type="button" class="lt-home-row" data-lesson-row-open aria-label="' + esc(m.aria) + '"><span class="lt-home-ico" aria-hidden="true"><i class="lt-home-g">\ue600</i></span><span class="lt-home-words"><b>' + esc(m.title) + '</b>' + (m.line ? '<small>' + esc(m.line) + '</small>' : '') + '</span>' +
+      (m.chip ? '<span class="lt-home-chip" data-lesson-row-chip>' + esc(m.chip) + '</span>' : '') + '<i class="lt-home-g lt-home-chev" aria-hidden="true">\ue13a</i></button>';
     el.querySelector('[data-lesson-row-open]').onclick = () => VZ.nav('#/lesson-home');
   };
   function update() {

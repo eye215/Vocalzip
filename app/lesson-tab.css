@@ -59,3 +59,5 @@
 .lt-task-sub .ellipsis{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-late{flex:none;color:var(--vz-color-ink-secondary);font-weight:700;white-space:nowrap}
 .lt-task-acts{display:flex;flex-wrap:wrap;gap:6px}
+html body .lt-seg button{flex:1 1 auto;padding-inline:6px;white-space:nowrap}
+@media(max-width:360px){html body .lt-seg button{padding-inline:3px;font-size:13px}}
