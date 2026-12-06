@@ -283,6 +283,8 @@ async function sync({silent=false,reload=false}={}){
  try{
   // A kind kept in the row store (app/rows.js) is joined only once IndexedDB is read: wait for it.
   if(window.VzipRows?.ready)await window.VzipRows.ready;
+  // Rows first: what vocal_rows confirms now does not need to ride in the payload below (it never waits on failure).
+  if(window.VzipRowSync?.run)await Promise.race([window.VzipRowSync.run(),wait(8000)]);
   bridge=snapshotBridge();if(bridge&&floorGate()!=='block')await bridge.recover();
   // The same records in another text (key order, the empty `deleted` a merge writes) are not a change. The revision
   // bridge compares the stored text itself, so with it the device copy stays character-for-character as before.

@@ -93,7 +93,9 @@ async function save(kind, items, source) {
 function observe(data, textsByKind) {
   if (off || !hydrated || !data) return Promise.resolve();
   const plan = kinds.map(k => [k, changes(data, k, textsByKind?.get?.(k) && Array.isArray(data[k]) && textsByKind.get(k).length === data[k].length ? textsByKind.get(k) : null)]).filter(([, items]) => items.length);
-  if (!plan.length) return Promise.resolve();
+  // A moved kind whose stored text still holds rows IndexedDB has (the marker came with a cloud merge, or an app that did
+  // not know the move sent them again): drop them from the stored text.
+  if (!plan.length) return kinds.some(k => R.stageOf(data, k) === 'moved') ? queue(async () => { compact(); }) : Promise.resolve();
   return queue(async () => {
     let wrote = 0;
     for (const [k, items] of plan) wrote += (await save(k, items, 'local')).length;
