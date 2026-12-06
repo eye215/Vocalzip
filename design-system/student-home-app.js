@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=p1overlap3-20261201';
+import {createFloatingHome} from './student-home-html.js?v=tutor4-20261205';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -93,7 +93,9 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   // 겹친 기록 (app/practice-overlap.js): a small line only when today has a likely double entry; reading only.
   let overlap=null;try{overlap=V.overlap?.homeBand?.(date)||null;}catch(error){console.error(error);}
   return {today:date,counts:data.counts,plan:data.plan.map(g=>({id:g.id,title:g.title,done:g.done,source:g.source,tag:g.tag})),set:V.practiceSetEntry?.()||null,
-   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap};
+   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap,
+   // 새 계정 화면 정리 (app/onboarding.js): the card's top line is "5개 · 약 12분 / 편집" for a new account only.
+   ...(V.newAccount?.()?{simple:true}:{})};
  }
  function todayActions(refresh,refreshToday){
   return {
@@ -115,8 +117,11 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  }
  /** 큰 단계 chip at the top (app/levels.js): "Lv 3 · 이름" and how far to the next level. Read-only. */
  const levelLine=()=>V.levels?.home?.()||null;
- /** The eight 기본기 chips beside it, in the states 단계 shows (아직 · 기준 맞추는 중 · n단계). Read-only. */
+ const issueRows=()=>{try{return V.lessonIssues?.homeRows?.()||[];}catch(error){console.error(error);return [];}}; // 레슨 지적 (app/issues.js)
+ /** The eight 기본기 under it as bars, in the states 단계 shows (아직 · 기준 맞추는 중 n/3 · n단계). Read-only. */
  const levelAreas=()=>V.levels?.areas?.()||[];
+ /** 오늘 기본기 (A안 top, 2026-12-05): the area of today's 기본기 focus, as 오늘의 연습 picks it. Read-only. */
+ const levelFocus=()=>V.levels?.focus?.()||null;
  /* The bell (화면 지도 정리, 2026-11-26): only what needs the person's attention. 다음 레슨 · 다음 무대 · 숙제 are already in
   * 요약 and 오늘의 연습. Counts are the server analysis ones (app/server-analysis.js); there is no kept count of failed
   * uploads (the import hub counts them per batch only), so they are not listed. */
@@ -139,6 +144,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   const [source,link,to]=target==null?['이번 주 목표가 없어요 · ','설정에서 하루 연습 목표를 정할 수 있어요','settings']:
    w.targetSource==='week'?['이번 주 목표로 직접 정한 시간이에요 · ','오늘의 목표 설정에서 바꿀 수 있어요','plan']:
    w.targetSource==='daily'?['하루 '+V.minutes(daily)+' × 7일 · ','설정에서 바꿀 수 있어요','settings']:
+   w.targetSource==='count'?['주 '+w.targetCount+'일'+(daily?' × 하루 '+V.minutes(daily):'')+' · ','설정에서 바꿀 수 있어요','settings']:
    ['요일마다 정한 목표를 더한 시간이에요'+(daily?' (기본 하루 '+V.minutes(daily)+')':'')+' · ','설정에서 바꿀 수 있어요','settings'];
   V.sheet({title:'이번 주 연습',variant:'compact',
    body:'<div class="vz-week-detail">'+block('today','오늘',x.minutes,x.targetMinutes,x.percent)+block('week','이번 주',w.actualMinutes,target,percent)+
@@ -234,7 +240,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     todayModel:todayModel(),todayCard:todayActions(()=>{refreshWeek();delete main.dataset.dirty;},()=>root?.updateToday?.(todayModel())),onWeekSummary:weekSheet,week:s.week,upcoming:upcomingCards(s),weekly:weeklyRow(),alerts:attentionItems(),recentSongs:todayPicks(s,files),
     onRecentSong:song=>nav('#/record?song='+encodeURIComponent(song.id)),
     onRandomSong:()=>{if(V.songRoulette)return V.songRoulette();const one=window.VzipSongPick?.random?.(V.db,{today:today(),media:(V.media.cached()||[]).map(m=>({songId:m?.songId,date:V.media?.dateOf?.(m)||''}))});if(!one)return;V.toast('오늘은 '+one.title+'!');nav('#/record?song='+encodeURIComponent(one.songId));},onWeek:()=>nav('#/calendar'),onDay:calendar,onRecord:source=>window.VzipRecordTransition?.open(source,'#/record')||nav('#/record'),onNavigate:id=>nav('#/'+id),
-    level:levelLine(),levelAreas:levelAreas(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,
+    level:levelLine(),levelAreas:levelAreas(),levelFocus:levelFocus(),issueRows:issueRows(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,
     onWeekMove:delta=>{const week=state(files,selectedWeekStart).week;if(delta<0&&!week.canPrevious||delta>0&&!week.canNext)return;const d=V.parseYmd(week.start);d.setDate(d.getDate()+delta*7);selectedWeekStart=V.ymd(d);refreshWeek();},
     onStage:()=>s.stage?nav('#/show/'+encodeURIComponent(s.stage.id)):nav('#/performances'),
     onLesson:()=>s.lesson?nav('#/lesson/'+encodeURIComponent(s.lesson.id)):V.lessonSheet()});
@@ -245,13 +251,17 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    }
    if(!host.isConnected)return;
    host.replaceChildren(root);applyTheme();
+   // 빠른 실행 (다이어리 T2-09): its own block and file (design-system/home-quick.js, app/journal.js VZ.diary.attachHome).
+   try{V.diary?.attachHome?.(root);}catch(error){console.error(error);}
+   // 처음 일주일 (처음 안내, app/onboarding.js): above 빠른 실행 while the first week lasts; nothing at all otherwise.
+   try{V.onboarding?.attachHome?.(root);}catch(error){console.error(error);}
    // 오늘의 연습 asked for (V.homeShow): once now that home is drawn, and again after the recordings are read (the cards
    // above may have changed height meanwhile).
    const wanted=practiceWanted();
    if(wanted)requestAnimationFrame(()=>{if(root.isConnected)root.showPractice();});
    // A check, a record, a submission or a set saved while home is open: the card, today and the week follow without
    // drawing home again.
-   const practiceChanged=()=>{if(root.isConnected){root.updateToday?.(todayModel());refreshWeek();root.updateLevel?.(levelLine(),levelAreas());}};
+   const practiceChanged=()=>{if(root.isConnected){root.updateToday?.(todayModel());refreshWeek();root.updateLevel?.(levelLine(),levelAreas(),levelFocus());root.updateIssues?.(issueRows());}};
    // The free timer: its second only changes the time on the card; starting, stopping or a long gap draws the card again.
    let timerShape='';
    const timerChanged=()=>{
@@ -271,7 +281,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     await V.nextPractice?.loadPrecision?.();
     if(!root.isConnected||generation!==mediaGeneration)return;
     const fresh=state(files);
-    root.updateRecent(todayPicks(fresh,media));root.updateUpcoming(upcomingCards(fresh),weeklyRow());root.updateAlerts?.(attentionItems());root.updateToday?.(todayModel());root.updateLevel?.(levelLine(),levelAreas());
+    root.updateRecent(todayPicks(fresh,media));root.updateUpcoming(upcomingCards(fresh),weeklyRow());root.updateAlerts?.(attentionItems());root.updateToday?.(todayModel());root.updateLevel?.(levelLine(),levelAreas(),levelFocus());root.updateIssues?.(issueRows());
    };
    const checkDate=()=>{if(root.isConnected&&today()!==lastDate){lastDate=today();V.softRender();}};
    const visible=()=>{if(document.visibilityState==='visible'){checkDate();if(root.isConnected)refreshMedia();}};

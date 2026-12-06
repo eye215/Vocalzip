@@ -42,16 +42,17 @@ function defaultDue() {
 }
 VZ.taskDefaultDue = defaultDue;
 /** A new 숙제, as 숙제 추가 saves it. Call inside VZ.change. */
-VZ.addTask = (d, {title, songId = '', lessonId = '', startDate = '', dueDate = ''}) => {
+VZ.addTask = (d, {title, songId = '', lessonId = '', startDate = '', dueDate = '', pointId = ''}) => {
   const task = {id:VZ.uid(), lessonId, lessonIds:lessonId ? [lessonId] : [], title, status:'active', songId, startDate, dueDate, created:Date.now()};
+  if (pointId) task.pointId = pointId; // 레슨 지적에서 만든 숙제 (app/issues.js): the point it came from
   d.assignments.push(task); return task;
 };
-VZ.taskSheet = ({task, songId = '', lessonId = ''} = {}) => {
+VZ.taskSheet = ({task, songId = '', lessonId = '', title = '', pointId = ''} = {}) => {
   const db = VZ.db, t = task;
   const lessons = [...db.lessons].sort((a, b) => VZ.lessonSort(b, a)).slice(0, 40);
   const linked = t ? VZ.taskLessons(t)[0] || '' : lessonId;
   const practices = t ? window.VzipPracticeTime.homeworkRows(db, t.id).sort((a, b) => (b.date || '').localeCompare(a.date || '')) : [];
-  VZ.sheet({title:t ? '숙제' : '숙제 추가', body:'<form id="task-form"><label class="field"><span>숙제 내용 <span class="req">*</span></span><textarea name="title" rows="2" maxlength="500" required autofocus style="min-height:64px">' + esc(t?.title || '') + '</textarea></label>' +
+  VZ.sheet({title:t ? '숙제' : '숙제 추가', body:'<form id="task-form"><label class="field"><span>숙제 내용 <span class="req">*</span></span><textarea name="title" rows="2" maxlength="500" required autofocus style="min-height:64px">' + esc(t?.title || title) + '</textarea></label>' +
     VZ.songSelect('song', t ? t.songId || VZ.taskSongId(t) : songId, {label:'연결 곡'}) +
     '<div class="two"><label class="field"><span>시작일</span><input type="date" name="startDate" value="' + esc(t ? t.startDate || '' : VZ.today()) + '"></label><label class="field"><span>마감일</span><input type="date" name="dueDate" value="' + esc(t ? t.dueDate || '' : defaultDue(lessonId)) + '"></label></div>' +
     '<p class="small muted" style="margin:-6px 4px 14px">기간 안에 연습을 기록할 때마다 이 숙제를 했는지 물어봐요.</p>' +
@@ -79,7 +80,7 @@ VZ.taskSheet = ({task, songId = '', lessonId = ''} = {}) => {
             const ids = VZ.taskLessons(x).filter(id => id !== VZ.taskLessons(t)[0]);
             x.lessonIds = lid ? [lid, ...ids.filter(id => id !== lid)] : ids; x.lessonId = x.lessonIds[0] || '';
             const done = form.done?.checked; if (done && x.status !== 'done') x.doneAt = Date.now(); if (!done) delete x.doneAt; x.status = done ? 'done' : 'active';
-          } else VZ.addTask(d, {title, songId:sid, lessonId:lid, startDate, dueDate});
+          } else VZ.addTask(d, {title, songId:sid, lessonId:lid, startDate, dueDate, pointId});
         });
         if (ok) { close(); VZ.toast(t ? '숙제를 저장했어요.' : '숙제를 추가했어요.'); }
       };
@@ -112,7 +113,7 @@ VZ.lessonSheet = ({lesson, date, songId} = {}) => {
     closeNote:() => !l && document.querySelector('#lesson-form [name=prep]')?.value.trim() ? '날짜·시간 같은 입력은 저장되지 않아요. 준비 메모는 이 기기에 남아서 다음에 레슨을 추가할 때 다시 보여 드려요. 닫을까요?' : '', dirtyState:() => [...selected].join(','), body:'<form id="lesson-form">' +
     '<label class="field"><span>레슨 날짜 <span class="req">*</span></span><input type="date" name="date" required value="' + esc(l?.date || date || VZ.today()) + '"></label>' +
     '<div class="two"><label class="field"><span>시작 시간' + (l ? '' : ' <span class="req">*</span>') + '</span><input type="time" name="start" ' + (l ? '' : 'required') + ' value="' + esc(l?.startTime || '') + '"></label><label class="field"><span>종료 시간</span><input type="time" name="end" value="' + esc(l?.endTime || '') + '"></label></div>' +
-    '<div class="two"><label class="field"><span>장소</span><input type="text" name="place" maxlength="100" value="' + esc(l ? l.place || '' : last?.place || '') + '"></label><label class="field"><span>선생님</span><input type="text" name="teacher" maxlength="60" value="' + esc(l ? l.teacher || '' : last?.teacher || '') + '"></label></div>' +
+    '<div class="two"><label class="field"><span>장소</span><input type="text" name="place" maxlength="100" value="' + esc(l ? l.place || '' : last?.place || '') + '"></label><label class="field"><span>선생님</span><input type="text" name="teacher" maxlength="60" value="' + esc(l ? l.teacher || '' : last?.teacher || window.VzipOnboarding?.identity?.(db)?.teacherName || '') + '"></label></div>' +
     '<fieldset class="field" style="border:0;padding:0"><legend>연습 곡</legend><div class="lesson-song-picker" data-songs></div></fieldset>' +
     '<label class="field"><span>준비 메모</span><textarea name="prep" rows="2" maxlength="2000" placeholder="레슨 전에 준비할 것, 질문할 것" style="min-height:64px">' + esc(l?.prepMemo || '') + '</textarea></label>' +
     '</form>',
@@ -120,6 +121,7 @@ VZ.lessonSheet = ({lesson, date, songId} = {}) => {
     onMount:(el, close) => {
       const form = el.querySelector('form'), songsHost = el.querySelector('[data-songs]');
       draft = VZ.fieldDraft?.wire(form, l ? 'lesson:' + l.id + ':prep' : 'lesson:new:prep', [{name:'prep', saved:l?.prepMemo || ''}]) || null;
+      if (!l || VZ.lessonStatus(l) === 'scheduled') VZ.lessonIssues?.prepPanel(form); // 다음 레슨 준비 (app/issues.js), read only
       const drawSongs = () => {
         songsHost.innerHTML = '<select aria-label="레슨 곡 추가" data-lesson-song data-pick="song"><option value="">곡을 선택해 추가하세요</option>' +
           VZ.songsNewest().filter(s => !selected.has(s.id)).map(s => '<option value="' + esc(s.id) + '">' + esc(VZ.songLabel(s)) + '</option>').join('') +
@@ -195,7 +197,8 @@ VZ.route('lessons', {title:'레슨 목록', back:true, tab:'calendar', actions:(
   const list = groups[lessonTab];
   return (VZ.lessonDeletion?.pendingButton() || '') + '<div class="seg lesson-tabs" style="margin-bottom:14px"><button type="button" data-lt="upcoming" aria-pressed="' + (lessonTab === 'upcoming') + '">예정 ' + groups.upcoming.length + '</button><button type="button" data-lt="past" aria-pressed="' + (lessonTab === 'past') + '">완료 ' + groups.past.length + '</button><button type="button" data-lt="cancelled" aria-pressed="' + (lessonTab === 'cancelled') + '">취소 ' + groups.cancelled.length + '</button></div>' +
     (lessonTab === 'upcoming' && overdue ? '<div style="margin-bottom:12px">' + VZ.overdueCard(5) + '</div>' : '') +
-    (list.length ? '<div class="list">' + list.map(VZ.lessonRow).join('') + '</div>' : VZ.empty('calendar-blank', {upcoming:'예정된 레슨이 없어요.', past:'완료한 레슨이 없어요.', cancelled:'취소한 레슨이 없어요.'}[lessonTab], lessonTab === 'upcoming' ? '<button type="button" class="btn sm" data-add-lesson2>레슨 일정 추가</button>' : ''));
+    (list.length ? '<div class="list">' + list.map(VZ.lessonRow).join('') + '</div>' : VZ.empty('calendar-blank', {upcoming:'예정된 레슨이 없어요.', past:'완료한 레슨이 없어요.', cancelled:'취소한 레슨이 없어요.'}[lessonTab], lessonTab === 'upcoming' ? '<button type="button" class="btn sm" data-add-lesson2>레슨 일정 추가</button>' : '')) +
+    (VZ.lessonIssues?.listLink() || '');
 }, mount(main) {
   document.querySelector('[data-add-lesson]').onclick = () => VZ.lessonSheet();
   main.querySelector('[data-add-lesson2]')?.addEventListener('click', () => VZ.lessonSheet());
@@ -217,12 +220,13 @@ VZ.route('lesson', {title:'레슨', back:true, tab:'calendar',
     const perSong = songIds.some(id => l.songFeedback?.[id]);
     return '<div class="card stack" style="margin-bottom:12px"><div class="row between"><strong style="font-size:19px">' + esc(VZ.dateLabel(l.date)) + '</strong>' + VZ.statusBadge(st) + '</div>' +
       '<div class="small muted" style="display:grid;gap:4px">' + [VZ.timeRange(l) && '<span><i class="ph ph-clock"></i> ' + esc(VZ.timeRange(l)) + '</span>', l.place && '<span><i class="ph ph-map-pin"></i> ' + esc(l.place) + '</span>', l.teacher && '<span><i class="ph ph-user"></i> ' + esc(l.teacher) + '</span>', songIds.length && '<span><i class="ph ph-music-note"></i> ' + songIds.map(id => '<a href="#/song/' + esc(id) + '">' + esc(VZ.songTitle(id) || '삭제된 곡') + '</a>').join(', ') + '</span>', l.categoryLabel && '<span><i class="ph ph-tag"></i> ' + esc([l.categoryLabel, l.detail].filter(Boolean).join(' · ')) + '</span>'].filter(Boolean).join('') + '</div>' +
-      (l.prepMemo ? '<div class="small" style="white-space:pre-wrap;background:var(--surface-2);padding:10px 12px;border-radius:10px">준비: ' + esc(l.prepMemo) + '</div>' : '') + statusActions + '<div data-billing-status></div></div>' +
+      (l.prepMemo ? '<div class="small" style="white-space:pre-wrap;background:var(--surface-2);padding:10px 12px;border-radius:10px">준비: ' + esc(l.prepMemo) + '</div>' : '') +
+      (st === 'scheduled' && VZ.lessonIssues ? '<a class="btn ghost block" href="#/lesson-prep/' + encodeURIComponent(l.id) + '" data-lesson-prep><i class="ph ph-list-checks"></i>다음 레슨 준비</a>' : '') + statusActions + '<div data-billing-status></div></div>' +
       (st === 'cancelled' ? '' :
       '<h2 class="sec">피드백 <button type="button" data-fb>' + (l.feedback || l.memo || perSong ? '수정' : '작성') + '</button></h2>' +
       (l.feedback || l.memo || perSong ? '<div class="card stack">' + (l.feedback ? '<div style="white-space:pre-wrap">' + esc(l.feedback) + '</div>' : '') + songIds.filter(id => l.songFeedback?.[id]).map(id => '<div><div class="small" style="font-weight:700;color:var(--accent)">' + esc(VZ.songTitle(id)) + '</div><div style="white-space:pre-wrap">' + esc(l.songFeedback[id]) + '</div></div>').join('') + (l.memo ? '<div class="small muted" style="white-space:pre-wrap">메모: ' + esc(l.memo) + '</div>' : '') + '</div>'
         : '<div class="empty compact"><span class="muted">' + (st === 'done' ? '선생님 피드백을 기록해 두세요.' : '레슨 후 피드백을 기록할 수 있어요.') + '</span><button type="button" class="btn sm secondary" data-fb2>작성</button></div>') +
-      '<a class="btn secondary block" href="#/lesson-ai/'+encodeURIComponent(l.id)+'">피드백에서 AI 숙제 후보 찾기</a><h2 class="sec">숙제 <button type="button" data-add-task>+ 추가</button></h2>' + (tasks.length ? '<div class="list">' + tasks.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:0 4px">이 레슨의 숙제가 없어요.</p>') +
+      '<a class="btn secondary block" href="#/lesson-ai/'+encodeURIComponent(l.id)+'">피드백에서 AI 숙제 후보 찾기</a><div data-lesson-issues></div><h2 class="sec">숙제 <button type="button" data-add-task>+ 추가</button></h2>' + (tasks.length ? '<div class="list">' + tasks.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:0 4px">이 레슨의 숙제가 없어요.</p>') +
       '<h2 class="sec">녹음 <span class="row" style="gap:12px"><button type="button" data-link-media>기존 녹음 연결</button><a href="#/record?lesson=' + esc(l.id) + (songIds[0] ? '&song=' + esc(songIds[0]) : '') + '">+ 녹음</a></span></h2><div data-recs></div>') +
       '<button type="button" class="btn ghost block" data-del-lesson style="margin-top:24px;color:var(--danger)"><i class="ph ph-trash"></i>레슨 삭제</button>';
   },
@@ -237,6 +241,7 @@ VZ.route('lesson', {title:'레슨', back:true, tab:'calendar',
     VZ.billingLessonCard?.(main.querySelector('[data-billing-status]'), l);
     main.querySelectorAll('[data-fb],[data-fb2]').forEach(b => b.onclick = () => feedbackSheet(l));
     VZ.scorePoints?.lessonEntry(main, l); // 마디별 지적으로 적기 (app/score-points.js)
+    VZ.lessonIssues?.lessonSection(main.querySelector('[data-lesson-issues]'), l); // 레슨 정리 (app/issues.js)
     main.querySelector('[data-add-task]')?.addEventListener('click', () => VZ.taskSheet({lessonId:id, songId:VZ.lessonSongIds(l)[0] || ''}));
     main.querySelector('[data-del-lesson]').onclick = () => VZ.lessonDeletion.open(id);
     const query=new URLSearchParams(location.hash.split('?')[1]||''),deductionId=query.get('settlementDelete');
@@ -485,7 +490,7 @@ VZ.route('calendar', {title:'기록', tab:'calendar', noSettings:true,
     // 지난 녹음 묶기 (app/past-link.js): a past day with takes that can join its records — the way in, under its card.
     const linkable = body && calDay < VZ.today() ? VZ.pastLink?.countOn(media, calDay) || 0 : 0;
     const pastLink = linkable ? '<a class="rt-pastlink" href="#/past-link?day=' + esc(calDay) + '" data-rt-pastlink><span>이 날 녹음 ' + linkable + '개를 기록에 묶을 수 있어요</span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '';
-    dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + '</div>' +
+    dayHost.innerHTML = '<div class="vz-calendar-day-head rt-day-head"><h2>' + esc(W.dayTitle(calDay, thisYear)) + '</h2>' + (sumLine ? '<p class="rt-day-sum" data-day-summary>' + esc(sumLine) + '</p>' : '') + (calDay <= VZ.today() ? '<a class="rt-day-open" href="#/plan/day/' + esc(calDay) + '" data-day-open>이 날 보기 · 일지</a>' : '') + '</div>' +
       (body ? '<div class="rt-card" data-no-media-select>' + body + pastLink + '<div class="vz-overlap-day" data-overlap-day></div></div>' : '<p class="rt-empty">이 날 기록이 없어요.</p>');
     // 같은 연습 겹침 (app/practice-overlap.js): a line at the bottom of the card only when the day has one; nothing else changes.
     VZ.overlap?.mountDay?.(dayHost.querySelector('[data-overlap-day]'), calDay);

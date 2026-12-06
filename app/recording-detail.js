@@ -307,6 +307,9 @@ VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : '
         rows.push(row('href="#/lesson/' + esc(encodeURIComponent(l.id)) + '" data-recd-lesson', '레슨 기록', [VZ.dateLabel(l.date), String(fb).trim().replace(/\s+/g, ' ').slice(0, 30)].filter(Boolean).join(' · ')));
       }
       if (song) rows.push(row('href="#/growth-song/' + esc(encodeURIComponent(song.id)) + '" data-recd-growth', '곡 분석에서 보기', '이 곡의 흐름'));
+      // 이 날 일지 (다이어리, T2-06): the journal of the day the take was recorded. The take itself is not changed.
+      const takeDay = M.dateOf(item);
+      if (takeDay && window.VzipJournal) { const j = window.VzipJournal.get(VZ.db, takeDay); rows.push(row('href="#/journal/' + esc(takeDay) + '" data-recd-journal', '이 날 일지', j ? [VZ.dateLabel(takeDay), String(j.memo || '').trim().replace(/\s+/g, ' ').slice(0, 30)].filter(Boolean).join(' · ') : VZ.dateLabel(takeDay) + ' · 아직 없어요')); }
       if (M.songSearchEligible(item)) rows.push(row('data-recd-move', song ? '다른 곡으로 옮기기' : '곡 지정하기', ''));
       const box = $('[data-recd-rows]');
       box.innerHTML = rows.join(''); box.hidden = !rows.length;

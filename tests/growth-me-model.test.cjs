@@ -49,7 +49,13 @@ test('practice: entered minutes a day over the elapsed days, a running average, 
   assert.equal(p.before.avg, 2);
   assert.deepEqual([p.delta, p.trend], [8, 'up']);
   assert.equal(G.practice(db, SPAN, null).trend, null);    // 전체: nothing to hold it against
-  assert.equal(G.practice({practices:[]}, SPAN, PREV).trend, 'same');
+  // Nothing dated on or before the previous span's end (a first-month account): no comparison at all (was 'same', and a
+  // first month with practice read "지난달보다 연습이 늘었어요").
+  assert.equal(G.practice({practices:[]}, SPAN, PREV).trend, null);
+  const first = G.practice({practices:[{id:'n', date:'2026-11-02', minutes:30}]}, SPAN, PREV);
+  assert.deepEqual([first.before, first.delta, first.trend], [null, null, null]);
+  // A practice in October, even with 0 minutes counted in the span, keeps the comparison.
+  assert.equal(G.practice({practices:[{id:'o', date:'2026-10-31', minutes:5}, {id:'n', date:'2026-11-02', minutes:30}]}, SPAN, PREV).trend, 'up');
 });
 
 test('condition: one dot a day with the day\'s last 보이스 체크 rating; a check without a rating is a checked day', () => {

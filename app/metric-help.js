@@ -3,9 +3,6 @@
  * data-metric-help="<key>" opens it. */
 (() => {
 'use strict';
-const VZ = window.VZ;
-if (!VZ) return;
-const esc = VZ.esc;
 const HELP = {
   into:{title:'음정 정확도 (음정 오차)', what:'0.3초 넘게 낸 음이 가장 가까운 반음에서 평균 얼마나 벗어났는지예요. 반음 하나 = 100 cent.',
     read:['±10 cent 안팎: 매우 정확', '±20 cent 안: 대부분의 귀에 맞게 들림', '±25 cent 이상: 음이 뜨거나 처지게 들릴 수 있음'],
@@ -32,6 +29,16 @@ const HELP = {
     read:['신뢰도가 낮은 녹음은 그래프에서 흐리게 보이고, 추천·비교 기준에서 빠져요'],
     note:'휴대폰을 입 가까이, 반주는 작게 두고 녹음하면 측정이 정확해져요.'}
 };
+// The sheets' words are also read by 앱 사용법 (app/tutorial-model.js), so its cards say the same numbers as this sheet:
+// window.VzipMetricHelp in the browser, module.exports in the Node tests. Read only (frozen).
+const deepFreeze = o => { Object.values(o).forEach(v => { if (v && typeof v === 'object') deepFreeze(v); }); return Object.freeze(o); };
+deepFreeze(HELP);
+if (typeof module === 'object' && module.exports) module.exports = {HELP};
+const root = typeof window !== 'undefined' ? window : globalThis;
+root.VzipMetricHelp = Object.freeze({HELP});
+const VZ = root.VZ;
+if (!VZ || typeof document === 'undefined') return;
+const esc = VZ.esc;
 VZ.metricHelp = key => {
   const h = HELP[key]; if (!h) return;
   VZ.sheet({title:h.title, body:'<div class="stack metric-help"><p style="margin:0">' + esc(h.what) + '</p>' +

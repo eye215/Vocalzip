@@ -114,6 +114,8 @@ function recordsJson(cat, filesError) {
     format:'vocalzip-records-export', version:1, exportedAt:new Date().toISOString(), appVersion:VZ.version || null, account:{id:window.vzipCloudUserId?.() || null},
     note:'VOCAL.zip 기록 전체와 파일 목록이에요. 녹음·악보 원본 파일은 “원본 파일” 내보내기의 ZIP 파트에 있고, 각 파트의 manifest.json이 파일과 이 기록의 id를 연결해요.',
     counts:{songs:(db.songs || []).length, lessons:(db.lessons || []).length, practices:(db.practices || []).length, assignments:(db.assignments || []).length,
+      // 다이어리 (T2-12): live rows only, read through their models; the rows themselves are in `records` as stored.
+      ...(window.VzipJournal ? {journals:window.VzipJournal.all(db).length} : {}), ...(window.VzipCondition ? {conditions:window.VzipCondition.live(db, window.VzipCondition.KEY).length} : {}),
       ...(cat ? {recordings:cat.recordings.length, recordingsWithoutOriginal:cat.missing.length, scores:cat.library.filter(f => f.kind === 'score').length,
         mrFiles:cat.library.filter(f => f.kind === 'mr').length, performanceFiles:cat.library.filter(f => f.kind === 'asset').length} : {})},
     records:clone(db),
@@ -432,6 +434,8 @@ VZ.route('data-export', {title:'내 데이터 내보내기', back:true, tab:'kee
       '<p class="vz-export-lead">내 기록과 파일을 이 기기에 백업해요. 내보내기는 서버의 기록과 파일을 바꾸거나 지우지 않아요.</p>' +
       '<section class="vz-export-card" aria-labelledby="vz-export-records"><h2 id="vz-export-records">기록</h2>' +
         '<p class="vz-export-note" data-records-note>' + recordsNote() + '</p>' +
+        // T2-12 (FR-X-15): 일지·컨디션 are personal health and diary text, kept as written in this file.
+        '<p class="vz-export-note vz-export-warn" data-export-diary>일지·컨디션 본문(메모, 목 상태, 잠 등)이 이 파일에 그대로 들어 있어요. 다른 사람에게 보낼 때는 한 번 살펴 주세요.</p>' +
         '<div class="vz-export-row"><button type="button" class="btn" data-json><i class="ph ph-file-text"></i>기록 JSON</button><button type="button" class="btn secondary" data-csv><i class="ph ph-table"></i>녹음 목록 CSV</button></div>' +
         // 기록 불러오기 (moved here from 설정 › 기록 백업·복원): merges a backup into the current record — never replaces it.
         '<p class="vz-export-note">예전에 받은 기록 JSON(vocalzip-records-…, vocalzip-backup-…)을 지금 기록과 합쳐 불러와요. 어느 쪽 기록도 지우지 않아요.</p>' +
