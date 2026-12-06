@@ -303,8 +303,8 @@ test('피아노 멜로디: plays 내 버전 by default in the 연습키 (−2); 
   expect(r.transpose).toBe(-2);
   // Measure 2 (2–4 s) is the fixed D5; the others as converted.
   expect(r.events.map(e => [e.midi, e.t])).toEqual([[63, 0], [65, .5], [74, 2], [72, 4], [70, 6], [68, 6.5], [67, 7]]);
-  await expect(track.locator('[data-piano-sub]')).toContainText('내 버전 · 연습키 −2 · 악보 "Voice" 파트에서 만듦');
-  await expect(track.locator('[data-piano-key-value]')).toContainText('−2');
+  await expect(track.locator('[data-piano-sub]')).toContainText('내 버전 · 연습키 −2 · "Voice" 파트 · 0:');
+  await expect(track.locator('[data-piano-key-value]')).toHaveText('−2 (원키 Eb)');
   expect((await page.evaluate(() => VZ.pianoMelody.state())).mine).toBe(true);
   // 원본: made again from the converted notes.
   await track.getByRole('button', {name:'원본', exact:true}).click();

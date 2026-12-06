@@ -215,7 +215,7 @@ function openEditor(song, d, no, {ink = '', side = false, onDone} = {}) {
   let G = null;
   function geometry() {
     const W = Math.max(280, Math.round(wrap?.clientWidth || 340)), S = W >= 640 ? 14 : 11;
-    const bottom = clef.bottom, top = bottom + 8, lo = bottom - 7, hi = top + 7;
+    const bottom = clef.bottom, top = bottom + 8, lo = bottom - 5, hi = top + 5; // two ledger lines and a bit each way
     const grid = Math.max(m.beats || 4, Math.ceil(Math.max(V.endOf(st.work), V.endOf(orig), st.preview ? st.preview.start + st.preview.dur : 0) * 4 - 1e-9) / 4);
     const L = 34, Rm = 14, padTop = 14, staffH = (hi - lo) * S, H = padTop + staffH + 34;
     const rx = Math.max(7, S * .95), ry = Math.max(5.5, S * .72);

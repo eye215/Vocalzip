@@ -302,14 +302,18 @@ function paint() {
   const sub = host.querySelector('[data-piano-sub]');
   if (player.error && (!player.entry || mine)) sub.textContent = player.error;
   else if (player.busy && player.busySong === song.id) sub.textContent = player.progress != null ? '피아노 소리 만드는 중 ' + Math.round(player.progress * 100) + '%' : '피아노 소리 만드는 중…';
-  else if (e) sub.textContent = [e.hasVersion ? (e.mine ? '내 버전' : '원본') : '', e.transpose && e.transpose === o.practiceKey ? '연습키 ' + keyLabel(e.transpose) : '', '악보 ' + (e.partName ? '"' + e.partName + '" ' : '노래 ') + '파트에서 만듦', clock(e.duration)].filter(Boolean).join(' · ');
+  else if (e) {
+    const lead = [e.hasVersion ? (e.mine ? '내 버전' : '원본') : '', e.transpose && e.transpose === o.practiceKey ? '연습키 ' + keyLabel(e.transpose) : ''].filter(Boolean);
+    // With 내 버전 / 연습키 in front the line stays short enough for a phone.
+    sub.textContent = lead.length ? [...lead, (e.partName ? '"' + e.partName + '"' : '노래') + ' 파트', clock(e.duration)].join(' · ') : '악보 ' + (e.partName ? '"' + e.partName + '" ' : '노래 ') + '파트에서 만듦 · ' + clock(e.duration);
+  }
   else sub.textContent = '악보 노래 파트에서 만들어요';
   paintVersion(host, song, o);
   const panel = host.querySelector('[data-piano-panel]');
   panel.hidden = !e;
   if (e) {
     host.querySelector('[data-piano-dur]').textContent = clock(e.duration);
-    const orig = e.scoreKey ? (e.scoreKey.likely === 'minor' ? e.scoreKey.minor : e.scoreKey.major).split('/')[0] : '';
+    const names = e.scoreKey ? String(e.scoreKey.likely === 'minor' ? e.scoreKey.minor : e.scoreKey.major).split('/') : [], orig = names.length ? names[e.scoreKey.fifths < 0 ? names.length - 1 : 0] : ''; // E♭ major reads Eb, not D#
     host.querySelector('[data-piano-key-value]').textContent = keyLabel(o.transpose) + (orig ? ' (원키 ' + orig + ')' : '');
     host.querySelector('[data-piano-speed-value]').textContent = speedLabel(o.speed);
     host.querySelector('[data-piano-loop-value]').textContent = o.loop ? o.loop.from + (o.loop.to !== o.loop.from ? '–' + o.loop.to : '') + '마디' : '끔';

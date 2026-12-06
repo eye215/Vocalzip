@@ -89,8 +89,14 @@
   body .sheet-back.ms-side{background:rgba(35,20,60,.08)}
   body .sheet-back.ms-side>.sheet{max-width:min(560px,48vw);margin:0 0 0 auto;box-shadow:-10px 0 30px rgba(35,20,60,.14)}
   .ms-side .ms-editor{grid-template-columns:minmax(0,1fr)}
+  .ms-side .ms-ink img{max-height:110px}
   .ms-side .ms-editor>*{grid-column:1 !important;grid-row:auto !important}
 }
+
+/* ---------- 곡 › 음원 › 피아노 멜로디: 원본 / 내 버전 and the 연습키 line (app/piano-melody.js) ---------- */
+.vz-piano-version-box{padding:4px 16px 0}
+.vz-piano-version-box[hidden]{display:none}
+.vz-piano-version{margin-top:4px}
 
 /* ---------- score viewer: ✏️ N마디에 필기가 있어요 · 내 버전에 옮기기 ---------- */
 .score-ink-stage>.ms-ink-hints{position:sticky;top:0;left:0;z-index:4;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;height:0;overflow:visible;padding:0 8px;pointer-events:none}
