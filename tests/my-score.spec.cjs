@@ -1,6 +1,6 @@
 // 악보 내 버전 (app/my-score.js, app/my-score-model.js): the 음표 악보 card on a song's 악보 tab (원본 / 내 버전, the measure
 // grid, 고친 곳, 모두 원래대로), the measure editor (tap · drag length · drag pitch · X to delete · undo · 저장 · 원래대로), the
-// 피아노 멜로디 track playing 내 버전 in the 연습키, and the ink hint in the score viewer. Invented data and invented tiny
+// 피아노 멜로디 track playing 내 버전 in the 연습키, and the score viewer's ⋯ › 음표 고치기 (내 버전) with its measure picker. Invented data and invented tiny
 // scores only; no live account, cloud or network.
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test, {approvedHome:true});
@@ -105,7 +105,7 @@ test('음표 악보 card: only with a converted score; 원본 / 내 버전 switc
   const card = cardOf(page);
   await expect(card).toBeVisible();
   await expect(card.locator('h2')).toHaveText('음표 악보');
-  await expect(card).toContainText('원본은 그대로 두고 내 버전을 따로 저장해요');
+  await expect(card.locator('[data-ms-why]')).toHaveText('변환된 음표가 틀렸거나 내가 다르게 부르는 곳을 고쳐요. 원본 악보는 그대로예요. 피아노 멜로디와 리듬 연습이 고친 대로 나와요.');
   await expect(card.locator('[data-ms-measure]')).toHaveText(['1', '2', '3', '4']);
   await expect(card.getByRole('button', {name:'내 버전'})).toHaveAttribute('aria-pressed', 'true');
   await expect(card.locator('.ms-label')).toContainText('누르면 고치기');
@@ -343,58 +343,280 @@ test('피아노 멜로디 without 내 버전 or 연습키: no choice, no key lin
 const F = require('./helpers/score-pdf-fixture.cjs');
 const pt = (x, y) => [x / F.PW, y / F.PH, .5];
 const pen = (page, points, more = {}) => ({page, tool:'pen', width:.004, points:points.map(p => pt(...p)), ...more});
-const chips = dialog => dialog.locator('[data-ink-myscore] [data-ink-myscore-measure]');
+const moreOpen = async dialog => { if (await dialog.getAttribute('data-ink-more-open') !== 'true') await dialog.locator('[data-ink-more]').click(); };
+const fixItem = dialog => dialog.locator('[data-ink-myscore-fix]');
+const picker = page => page.getByRole('dialog', {name:'어느 마디요?'});
+const WHY = '변환된 음표가 틀렸거나 내가 다르게 부르는 곳을 고쳐요. 원본 악보는 그대로예요. 피아노 멜로디와 리듬 연습이 고친 대로 나와요.';
+const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.sheet')].every(s => s.scrollWidth <= s.clientWidth + 1));
+const cells = pk => pk.getByRole('region', {name:'이 쪽 마디'}).locator('[data-ms-pick]');
+const pressed = pk => cells(pk).evaluateAll(list => list.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.msPick));
+const pointBtn = pk => pk.locator('[data-ms-act-point]'), fixBtn = pk => pk.locator('[data-ms-act-fix]');
+const annotations = page => page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations));
+const openPicker = async (page, dialog) => { await moreOpen(dialog); await expect(fixItem(dialog)).toBeVisible({timeout:15000}); await fixItem(dialog).click(); const pk = picker(page); await expect(pk).toBeVisible(); return pk; };
+// Measure 2 lies between x 110 and 210 pt on the first line (y 80–96): a pen correction written over it, a 표기 over measure 3.
+const INKED = [pen(1, [[150, 70], [156, 84], [162, 92]]), pen(1, [[150, 70], [170, 66]]), pen(1, [[240, 84], [246, 90]], {mark:'breath', width:.006})];
 
-test('ink hint: a measure with pen writing on a page with measure boxes gets the chip; it opens that measure with the writing shown; the ink stays', async ({page}) => {
-  // Measure 2 lies between x 110 and 210 pt on the first line (y 80–96): a pen correction written over it, a 표기 over measure 3.
-  const {omr} = await F.setup(page, {rows:[pen(1, [[150, 70], [156, 84], [162, 92]]), pen(1, [[150, 70], [170, 66]]), pen(1, [[240, 84], [246, 90]], {mark:'breath', width:.006})]});
+test('score viewer: no chips on the score; ⋯ › 마디 골라서 지적·음표 고치기 opens 어느 마디요? — this page’s measures with ✏️ on the inked one, a range by a second tap; 음표 고치기 opens the editor with the writing; nothing written; nothing left after', async ({page}) => {
+  const {omr} = await F.setup(page, {rows:INKED});
   const dialog = await F.open(page);
-  await expect(chips(dialog)).toHaveCount(1, {timeout:15000});
-  await expect(chips(dialog)).toHaveText('✏️ 2마디에 필기가 있어요 · 내 버전에 옮기기');
-  expect(omr.asked).toBeGreaterThan(0);
-  const box = await chips(dialog).boundingBox(); expect(box.height).toBeGreaterThanOrEqual(44);
-  // The chip sits in the page row under the score: never over the score, the tool row or out of the screen.
-  const stage = await dialog.locator('[data-ink-stage]').boundingBox(), tools = await dialog.locator('.score-ink-bar').boundingBox(), vw = page.viewportSize().width;
-  expect(box.y).toBeGreaterThanOrEqual(stage.y + stage.height - .5);
-  expect(box.y >= tools.y + tools.height - .5 || box.y + box.height <= tools.y + .5).toBe(true);
-  expect(box.x).toBeGreaterThanOrEqual(-.5); expect(box.x + box.width).toBeLessThanOrEqual(vw + .5);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(await chips(dialog).evaluate(b => b.scrollWidth <= b.clientWidth + 1)).toBe(true); // the words are not cut off
-  // A tap on the top of the score is a tap on the score: no editor.
-  await page.mouse.click(stage.x + stage.width / 2, stage.y + 20); await page.waitForTimeout(300);
-  await expect(page.locator('.ms-editor-back')).toHaveCount(0);
-  const before = await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations));
-  // The next page has no writing: no chip there.
-  await dialog.getByRole('button', {name:'다음 악보 페이지', exact:true}).click();
-  await expect(dialog.locator('[data-ink-page]')).toHaveText('2 / 2쪽');
-  await expect(dialog.locator('[data-ink-myscore]')).toBeHidden();
-  await dialog.getByRole('button', {name:'이전 악보 페이지', exact:true}).click();
-  await expect(chips(dialog)).toHaveCount(1, {timeout:15000});
-  await chips(dialog).click();
-  const ed = page.getByRole('dialog', {name:'2마디 고치기'});
-  await expect(ed).toBeVisible();
+  await expect.poll(() => omr.asked).toBeGreaterThan(0);
+  await moreOpen(dialog);
+  await expect(fixItem(dialog)).toBeVisible({timeout:15000});
+  await expect(fixItem(dialog)).toHaveAttribute('aria-label', '마디 골라서 지적·음표 고치기');
+  expect((await fixItem(dialog).boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // Nothing of it on the score: no chip; a tap on the score opens nothing.
+  await expect(page.locator('[data-ink-myscore], .ms-ink-chip, [data-ink-myscore-measure]')).toHaveCount(0);
+  await dialog.locator('[data-ink-more]').click(); await expect(dialog).toHaveAttribute('data-ink-more-open', 'false');
+  const stage = await dialog.locator('[data-ink-stage]').boundingBox();
+  for (const y of [20, 120]) { await page.mouse.click(stage.x + stage.width / 2, stage.y + y); await page.waitForTimeout(200); }
+  await expect(page.locator('.ms-editor-back')).toHaveCount(0); await expect(picker(page)).toHaveCount(0);
+  const before = await annotations(page);
+  const pk = await openPicker(page, dialog);
+  await expect(cells(pk)).toHaveText(['1', '2✏️', '3', '4', '5']);
+  await expect(pk.locator('[data-ms-pick="2"]')).toHaveAttribute('aria-label', '2마디, 필기 있음');
+  await expect(pk.locator('[data-ms-pick="3"]')).toHaveAttribute('aria-label', '3마디'); // a 표기 is not writing
+  // Nothing picked yet: both actions wait.
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('마디를 골라 주세요.');
+  await expect(pointBtn(pk)).toBeDisabled(); await expect(fixBtn(pk)).toBeDisabled();
+  await expect(pk.locator('[data-ms-act-ink-row]')).toBeHidden();
+  // One measure, then a second extends it; a third tap starts again.
+  await pk.locator('[data-ms-pick="4"]').click();
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('4마디'); expect(await pressed(pk)).toEqual(['4']);
+  await pk.locator('[data-ms-pick="2"]').click();
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('2–4마디'); expect(await pressed(pk)).toEqual(['2', '3', '4']);
+  await expect(pk.locator('[data-ms-act-ink-row]')).toBeVisible(); // 2 has writing
+  await expect(fixBtn(pk)).toBeEnabled(); await expect(fixBtn(pk)).toHaveText('음표 고치기 (내 버전) · 2마디');
+  await expect(pk.locator('[data-ms-act-fix-note]')).toHaveText(WHY);
+  await pk.locator('[data-ms-pick="5"]').click();
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('5마디'); await expect(pk.locator('[data-ms-act-ink-row]')).toBeHidden();
+  for (const b of await pk.locator('[data-ms-pick], [data-ms-find] button, [data-ms-find-no], [data-ms-act-point], [data-ms-act-fix]').all()) { const r = await b.boundingBox(); expect(r.height).toBeGreaterThanOrEqual(44); expect(r.width).toBeGreaterThanOrEqual(44); }
+  expect(await fits(page)).toBe(true);
+  // 음표 고치기 at the first measure of the range, with its writing shown.
+  await pk.locator('[data-ms-pick="2"]').click(); await fixBtn(pk).click();
+  const ed = page.getByRole('dialog', {name:'2마디 고치기'}); await expect(ed).toBeVisible(); await expect(pk).toHaveCount(0);
   await expect(ed.locator('[data-ms-ink] figcaption')).toHaveText('내 필기 (참고로 보여 줘요)');
   expect(await ed.locator('[data-ms-ink] img').evaluate(img => img.src.startsWith('data:image/jpeg') && img.naturalWidth > 0)).toBe(true);
   await expect(ed.locator('[data-ms-orig]')).toHaveCount(1); // the conversion's whole C5
-  // The writing is never changed; opening the editor wrote nothing.
-  expect(await page.evaluate(() => JSON.stringify(window.VZ.db.scoreAnnotations))).toBe(before);
+  // The writing is never changed; opening wrote nothing.
+  expect(await annotations(page)).toBe(before);
   expect(await page.evaluate(() => (window.VZ.db.practicePlans || []).filter(p => p.kind === 'score-version').length)).toBe(0);
-  await ed.getByRole('button', {name:'돌아가기'}).click();
-  await expect(ed).toHaveCount(0);
-  // Closed means gone: nothing of the editor is left over the viewer, whose controls take taps again.
-  await expect(page.locator('.ms-editor-back')).toHaveCount(0);
+  await ed.getByRole('button', {name:'돌아가기'}).click(); await expect(ed).toHaveCount(0);
+  // Closed means gone: nothing is left over the viewer, whose controls take taps again.
+  await expect(page.locator('.ms-editor-back, .ms-pick-sheet')).toHaveCount(0);
   await dialog.locator('[data-ink-more]').click({trial:true, timeout:3000});
+  // Page 2: its own measures, nothing inked.
+  await dialog.getByRole('button', {name:'다음 악보 페이지', exact:true}).click();
+  await expect(dialog.locator('[data-ink-page]')).toHaveText('2 / 2쪽');
+  const pk2 = await openPicker(page, dialog);
+  await expect(cells(pk2)).toHaveText(['6', '7']); await expect(pk2.locator('.ms-pen')).toHaveCount(0);
 });
 
-for (const [name, options] of [
-  ['there is no pen writing', {rows:[]}],
-  ['the conversion carries no measure boxes', {rows:[pen(1, [[150, 84], [162, 92]])], conversion:F.musicxml(F.SYSTEMS, {layout:false})}],
-  ['there are only 표기 and highlighter, no pen writing', {rows:[pen(1, [[150, 84], [156, 90]], {mark:'breath', width:.006}), {page:1, tool:'highlighter', width:.024, points:[pt(60, 88), pt(240, 88)]}]}]
-]) test('ink hint: no chip when ' + name, async ({page}) => {
-  const {omr} = await F.setup(page, options);
+test('어느 마디요? › 지적 적기: the 지적 추가 form opens with the range filled in; one score-point row only after 저장', async ({page}) => {
+  await F.setup(page, {rows:INKED});
+  const dialog = await F.open(page);
+  const before = await annotations(page);
+  const pk = await openPicker(page, dialog);
+  await expect(pk.locator('[data-ms-act-point] + .ms-act-note')).toHaveText('글로 저장돼서 곡의 레슨 지적 목록과 부르면서 체크에 나와요.');
+  await pk.locator('[data-ms-pick="3"]').click(); await pk.locator('[data-ms-pick="5"]').click();
+  await pointBtn(pk).click();
+  const form = page.locator('#vz-pts-form'); await expect(form).toBeVisible(); await expect(pk).toHaveCount(0);
+  await expect(form.locator('[name=from]')).toHaveValue('3'); await expect(form.locator('[name=to]')).toHaveValue('5');
+  expect(await annotations(page)).toBe(before); // opening wrote nothing
+  await form.locator('[name=text]').fill('여기서 숨 미리');
+  await page.locator('button[form="vz-pts-form"]').click();
+  await expect(form).toHaveCount(0);
+  const points = await page.evaluate(() => window.VZ.db.scoreAnnotations.filter(r => r.kind === 'score-point'));
+  expect(points).toHaveLength(1);
+  expect(points[0]).toMatchObject({songId:'s1', scoreId:F.SCORE, text:'여기서 숨 미리', measures:{from:3, to:5}});
+  // The pen writing and the 표기 are still there.
+  expect(await page.evaluate(() => window.VZ.db.scoreAnnotations.filter(r => r.kind !== 'score-point').length)).toBe(INKED.length);
+  // One measure: 끝 마디 stays empty.
+  const pk2 = await openPicker(page, dialog);
+  await pk2.locator('[data-ms-pick="1"]').click(); await pointBtn(pk2).click();
+  await expect(page.locator('#vz-pts-form [name=from]')).toHaveValue('1'); await expect(page.locator('#vz-pts-form [name=to]')).toHaveValue('');
+});
+
+test('어느 마디요?: a measure the conversion does not have can take a 지적 but not 음표 고치기 (it says why); 마디 번호로 찾기 takes a range', async ({page}) => {
+  await F.setup(page, {rows:INKED});
+  const dialog = await F.open(page);
+  const pk = await openPicker(page, dialog);
+  const find = async text => { await pk.locator('[data-ms-find-no]').fill(text); await pk.getByRole('button', {name:'고르기', exact:true}).click(); };
+  await find('abc'); await expect(pk.locator('[data-ms-find-msg]')).toHaveText('마디 번호를 적어 주세요 (예: 12 또는 52-54).');
+  await find('99');
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('99마디');
+  await expect(pointBtn(pk)).toBeEnabled(); await expect(fixBtn(pk)).toBeDisabled();
+  await expect(pk.locator('[data-ms-act-fix-note]')).toHaveText('99마디는 변환된 음표에 없어서 고칠 수 없어요.');
+  await find('7-6');
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('6–7마디'); await expect(fixBtn(pk)).toBeEnabled();
+  await pk.locator('[data-ms-find-no]').fill('4'); await pk.locator('[data-ms-find-no]').press('Enter');
+  await expect(pk.locator('[data-ms-picked]')).toHaveText('4마디');
+  await fixBtn(pk).click();
+  await expect(page.getByRole('dialog', {name:'4마디 고치기'})).toBeVisible();
+});
+
+test('어느 마디요? › 필기를 글로 바꿔 지적으로: only with writing in the range; it opens the viewer’s own 필기를 지적으로 가져오기 (which asks first); nothing sent or written by the picker', async ({page}) => {
+  await F.setup(page, {rows:INKED});
+  let sent = 0; await page.route('**/v1/vision**', r => { sent++; return r.abort(); });
+  const dialog = await F.open(page);
+  const before = await annotations(page);
+  const pk = await openPicker(page, dialog);
+  await pk.locator('[data-ms-pick="1"]').click(); await expect(pk.locator('[data-ms-act-ink-row]')).toBeHidden();
+  await pk.locator('[data-ms-pick="3"]').click(); await expect(pk.locator('[data-ms-act-ink-row]')).toBeVisible();
+  await pk.locator('[data-ms-act-ink]').click();
+  await expect(pk).toHaveCount(0);
+  await expect(page.locator('[data-bulk-scope="page"]')).toBeVisible({timeout:10000}); // its own first question: this page or all
+  expect(sent).toBe(0); expect(await annotations(page)).toBe(before);
+});
+
+for (const [w, h] of [[320, 640], [390, 844]]) test('어느 마디요? at ' + w + 'px: inside the screen, 44px targets, the menu item fits', async ({page}) => {
+  await page.setViewportSize({width:w, height:h});
+  await F.setup(page, {rows:INKED});
+  const dialog = await F.open(page);
+  await moreOpen(dialog); await expect(fixItem(dialog)).toBeVisible({timeout:15000});
+  const item = await fixItem(dialog).boundingBox(); expect(item.x).toBeGreaterThanOrEqual(-.5); expect(item.x + item.width).toBeLessThanOrEqual(w + .5);
+  expect(await fixItem(dialog).evaluate(b => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
+  expect(await fits(page)).toBe(true);
+  await fixItem(dialog).click();
+  const pk = picker(page); await expect(pk).toBeVisible();
+  await pk.locator('[data-ms-pick="2"]').click(); await pk.locator('[data-ms-pick="4"]').click();
+  for (const b of await pk.locator('[data-ms-pick], [data-ms-find] button, [data-ms-find-no], [data-ms-act-point], [data-ms-act-fix], [data-ms-act-ink]').all()) {
+    await b.scrollIntoViewIfNeeded();
+    const r = await b.boundingBox(); expect(r.height).toBeGreaterThanOrEqual(44); expect(r.width).toBeGreaterThanOrEqual(44); expect(r.x).toBeGreaterThanOrEqual(-.5); expect(r.x + r.width).toBeLessThanOrEqual(w + .5);
+  }
+  expect(await pk.locator('[data-ms-pick-here], .ms-act-note, [data-ms-act-point], [data-ms-act-fix]').evaluateAll(list => list.every(e => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+  expect(await fits(page)).toBe(true);
+});
+
+test('score viewer: without measure boxes the item still opens the picker, with 마디 번호로 찾기 only', async ({page}) => {
+  await F.setup(page, {rows:[pen(1, [[150, 84], [162, 92]])], conversion:F.musicxml(F.SYSTEMS, {layout:false})});
+  const dialog = await F.open(page);
+  const pk = await openPicker(page, dialog);
+  await expect(pk.locator('[data-ms-pick]')).toHaveCount(0); await expect(pk.locator('[data-ms-pick-none]')).toBeVisible();
+  await pk.locator('[data-ms-find-no]').fill('4'); await pk.locator('[data-ms-find-no]').press('Enter');
+  await fixBtn(pk).click();
+  await expect(page.getByRole('dialog', {name:'4마디 고치기'})).toBeVisible();
+});
+
+test('score viewer: a score never converted has no 마디 골라서 item and no chips', async ({page}) => {
+  const {omr} = await F.setup(page, {rows:[pen(1, [[150, 84], [162, 92]])], conversion:null});
   const dialog = await F.open(page);
   await expect.poll(() => omr.asked).toBeGreaterThan(0);
   await page.waitForTimeout(1200);
-  await expect(chips(dialog)).toHaveCount(0);
-  await expect(dialog.locator('[data-ink-myscore]')).toBeHidden();
+  await moreOpen(dialog);
+  await expect(fixItem(dialog)).toBeHidden();
+  await expect(page.locator('[data-ink-myscore], .ms-ink-chip')).toHaveCount(0);
+});
+
+/* ---------- 손으로 꾸욱: a finger held still opens the measure menu, whatever the tool ---------- */
+/** Pointer events on the page at a point given in pt (like the PDF), as a finger ('touch'), Apple Pencil ('pen') or mouse. */
+const press = (dialog, x, y, {type = 'touch', ms = 750, id = 61, moveBy = 0, second = false, liftOnMenu = false} = {}) => dialog.locator('[data-ink-svg]').evaluate(async (svg, [x, y, type, ms, id, moveBy, second, liftOnMenu, PW, PH]) => {
+  const r = svg.closest('[data-ink-box]').getBoundingClientRect(), at = (px, py) => ({clientX:r.left + px / PW * r.width, clientY:r.top + py / PH * r.height});
+  const send = (kind, p, pid = id) => svg.dispatchEvent(new PointerEvent(kind, {bubbles:true, cancelable:true, pointerId:pid, pointerType:type, isPrimary:pid === id, button:0, buttons:kind === 'pointerup' ? 0 : 1, pressure:.5, ...p}));
+  const wait = t => new Promise(res => setTimeout(res, t));
+  send('pointerdown', at(x, y));
+  if (second) { await wait(80); send('pointerdown', at(x + 40, y + 10), id + 1); }
+  for (let i = 1; i <= 6 && moveBy; i++) { await wait(25); send('pointermove', at(x + moveBy * i / 6, y + 2)); }
+  await wait(ms);
+  if (second) send('pointerup', at(x + 40, y + 10), id + 1);
+  // liftOnMenu: the finger lifts over the menu that opened under it (no pointer capture with 이동), not over the page.
+  const up = at(x + moveBy, y + (moveBy ? 2 : 0));
+  if (liftOnMenu) (document.querySelector('.sheet-back.sheet-menu') || document.body).dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerId:id, pointerType:type, isPrimary:true, ...up}));
+  else send('pointerup', up);
+  await wait(60);
+}, [x, y, type, ms, id, moveBy, second, liftOnMenu, F.PW, F.PH]);
+// Closes a menu by its backdrop (a backdrop click right after the finger lifts is the lift's own, and is dropped).
+const shut = async page => { await page.waitForTimeout(500); await page.locator('.sheet-back.sheet-menu').click({position:{x:3, y:3}}); };
+const holdMenu = (page, name) => page.getByRole('dialog', {name:name + ' 메뉴'});
+const tool = (dialog, name) => dialog.getByRole('button', {name, exact:true}).first().click();
+const ready = async dialog => { await expect(dialog.locator('[data-ink-measure-boxes]')).toBeAttached({timeout:15000}); };
+const strokes = page => page.evaluate(() => (window.VZ.db.scoreAnnotations || []).filter(r => r.kind !== 'score-point').length);
+
+test('손으로 꾸욱 with 펜 in hand and 마디 위치 보기 off: the measure menu opens and no dot is left; 지적 추가 is filled in and writes only on 저장', async ({page}) => {
+  await F.setup(page, {rows:[]});
+  const dialog = await F.open(page); await ready(dialog);
+  await tool(dialog, '펜');
+  await expect(dialog.locator('[data-ink-measure-boxes]')).toHaveAttribute('aria-pressed', 'false');
+  const before = await annotations(page);
+  await press(dialog, 150, 88); // measure 2
+  const menu = holdMenu(page, '2마디'); await expect(menu).toBeVisible();
+  await expect(menu.getByRole('button', {name:/이 마디에 지적 추가/})).toBeVisible();
+  await expect(menu.getByRole('button', {name:/이 마디 음표 고치기 \(내 버전\)/})).toBeVisible();
+  for (const b of await menu.getByRole('button').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await annotations(page)).toBe(before); // no dot
+  await expect(dialog.locator('[data-ink-stroke], [data-stroke]')).toHaveCount(0);
+  await menu.getByRole('button', {name:/이 마디에 지적 추가/}).click();
+  const form = page.locator('#vz-pts-form'); await expect(form).toBeVisible();
+  await expect(form.locator('[name=from]')).toHaveValue('2'); await expect(form.locator('[name=to]')).toHaveValue('');
+  expect(await annotations(page)).toBe(before);
+  await form.locator('[name=text]').fill('2마디 숨'); await page.locator('button[form="vz-pts-form"]').click(); await expect(form).toHaveCount(0);
+  const points = await page.evaluate(() => window.VZ.db.scoreAnnotations.filter(r => r.kind === 'score-point'));
+  expect(points).toHaveLength(1); expect(points[0]).toMatchObject({text:'2마디 숨', measures:{from:2, to:2}, scoreId:F.SCORE});
+  expect(await strokes(page)).toBe(0);
+  // With 이동, the finger lifts over the menu: the next hold still works. 음표 고치기 from the menu opens the editor.
+  await tool(dialog, '이동');
+  await press(dialog, 60, 88, {liftOnMenu:true, id:71}); await expect(holdMenu(page, '1마디')).toBeVisible(); await shut(page);
+  await press(dialog, 240, 88, {id:72}); // measure 3
+  await holdMenu(page, '3마디').getByRole('button', {name:/음표 고치기/}).click();
+  await expect(page.getByRole('dialog', {name:'3마디 고치기'})).toBeVisible();
+});
+
+test('손으로 꾸욱 never leaves an erase or a selection behind; Apple Pencil held still writes; a moving finger writes and opens nothing; a second finger is a pinch', async ({page}) => {
+  await F.setup(page, {rows:[pen(1, [[140, 84], [160, 92]])]});
+  const dialog = await F.open(page); await ready(dialog);
+  // 지우개: the stroke under the held finger stays.
+  await tool(dialog, '지우개');
+  await press(dialog, 150, 88);
+  await expect(holdMenu(page, '2마디')).toBeVisible(); await shut(page); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  expect(await strokes(page)).toBe(1);
+  // 선택: no selection is left.
+  await tool(dialog, '선택');
+  await press(dialog, 60, 88);
+  await expect(holdMenu(page, '1마디')).toBeVisible(); await shut(page);
+  await expect(dialog.locator('[data-ink-selection-count]')).toBeHidden();
+  // 펜 with Apple Pencil: held still, it writes a dot like before — no menu.
+  await tool(dialog, '펜');
+  await press(dialog, 60, 300, {type:'pen'});
+  await expect.poll(() => strokes(page)).toBe(2); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // A hand right after the pencil (resting to write) never opens the menu: it writes as before.
+  await press(dialog, 100, 300, {id:63});
+  await expect.poll(() => strokes(page)).toBe(3); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // A finger that moves writes (펜만 필기 off) and opens nothing, however long it rests after.
+  await press(dialog, 60, 320, {moveBy:40, id:64});
+  await expect.poll(() => strokes(page)).toBe(4); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  // Two fingers: a pinch, not a hold.
+  await tool(dialog, '이동');
+  await press(dialog, 150, 88, {second:true});
+  await page.waitForTimeout(200); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  expect(await strokes(page)).toBe(4);
+});
+
+test('손으로 꾸욱 without measure boxes: a small menu — 지적 추가 with the number typed, 마디 고르기…; it says why', async ({page}) => {
+  await F.setup(page, {rows:[], conversion:F.musicxml(F.SYSTEMS, {layout:false})});
+  const dialog = await F.open(page);
+  await page.waitForTimeout(800);
+  const before = await annotations(page);
+  await press(dialog, 150, 88);
+  const menu = holdMenu(page, '마디'); await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-hold-why]')).toHaveText('이 악보는 마디 위치를 아직 몰라서 번호를 직접 적어요.');
+  await expect(menu.getByRole('button')).toHaveText([/지적 추가 \(마디 번호 직접 입력\)/, /마디 고르기…/]);
+  await menu.getByRole('button', {name:/지적 추가/}).click();
+  const form = page.locator('#vz-pts-form'); await expect(form).toBeVisible(); await expect(form.locator('[name=from]')).toHaveValue('');
+  await page.getByRole('dialog', {name:'지적 추가'}).getByRole('button', {name:'돌아가기'}).click();
+  expect(await annotations(page)).toBe(before);
+  await press(dialog, 150, 88);
+  await holdMenu(page, '마디').getByRole('button', {name:/마디 고르기/}).click();
+  await expect(picker(page)).toBeVisible();
+});
+
+test('right-click (mouse) opens the same measure menu; a mouse held with 펜 still writes', async ({page}) => {
+  await F.setup(page, {rows:[]});
+  const dialog = await F.open(page); await ready(dialog);
+  await tool(dialog, '펜');
+  const r = await dialog.locator('[data-ink-box]').boundingBox();
+  await page.mouse.click(r.x + 150 / F.PW * r.width, r.y + 88 / F.PH * r.height, {button:'right'});
+  await expect(holdMenu(page, '2마디')).toBeVisible();
+  expect(await strokes(page)).toBe(0);
+  await shut(page); await expect(page.locator('.sheet-menu')).toHaveCount(0);
+  await page.mouse.move(r.x + 60 / F.PW * r.width, r.y + 300 / F.PH * r.height); await page.mouse.down(); await page.waitForTimeout(750); await page.mouse.up();
+  await expect.poll(() => strokes(page)).toBe(1); await expect(page.locator('.sheet-menu')).toHaveCount(0);
 });

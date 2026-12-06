@@ -12,9 +12,13 @@
  *   Free-hand ink is not read as notes (handwriting recognition is unreliable); a crop of it is shown for reference.
  * - Writes only on 저장, 이 마디 원래대로 (when that measure was saved) and 모두 원래대로, through VZ.change. Opening writes
  *   nothing. The PDF and the .mxl are never changed or uploaded again.
- *   VZ.renderMyScore(host, song) · VZ.myScore.open(song, {scoreId, no, ink, side, onDone}) · VZ.myScore.measures(song, scoreId) */
+ * - Score viewer ⋯ › 마디 골라서 지적·음표 고치기 → 어느 마디요? (VZ.myScore.pick): the measures of the page shown (✏️ on those
+ *   with pen writing), a range by a second tap, 마디 번호로 찾기; then 지적 적기 or 음표 고치기 (내 버전). No chips on the score.
+ *   VZ.renderMyScore(host, song) · VZ.myScore.open(song, {scoreId, no, ink, side, onDone}) · VZ.myScore.pick(song, {...})
+ *   · VZ.myScore.measures(song, scoreId) */
 (() => {
 'use strict';
+const WHY = '변환된 음표가 틀렸거나 내가 다르게 부르는 곳을 고쳐요. 원본 악보는 그대로예요. 피아노 멜로디와 리듬 연습이 고친 대로 나와요.';
 const VZ = window.VZ, V = window.VzipMyScore, N = window.VzipScoreNotes, R = window.VzipScoreRange;
 if (!VZ || !V || !N || !R) return;
 const esc = VZ.esc;
@@ -118,7 +122,8 @@ function card(host, song, d) {
   const cell = m => { const on = view === 'mine' && edited.includes(String(m.no)); return '<button type="button" class="ms-cell' + (on ? ' is-edited' : '') + '" data-ms-measure="' + esc(m.no) + '" aria-label="' + esc(m.no) + '마디' + (on ? ' (고침)' : '') + (view === 'mine' ? ' 고치기' : ' 원본 듣기') + '">' + esc(m.no) + '</button>'; };
   const rows = view === 'mine' ? edited.map(no => ({no, text:V.describe(V.notesOf(d.part, no), version.measures[no], d.fifths), known:!!measureOf(d.part, no)})) : [];
   host.innerHTML = '<section class="ms-card" aria-label="음표 악보" data-ms-card data-score-id="' + esc(d.score.id) + '">' +
-    '<h2>음표 악보</h2><p class="ms-sub">PDF에서 변환한 악보 · 원본은 그대로 두고 내 버전을 따로 저장해요' + (d.partName ? ' · "' + esc(d.partName) + '" 파트' : '') + '</p>' +
+    '<h2>음표 악보</h2><p class="ms-sub">PDF에서 변환한 악보' + (d.partName ? ' · "' + esc(d.partName) + '" 파트' : '') + '</p>' +
+    '<p class="ms-why" data-ms-why>' + WHY + '</p>' +
     '<div class="seg ms-seg" role="group" aria-label="볼 악보"><button type="button" data-ms-view="orig" aria-pressed="' + (view === 'orig') + '">원본</button><button type="button" data-ms-view="mine" aria-pressed="' + (view === 'mine') + '">내 버전' + (edited.length ? ' · ' + edited.length + '마디 고침' : '') + '</button></div>' +
     '<p class="ms-label"><b>마디</b> · ' + (view === 'mine' ? '누르면 고치기' : '누르면 원본 듣기') + '</p>' +
     '<div class="ms-grid" data-ms-grid>' + shown.map(cell).join('') + (extra.length ? '<span class="ms-gap" aria-hidden="true">…</span>' + extra.map(cell).join('') : '') + '</div>' +
@@ -432,9 +437,81 @@ function openEditor(song, d, no, {ink = '', side = false, onDone} = {}) {
   return api;
 }
 
+/* ---------- 어느 마디요? (score viewer ⋯ › 마디 골라서 지적·음표 고치기) ---------- */
+/** Owner, 2026-12-06: "걍 마디 선택하고 지적 입력하는 것도 있었으면… 그럼 글로도 써주는 거지". One measure, or a range
+ * (a second tap extends it), from the page shown or by number; then 지적 적기 (the 지적 추가 form of app/score-points.js,
+ * from/to filled in: saved as text, it shows in 레슨 지적 and 부르면서 체크), 음표 고치기 (내 버전) (the first measure,
+ * only when the converted notes have it), and — with pen writing in the range — 필기를 글로 바꿔 지적으로 (the viewer's own
+ * 필기를 지적으로 가져오기, which asks before anything is sent). Opening writes nothing.
+ * here: the measure numbers on the page shown; inked: those with pen writing (✏️); ink(no): a crop of that writing;
+ * bulk: runs 필기를 지적으로 가져오기 (or null). */
+const PICK_TITLE = '어느 마디요?';
+const rangeText = (a, b) => a === b ? a + '마디' : a + '–' + b + '마디';
+async function pick(songArg, {scoreId = '', page = 0, here = [], known, inked = new Set(), ink = () => '', side = false, bulk = null} = {}) {
+  const song = songOf(songArg?.id || songArg) || songArg;
+  if (!song?.id) return null;
+  if (known === undefined) known = await VZ.myScore.measures(song, scoreId);
+  known = known || new Set();
+  const version = V.versionOf(VZ.db, song.id, scoreId), edited = new Set(version ? Object.keys(version.measures) : []);
+  const list = [...new Set(here.map(String))].filter(no => /^\d{1,4}$/.test(no));
+  const cell = no => '<button type="button" class="ms-cell' + (edited.has(no) ? ' is-edited' : '') + '" data-ms-pick="' + esc(no) + '" aria-pressed="false" aria-label="' + esc(no) + '마디' + (inked.has(no) ? ', 필기 있음' : '') + (edited.has(no) ? ', 내 버전으로 고침' : '') + '">' + esc(no) + (inked.has(no) ? '<span class="ms-pen" aria-hidden="true">✏️</span>' : '') + '</button>';
+  const body = '<div class="ms-pick" data-ms-picker>' +
+    '<section aria-label="이 쪽 마디"><p class="ms-label"><b>이 쪽 마디</b>' + (page ? ' · ' + page + '쪽' : '') + ' · 한 번 더 누르면 거기까지' + (list.some(no => inked.has(no)) ? ' · ✏️ 필기' : '') + '</p>' +
+    (list.length ? '<div class="ms-grid" data-ms-pick-here>' + list.map(cell).join('') + '</div>' : '<p class="ms-note" data-ms-pick-none>이 쪽에서는 마디 번호를 찾지 못했어요. 번호로 찾아 주세요.</p>') + '</section>' +
+    '<div class="ms-find" data-ms-find role="group" aria-labelledby="ms-find-label"><label id="ms-find-label" for="ms-find-no">마디 번호로 찾기</label><div class="ms-find-row">' +
+    '<input id="ms-find-no" type="text" inputmode="numeric" autocomplete="off" maxlength="9" enterkeyhint="go" placeholder="예: 12 또는 52-54" data-ms-find-no>' +
+    '<button type="button" class="btn secondary" data-ms-find-go>고르기</button></div><p class="ms-find-msg" data-ms-find-msg role="status" aria-live="polite"></p></div>' +
+    '<p class="ms-picked" data-ms-picked aria-live="polite">마디를 골라 주세요.</p>' +
+    '<div class="ms-pick-acts">' +
+    '<div class="ms-pick-act"><button type="button" class="btn block" data-ms-act-point disabled><i class="ph ph-note-pencil" aria-hidden="true"></i>지적 적기</button>' +
+    '<p class="ms-act-note">글로 저장돼서 곡의 레슨 지적 목록과 부르면서 체크에 나와요.</p></div>' +
+    '<div class="ms-pick-act"><button type="button" class="btn secondary block" data-ms-act-fix disabled><i class="ph ph-music-notes-simple" aria-hidden="true"></i>음표 고치기 (내 버전)</button>' +
+    '<p class="ms-act-note" data-ms-act-fix-note>' + WHY + '</p></div>' +
+    (bulk ? '<div class="ms-pick-act" data-ms-act-ink-row hidden><button type="button" class="ms-act-small" data-ms-act-ink><i class="ph ph-text-aa" aria-hidden="true"></i>필기를 글로 바꿔 지적으로</button>' +
+      '<p class="ms-act-note">필기를 지적으로 가져오기를 열어요: 이 쪽 필기를 읽고, 보내기 전에 한 번 물어봐요.</p></div>' : '') +
+    '</div></div>';
+  return VZ.sheet({title:PICK_TITLE, label:PICK_TITLE, body, onMount:(el, close) => {
+    el.classList.add('ms-pick-sheet');
+    let sel = null; // {from, to} as numbers
+    const q = s => el.querySelector(s), picked = q('[data-ms-picked]'), pointBtn = q('[data-ms-act-point]'), fixBtn = q('[data-ms-act-fix]'), fixNote = q('[data-ms-act-fix-note]');
+    const input = q('[data-ms-find-no]'), msg = q('[data-ms-find-msg]'), inkRow = q('[data-ms-act-ink-row]');
+    const inRange = no => sel && Number(no) >= sel.from && Number(no) <= sel.to;
+    const paint = () => {
+      el.querySelectorAll('[data-ms-pick]').forEach(b => { const on = inRange(b.dataset.msPick); b.classList.toggle('is-picked', !!on); b.setAttribute('aria-pressed', String(!!on)); });
+      picked.textContent = sel ? rangeText(sel.from, sel.to) : '마디를 골라 주세요.'; picked.classList.toggle('is-on', !!sel);
+      pointBtn.disabled = !sel;
+      const first = sel ? String(sel.from) : '', can = !!sel && known.has(first);
+      fixBtn.disabled = !can;
+      fixBtn.innerHTML = '<i class="ph ph-music-notes-simple" aria-hidden="true"></i>음표 고치기 (내 버전)' + (sel && can && sel.to !== sel.from ? ' · ' + first + '마디' : '');
+      fixNote.textContent = !sel || can ? WHY : !known.size ? '이 악보는 아직 음표로 변환되지 않아서 음표는 고칠 수 없어요.' : first + '마디는 변환된 음표에 없어서 고칠 수 없어요.';
+      fixNote.classList.toggle('is-why-not', !!sel && !can);
+      if (inkRow) inkRow.hidden = !(sel && list.some(no => inked.has(no) && inRange(no)));
+    };
+    el.querySelectorAll('[data-ms-pick]').forEach(b => b.onclick = () => {
+      const n = Number(b.dataset.msPick); msg.textContent = '';
+      sel = sel && sel.from === sel.to && n !== sel.from ? {from:Math.min(sel.from, n), to:Math.max(sel.from, n)} : {from:n, to:n};
+      paint();
+    });
+    const find = () => {
+      const m = String(input.value || '').trim().match(/^(\d{1,4})(?:\s*[-–~]\s*(\d{1,4}))?$/);
+      if (!m) { msg.textContent = '마디 번호를 적어 주세요 (예: 12 또는 52-54).'; input.focus(); return; }
+      const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+      if (!(a >= 1 && b >= 1)) { msg.textContent = '마디 번호는 1부터예요.'; input.select(); return; }
+      msg.textContent = ''; sel = {from:Math.min(a, b), to:Math.max(a, b)}; paint();
+    };
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
+    q('[data-ms-find-go]').onclick = find;
+    pointBtn.onclick = () => { if (!sel) return; const r = sel; close(); VZ.scorePoints?.editor(song.id, {from:r.from, to:r.to !== r.from ? r.to : '', scoreId}); };
+    fixBtn.onclick = () => { if (fixBtn.disabled) return; const no = String(sel.from), crop = inked.has(no) ? ink(no) || '' : ''; close(); VZ.myScore.open(song, {scoreId, no, ink:crop, side}); };
+    q('[data-ms-act-ink]')?.addEventListener('click', () => { close(); bulk(); });
+    if (!VZ.scorePoints?.editor) pointBtn.hidden = true;
+    paint();
+  }});
+}
+
 /* ---------- for the score viewer (app/score-measures.js) and others ---------- */
 VZ.myScore = {
-  find,
+  find, pick,
   /** Opens the editor of measure `no` of the song's converted score (`scoreId`, else the song's usual one). */
   async open(songArg, {scoreId = '', no, ink = '', side = false, onDone} = {}) {
     const song = songOf(songArg?.id || songArg) || songArg;

@@ -147,7 +147,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   return [...extra,...rows].sort((a,c)=>a.createdAt-c.createdAt||a.id.localeCompare(c.id));
  }};}
  const controller=new AbortController();let quickFolded=false,audioBar=null,doc,loadingTask,renderTask,prepared=new Map(),prepareTask=null,prepareTimer=0,closed=false,binding,ready=false,viewReady=false,busy=false,pageNo=1,zoom=1,aspect=1.414,baseWidth=0,spreadOn=false,spreadBox=null;
- let thumbBatch=0,thumbObserver=null,thumbGeneration=0,thumbTasks=new Set(),selection=null,selectionFrame=0,exportUrl=null,exportStamp='',exportBusy=false,lastSaveMessage='',tool=profiles.penOnly?'pen':'pan',paintTool='pen',settingsTab='pen',full=false,performance=false,performanceOriginFull=false,performanceTimer=0,hadNative=false,fullGeneration=0,touchPan=null,pageSwipe=null,twoSwipe=null,touchSwipe=null,touchInkStart=null,touchEraser=null,touches=new Map(),pinch=null,pinchDirty=false,markerId='breath',markerEditing=false,markFrame=0,markerStart=null,markerDrag=null,active=null,pending=null,undo=[],redo=[],frame=0,renderNumber=0,cleanupHook=()=>{},resizeObserver,resizeTimer,sheet,el,svg,canvas,box,stage,status,done,visionDrag=null,scoreRect=null,visionBusy=false,visionController=null,visionAvailable=false,notes=[],notesHistory=[],memo=null,memoEdit=null,memoFrame=0,noteCtx=null,noteClip=0,pageMemos=[],measures=null,inkAt=0;
+ let thumbBatch=0,thumbObserver=null,thumbGeneration=0,thumbTasks=new Set(),selection=null,selectionFrame=0,exportUrl=null,exportStamp='',exportBusy=false,lastSaveMessage='',tool=profiles.penOnly?'pen':'pan',paintTool='pen',settingsTab='pen',full=false,performance=false,performanceOriginFull=false,performanceTimer=0,hadNative=false,fullGeneration=0,touchPan=null,pageSwipe=null,twoSwipe=null,touchSwipe=null,touchInkStart=null,touchEraser=null,touches=new Map(),pinch=null,pinchDirty=false,markerId='breath',markerEditing=false,markFrame=0,markerStart=null,markerDrag=null,active=null,pending=null,undo=[],redo=[],frame=0,renderNumber=0,cleanupHook=()=>{},resizeObserver,resizeTimer,sheet,el,svg,canvas,box,stage,status,done,visionDrag=null,scoreRect=null,visionBusy=false,visionController=null,visionAvailable=false,notes=[],notesHistory=[],memo=null,memoEdit=null,memoFrame=0,fingerHold=null,heldPointer=null,touchAt=0,penAt=0,swallowClick=0,holdLift=null,holdClick=null,noteCtx=null,noteClip=0,pageMemos=[],measures=null,inkAt=0;
  const viewKey='vzip_score_view_v1:'+owner+':'+scoreId;
  const viewStorage=scope?.storage||localStorage;
  const notesKey='vzip_score_text_v1:'+owner+':'+scoreId;
@@ -1705,7 +1705,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
  }
  function cleanup(){
   audioBar?.destroy()?.catch?.(()=>{});audioBar=null;measures?.destroy();measures=null;
-  closed=true;memoEdit=null;visionController?.abort();clearTimeout(performanceTimer);clearTimeout(prepareTimer);prepareTask?.cancel();prepared.clear();closeThumbnails();clearSelection();invalidateExport();document.removeEventListener('fullscreenchange',nativeFullscreenChanged);if(document.fullscreenElement===el)document.exitFullscreen?.().catch(()=>{});controller.abort();resizeObserver?.disconnect();clearTimeout(resizeTimer);cancelAnimationFrame(frame);resetGestures();renderTask?.cancel();loadingTask?.destroy()?.catch?.(()=>{});doc?.destroy()?.catch?.(()=>{});
+  closed=true;memoEdit=null;clearTimeout(fingerHold?.timer);fingerHold=null;if(holdLift){window.removeEventListener('pointerup',holdLift);window.removeEventListener('pointercancel',holdLift);}if(holdClick)document.removeEventListener('click',holdClick,true);visionController?.abort();clearTimeout(performanceTimer);clearTimeout(prepareTimer);prepareTask?.cancel();prepared.clear();closeThumbnails();clearSelection();invalidateExport();document.removeEventListener('fullscreenchange',nativeFullscreenChanged);if(document.fullscreenElement===el)document.exitFullscreen?.().catch(()=>{});controller.abort();resizeObserver?.disconnect();clearTimeout(resizeTimer);cancelAnimationFrame(frame);resetGestures();renderTask?.cancel();loadingTask?.destroy()?.catch?.(()=>{});doc?.destroy()?.catch?.(()=>{});
   if(canvas){canvas.width=0;canvas.height=0;}cleanupHook();window.removeEventListener('vzip:auth-changed',changed);window.removeEventListener('vzip:data-changed',changed);
   lightWatch?.disconnect();lightWatch=null;
   if(VZ.scoreInkBeforeOutside===outside)delete VZ.scoreInkBeforeOutside;
@@ -1955,7 +1955,44 @@ VZ.openScoreInk=(songId,scoreId)=>{
    * when the pen rests or presses long on the page. Text fields (memo text, page number, colour code) still select. */
   const editable=target=>{const node=target?.nodeType===1?target:target?.parentElement;return !!node?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false]),.score-ink-vision-result');};
   el.addEventListener('selectstart',event=>{if(!editable(event.target))event.preventDefault();});
-  stage.addEventListener('contextmenu',event=>{if(!editable(event.target))event.preventDefault();});
+  stage.addEventListener('contextmenu',event=>{
+   if(editable(event.target))return;
+   event.preventDefault();
+   // Right-click (a mouse) opens the measure menu where it points; a finger's own long-press is handled below.
+   if(Date.now()-touchAt<1500||event.pointerType&&event.pointerType!=='mouse')return;
+   if(!ready||busy||exportBusy||performance||pending||active||touchEraser||selection?.drag||memo?.drag||markerDrag||visionDrag)return;
+   if(!event.target?.closest?.('[data-ink-box]'))return;
+   try{measures?.hold?.(event.clientX,event.clientY);}catch{}
+  });
+  /* 손으로 꾸욱 (owner, 2026-12-06: "손으로 꾸욱 눌러도 무조건 나오게!"): a finger held still for HOLD_MS (moving less
+   * than HOLD_MOVE px) opens the measure menu (app/score-measures.js), whatever the tool and with or without 마디 위치
+   * 보기. What that finger started — a stroke, an erase, a selection, a memo, a 표기, an AI rectangle, a pan — is
+   * dropped first: nothing is saved before a finger lifts, so no dot, no erase and no undo step is left. Apple Pencil
+   * and the mouse never hold (a slow pencil dot still writes); a second finger, a move or a scroll ends the hold, and a
+   * palm or a hand within 2 s of the pencil never starts one. */
+  const HOLD_MS=550,HOLD_MOVE=10;
+  const holdClear=()=>{if(fingerHold){clearTimeout(fingerHold.timer);fingerHold=null;}};
+  const holdFire=()=>{
+   const h=fingerHold;fingerHold=null;
+   if(!h||closed||!ready||busy||exportBusy||performance||pending)return;
+   heldPointer=h.pointer;
+   if(active?.pointer===h.pointer){active=null;cancelAnimationFrame(frame);frame=0;}
+   if(touchEraser?.pointer===h.pointer){touchEraser=null;eraserView=null;}
+   if(markerDrag?.pointer===h.pointer)markerDrag=null;
+   if(visionDrag?.pointer===h.pointer){visionDrag=null;el.querySelector('[data-ink-vision-rect]').hidden=true;}
+   if(selection?.drag?.pointer===h.pointer)selectionEnd(false);
+   if(memo?.drag?.pointer===h.pointer)memoUp(false);
+   resetGestures();paint();eraserCursor();
+   try{measures?.hold?.(h.x,h.y);}catch{}
+  };
+  // The click a lifted held finger may still send (iOS) must not close the menu it opened: only a click on a backdrop,
+  // right after the lift, is dropped.
+  // The menu opens under the finger, so its lift may land on the menu, not on the page: it is caught on the window.
+  holdLift=event=>{if(heldPointer===event.pointerId){heldPointer=null;swallowClick=Date.now()+450;}};
+  holdClick=event=>{if(Date.now()<swallowClick&&event.target?.classList?.contains('sheet-back')){swallowClick=0;event.preventDefault();event.stopPropagation();}};
+  window.addEventListener('pointerup',holdLift);window.addEventListener('pointercancel',holdLift);document.addEventListener('click',holdClick,true);
+  stage.addEventListener('touchstart',event=>{if(event.touches.length>1)holdClear();},{passive:true});
+  stage.addEventListener('scroll',holdClear,{passive:true});
   svg.addEventListener('touchstart',event=>{
    // With the drawing tools: Apple Pencil always, a finger when it writes (no 펜만 필기). Pointer events still follow.
    // 메모·선택 keep the default, so a tap can still open the memo text field with its keyboard.
@@ -1965,6 +2002,13 @@ VZ.openScoreInk=(songId,scoreId)=>{
   },{passive:false});
   svg.onpointerdown=event=>{
    if(!ready||busy||exportBusy||pending||event.button>0)return;
+   if(event.pointerType==='touch'){
+    touchAt=Date.now();
+    // A second finger is a pinch or a two-finger swipe, never a hold. A palm, or a hand while Apple Pencil writes or
+    // has just written (2 s), never holds either: resting the hand to write must not open a menu.
+    if(fingerHold||heldPointer!=null)holdClear();
+    else if(event.isPrimary!==false&&!touches.size&&!performance&&!palm(event)&&!(active&&active.pointer!==event.pointerId)&&Date.now()-penAt>2000)fingerHold={pointer:event.pointerId,x:event.clientX,y:event.clientY,timer:setTimeout(holdFire,HOLD_MS)};
+   }else if(event.pointerType==='pen'){penAt=Date.now();holdClear();}
    if(!editable(document.activeElement))try{const picked=getSelection();if(picked?.rangeCount)picked.removeAllRanges();}catch{}
    if(tool!=='notation'&&event.pointerType==='touch'&&touchInkStart&&touchInkStart.pointer!==event.pointerId&&!touches.size&&!palm(event)){
     // A second finger, however late: two fingers never write. The first finger's stroke is dropped and both pinch.
@@ -2017,6 +2061,9 @@ VZ.openScoreInk=(songId,scoreId)=>{
    }catch(e){say(e.message,true);}
   };
   svg.onpointermove=event=>{
+   if(heldPointer===event.pointerId){event.preventDefault();return;}
+   if(event.pointerType==='pen')penAt=Date.now();
+   if(fingerHold?.pointer===event.pointerId&&Math.hypot(event.clientX-fingerHold.x,event.clientY-fingerHold.y)>HOLD_MOVE)holdClear();
    if(touchInkStart?.pointer===event.pointerId){touchInkStart.x=event.clientX;touchInkStart.y=event.clientY;} // where a late pinch starts
    if(visionDrag?.pointer===event.pointerId){event.preventDefault();visionMove(coords(event));return;}
    try{if(memoMove(event))return;}catch(e){memoUp(false);say(e.message,true);return;}
@@ -2044,6 +2091,8 @@ VZ.openScoreInk=(songId,scoreId)=>{
   };
   svg.onpointerleave=()=>{if(!touchEraser&&eraserView){eraserView=null;eraserCursor();}};
   svg.onpointerup=svg.onpointercancel=svg.onlostpointercapture=event=>{
+   if(fingerHold?.pointer===event.pointerId)holdClear();
+   if(heldPointer===event.pointerId){if(event.type!=='lostpointercapture'){heldPointer=null;swallowClick=Date.now()+450;}return;}
    if(visionDrag?.pointer===event.pointerId){visionEnd(coords(event),event.type==='pointerup');return;}
    if(touchInkStart?.pointer===event.pointerId)touchInkStart=null;
    if(touchEraser?.pointer===event.pointerId){
