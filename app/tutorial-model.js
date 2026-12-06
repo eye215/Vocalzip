@@ -121,7 +121,7 @@ function build(src = {}) {
     try:{label:'곡에 녹음 붙여 보기', text:'“녹음 시작”을 눌러 이 곡으로 한 소절 녹음해 보세요. 곡에 붙은 녹음이 저장되면 4장이 끝나요.', go:'song', target:{sel:'a[href^="#/record?song="]'}, done:{kind:'media', song:true}}};
 
   /* ---- 5. 레슨 뽕뽑기 ---- */
-  const st = I.STATUSES, res = I.RESULTS, srcs = I.SOURCES;
+  const st = I.STATUSES, res = I.RESULTS, srcs = I.SOURCES, roles = I.ROLES || [['before', '전', '지적받기 전'], ['after', '후', '고친 뒤']], verdicts = I.VERDICTS || [['better', '좋아졌어요'], ['same', '비슷해요'], ['notyet', '아직이에요']];
   const ch5 = {n:5, id:'lesson', title:'레슨 뽕뽑기', minutes:2, lead:'예시 하나를 끝까지 따라가요: 선생님께 들은 “고음에서 턱에 힘이 들어가요”.',
     cards:[
       card('들은 지적을 적고 순서 정하기', ['레슨 화면 › 레슨 정리 › + 지적 추가: “고음에서 턱에 힘이 들어가요”.', '많이 들은 순서대로 위아래로 옮기고, 심각도(내 평가)를 골라요. 레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
@@ -130,7 +130,9 @@ function build(src = {}) {
         {kind:'steps', items:res.map(x => x[1])}, [I.MIN_TRIALS]),
       card('상태 ' + st.length + '단계는 내가 골라요', [st.map(x => x[1]).join(' → ') + '.', '레슨에서 말이 없었다고 앱이 “안정화”로 바꾸지 않아요. 앱이 묻는 건 “재발일까요?” 하나뿐이에요.'],
         {kind:'chain', items:st.map(x => x[1])}, [st.length]),
-      card('다음 레슨 준비는 자동으로', ['다음 레슨 준비에 안정화되지 않은 문제, 효과 있던 해결책, 아직 모르겠는 해결책이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'})
+      card('다음 레슨 준비는 자동으로', ['다음 레슨 준비에 안정화되지 않은 문제, 효과 있던 해결책, 아직 모르겠는 해결책이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'}),
+      card('지적받기 전 · 고친 뒤 녹음', ['레슨 화면의 녹음 줄에서 “지적에 붙이기”를 눌러 그 지적의 ' + roles.map(x => x[1] + '(' + x[2] + ')').join(' 또는 ') + ' 표시를 붙여요. 녹음 파일은 그대로예요.', '문제 화면의 “전 ↔ 후 비교 듣기”로 같은 자리를 번갈아 듣고, 내 귀로 ' + verdicts.map(x => x[1]).join(' · ') + ' 중에 골라요. 해결책을 고르면 그 결과가 시도로 남아요.'],
+        {kind:'steps', items:[...roles.map(x => x[2]), '전 ↔ 후 비교 듣기']})
     ],
     try:{label:'지적 하나 적어 보기', text:'“+ 지적 추가”를 눌러 이 레슨에서 들은 지적 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
 
