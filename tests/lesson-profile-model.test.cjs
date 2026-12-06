@@ -1,0 +1,177 @@
+// 레슨 받아요? · 레슨비 기록해요? (app/lesson-profile-model.js): inference without an answer, the answer row and its merge,
+// the dock and who owns each route, step 2's lesson, and step 4's billing plan run through billing's own reducer
+// (billing/core.js 'setup.create') — idempotent. Invented data only.
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('fs'), path = require('path');
+const P = require('../app/lesson-profile-model.js');
+const M = require('../data-merge.js');
+const C = require('../billing/core.js');
+const R = require('../app/lesson-repeat-model.js');
+const base = (extra = {}) => ({categories:[], songs:[], lessons:[], assignments:[], practices:[], practicePlans:[], settings:{}, ...extra});
+const lesson = (id, date, status = 'done', extra = {}) => ({id, date, startTime:'19:00', endTime:'20:00', teacher:'가상 선생', status, ...extra});
+
+test('inference: no answer + lessons → yes; no answer + billing only → yes; empty account → ask; reading writes nothing', () => {
+  const withLessons = base({lessons:[lesson('l1', '2026-11-28')]}), frozen = JSON.stringify(withLessons);
+  assert.deepEqual(P.state(withLessons, {billing:false}), {lessons:true, fees:true, since:'', source:'inferred', ask:false});
+  assert.equal(JSON.stringify(withLessons), frozen);
+  assert.deepEqual(P.state(base(), {billing:true}), {lessons:true, fees:true, since:'', source:'inferred', ask:false});
+  assert.deepEqual(P.state(base(), {billing:false}), {lessons:null, fees:null, since:'', source:'unknown', ask:true});
+  // A billing read that failed or has not happened: not asked (the questions are only for a known-empty account).
+  assert.equal(P.state(base(), {billing:null}).ask, false);
+  // A deleted lesson does not count; an answer always wins over inference.
+  assert.equal(P.state(base({lessons:[lesson('l1', '2026-11-28')], deleted:{lessons:['l1']}}), {billing:false}).ask, true);
+  const no = base({lessons:[lesson('l1', '2026-11-28')]}); P.write(no, {lessons:false, fees:false}, {now:5});
+  assert.deepEqual(P.state(no, {billing:true}), {lessons:false, fees:false, since:'', source:'answer', ask:false});
+  // The ledger: void rows do not count.
+  assert.equal(P.ledgerUsed(null), false);
+  assert.equal(P.ledgerUsed({passes:[{id:'p', voidedAt:'x'}], payments:[], deductions:[], adjustments:[]}), false);
+  assert.equal(P.ledgerUsed({passes:[{id:'p'}]}), true);
+});
+
+test('the answer row: one practicePlans row, unknown fields kept, a switch never flips the other answer', () => {
+  const d = base({practicePlans:[{id:'week:2026-11-30', targetCount:5}]});
+  const r = P.write(d, {lessons:true, fees:true, since:'2025-03'}, {now:100});
+  assert.deepEqual(r, {id:'lesson-profile', kind:'lesson-profile', v:1, lessons:true, fees:true, decidedAt:100, since:'2025-03'});
+  d.practicePlans[1].fromNewerApp = 'keep me';
+  P.write(d, {fees:false}, {now:200});
+  assert.deepEqual(d.practicePlans[1], {id:'lesson-profile', kind:'lesson-profile', v:1, lessons:true, fees:false, decidedAt:200, since:'2025-03', fromNewerApp:'keep me'});
+  assert.equal(d.practicePlans.length, 2);
+  // The first write without the fees answer takes the current (inferred) state.
+  const e = base({lessons:[lesson('l1', '2026-11-28')]}); P.write(e, {lessons:false}, {now:1});
+  assert.equal(P.row(e).fees, true);
+  assert.throws(() => P.write(base(), {lessons:'yes'}), /레슨 받는지/);
+  assert.throws(() => P.write(base(), {since:'2025-13'}), /시작한 달/);
+  assert.equal(P.feesOn({lessons:false, fees:true}), false);
+  assert.equal(P.lessonsOn({lessons:null}), true);
+});
+
+test('the answer row merges across devices by updatedAt (the newer tap wins), unlike the whole-object settings', () => {
+  const phone = base(), pad = base();
+  P.write(phone, {lessons:true, fees:true}, {now:1}); phone.practicePlans[0].updatedAt = 100;
+  P.write(pad, {lessons:false, fees:false}, {now:2}); pad.practicePlans[0].updatedAt = 200;
+  const a = M.merge(phone, pad).data, b = M.merge(pad, phone).data;
+  assert.equal(P.row(a).lessons, false);
+  assert.equal(P.row(b).lessons, false);
+  assert.equal(a.practicePlans.filter(p => p.id === 'lesson-profile').length, 1);
+  // An older app that never heard of the row keeps it as it is (it merges every practicePlans row by id).
+  const old = base({practicePlans:[{id:'practice-basis', v:1, updatedAt:50}]});
+  const kept = M.merge(old, pad).data;
+  assert.deepEqual(kept.practicePlans.find(p => p.id === 'lesson-profile'), pad.practicePlans[0]);
+});
+
+test('the dock: four items, or three without 레슨 when the answer is no', () => {
+  assert.deepEqual(P.dock(P.state(base(), {billing:false})).map(x => x.label), ['오늘', '내 곡', '레슨', '성장']);
+  assert.deepEqual(P.dock({lessons:true, fees:false}).map(x => x.href), ['#/home', '#/songs', '#/lesson-home', '#/vocal-growth']);
+  assert.deepEqual(P.dock({lessons:false, fees:false}).map(x => x.key), ['home', 'songs', 'growth']);
+});
+
+test('route → tab: the old 기록 routes have owners; no route still lights the removed 기록 key', () => {
+  const on = {lessons:true}, off = {lessons:false};
+  const table = {'lesson-home':'lesson', lessons:'lesson', lesson:'lesson', 'lesson-ai':'lesson', homework:'lesson', 'lesson-prep':'lesson', 'lesson-wrap':'lesson', issues:'lesson', issue:'lesson',
+    calendar:'growth', practices:'growth', plan:'growth', journal:'growth', condition:'growth', performances:'songs', show:'songs'};
+  for (const [name, tab] of Object.entries(table)) assert.equal(P.tabOf(name, 'calendar', on), tab, name);
+  assert.equal(P.tabOf('lessons', 'calendar', off), 'keep');
+  assert.equal(P.tabOf('calendar', 'calendar', off), 'growth');
+  assert.equal(P.tabOf('songs', 'songs', on), 'songs');
+  assert.equal(P.tabOf('settings', 'keep', on), 'keep');
+  // Every route registered with tab:'calendar' anywhere in the app maps to a key that is in the dock (or keep).
+  const keys = new Set(P.DOCK.map(x => x.key)), found = [];
+  const walk = dir => { for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); if (fs.statSync(p).isDirectory()) { if (!/node_modules|tests|vendor|\.git/.test(f)) walk(p); } else if (/\.js$/.test(f)) found.push(p); } };
+  walk(path.join(__dirname, '..'));
+  const routes = [];
+  for (const file of found) {
+    const src = fs.readFileSync(file, 'utf8'), re = /\broute\(\s*(?:'([^']+)'|"([^"]+)"|IM\.ROUTES\.(\w+))\s*,\s*\{[^]*?\btab\s*:\s*'([^']+)'/g;
+    for (let m; (m = re.exec(src));) {
+      const name = m[1] || m[2] || ({list:'issues', detail:'issue', prep:'lesson-prep'})[m[3]];
+      if (!name || m[0].length > 600) continue;
+      routes.push([name, m[4], path.basename(file)]);
+    }
+  }
+  assert.ok(routes.some(r => r[1] === 'calendar'), 'the scan finds the routes that still say calendar');
+  for (const [name, own, file] of routes) {
+    const key = P.tabOf(name, own, on);
+    assert.ok(key === 'keep' || keys.has(key) || !['calendar'].includes(key), name + ' (' + file + ') lights ' + key);
+    assert.notEqual(key, 'calendar', name + ' (' + file + ') still lights 기록');
+  }
+});
+
+test('step 2: the next weekday lesson, made once, with the repeat rule from lesson-repeat-model', () => {
+  // 2026-12-05 is a Saturday; 화 19:00 → Tuesday 12-08.
+  assert.equal(P.nextDate({today:'2026-12-05', weekday:2, time:'19:00'}), '2026-12-08');
+  assert.equal(P.nextDate({today:'2026-12-05', weekday:6, time:'19:00', nowMin:20 * 60}), '2026-12-12'); // today's time passed
+  assert.equal(P.nextDate({today:'2026-12-05', weekday:6, time:'19:00', nowMin:10 * 60}), '2026-12-05');
+  assert.equal(P.setupLesson({weekday:null}, {today:'2026-12-05'}), null);
+  const d = base(), input = {weekday:2, time:'19:00', teacher:'가상 선생', every:14};
+  const row = P.addSetupLesson(d, input, {today:'2026-12-05', now:9, uid:'u', R});
+  const {repeat, seriesId, ...plain} = row; // the repeat fields are lesson-repeat-model's own
+  assert.deepEqual(plain, {id:'lesson-setup-20261208', date:'2026-12-08', startTime:'19:00', endTime:'20:00', place:'', teacher:'가상 선생', songIds:[], songId:'',
+    prepMemo:'', status:'scheduled', feedback:'', memo:'', recordings:[], created:9, origin:'lesson-setup'});
+  assert.equal(R.ruleOf(d, d.lessons[0]), 14);
+  // Twice (a second tap, or after it was deleted): nothing more.
+  assert.equal(P.addSetupLesson(d, input, {today:'2026-12-05', R}), null);
+  const gone = base({deleted:{lessons:['lesson-setup-20261208']}});
+  assert.equal(P.addSetupLesson(gone, input, {today:'2026-12-05', R}), null);
+  // Another lesson on that day: not doubled.
+  const busy = base({lessons:[lesson('mine', '2026-12-08', 'scheduled')]});
+  assert.equal(P.addSetupLesson(busy, input, {today:'2026-12-05', R}), null);
+  assert.throws(() => P.setupLesson({weekday:2, time:'25:00'}, {today:'2026-12-05'}), /시간/);
+});
+
+test('step 4: the three modes map to one pass, one payment and one adjustment; no payment date says so in the memo', () => {
+  const pack = P.setupPlan({mode:'pack', count:'4', amount:'280,000', used:'1', paidDate:''}, {today:'2026-12-05', teacher:'가상 선생'});
+  assert.deepEqual(pack, {reference:'vzip-setup-1', pass:{name:'레슨권 4회', totalUnits:400, amount:280000, teacher:'가상 선생', memo:'처음 설정'},
+    payment:{date:'2026-12-05', kind:'payment', amount:280000, memo:'날짜 모름 · 처음 설정', reference:'vzip-setup-1'},
+    adjustment:{date:'2026-12-05', unitsDelta:-100, amountDelta:0, memo:'처음 설정 · 이 앱을 쓰기 전에 한 레슨 1회'}, left:3});
+  const once = P.setupPlan({mode:'once', amount:'70000', paidDate:'2026-12-01'}, {today:'2026-12-05'});
+  assert.deepEqual([once.pass.name, once.pass.totalUnits, once.payment.date, once.payment.memo, once.adjustment, once.left], ['레슨 1회', 100, '2026-12-01', '처음 설정', null, 1]);
+  const month = P.setupPlan({mode:'month', count:'4', amount:'300000', used:'2', paidDate:'2026-11-30'}, {today:'2026-12-05'});
+  assert.deepEqual([month.pass.name, month.pass.totalUnits, month.left], ['11월 레슨비 4회', 400, 2]);
+  assert.equal(P.leftOf({mode:'pack', count:'4', used:'1'}), 3);
+  assert.equal(P.leftOf({mode:'pack', count:'', used:'1'}), null);
+  assert.throws(() => P.readFees({mode:'pack', count:'4', amount:'', used:'0'}), /레슨비/);
+  assert.throws(() => P.readFees({mode:'pack', count:'4', amount:'1', used:'5'}), /많아요/);
+  assert.throws(() => P.readFees({mode:'pack', count:'4', amount:'1', used:'4'}), /남은 레슨이 없어요/);
+});
+
+test('step 4 through billing/core.js setup.create: all at once, never twice, and the remaining count is right', () => {
+  let n = 0; const ctx = {uid:() => 'id' + (n++), now:'2026-12-05T01:00:00.000Z'};
+  const plan = P.setupPlan({mode:'pack', count:'4', amount:'280000', used:'1'}, {today:'2026-12-05', teacher:'가상 선생'});
+  const empty = C.empty('device');
+  const a = C.reduce(empty, {type:'setup.create', payload:plan}, ctx);
+  assert.deepEqual([a.passes.length, a.payments.length, a.adjustments.length, a.deductions.length], [1, 1, 1, 0]);
+  const t = C.totals(a).total;
+  assert.deepEqual([t.chargedUnits, t.remainingUnits, t.amount, t.paid, t.unpaid], [300, 300, 280000, 280000, 0]);
+  assert.equal(a.payments[0].passId, a.passes[0].id); assert.equal(a.adjustments[0].passId, a.passes[0].id);
+  assert.equal(a.revision, empty.revision + 1);
+  // Again (a second tap, another device after sync): unchanged.
+  const b = C.reduce(a, {type:'setup.create', payload:plan}, ctx);
+  assert.deepEqual(b, a);
+  // A ledger that already has a pass: left as it is.
+  const other = C.reduce(empty, {type:'pass.save', payload:{name:'내 레슨권', totalUnits:1000, amount:1}}, ctx);
+  assert.deepEqual(C.reduce(other, {type:'setup.create', payload:plan}, ctx), other);
+  // A refused part refuses the whole (nothing half-made).
+  assert.throws(() => C.reduce(empty, {type:'setup.create', payload:{...plan, payment:{...plan.payment, date:'not a date'}}}, ctx));
+  assert.throws(() => C.reduce(empty, {type:'setup.create', payload:{...plan, adjustment:{...plan.adjustment, unitsDelta:-400}}}, ctx), /적어야/);
+  // passes(): what the 레슨 tab shows from that ledger.
+  const doc = a, left = C.totals(doc).total.remainingUnits;
+  assert.deepEqual(P.passes(doc, left), {left:300, total:400, level:'ok'});
+  assert.deepEqual(P.passes(doc, 100), {left:100, total:400, level:'low'});
+  assert.deepEqual(P.passes(doc, 0).level, 'empty');
+  assert.equal(P.passes(C.empty('device'), null), null);
+});
+
+test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summary counts from what exists', () => {
+  const d = base({lessons:[lesson('a', '2026-11-21'), lesson('b', '2026-11-28', 'scheduled'), lesson('c', '2026-12-12', 'scheduled'), lesson('x', '2026-12-01', 'cancelled')],
+    assignments:[{id:'h1', lessonIds:['b'], status:'done'}, {id:'h2', lessonId:'b', status:'active'}, {id:'h3', lessonIds:['a'], status:'active'}],
+    practices:[{id:'p1', date:'2026-11-30', minutes:20}, {id:'p2', date:'2026-11-28', minutes:20}, {id:'p3', date:'2026-12-02', durationSeconds:20}]});
+  assert.equal(P.nextLesson(d, '2026-12-05').id, 'c');
+  assert.equal(P.lastLesson(d, '2026-12-05').id, 'b'); // past and still "scheduled": it took place
+  R.setRepeat(d, 'c', 7, {uid:'r'});
+  assert.deepEqual(P.repeatDates(d, P.nextLesson(d, '2026-12-05'), R), {every:7, dates:['2026-12-12', '2026-12-19', '2026-12-26']});
+  const T = require('../app/practice-time-model.js');
+  const p = P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
+  assert.deepEqual(p, {from:'2026-11-28', directions:null, homework:{done:1, total:2}, practices:1, takes:0});
+  assert.equal(P.progress(d, {last:null}), null);
+  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['하는 중', '몸에 붙음', '전체']);
+  assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
+});

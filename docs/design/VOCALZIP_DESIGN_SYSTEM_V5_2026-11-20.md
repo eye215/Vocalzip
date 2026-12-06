@@ -18,9 +18,9 @@ Status: **draft. Only rows marked with a date in the Built column are in the app
 
 ## Information structure
 
-Bottom dock stays `오늘 | 내 곡 | 기록 | 성장`, with the floating mic above it.
+Bottom dock: `오늘 | 내 곡 | 레슨 | 성장`, with the floating mic above it (D1 changed by the owner 2026-12-06; it was `오늘 | 내 곡 | 기록 | 성장`). A person who answered "레슨 안 받아요" (설정 › 연습 › 레슨 받아요, or the first-run question) sees `오늘 | 내 곡 | 성장`. The answer is one synced `practicePlans` row `lesson-profile` (`app/lesson-profile-model.js`); without an answer, an account with lessons or a billing ledger counts as yes, so the dock shows 레슨 unless the person said no.
 
-Each route carries a `tab` key that picks the highlighted dock item (`app/core.js`, `VZ.render`). The dock has `home`, `songs`, `calendar` (기록) and `growth`. A key with no dock item highlights nothing. The key `keep` is a deliberate shared rule: the dock stays on the tab the person came from.
+Each route carries a `tab` key that picks the highlighted dock item (`app/core.js`, `VZ.render`). The dock has `home`, `songs`, `lesson` (레슨) and `growth`. 기록's key `calendar` is gone from the dock: `VzipLessonProfile.tabOf` maps every route that still says `calendar` to its new owner (table below), and `tests/lesson-profile-model.test.cjs` fails if one is left without an owner. A key with no dock item highlights nothing. The key `keep` is a deliberate shared rule: the dock stays on the tab the person came from.
 
 v5 rule: **a page that is opened from several tabs uses `keep`.** A page that belongs to one tab uses that tab's key. Nothing else may use a key without a dock item, except the dark recorder.
 
@@ -28,7 +28,9 @@ v5 rule: **a page that is opened from several tabs uses `keep`.** A page that be
 |---|---|---|---|
 | `home`, `practice-set`, `practice-room`, `guided-practice`, `vocal-training`, `voice-check`, `levels` | home | home | already |
 | `songs`, `song`, `library`, `compare`, `recording` | songs | songs | already |
-| `calendar`, `lessons`, `lesson`, `lesson-ai`, `homework`, `practices`, `performances`, `show` | calendar | calendar | already |
+| `lesson-home` (new 레슨 tab), `lessons`, `lesson`, `lesson-ai`, `homework`, `lesson-prep`, `lesson-wrap`, `issues`, `issue` | calendar | lesson (`keep` while 레슨 받아요 = no) | 2026-12-06 |
+| `calendar` (성장 › 달력), `practices`, `plan`, `journal`, `condition` | calendar | growth (their `tabFrom` kept) | 2026-12-06 |
+| `performances`, `show` | calendar | songs | 2026-12-06 |
 | growth routes (`growth`, `vocal-growth`, `vocal-lab`, `analysis`, `weekly-summary`, …) | growth | growth | already |
 | `settings`, `storage`, `data-export`, `shares`, `upload-check`, `processing-log`, `bt-test`, `practice-review` | keep | keep | already |
 | `import-hub` (opened from 오늘, 내 곡 and 설정) | record (dock went blank) | keep | 2026-11-20 |
@@ -41,7 +43,8 @@ Rules:
 
 1. A back arrow returns to the screen the person came from.
 2. The dock always shows one highlighted tab, except on the dark recorder.
-3. 기록 stays the only place for lessons, homework and calendar. 내 곡 links to them from the song.
+3. 레슨 is the place for lessons, homework, lesson prep and wrap-up, and 디렉션 (2026-12-06; was 기록). The calendar is 성장 › 달력 (`#/calendar`, the same screen with its 레슨 · 숙제 · 연습 기록 · 나의 공연 links and 직접 적기). 내 곡 links to lessons from the song. Old addresses keep working.
+4. While 레슨 받아요 = no, the 레슨 screens still open (from links, the calendar, old bookmarks) and the dock keeps the tab the person came from; nothing is hidden or deleted except the dock item.
 
 ### 설정 groups (built 2026-11-20)
 
@@ -49,7 +52,7 @@ Below the account card and 나의 노래 기록, 설정 has four groups. Each ro
 
 | Group (`data-settings-group`) | Heading | Rows, in order |
 |---|---|---|
-| `practice` | 연습 | 하루 연습 목표 시간 · 트레이닝 항목 (노래 연습실 moved out 2026-11-20, see Flows) |
+| `practice` | 연습 | 하루 연습 목표 시간 · 시간대 · 트레이닝 항목 · 기준음 소리 · 레슨 받아요 (switch) · 레슨비 기록 (switch) · 레슨 질문 다시 보기 · 처음 안내 다시 보기 (노래 연습실 moved out 2026-11-20, see Flows; the 레슨 rows added 2026-12-06) |
 | `analysis` | 분석 | automatic analysis switches (unchanged) |
 | `files` | 파일·저장 | 처리 내역 (file status line) · 저장 공간 · 녹음 찾기 (이 기기) · 내 데이터 내보내기 · 굿노트에서 가져온 악보 지우기 (only when there are some) · 기록 백업·복원 (folded) |
 | `more` | 공유·점검 | 공유 중인 링크 · 녹음 중 블루투스 시험 |
@@ -139,3 +142,4 @@ ecord).
 - 2026-11-22: calendar day + is named 기록 추가.
 - 2026-11-22: 연습 기록 grouped by day; source label instead of memo tags; empty step rows left out of lists.
 - 2026-11-22: fallback rule for new VZ helpers; loading rows and the share-link error box get fallbacks.
+- 2026-12-06: D1 changed (owner): the dock is 오늘 · 내 곡 · 레슨 · 성장 (오늘 · 내 곡 · 성장 for "레슨 안 받아요"). New 레슨 tab `#/lesson-home` (next lesson, 레슨권 left, 지난 레슨 → 다음 레슨, 디렉션 list). 기록's routes moved to 레슨 / 성장 / 내 곡 (table above); 성장 gets a 달력 tab (요약 · 달력 · 지표 · 곡). 설정 › 연습 gets 레슨 받아요 / 레슨비 기록 switches. First-run lesson questions before 처음 안내. 오늘 shows the next lesson as one compact row (the lesson-day card replaces it on the day before and the day). No route removed. Palette for these screens: accent purple and greys; success green for done marks and 안정화; warning only when the 레슨권 are used up (and the 1-left words); red only for 재발.
