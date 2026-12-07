@@ -106,7 +106,7 @@ async function stub(page,vision='ok'){
  await page.evaluate(([vision,answers])=>{window.__vision=[];window.__hold=false;window.__waiting=[];window.__release=()=>window.__waiting.shift()?.();
   window.vzipCloudScoreVision=async(mode,image,signal)=>{
    if(!mode)return {available:vision!=='off'};
-   const i=window.__vision.length;window.__vision.push({mode,image:String(image).slice(0,23)});
+   const i=window.__vision.length;window.__vision.push({mode,image:String(image).slice(0,String(image).indexOf(',')+1)});
    if(window.__hold)await new Promise((resolve,reject)=>{window.__waiting.push(resolve);signal?.addEventListener('abort',()=>reject(new DOMException('멈춤','AbortError')));});
    if(vision==='fail')throw Error('AI 요청 한도에 도달했어요.');
    return answers[i%answers.length];
@@ -134,7 +134,7 @@ async function bulk(page,dialog,{scope='이 페이지'}={}){
 }
 async function consent(page,answer,count=4){
  const ask=page.getByRole('dialog',{name:'선택 영역 인식',exact:true});
- try{await expect(ask).toContainText('손글씨 '+count+'곳의 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.');}
+ try{await expect(ask).toContainText('손글씨 '+count+'곳을 필기 그림 '+count+'장으로 OpenAI API에 보내 인식할까요?');await expect(ask).toContainText('결과는 확인 후 저장할 수 있어요.');}
  catch(e){ // say what the screen showed instead (CI artifacts cannot be read)
   const seen=await page.evaluate(()=>({dialogs:[...document.querySelectorAll('[role=dialog],dialog[open]')].map(d=>(d.getAttribute('aria-label')||'')+': '+(d.innerText||'').slice(0,300)),review:document.querySelector('.vz-bulk-sheet')?.innerText?.slice(0,400),status:[...document.querySelectorAll('[role=status],[role=alert],.toast')].map(x=>x.innerText).join(' | '),sent:window.__vision?.length}));
   throw Error('no consent: '+JSON.stringify(seen)+' · page errors: '+JSON.stringify(page.__errors||[]));
@@ -157,13 +157,13 @@ test('this page: three notes recognized and checked, the arrow not; marks listed
  await bulk(page,dialog);await consent(page,'인식하기');
  const sheet=review(page);await expect(sheet).toBeVisible();
  await expect(sheet.locator('[data-bulk-status]')).toContainText('손글씨 4곳을 인식했어요.');
- expect(await page.evaluate(()=>window.__vision.map(v=>v.mode+':'+v.image))).toEqual(Array(4).fill('handwriting:data:image/jpeg;base64,'));
+ expect(await page.evaluate(()=>window.__vision.map(v=>v.mode+':'+v.image))).toEqual(Array(4).fill('handwriting:data:image/png;base64,'));
  await expect(notes(page)).toHaveCount(4);
  const want=[[TEXTS.A,'1',''],[TEXTS.B,'3',''],[TEXTS.C,'6','7']];
  for(const [i,[text,from,to]] of want.entries()){const r=row(notes(page),i);await expect(r.text).toHaveValue(text);await expect(r.from).toHaveValue(from);await expect(r.to).toHaveValue(to);await expect(r.check).toBeChecked();await expect(r.flag).toHaveCount(0);}
  const arrow=row(notes(page),3);await expect(arrow.text).toHaveValue('→');await expect(arrow.check).not.toBeChecked();await expect(arrow.flag).toHaveText('글자가 아니에요');
  await expect(notes(page).locator('img.vz-bulk-thumb')).toHaveCount(4);
- expect(await notes(page).locator('img.vz-bulk-thumb').first().getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/);
+ expect(await notes(page).locator('img.vz-bulk-thumb').first().getAttribute('src')).toMatch(/^data:image\/png;base64,/);
  // 악보 표기: by their preset name and measures, unchecked; nothing about them was sent.
  await expect(marks(page)).toHaveCount(2);
  await expect(row(marks(page),0).text).toHaveValue('숨표');await expect(row(marks(page),0).from).toHaveValue('2');

@@ -86,7 +86,7 @@ async function setup(page,{conversion=true,vision='ok'}={}){
  // vzip-score-vision as cloud-sync.js calls it: no mode asks whether it can be used, 'handwriting' gets {text, confidence}.
  await page.evaluate(vision=>{window.__vision=[];window.vzipCloudScoreVision=async(mode,image)=>{
   if(!mode)return {available:vision!=='off'};
-  window.__vision.push({mode,image:String(image).slice(0,23)});
+  window.__vision.push({mode,image:String(image).slice(0,String(image).indexOf(',')+1)});
   if(vision==='fail')throw Error('손글씨 인식 요청에 실패했어요.');
   return {text:'여기서 숨 미리 쉬기',confidence:'high'};
  };},vision);
@@ -111,7 +111,7 @@ async function selectPhrase(page,dialog){
 /** The question 텍스트로 변환 asks before the handwriting goes to OpenAI: the same for 지적으로. */
 async function consent(page,answer){
  const ask=page.getByRole('dialog',{name:'선택 영역 인식',exact:true});
- await expect(ask).toContainText('선택한 손글씨 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.');
+ await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 OpenAI API에 보내 인식할까요?');await expect(ask).toContainText('결과는 확인 후 저장할 수 있어요.');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0); // nothing sent before the answer
  await ask.getByRole('button',{name:answer,exact:true}).click();await expect(ask).toHaveCount(0);
 }
@@ -143,7 +143,7 @@ test('지적으로: recognized words and measures 5–6 fill the form, 저장 ma
  await expect(dialog.locator('[data-ink-save-state]')).toHaveText('인식 중…');
  await page.evaluate(()=>window.__release());
  const sheet=form(page);await expect(sheet).toBeVisible();
- expect(await page.evaluate(()=>window.__vision.map(v=>v.mode+':'+v.image))).toEqual(['handwriting:data:image/jpeg;base64,']);
+ expect(await page.evaluate(()=>window.__vision.map(v=>v.mode+':'+v.image))).toEqual(['handwriting:data:image/png;base64,']);
  await expect(sheet.locator('[data-pts-note]')).toContainText('손글씨를 글자로 바꿨어요');
  await expect(sheet.getByLabel('시작 마디')).toHaveValue('5');await expect(sheet.getByLabel('끝 마디')).toHaveValue('6');
  await expect(sheet.locator('textarea[name=text]')).toHaveValue(RECOGNIZED);

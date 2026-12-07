@@ -1,0 +1,22 @@
+/* 손글씨 인식 돕기 in the score viewer's result sheet (app/ink-vision.js). The viewer is always light. */
+.ink-words{display:grid;gap:8px;margin:10px 0 4px}
+.ink-words[hidden]{display:none}
+.ink-words-compare small{display:block;color:#667085;font-size:12px;font-weight:650;margin-bottom:4px}
+.ink-words-pics{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding-bottom:2px}
+.ink-words-pics img{display:block;max-height:72px;max-width:min(100%,320px);border:1px solid #e4e0ee;border-radius:8px;background:#fff;object-fit:contain}
+.score-ink-vision-result .ink-words-marked{margin:0;padding:8px 10px;border-radius:10px;background:#faf8ff;line-height:2;word-break:keep-all;overflow-wrap:anywhere}
+.ink-word{min-height:32px;margin:0 1px;padding:0 3px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+.ink-word mark{padding:0 2px;border-bottom:2px solid #e8590c;border-radius:3px;background:#fff1e6;color:#7a2e0e}
+.ink-words-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ink-chip{min-height:44px;max-width:100%;padding:0 12px;border:1px solid #f5c79f;border-radius:999px;background:#fff7ed;color:#9a3412;font:inherit;font-size:14px;font-weight:700;overflow-wrap:anywhere;cursor:pointer}
+.ink-chip.is-alt{border-color:#dfc7ff;background:#f5efff;color:#5c23b8;font-weight:650}
+.score-ink-vision-result .ink-words-note{margin:0;color:#667085;font-size:12px;line-height:1.45}
+.ink-words-open{justify-self:start;min-height:44px;padding:0 12px;border:1px solid #dfc7ff;border-radius:10px;background:#fff;color:#5c23b8;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.ink-words-list{display:grid;gap:8px;padding:10px;border:1px solid #ece6f8;border-radius:12px;background:#fcfbff}
+.ink-words-list[hidden]{display:none}
+.ink-words-list ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.ink-words-list li{display:flex;align-items:center;gap:2px;padding-left:10px;border:1px solid #e4e0ee;border-radius:999px;background:#fff;font-size:14px}
+.ink-words-list li button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:999px;background:none;color:#667085;cursor:pointer}
+.ink-words-add{display:flex;gap:6px}
+.ink-words-add input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid #d6d1e2;border-radius:10px;font:inherit;font-size:16px}
+.ink-words-add button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#eee7fb;color:#5c23b8;font:inherit;font-weight:700}

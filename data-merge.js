@@ -62,6 +62,10 @@ function merge(primary, secondary) {
   if(billingLinks.length)deleted.billingLessonLinks=billingLinks;
   out.deleted = deleted;
   if (Object.keys(deletedAt).length) out.deletedAt = deletedAt; else delete out.deletedAt;
+  // 앱 기록 줄이기 (app/rows-model.js): where each kind's rows live is decided per kind by the newer `at`, and the
+  // floor is only ever raised (field by field), so neither is lost to a device that had an older copy or none.
+  const marker = mergeMarkers(a.rowsMoved, b.rowsMoved); if (marker !== undefined) out.rowsMoved = marker;
+  if (isObj(a.appFloor) && isObj(b.appFloor)) out.appFloor = mergeFloor(a.appFloor, b.appFloor);
   unlinkMedia(out, media);
   unlinkLessons(out, out.deleted.lessons || []);
   const removedSongs = new Set(out.deleted.songs || []);
@@ -138,6 +142,17 @@ function deleteLesson(data,id,billingId=''){
  data.deleted||={};if(linked)data.deleted.billingLessonLinks=[...new Set([...(data.deleted.billingLessonLinks||[]),linked])];data.deleted.lessons=[...new Set([...(data.deleted.lessons||[]),id])];
  if(data.lessons)data.lessons=data.lessons.filter(l=>l.id!==id);
  return unlinkLessons(data,[id]);
+}
+function mergeMarkers(x, y) {
+  if (!isObj(x)) return isObj(y) ? y : x; if (!isObj(y)) return x;
+  const out = {...y, ...x};
+  for (const k of Object.keys(out)) if (isObj(x[k]) && isObj(y[k])) out[k] = (Number(y[k].at) || 0) > (Number(x[k].at) || 0) ? y[k] : x[k];
+  return out;
+}
+function mergeFloor(x, y) {
+  const out = {...y, ...x};
+  for (const k of Object.keys(out)) { if (k === 'mode') continue; const p = Number(x[k]), q = Number(y[k]); if (Number.isFinite(p) && Number.isFinite(q)) out[k] = Math.max(p, q); }
+  return out;
 }
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 /* merge() can return the same records in a different text: keys in the other side's order, the `deleted` it always

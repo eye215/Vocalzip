@@ -90,13 +90,14 @@ const fillEstimate = async host => {
 const checkHtml = () => {
   let audit = '';
   try { const A = window.VzipLinkAudit; if (A) audit = A.line(A.audit(VZ.db, {today:VZ.today()})); } catch { audit = ''; }
-  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<p class="small" style="margin:0" data-link-audit>' + esc(audit) + '</p>' : '') +
+  // The line opens 끊긴 연결 (#/link-repair, app/link-repair.js): the list, 고치기 and 되돌리기.
+  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<a class="item" href="#/link-repair" data-link-open style="padding:0;min-height:44px"><span class="item-main"><span class="small" style="margin:0" data-link-audit>' + esc(audit) + '</span></span><i class="ph ph-caret-right chev"></i></a>' : '') +
     '<p class="small muted" style="margin:0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p></div>';
 };
 VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,
-  render() { return VZ.appStorageHtml() + checkHtml() + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
+  render() { return VZ.appStorageHtml() + checkHtml() + (VZ.historyPurge?.html() || '') + (VZ.rowsMoveHtml?.() || '') + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
   async mount(main) {
-    fillEstimate(main); fillCopies(main);
+    fillEstimate(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {}); VZ.rowsMoveMount?.(main);
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');
     await draw(main);
   },
