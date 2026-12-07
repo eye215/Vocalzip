@@ -385,6 +385,16 @@ body .score-ink-sheet.score-ink-fullscreen .sheet-body{padding:calc(6px + env(sa
 .score-audio-chip{flex:none;min-height:44px;padding:0 0 0 10px;border:solid transparent;border-width:5px 0;background-clip:padding-box;border-radius:17px;box-shadow:none;box-sizing:border-box}
 .score-audio-chip .score-audio-time{margin:0 4px;font-size:12.5px}
 .score-audio-icon{width:40px;height:44px;margin:-5px 0;font-size:16px}
+/* 배속 (app/score-audio.js): − value + in the MR chip and the 마디 반복 strip. Each button is a 44px box; the value
+ * (tap: back to 1×) is lit when it is not 1×. Pitch is kept (preservesPitch). */
+.score-audio-speed{flex:none;display:inline-flex;align-items:center;gap:0;margin:0 2px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
+.score-audio-speed button,.score-audio-loop-tools .score-audio-speed button{display:grid;place-items:center;min-width:44px;height:44px;min-height:44px;margin:-5px 0;padding:0;border:0;border-radius:99px;background:transparent;color:#fff;font-family:inherit;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:none;cursor:pointer}
+.score-audio-chip .score-audio-speed{box-shadow:none}
+.score-audio-speed .score-audio-speed-step i{font-size:15px}
+.score-audio-speed .score-audio-speed-value{min-width:50px;padding:0 4px}
+.score-audio-speed .score-audio-speed-value[data-on=true]{color:#d6bbff}
+.score-audio-speed button:disabled{color:rgba(255,255,255,.35);cursor:default}
+.score-audio-speed button:focus-visible{outline:2px solid #d6bbff;outline-offset:-4px}
 .score-audio.is-live .score-audio-hint{position:static;flex:1;min-width:0;margin:0;padding:0;background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .score-audio-youtube iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
 @media(max-width:380px){.score-audio-btn{padding:0 8px}.score-audio-btn span{font-size:12px}}

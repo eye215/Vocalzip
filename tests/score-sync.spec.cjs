@@ -366,7 +366,7 @@ test('표시한 마디: ▶ loops the MR over the row’s measures with a lead-i
  await expect(list).toHaveCount(0);
  const loop=bar(dialog).getByRole('group',{name:'마디 반복 재생'});
  await expect(loop).toBeVisible();await expect(loop.locator('[data-score-audio-loop-label]')).toHaveText('6–7마디 반복 중');
- const stop=loop.getByRole('button',{name:'반복 멈춤',exact:true}),lead=loop.getByRole('button',{name:'앞 마디 포함',exact:true}),rate=loop.locator('[data-score-audio-loop-rate]'),next=loop.locator('[data-score-audio-loop-next]');
+ const stop=loop.getByRole('button',{name:'반복 멈춤',exact:true}),lead=loop.getByRole('button',{name:'앞 마디 포함',exact:true}),rate=loop.locator('[data-score-audio-rate]'),slower=loop.getByRole('button',{name:'느리게',exact:true}),next=loop.locator('[data-score-audio-loop-next]');
  await expect(stop).toBeVisible();await expect(lead).toHaveAttribute('aria-pressed','true');await expect(rate).toHaveText('1×');await expect(next).toHaveText('다음 1/2');
  await expect(dialog.locator('[data-ink-measures] .score-measure-flash')).toHaveCount(2); // the row's measures are shown as before
  // First time measures 6–7 sound: 6–8 s, with measure 5 (5–6 s) as lead-in. It wraps and never leaves that stretch.
@@ -375,7 +375,7 @@ test('표시한 마디: ▶ loops the MR over the row’s measures with a lead-i
  const wrapped=seen=>seen.some((t,i)=>i&&t<seen[i-1]-.5);
  await expect.poll(async()=>(await mr(page)).time).toBeGreaterThan(4.95);
  let seen=await watch(1200,4.95,8.15);expect(wrapped(seen)).toBe(false);
- for(const b of [stop,lead,rate,next])expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ for(const b of [stop,lead,rate,slower,next])expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
  await mrSeek(page,7.6);seen=await watch(1300,4.95,8.15);expect(wrapped(seen)).toBe(true);
  await expect(nowBox(dialog)).toHaveCount(1); // 재생 위치 따라가기 runs during a loop too
  // 앞 마디 포함 off: from measure 6 itself.
@@ -386,8 +386,9 @@ test('표시한 마디: ▶ loops the MR over the row’s measures with a lead-i
  await expect.poll(async()=>(await mr(page)).time).toBeGreaterThan(9.95);
  await mrSeek(page,11.7);seen=await watch(1100,9.95,12.15);expect(wrapped(seen)).toBe(true);
  await next.click();await expect(next).toHaveText('다음 1/2');await expect.poll(async()=>(await mr(page)).time).toBeLessThan(8.15);
- // 속도 0.75× and back.
- await rate.click();await expect(rate).toHaveText('0.75×');await expect(rate).toHaveAttribute('aria-pressed','true');expect((await mr(page)).rate).toBe(.75);
+ // 속도: − five times is 0.75× (the 배속 test below covers the whole control).
+ for(let i=0;i<5;i++)await slower.click();
+ await expect(rate).toHaveText('0.75×');await expect(rate).toHaveAttribute('data-on','true');expect((await mr(page)).rate).toBe(.75);
  // 멈춤: the bar is back as it was, at normal speed.
  await stop.click();
  await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음']);
@@ -418,7 +419,7 @@ test('마디 위치 보기 on: pressing and holding a measure box offers 여기�
  await expect(page.locator('.sheet-menu')).toHaveCount(0);
  await hold(2);
  await expect(menu(2)).toBeVisible();await expect(menu(2).locator('.score-sync-menu-title')).toHaveText('2마디');
- await expect(menu(2).getByRole('button')).toHaveText([/여기서 재생/,/이 마디 반복/,/이 마디에 지적 추가/,/이 마디 음표 고치기 \(내 버전\)/]); // 지적: app/score-points.js; 음표 고치기: app/my-score.js (the conversion has measure 2)
+ await expect(menu(2).getByRole('button')).toHaveText([/여기서 재생/,/이 마디 반복/,/여기부터 구간 반복/,/이 마디에 지적 추가/,/이 마디 음표 고치기 \(내 버전\)/]); // 지적: app/score-points.js; 음표 고치기: app/my-score.js (the conversion has measure 2)
  for(const b of await menu(2).getByRole('button').all())expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
  await menu(2).getByRole('button',{name:'여기서 재생'}).click();
  await expect(bar(dialog).getByRole('group',{name:'MR 재생 중'})).toBeVisible();
@@ -564,8 +565,9 @@ test('320px: the 맞추기 screen, the loop bar and the list rows stay inside th
  await list.locator('[data-measure-loop]').click();
  const loop=bar(dialog).getByRole('group',{name:'마디 반복 재생'});
  await expect(loop).toBeVisible();await page.waitForTimeout(1100);await inside(loop); // after it has popped in
- // A thin strip under the score (it never lies over the page); each control is still a 44px box.
- expect((await bar(dialog).boundingBox()).height).toBeLessThanOrEqual(46);
+ // A strip under the score (it never lies over the page); each control is still a 44px box. With the speed control
+ // (− 1× +) it takes two thin rows on a phone: what loops and 멈춤, then the tools.
+ expect((await bar(dialog).boundingBox()).height).toBeLessThanOrEqual(92);
  for(const b of await loop.getByRole('button').all())expect((await inside(b)).height).toBeGreaterThanOrEqual(43.5);
  expect(await noOverflow()).toBe(true);
 });
@@ -586,6 +588,143 @@ for(const [width,height] of [[1024,768],[820,1180]])test('tablet '+width+'×'+he
  await expect(sheet.locator('[data-sync-count]')).toHaveText('찍은 곳 2');await expect(sheet.locator('.score-sync-box[data-state=now]')).toHaveAttribute('data-number','2');
  await sheet.locator('[data-sync-save]').click();await expect(sheet).toHaveCount(0);
  expect((await savedSync(page)).read.anchors.map(a=>a.m)).toEqual([0,1]);
+});
+
+// ---------- 구간 반복 · 배속 (owner, 2026-12-07) ----------
+const APP='vocal-zip_mvp_v1',RANGE='vzip_score_range_v1:'+OWNER,SPEED='vzip_score_speed_v1:'+OWNER;
+const appData=page=>page.evaluate(k=>localStorage.getItem(k),APP);
+const rangeBar=dialog=>dialog.locator('[data-range-bar]');
+const picks=dialog=>dialog.locator('[data-ink-measures] .score-measure-pick');
+/** A tap on a measure of the page: a finger on the phone project, the mouse on the desktop one. */
+const tapMeasure=async(page,dialog,number,info)=>{const p=await boxCentre(dialog,number);if(info.project.use.hasTouch)await page.touchscreen.tap(p.x,p.y);else await page.mouse.click(p.x,p.y);};
+/** MR times read for `ms`; how many times it went back (a wrap). */
+async function watchWraps(page,ms){const seen=[];for(const end=Date.now()+ms;Date.now()<end;){seen.push((await mr(page)).time);await page.waitForTimeout(50);}return {seen,wraps:seen.filter((t,i)=>i&&t<seen[i-1]-.5).length};}
+
+test('구간 반복: tap the first and the last measure (backwards: swapped, twice: one measure), 반복 재생 loops until 멈춤; remembered, no app data written',async({page,browserName},info)=>{
+ test.skip(browserName==='webkit',PLAYS);
+ test.setTimeout(70000);
+ await setup(page,{sync:PLAYED,boxes:true});const dialog=await open(page);
+ const before=await appData(page);
+ await more(dialog);await expect(dialog.locator('[data-ink-measure-range]')).toHaveText(/구간 반복/);
+ await dialog.locator('[data-ink-measure-range]').click();
+ const rb=rangeBar(dialog),text=rb.locator('[data-range-text]');
+ await expect(rb).toBeVisible();await expect(text).toHaveText('시작 마디를 눌러 주세요');await expect(rb).toHaveAttribute('data-state','empty');
+ await expect(rb.getByRole('button')).toHaveText(['취소']);
+ // 5 then 2: the first tap is the start; the second, before it, makes 2–5 (swapped); the measures between light up.
+ await tapMeasure(page,dialog,5,info);
+ await expect(text).toHaveText('5마디부터 · 끝 마디를 눌러 주세요');await expect(rb).toHaveAttribute('data-state','start');
+ await expect(picks(dialog)).toHaveCount(1);await expect(picks(dialog).first()).toHaveAttribute('data-pick','start');
+ await tapMeasure(page,dialog,2,info);
+ await expect(text).toHaveText('2–5마디');await expect(rb).toHaveAttribute('data-state','done');
+ await expect(picks(dialog)).toHaveCount(4);
+ expect(await picks(dialog).evaluateAll(n=>n.map(x=>x.dataset.number+':'+x.dataset.pick))).toEqual(['2:start','3:in','4:in','5:end']);
+ await expect(rb.getByRole('button')).toHaveText([/반복 재생/,'다시 고르기','취소']);
+ for(const b of await rb.getByRole('button').all())expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ // The same measure twice: that one measure.
+ await rb.getByRole('button',{name:'다시 고르기'}).click();await expect(text).toHaveText('시작 마디를 눌러 주세요');await expect(picks(dialog)).toHaveCount(0);
+ await tapMeasure(page,dialog,3,info);await tapMeasure(page,dialog,3,info);await expect(text).toHaveText('3마디');
+ // A tap after a finished choice starts a new one: 4, then 3 → 3–4.
+ await tapMeasure(page,dialog,4,info);await expect(text).toHaveText('4마디부터 · 끝 마디를 눌러 주세요');
+ await tapMeasure(page,dialog,3,info);await expect(text).toHaveText('3–4마디');
+ expect(await page.evaluate(()=>document.querySelectorAll('.sheet-menu').length)).toBe(0); // a tap while choosing is no hold menu
+ await rb.getByRole('button',{name:/반복 재생/}).click();
+ await expect(rb).toHaveCount(0);await expect(dialog.locator('[data-range-catch]')).toHaveCount(0);await expect(picks(dialog)).toHaveCount(0);
+ const loop=bar(dialog).getByRole('group',{name:'마디 반복 재생'});
+ await expect(loop.locator('[data-score-audio-loop-label]')).toHaveText('3–4마디 반복 중');
+ // Measures 3–4 sound 3–5 s, measure 2 (2 s) is the lead-in: the MR goes round in 2–5 s, again and again.
+ await expect.poll(async()=>(await mr(page)).time).toBeGreaterThan(1.95);
+ const {seen,wraps}=await watchWraps(page,7600);
+ expect(wraps).toBeGreaterThanOrEqual(2);
+ for(const t of seen){expect(t).toBeGreaterThanOrEqual(1.95);expect(t).toBeLessThanOrEqual(5.2);}
+ await loop.getByRole('button',{name:'반복 멈춤',exact:true}).click();
+ await expect(bar(dialog).getByRole('button',{name:'재생',exact:true})).toBeVisible();expect((await mr(page)).paused).toBe(true);
+ // Remembered for this score on this device: the next 구간 반복 starts with 3–4 chosen.
+ expect(JSON.parse(await page.evaluate(k=>localStorage.getItem(k),RANGE))).toEqual({[SCORE]:{from:2,to:3}});
+ await more(dialog);await dialog.locator('[data-ink-measure-range]').click();
+ await expect(text).toHaveText('3–4마디');await expect(rb).toHaveAttribute('data-state','done');
+ await rb.getByRole('button',{name:'취소'}).click();await expect(rb).toHaveCount(0);await expect(picks(dialog)).toHaveCount(0);
+ // Press and hold a measure: 여기부터 구간 반복… starts the choice there.
+ const p=await boxCentre(dialog,6);await page.mouse.move(p.x,p.y);await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
+ const menu=page.getByRole('dialog',{name:'6마디 메뉴'});
+ await menu.getByRole('button',{name:/여기부터 구간 반복/}).click();
+ await expect(text).toHaveText('6마디부터 · 끝 마디를 눌러 주세요');
+ await tapMeasure(page,dialog,7,info);await expect(text).toHaveText('6–7마디');
+ await rb.getByRole('button',{name:'취소'}).click();await expect(rb).toHaveCount(0);
+ // Nothing of the app's data was written by any of it.
+ expect(await appData(page)).toBe(before);
+});
+
+test('배속: − / + in 0.05 steps from 0.5× to 2×, pitch kept, for 재생 and 반복; the measure lit follows; remembered; 1× while recording with the MR',async({page,browserName})=>{
+ test.skip(browserName==='webkit',PLAYS);
+ test.setTimeout(80000);
+ await setup(page,{sync:PLAYED});let dialog=await open(page);
+ const before=await appData(page);
+ await bar(dialog).getByRole('button',{name:'재생',exact:true}).click();
+ const chip=bar(dialog).getByRole('group',{name:'MR 재생 중'});await expect(chip).toBeVisible();
+ const speed=chip.getByRole('group',{name:'재생 속도'}),value=speed.locator('[data-score-audio-rate]'),faster=speed.getByRole('button',{name:'빠르게',exact:true}),slower=speed.getByRole('button',{name:'느리게',exact:true});
+ await expect(value).toHaveText('1×');await expect(value).toHaveAttribute('data-on','false');
+ for(const b of [slower,value,faster]){const r=await b.boundingBox();expect(r.width).toBeGreaterThanOrEqual(44);expect(r.height).toBeGreaterThanOrEqual(43.5);}
+ const playing=()=>page.evaluate(()=>{const p=[...window.__players].reverse().find(x=>!x.el.paused);return p?{rate:p.el.playbackRate,pitch:p.el.preservesPitch,webkit:p.el.webkitPreservesPitch}:null;});
+ await faster.click();await expect(value).toHaveText('1.05×');await expect(value).toHaveAttribute('data-on','true');
+ expect(await playing()).toMatchObject({rate:1.05,pitch:true});
+ // The value puts it back to 1×.
+ await value.click();await expect(value).toHaveText('1×');expect((await playing()).rate).toBe(1);
+ // Up to 2×: + stops there (disabled, and the speed stays 2).
+ for(let i=0;i<20;i++)await faster.click();
+ await expect(value).toHaveText('2×');await expect(faster).toBeDisabled();expect(await playing()).toMatchObject({rate:2,pitch:true});
+ await faster.click({force:true});await expect(value).toHaveText('2×');expect((await playing()).rate).toBe(2);
+ // 재생 위치 따라가기 at 2×: the measure lit is the measure the MR plays (one measure a second of MR time).
+ await mrSeek(page,1.2);
+ let exact=0;
+ for(let i=0;i<8;i++){
+  await page.waitForTimeout(250);
+  const seen=await page.evaluate(()=>{const p=[...window.__players].reverse().find(x=>!x.el.paused);return {time:p.el.currentTime,number:document.querySelector('[data-ink-measures] .score-measure-now')?.dataset.number||''};});
+  if(seen.time>8.9)break;
+  const want=Math.floor(seen.time);
+  expect(Math.abs(Number(seen.number)-want),JSON.stringify(seen)).toBeLessThanOrEqual(1);if(Number(seen.number)===want)exact++;
+ }
+ expect(exact).toBeGreaterThanOrEqual(4);
+ // Down to 0.5×: − stops there.
+ for(let i=0;i<30;i++)await slower.click();
+ await expect(value).toHaveText('0.5×');await expect(slower).toBeDisabled();expect(await playing()).toMatchObject({rate:.5,pitch:true});
+ await slower.click({force:true});await expect(value).toHaveText('0.5×');expect((await playing()).rate).toBe(.5);
+ for(let i=0;i<5;i++)await faster.click();await expect(value).toHaveText('0.75×');
+ await chip.getByRole('button',{name:'정지',exact:true}).click();
+ await expect(bar(dialog).getByRole('button',{name:'재생',exact:true})).toBeVisible();
+ expect(await mr(page)).toMatchObject({paused:true,rate:1});
+ await expect(bar(dialog).locator('[data-score-audio-hint]')).toHaveText('MR 재생 속도 0.75× · 녹음할 때는 1배속이에요.');
+ expect(JSON.parse(await page.evaluate(k=>localStorage.getItem(k),SPEED))).toEqual({[SCORE]:.75});
+ // Opened again: the same speed, for 재생 and for a loop (and its − + are the same control).
+ await page.reload();dialog=await open(page);
+ await expect(bar(dialog).locator('[data-score-audio-hint]')).toHaveText('MR 재생 속도 0.75× · 녹음할 때는 1배속이에요.');
+ await bar(dialog).getByRole('button',{name:'재생',exact:true}).click();
+ await expect(bar(dialog).getByRole('group',{name:'MR 재생 중'}).locator('[data-score-audio-rate]')).toHaveText('0.75×');
+ await expect.poll(async()=>(await playing())?.rate).toBe(.75);
+ await more(dialog);await dialog.locator('[data-ink-measure-range]').click();
+ await tapMeasure(page,dialog,2,{project:{use:{}}});await tapMeasure(page,dialog,2,{project:{use:{}}});
+ await rangeBar(dialog).getByRole('button',{name:/반복 재생/}).click();
+ const loop=bar(dialog).getByRole('group',{name:'마디 반복 재생'});
+ await expect(loop.locator('[data-score-audio-rate]')).toHaveText('0.75×');
+ await expect.poll(async()=>(await playing())?.rate).toBe(.75);expect((await playing()).pitch).toBe(true);
+ await loop.getByRole('button',{name:'빠르게',exact:true}).click();await expect(loop.locator('[data-score-audio-rate]')).toHaveText('0.8×');expect((await playing()).rate).toBe(.8);
+ await loop.getByRole('button',{name:'반복 멈춤',exact:true}).click();
+ await expect(bar(dialog).getByRole('button',{name:'재생+녹음',exact:true})).toBeVisible();
+ // 재생+녹음: the MR plays at 1× (the take is laid against its seconds), and the bar says so; no speed control.
+ await bar(dialog).getByRole('button',{name:'재생+녹음',exact:true}).click();
+ const rec=bar(dialog).getByRole('group',{name:'녹음 중'});await expect(rec).toBeVisible({timeout:10000});
+ await expect.poll(async()=>(await playing())?.rate).toBe(1);
+ await expect(bar(dialog).locator('[data-score-audio-hint]')).toContainText('녹음할 때는 1배속이에요.');
+ await expect(rec.locator('[data-score-audio-speed]')).toHaveCount(0);
+ // 구간 반복 cannot start over a take.
+ await more(dialog);await dialog.locator('[data-ink-measure-range]').click();
+ await expect(page.locator('.toast')).toHaveText('녹음을 끝낸 뒤에 들을 수 있어요.');await expect(rangeBar(dialog)).toHaveCount(0);
+ expect(await appData(page)).toBe(before);
+ await bar(dialog).getByRole('button',{name:'정지',exact:true}).click();
+ await expect(bar(dialog).getByRole('button',{name:'저장',exact:true})).toBeVisible({timeout:10000});
+ await bar(dialog).getByRole('button',{name:'버리기',exact:true}).click();
+ await page.getByRole('dialog',{name:'녹음 버리기'}).getByRole('button',{name:'버리기',exact:true}).click();
+ // Afterwards the chosen speed is still there for the next 재생.
+ await expect(bar(dialog).locator('[data-score-audio-hint]')).toHaveText('MR 재생 속도 0.8× · 녹음할 때는 1배속이에요.');
 });
 
 test.describe('screens for review (only with VZ_SHOTS)',()=>{
@@ -618,6 +757,25 @@ test.describe('screens for review (only with VZ_SHOTS)',()=>{
   await bar(dialog).getByRole('button',{name:'반복 멈춤',exact:true}).click();
   const p=await boxCentre(dialog,3);await page.mouse.move(p.x,p.y);await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
   await expect(page.locator('.sheet-menu')).toBeVisible();await page.screenshot({path:process.env.VZ_SHOTS+'/sync-hold-menu-375.png'});
+ });
+ test('phone 390: 구간 반복 and 배속',async({page},info)=>{
+  test.skip(!process.env.VZ_SHOTS||info.project.name!=='chromium-mobile','only when screenshots are asked for');
+  test.setTimeout(90000);
+  await page.setViewportSize({width:390,height:844});
+  await setup(page,{sync:PLAYED,rows,boxes:true});const dialog=await open(page);
+  await more(dialog);await dialog.locator('[data-ink-measure-range]').click();
+  await tapMeasure(page,dialog,2,info);await page.waitForTimeout(300);
+  await page.screenshot({path:process.env.VZ_SHOTS+'/range-1-start-picked-390.png'});
+  await tapMeasure(page,dialog,5,info);await page.waitForTimeout(300);
+  await page.screenshot({path:process.env.VZ_SHOTS+'/range-2-end-picked-390.png'});
+  await rangeBar(dialog).getByRole('button',{name:/반복 재생/}).click();
+  const loop=bar(dialog).getByRole('group',{name:'마디 반복 재생'});await expect(loop).toBeVisible();
+  for(let i=0;i<5;i++)await loop.getByRole('button',{name:'느리게',exact:true}).click();
+  await expect(loop.locator('[data-score-audio-rate]')).toHaveText('0.75×');await page.waitForTimeout(1500);
+  await page.screenshot({path:process.env.VZ_SHOTS+'/range-3-loop-speed-390.png'});
+  await loop.getByRole('button',{name:'반복 멈춤',exact:true}).click();
+  await bar(dialog).getByRole('button',{name:'재생',exact:true}).click();await expect(bar(dialog).getByRole('group',{name:'MR 재생 중'})).toBeVisible();await page.waitForTimeout(900);
+  await page.screenshot({path:process.env.VZ_SHOTS+'/range-4-play-speed-390.png'});
  });
  test('tablet 1024',async({page},info)=>{
   test.skip(!process.env.VZ_SHOTS||info.project.name!=='chromium-desktop','only when screenshots are asked for');

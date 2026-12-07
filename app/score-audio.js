@@ -27,7 +27,21 @@ const mrItem = t => ({id:t.id, name:t.title || 'MR', type:t.type || 'audio/mp4',
 const LIVE = ['mr', 'rec', 'mrrec'];
 /** Modes in which the MR runs, so its time says where the music is (재생 위치 따라가기). */
 const RUNS = ['mr', 'mrrec', 'loop'];
-const SLOW = .75, LEAD = 2;
+const LEAD = 2;
+/** 배속 (owner, 2026-12-07: "무한반복재생 그리고 배속조절도", "0.5부터 2배속까지"): MR playback (재생, 여기서 재생, 반복)
+ * from 0.5× to 2× in 0.05 steps, pitch kept. Never while a take records with the MR (재생+녹음 stays 1×: the take is
+ * laid against the MR by its seconds). Kept per score on this device (score-sync hands over where, speedStore). */
+const RATE_MIN = .5, RATE_MAX = 2, RATE_STEP = .05;
+const clampRate = v => Math.round(Math.max(RATE_MIN, Math.min(RATE_MAX, Number(v) || 1)) / RATE_STEP) / Math.round(1 / RATE_STEP); // 0.05 steps, exact (k / 20)
+const rateText = v => String(Math.round(v * 100) / 100) + '×';
+/** Sets the speed on an audio element, keeping the pitch (older Safari reads the webkit name). */
+function applyRate(el, rate) {
+  if (!el) return;
+  try { el.preservesPitch = true; } catch {}
+  try { el.webkitPreservesPitch = true; } catch {}
+  try { el.mozPreservesPitch = true; } catch {}
+  try { el.defaultPlaybackRate = rate; el.playbackRate = rate; } catch {}
+}
 /** Largest MR fetched whole ahead of the tap (ordinary MR files are 3–15 MB). */
 const AHEAD_MAX = 30 * 1024 * 1024;
 /** Seeks once the file knows its length (iPhone Safari drops a time set before that). */
@@ -45,7 +59,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   const engine = document.createElement('div');
   engine.hidden = true;
   const s = {mode:'idle', was:'', trackId:'', mr:null, mrFor:'', take:null, preview:null, capture:null, withMr:null, timer:0, closed:false, busy:false,
-    loop:null, slow:false, lead:true, watch:0,
+    loop:null, rate:1, speed:null, lead:true, watch:0,
     // 표기의 기능: what the sync offers (plan), the second this playback was started at on purpose (from), the cut
     // stretches in force (run), and for a take with the MR where the MR began and what it jumped over.
     plan:null, planKey:'', from:null, run:[], began:0, skipped:[]};
@@ -54,6 +68,20 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   const track = () => tracks().find(t => t.id === s.trackId) || null;
   const pill = (name, icon, label, extra = '') => '<button type="button" class="score-audio-btn" data-score-audio-' + name + ' aria-label="' + label + '"' + extra + '><i class="ph ph-' + icon + '" aria-hidden="true"></i><span>' + label + '</span></button>';
   const icon = (name, glyph, label) => '<button type="button" class="score-audio-icon" data-score-audio-' + name + ' aria-label="' + label + '"><i class="ph-fill ph-' + glyph + '" aria-hidden="true"></i></button>';
+  /** − 1.25× ＋: the value itself puts it back to 1×. */
+  const speedHtml = () => '<span class="score-audio-speed" role="group" aria-label="재생 속도" data-score-audio-speed>' +
+    '<button type="button" class="score-audio-speed-step" data-score-audio-slower aria-label="느리게"' + (s.rate <= RATE_MIN + 1e-9 ? ' disabled' : '') + '><i class="ph ph-minus" aria-hidden="true"></i></button>' +
+    '<button type="button" class="score-audio-speed-value" data-score-audio-rate aria-label="재생 속도 ' + rateText(s.rate) + (Math.abs(s.rate - 1) > 1e-9 ? ', 누르면 1배' : '') + '" data-on="' + (Math.abs(s.rate - 1) > 1e-9) + '">' + rateText(s.rate) + '</button>' +
+    '<button type="button" class="score-audio-speed-step" data-score-audio-faster aria-label="빠르게"' + (s.rate >= RATE_MAX - 1e-9 ? ' disabled' : '') + '><i class="ph ph-plus" aria-hidden="true"></i></button></span>';
+  /** The speed for MR playback now: the chosen one while the MR plays or loops, 1× otherwise (a take, idle). */
+  const rateNow = () => s.mode === 'mr' || s.mode === 'loop' ? s.rate : 1;
+  function setRate(v) {
+    const next = clampRate(v);
+    s.rate = next;
+    try { s.speed?.set?.(next); } catch {}
+    if (s.mr?.el && (s.mode === 'mr' || s.mode === 'loop')) applyRate(s.mr.el, next);
+    paint();
+  }
 
   function mrPlayer(t) {
     if (s.mr && s.mrFor === t.id) return s.mr;
@@ -126,7 +154,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
       html = '<div class="score-audio-loop" role="group" aria-label="마디 반복 재생" data-score-audio-loop-cuts="' + esc(inLoop().map(k => k.label).join(', ')) + '"><div class="score-audio-loop-head"><span class="score-audio-dot is-play" aria-hidden="true"></span>' +
         '<strong class="score-audio-loop-label" data-score-audio-loop-label>' + esc(L.label) + ' 반복 중</strong><span class="score-audio-time" role="timer" data-score-audio-time>' + VZ.clock(seconds()) + '</span>' +
         '<button type="button" class="score-audio-loop-stop" data-score-audio-stop aria-label="반복 멈춤"><i class="ph-fill ph-stop" aria-hidden="true"></i></button></div>' +
-        '<div class="score-audio-loop-tools"><button type="button" data-score-audio-loop-rate aria-pressed="' + s.slow + '" aria-label="느리게 듣기 0.75배">' + (s.slow ? SLOW + '×' : '1×') + '</button>' +
+        '<div class="score-audio-loop-tools">' + speedHtml() +
         '<button type="button" data-score-audio-loop-lead aria-pressed="' + s.lead + '" aria-label="앞 마디 포함">앞마디</button>' +
         (L.next ? '<button type="button" data-score-audio-loop-next aria-label="이 마디가 다음에 나오는 곳">다음 <small>' + (L.occurrence + 1) + '/' + L.occurrences + '</small></button>' : '') + '</div></div>';
     } else if (live) {
@@ -135,7 +163,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
         '<span class="score-audio-time" role="timer" data-score-audio-time>' + timeText() + '</span>' +
         // Cut stretches are being jumped over: a small sign in the chip (the bar stays one row).
         (s.run.length ? '<span class="score-audio-cutting" data-score-audio-cutting role="img" aria-label="' + esc(cutNote(s.run)) + '" title="' + esc(cutNote(s.run)) + '"><i class="ph ph-scissors" aria-hidden="true"></i></span>' : '') +
-        icon('pause', 'pause', '일시정지') + icon('stop', 'stop', '정지') + '</div>';
+        (s.mode === 'mr' ? speedHtml() : '') + icon('pause', 'pause', '일시정지') + icon('stop', 'stop', '정지') + '</div>';
     } else if (s.mode === 'paused') {
       html = '<div class="score-audio-row"><span class="score-audio-label"><span class="score-audio-time" data-score-audio-time>' + VZ.clock(seconds()) + '</span> ' + (s.was === 'mr' ? 'MR 일시정지' : '녹음 일시정지') + '</span>' +
         pill('resume', 'play', '계속') + pill('stop', 'stop', '정지') + '</div>';
@@ -183,18 +211,21 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     on('stop', stop);
     on('save', save);
     on('discard', discard);
-    on('loop-rate', () => { s.slow = !s.slow; if (s.mr?.el) s.mr.el.playbackRate = s.slow ? SLOW : 1; paint(); });
+    on('slower', () => setRate(s.rate - RATE_STEP));
+    on('faster', () => setRate(s.rate + RATE_STEP));
+    on('rate', () => setRate(1));
     on('loop-lead', () => { s.lead = !s.lead; paint(); });
     on('loop-next', () => s.loop?.next?.());
     // Before a sync exists the button only says what matching gives.
     on('opts', () => { const p = planNow(), b = bar.querySelector('[data-score-audio-opts]'); if (p?.need) p.explain?.(b); else p?.open?.(b); });
     if (s.mode === 'mrrec') liveHint();
+    else if (s.mode === 'idle' && t && t.kind !== 'youtube' && Math.abs(s.rate - 1) > 1e-9) hint('MR 재생 속도 ' + rateText(s.rate) + ' · 녹음할 때는 1배속이에요.');
     else if (s.mode === 'idle' && t?.kind === 'youtube') hint('유튜브 MR은 재생만 돼요. 재생+녹음은 업로드한 MR 파일로 할 수 있어요.');
     else if (s.mode === 'idle' && !t) hint('이 곡에 MR이 없어요. MR 올리기를 누르면 곡의 레퍼런스 탭에서 올릴 수 있어요.');
     else if (s.mode === 'idle' && !M?.canRecord?.()) hint('이 브라우저는 녹음을 지원하지 않아요.');
   }
   /** While a take runs with the MR: what it needs to know, and which cut stretches are being jumped over. */
-  function liveHint() { if (s.mode === 'mrrec') hint('이어폰을 끼면 MR이 녹음에 섞이지 않아요.' + (s.run.length ? ' ' + cutNote(s.run) + '.' : '')); }
+  function liveHint() { if (s.mode === 'mrrec') hint('이어폰을 끼면 MR이 녹음에 섞이지 않아요.' + (Math.abs(s.rate - 1) > 1e-9 ? ' 녹음할 때는 1배속이에요.' : '') + (s.run.length ? ' ' + cutNote(s.run) + '.' : '')); }
   function hint(text, error = false) { const h = bar.querySelector('[data-score-audio-hint]'); if (h) { h.textContent = text; h.dataset.error = String(error); } }
   function fail(e) {
     if (s.closed) return;
@@ -222,8 +253,10 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     if (start) seekTo(mr, start.time);
     mr.el.addEventListener('ended', () => { if (s.mode === 'mr' || s.mode === 'paused' && s.was === 'mr') { s.mode = 'idle'; paint(); } }, {once:true});
     s.mode = 'mr'; s.from = from !== undefined ? from : start?.marked ? start.time : null; arm(); paint();
+    applyRate(mr.el, s.rate);
     await mr.play();
     if (s.closed || s.mode !== 'mr') return;
+    applyRate(mr.el, rateNow()); // a source set while starting puts the rate back
     if (silent(mr)) { s.mode = 'idle'; paint(); hint(mr.el.error ? '이 MR 파일을 재생할 수 없어요. 파일 형식을 확인해 주세요.' : 'MR 소리가 시작되지 않았어요. 재생을 한 번 더 눌러 주세요.', true); }
   }
 
@@ -247,7 +280,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     audioSession('play-and-record');
     const mr = withMr ? mrPlayer(t) : null;
     const go = mr ? unlock(mr) : null;   // inside the tap, before anything is awaited
-    if (mr) { await go; await mr.load(); }
+    if (mr) { await go; await mr.load(); applyRate(mr.el, 1); } // 재생+녹음 is always 1×
     await micFront();
     const capture = await M.capture({onTick:() => tick()});
     if (s.closed) { capture.cancel(); return; }
@@ -260,6 +293,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
       // The take ends with the MR, so a full run needs no second tap.
       mr.el.addEventListener('ended', () => { if (s.capture === capture) stop().catch(fail); }, {once:true});
       if (s.began > 0) seekTo(mr, s.began); else mr.seek(0);
+      applyRate(mr.el, 1);
       await mr.play();
       if (s.capture === capture && silent(mr)) {
         // Recording on without the MR would look like it worked: stop, throw the empty take away and say why.
@@ -278,7 +312,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     if (s.mode !== 'paused') return;
     s.mode = s.was; arm(); paint();
     s.capture?.resume?.();
-    if (s.was !== 'rec' && s.mr) await s.mr.play();
+    if (s.was !== 'rec' && s.mr) { applyRate(s.mr.el, rateNow()); await s.mr.play(); }
   }
   /** What is kept about the MR of a take: which one, and — only when it did not simply run from its beginning — the
    * MR second it began at and the stretches it jumped over ([from, to] in MR seconds). */
@@ -287,7 +321,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   async function stop() {
     const capture = s.capture;
     s.mr?.pause?.(); endLoop();
-    if (!capture) { s.mode = 'idle'; paint(); return; }
+    if (!capture) { applyRate(s.mr?.el, 1); s.mode = 'idle'; paint(); return; }
     s.capture = null; s.busy = true; s.mode = 'idle'; paint();
     const withMr = takeMr(), res = await capture.stop();
     audioSession('auto');
@@ -300,7 +334,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   // ---- 마디 반복 · 여기서 재생 (app/score-sync.js): playback of a file MR only ----
   /** A take is being made or waits for 저장 / 버리기: nothing else may start. */
   const taking = () => !!(s.capture || s.busy || s.take) || ['rec', 'mrrec', 'review'].includes(s.mode) || s.mode === 'paused' && s.was !== 'mr';
-  function endLoop() { if (!s.loop) return; s.loop = null; try { if (s.mr?.el) s.mr.el.playbackRate = 1; } catch {} }
+  function endLoop() { if (!s.loop) return; s.loop = null; applyRate(s.mr?.el, 1); }
   const loopFrom = () => s.lead ? Math.max(0, s.loop.start - (s.loop.lead > 0 ? s.loop.lead : LEAD)) : s.loop.start;
   /** The cut stretches in force that a round of the loop meets. */
   const inLoop = () => s.mode === 'loop' && s.loop ? s.run.filter(k => k.end > loopFrom() + .01 && k.start < s.loop.end - .01) : [];
@@ -334,7 +368,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   /** Stops MR playback (not a take). False while a take is being made, so the caller leaves it alone. */
   function quiet() {
     if (taking()) return false;
-    if (s.mode !== 'idle') { s.mr?.pause?.(); endLoop(); s.mode = 'idle'; paint(); }
+    if (s.mode !== 'idle') { s.mr?.pause?.(); endLoop(); applyRate(s.mr?.el, 1); s.mode = 'idle'; paint(); }
     return true;
   }
   /** 여기서 재생: the MR from `time` on, as 재생 does. */
@@ -353,10 +387,11 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     audioSession('playback');
     const mr = mrPlayer(t);
     s.loop = {...spec}; s.mode = 'loop'; s.from = null; arm(); paint();
-    mr.el.playbackRate = s.slow ? SLOW : 1;
+    applyRate(mr.el, s.rate);
     seekTo(mr, loopFrom());
     await mr.play();
     if (s.closed || s.mode !== 'loop' || s.mr !== mr) return;
+    applyRate(mr.el, s.rate);
     // The browser did not start the MR: back to the bar with the reason, instead of a loop bar that plays nothing.
     if (silent(mr)) { endLoop(); s.mode = 'idle'; paint(); hint(mr.el.error ? '이 MR 파일을 재생할 수 없어요. 파일 형식을 확인해 주세요.' : 'MR 소리가 시작되지 않았어요. 한 번 더 눌러 주세요.', true); }
   }
@@ -425,6 +460,15 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
       if (s.mode === 'idle' && !s.busy && !bar.querySelector('iframe')) paint(); else if (s.mode === 'loop' || s.mode === 'mr') paint(); else { watch(); liveHint(); }
     },
     duration:() => { const d = s.mr?.el?.duration; return Number.isFinite(d) && d > 0 ? d : null; },
+    /** 배속: where the speed of this score is kept on this device ({get() → number | null, set(rate)}); read once. */
+    speedStore(store) {
+      if (s.closed) return;
+      s.speed = store || null;
+      let v = null; try { v = store?.get?.(); } catch {}
+      if (Number.isFinite(v) && v > 0) { s.rate = clampRate(v); if (s.mr?.el && (s.mode === 'mr' || s.mode === 'loop')) applyRate(s.mr.el, s.rate); paint(); }
+    },
+    /** The MR speed chosen (1 = as recorded). */
+    rate:() => s.rate,
     /** Gets the file MR ready, so a later tap can start it at once (iPhone Safari plays only inside the tap). */
     prepare(id) { try { if (id && id !== s.trackId || s.mode !== 'idle') return; mrPlayer(fileFor()).load?.()?.catch?.(() => {}); } catch {} },
     onTick(fn) { ticks.add(fn); watch(); return () => { ticks.delete(fn); watch(); }; },
