@@ -19,7 +19,7 @@ async function below(page) {
     // Moving parts (the mic wave, the sparkles) are read at rest.
     // Blocks added later on purpose are left out (hidden while measuring, cut from the HTML): the 다이어리 빠른 실행
     // ([data-home-quick], app/journal.js) and the 레슨 지적 rows ([data-home-issues], app/issues.js).
-    const ADDED = '[data-home-quick],[data-home-issues]';
+    const ADDED = '[data-home-quick],[data-home-issues],[data-lesson-row]'; // + 다음 레슨 한 줄 (app/lesson-tab.js, 2026-12-06)
     const still = document.createElement('style'); still.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}' + ADDED + '{display:none!important}'; host.shadowRoot.append(still);
     const html = e => { const c = e.cloneNode(true); c.querySelectorAll(ADDED).forEach(x => x.remove()); return c.matches?.(ADDED) ? '' : c.outerHTML; };
     const shown = e => !e.closest(ADDED);
@@ -40,9 +40,11 @@ function belowSeed() {
   return value;
 }
 /** fingerprints of main (design-system/student-home-*.js before the A안 top), per project, for belowSeed() on TODAY. */
+// 2026-12-06 (레슨 탭): the only difference from before is 다가오는 일 without its lesson date card — the next lesson is
+// the one compact row above (app/lesson-tab.js, left out as ADDED). Was mobile 6caf30d9…, desktop a85950d5….
 const MAIN_BELOW = {
-  'chromium-mobile': '6caf30d9d2f00a8178e7e4ce25cbf86e6a49ec45a1810608add35b5d4b1041e8',
-  'chromium-desktop': 'a85950d5fc6753e3ba0f8a87a39e1a4187067034a318615db36997b1a52016ac'
+  'chromium-mobile': 'e25f1daad3f5ecf3bc3f0be4dfd25de2128e7285f12693a270891d2f2ee182db',
+  'chromium-desktop': '57ee2940c3d3fcc7cbb87756330dfb1705ba270245fc9146a8e121e543e91b78'
 };
 test('everything from 오늘의 연습 down is the same as on main for the same records', async ({page}, info) => {
   await boot(page, belowSeed());

@@ -26,9 +26,9 @@
 <link rel="stylesheet" href="design-system/components.css?v=3">
 <link rel="stylesheet" href="design-system/student-home-fonts.css?v=2">
 <link rel="stylesheet" href="design-system/student-home-shell.css?v=today1-20261126">
-<link rel="modulepreload" href="design-system/student-home-html.js?v=tutor4-20261205">
+<link rel="modulepreload" href="design-system/student-home-html.js?v=lessontab1-20261206">
 <link rel="modulepreload" href="design-system/practice-card-html.js?v=onboard1-20261205">
-<link rel="modulepreload" href="design-system/student-home-app.js?v=lessonday1-20261206">
+<link rel="modulepreload" href="design-system/student-home-app.js?v=lessontab1-20261206">
 <style>#vzip-boot-cover{position:fixed;inset:0;z-index:99998;background:#f8f6fd;display:grid;place-items:center;color:#1e1b2e;font:750 26px -apple-system,system-ui,sans-serif}#vzip-boot-cover.out{background:#0B0911;color:#F7F5FC}#vzip-boot-cover small{display:block;text-align:center;color:#8d88a3;font-size:13px;font-weight:500;margin-top:10px}</style>
 <link rel="stylesheet" href="app/collection-ui.css?v=ux2-20261123">
 <link rel="stylesheet" href="design-system/global-app.css?v=mic2-20261127">
@@ -73,7 +73,8 @@
 <link rel="stylesheet" href="app/practice-set.css?v=setx-20261126">
 <link rel="stylesheet" href="app/daily-set.css?v=adapt1-20261205">
 <link rel="stylesheet" href="app/song-fit.css?v=meter1-20261206">
-<link rel="stylesheet" href="app/onboarding.css?v=onboard1-20261205">
+<link rel="stylesheet" href="app/onboarding.css?v=lessontab1-20261206">
+<link rel="stylesheet" href="app/lesson-tab.css?v=lessontab1-20261206">
 <link rel="stylesheet" href="app/levels.css?v=easy2-20261130">
 <link rel="stylesheet" href="app/share-links.css?v=3">
 <link rel="stylesheet" href="app/score-omr.css?v=2">
@@ -89,7 +90,7 @@
 <link rel="stylesheet" href="app/score-note-compare.css?v=1">
 <link rel="stylesheet" href="app/ar-note-compare.css?v=1">
 <link rel="stylesheet" href="app/goodnotes-import.css?v=4e">
-<link rel="stylesheet" href="design-system/shared-nav.css?v=growth3-20261127">
+<link rel="stylesheet" href="design-system/shared-nav.css?v=lessontab1-20261206">
 <link rel="stylesheet" href="app/wide-lists.css?v=grow3-20261129">
 <link rel="stylesheet" href="app/songs-tab.css?v=songs1-20261127">
 <link rel="stylesheet" href="app/precision-session.css?v=merge3-20261129">
@@ -103,10 +104,10 @@
   <header class="v-top" id="top"></header>
   <main id="view" tabindex="-1"></main>
 </div>
-<nav class="v-nav" aria-label="주요 메뉴"><ul>
+<nav class="v-nav" aria-label="주요 메뉴" data-dock="4"><ul>
   <li><a href="#/home" data-nav="home"><i class="ph ph-house"></i>오늘</a></li>
   <li><a href="#/songs" data-nav="songs"><i class="ph ph-music-notes"></i>내 곡</a></li>
-  <li><a href="#/calendar" data-nav="calendar"><i class="ph ph-calendar-blank"></i>기록</a></li>
+  <li data-dock-lesson><a href="#/lesson-home" data-nav="lesson"><i class="ph ph-chalkboard-teacher"></i>레슨</a></li>
   <li><a href="#/vocal-growth" data-nav="growth" aria-label="성장 분석"><i class="ph ph-chart-bar" aria-hidden="true"></i><span>성장</span></a></li>
 </ul></nav>
 <div id="vzip-park" hidden><div id="vzip-cloud-root" hidden></div></div>
@@ -127,10 +128,11 @@
 <script src="app/journal-model.js?v=diary1-20261205"></script>
 <script src="app/condition-model.js?v=diary1-20261205"></script>
 <script src="app/demo-data.js?v=tutor1-20261205"></script>
+<script src="app/lesson-profile-model.js?v=lessontab1-20261206"></script>
 <script src="app/rows-model.js?v=rows1-20261206"></script>
 <script src="app/row-store.js?v=rows1-20261206"></script>
 <script src="app/rows.js?v=rows1-20261206"></script>
-<script src="app/core.js?v=rows1-20261206"></script>
+<script src="app/core.js?v=lessontab1-20261206"></script>
 <script src="app/picker.js?v=4"></script>
 <script src="app/spotlight.js?v=onboard1-20261205"></script>
 <script src="app/metric-help.js?v=tutor1-20261205"></script>
@@ -175,11 +177,11 @@
 <script src="app/point-word.js?v=lessonday1-20261206"></script>
 <script src="app/lesson-repeat-model.js?v=lessonday1-20261206"></script>
 <script src="app/lesson-day-model.js?v=lessonday1-20261206"></script>
-<script src="app/views-lessons.js?v=lessonday1-20261206"></script>
+<script src="app/views-lessons.js?v=lessontab1-20261206"></script>
 <script src="app/journal.js?v=hist1-20261206"></script>
-<script src="app/billing-lessons.js?v=12"></script>
+<script src="app/billing-lessons.js?v=lessontab1-20261206"></script>
 <script src="app/lesson-deletion.js?v=issues1-20261205"></script>
-<script src="app/views-more.js?v=songfit1-20261206"></script>
+<script src="app/views-more.js?v=lessontab1-20261206"></script>
 <script src="app/import-hub.js?v=tidy3-20261127"></script>
 <script src="app/link-audit-model.js?v=links1-20261206"></script>
 <script src="app/storage-budget-model.js?v=p1storage-20261130"></script>
@@ -217,7 +219,7 @@
 <script src="app/overall-growth-ui.js?v=growth3-20261127"></script>
 <script src="app/growth-range-model.js?v=m28b4ce1a"></script>
 <script src="app/growth-range-ui.js?v=p1time-20261130"></script>
-<script src="app/growth-hub.js?v=onboard1-20261205"></script>
+<script src="app/growth-hub.js?v=lessontab1-20261206"></script>
 <script src="app/growth-lab.js?v=p1time-20261130"></script>
 <script src="app/reanalyze-model.js?v=reana1-20261129"></script>
 <script src="app/reanalyze-old.js?v=reana2-20261129"></script>
@@ -337,13 +339,14 @@
 <script src="app/issues.js?v=lessonday1-20261206"></script>
 <script src="app/issue-takes.js?v=lessonday1-20261206"></script>
 <script src="app/lesson-day.js?v=lessonday1-20261206"></script>
+<script src="app/lesson-tab.js?v=lessontab1-20261206"></script>
 <script src="app/tutorial-model.js?v=ba1-20261206"></script>
 <script src="app/tutorial.js?v=tutor1-20261205"></script>
-<script src="app/onboarding.js?v=onboard1-20261205"></script>
+<script src="app/onboarding.js?v=lessontab1-20261206"></script>
 <script src="app/demo-mode.js?v=tutor1-20261205"></script>
 <script src="app/app.js?v=rows1-20261206"></script>
 <script src="design-system/home-quick.js?v=bundle3-20261205"></script>
-<script type="module" src="design-system/student-home-app.js?v=lessonday1-20261206"></script>
+<script type="module" src="design-system/student-home-app.js?v=lessontab1-20261206"></script>
 </body>
 </html>
 

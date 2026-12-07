@@ -1,4 +1,4 @@
-// T2-13 (D1 확정: 하단 메뉴 유지): the bottom menu, the record button, the old-address redirects and the tab that stays lit
+// T2-13 (D1 확정: 하단 메뉴 유지; D1 changed 2026-12-06: 오늘 · 내 곡 · 레슨 · 성장, 기록's screens under 레슨 / 성장): the bottom menu, the record button, the old-address redirects and the tab that stays lit
 // when the new planner addresses open. App code is not changed by this test. Invented data only.
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test, {approvedHome:true});
@@ -22,18 +22,18 @@ async function boot(page, hash) {
 const go = (page, hash) => page.evaluate(h => { location.hash = h; }, hash);
 const lit = page => page.locator('.v-nav a[aria-current="page"]');
 
-test('the bottom menu is the same four items, labels, addresses and data-nav; the record buttons go to #/record', async ({page}) => {
+test('the bottom menu is four items (오늘 · 내 곡 · 레슨 · 성장, D1 changed 2026-12-06), labels, addresses and data-nav; the record buttons go to #/record', async ({page}) => {
   await boot(page, '#/songs');
   const items = page.locator('.v-nav a');
   await expect(items).toHaveCount(4);
   expect(await items.evaluateAll(a => a.map(x => [x.textContent.trim(), x.getAttribute('href'), x.dataset.nav]))).toEqual([
-    ['오늘', '#/home', 'home'], ['내 곡', '#/songs', 'songs'], ['기록', '#/calendar', 'calendar'], ['성장', '#/vocal-growth', 'growth']]);
+    ['오늘', '#/home', 'home'], ['내 곡', '#/songs', 'songs'], ['레슨', '#/lesson-home', 'lesson'], ['성장', '#/vocal-growth', 'growth']]);
   await expect(page.locator('a.vz-collection-record')).toHaveAttribute('href', '#/record');
   // 오늘 draws its own menu (4 items) and its own big record button.
   await go(page, '#/home');
   await expect(page.locator('.vz-student-home')).toBeVisible();
   await expect(page.locator('.vz-nav-item')).toHaveCount(4);
-  await expect(page.locator('.vz-nav-item')).toHaveText(['오늘', '내 곡', '기록', '성장'].map(t => new RegExp(t)));
+  await expect(page.locator('.vz-nav-item')).toHaveText(['오늘', '내 곡', '레슨', '성장'].map(t => new RegExp(t)));
   await expect(page.locator('.vz-floating-record')).toHaveCount(1);
   // The diary block on 오늘 adds no menu item.
   await expect(page.locator('[data-home-quick]')).toBeVisible();
@@ -57,11 +57,11 @@ test('old addresses still go where they went (asis/04 §4.3)', async ({page}) =>
   await expect(page.locator('.vz-student-home')).toBeVisible();
 });
 
-test('the new diary addresses keep the tab they were entered from; opened cold they light 기록', async ({page}) => {
+test('the new diary addresses keep the tab they were entered from; opened cold they light 성장 (기록 left the dock 2026-12-06)', async ({page}) => {
   await boot(page, '#/journal/2026-11-24');
-  await expect(lit(page)).toHaveAttribute('data-nav', 'calendar');
+  await expect(lit(page)).toHaveAttribute('data-nav', 'growth');
   await go(page, '#/condition/2026-11-24');
-  await expect(lit(page)).toHaveAttribute('data-nav', 'calendar');
+  await expect(lit(page)).toHaveAttribute('data-nav', 'growth');
   for (const [tab, start] of [['home', '#/home'], ['songs', '#/songs'], ['growth', '#/vocal-growth']]) {
     await go(page, start);
     await expect(lit(page)).toHaveAttribute('data-nav', tab);

@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=tutor4-20261205';
+import {createFloatingHome} from './student-home-html.js?v=lessontab1-20261206';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -30,7 +30,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   const route=(location.hash.startsWith('#/')?location.hash.slice(2):location.hash.slice(1)).split('/')[0].split('?')[0];
   if(route==='library'||route==='practices'||route==='growth'){
    document.querySelectorAll('.v-nav [aria-current]').forEach(a=>a.removeAttribute('aria-current'));
-   document.querySelector('.v-nav [data-nav="'+({library:'songs',practices:'calendar',growth:'home'}[route])+'"]')?.setAttribute('aria-current','page');
+   document.querySelector('.v-nav [data-nav="'+({library:'songs',practices:'growth',growth:'home'}[route])+'"]')?.setAttribute('aria-current','page');
   }
  }
  new MutationObserver(applyTheme).observe(document.getElementById('view'),{childList:true});
@@ -49,7 +49,9 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  }
  function upcomingCards(s){
   const cards=[],l=s.lesson,st=s.stage;
-  if(l){
+  // The next lesson is ONE compact row at the top now (레슨 탭, owner 2026-12-06: app/lesson-tab.js VZ.lessonHomeRow);
+  // only an old cached lesson-tab script leaves it here.
+  if(l&&!V.lessonHomeRow){
    const time=l.startTime||'',n=lessonHomework(l),work=n?'숙제 '+n+'개':'';
    cards.push({key:'lesson',date:l.date,label:'레슨',badge:dday(l.date),line:[time,work||l.place||l.teacher||''].filter(Boolean).join(' · ')||lessonDay(l.date),
     aria:['다음 레슨',lessonDay(l.date)+(time?' '+time:''),dday(l.date),work].filter(Boolean).join(', '),action:()=>nav('#/lesson/'+encodeURIComponent(l.id))});
@@ -149,7 +151,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   V.sheet({title:'이번 주 연습',variant:'compact',
    body:'<div class="vz-week-detail">'+block('today','오늘',x.minutes,x.targetMinutes,x.percent)+block('week','이번 주',w.actualMinutes,target,percent)+
     '<p class="vz-week-source" data-week-source>'+esc(source)+'<button type="button" data-week-setting>'+esc(link)+'</button></p></div>',
-   foot:'<button type="button" class="btn block vz-home-primary-button" data-week-calendar>기록에서 보기</button>',
+   foot:'<button type="button" class="btn block vz-home-primary-button" data-week-calendar>달력에서 보기</button>',
    onMount:(el,close)=>{
     el.classList.add('vz-plan-sheet','vz-week-sheet');
     el.parentNode.querySelector('[data-week-calendar]').onclick=()=>{close();calendar(today());};
@@ -243,7 +245,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     level:levelLine(),levelAreas:levelAreas(),levelFocus:levelFocus(),issueRows:issueRows(),onLevel:()=>nav('#/levels'),onLevelArea:id=>nav('#/levels/'+encodeURIComponent(id)),onGoals:planSheet,onNotifications:notices,onProfile:()=>nav('#/settings'),onCalendar:()=>calendar(today()),onWeek:()=>calendar(today()),onDay:calendar,
     onWeekMove:delta=>{const week=state(files,selectedWeekStart).week;if(delta<0&&!week.canPrevious||delta>0&&!week.canNext)return;const d=V.parseYmd(week.start);d.setDate(d.getDate()+delta*7);selectedWeekStart=V.ymd(d);refreshWeek();},
     onStage:()=>s.stage?nav('#/show/'+encodeURIComponent(s.stage.id)):nav('#/performances'),
-    onLesson:()=>s.lesson?nav('#/lesson/'+encodeURIComponent(s.lesson.id)):V.lessonSheet()});
+    onLesson:()=>s.lesson?nav('#/lesson/'+encodeURIComponent(s.lesson.id)):V.lessonSheet(),
+    lessons:window.VzipLessonProfile?window.VzipLessonProfile.lessonsOn(V.lessonProfile?.state?.()||window.VzipLessonProfile.state(V.db)):true});
    }catch(error){
     if(!host.isConnected)return;
     host.innerHTML='<p role="alert">홈을 불러오지 못했어요. 기록은 그대로 보관돼 있어요.</p><button type="button" data-home-retry>다시 불러오기</button> <a href="#/songs">내 곡으로 이동</a>';
@@ -257,6 +260,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    try{V.onboarding?.attachHome?.(root);}catch(error){console.error(error);}
    // 홈 레슨 카드 (레슨 날 흐름, app/lesson-day.js): only around a scheduled lesson (전 · 중 · 후); nothing otherwise.
    try{V.lessonDay?.attachHome?.(root);}catch(error){console.error(error);}
+   // 다음 레슨 한 줄 (레슨 탭, app/lesson-tab.js): the rest of the time, where that card goes; never both.
+   try{V.lessonHomeRow?.(root);}catch(error){console.error(error);}
    // 오늘의 연습 asked for (V.homeShow): once now that home is drawn, and again after the recordings are read (the cards
    // above may have changed height meanwhile).
    const wanted=practiceWanted();

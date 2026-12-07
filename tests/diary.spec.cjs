@@ -39,7 +39,7 @@ test('opening 오늘, 기록 › 일, 일지 쓰기 and 컨디션 writes nothing
   await expect(day.locator('[data-day-total]')).toHaveText('합계 40분 · 연습 2회');
   await expect(day.locator('[data-rec="m-oom-24a"]')).toContainText('3:12');
   await expect(day.locator('[data-day-all]')).toHaveAttribute('href', '#/practices');
-  await expect(page.locator('.v-nav a[aria-current="page"]')).toHaveAttribute('data-nav', 'calendar');
+  await expect(page.locator('.v-nav a[aria-current="page"]')).toHaveAttribute('data-nav', 'growth'); // 기록 left the dock (2026-12-06): 일 is under 성장
   // ‹ › move a day.
   await day.locator('[data-day-prev]').click();
   await expect(page.locator('[data-day-page="2026-11-23"]')).toBeVisible();

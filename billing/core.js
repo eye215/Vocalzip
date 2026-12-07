@@ -144,6 +144,19 @@ function reduce(original,command,context={}){
   findPass(payload.passId);integer(payload.unitsDelta,'조정 횟수',{negative:true,max:100000000});integer(payload.amountDelta,'조정 금액',{negative:true});
   if(!str(payload.memo)||(!payload.unitsDelta&&!payload.amountDelta))fail('조정 값과 사유를 입력해 주세요.');
   put('adjustments',{passId:payload.passId,date:date(payload.date),unitsDelta:payload.unitsDelta,amountDelta:payload.amountDelta,memo:str(payload.memo)},'adjustment.create');
+ }else if(command.type==='setup.create'){
+  // 처음 설정 (VOCAL.zip first-run question "지금 레슨비를 알려 주세요", app/lesson-profile-model.js setupPlan): one pass, its
+  // payment, and the lessons taken before the app as one usage adjustment (unitsDelta < 0, amountDelta 0) — all in this
+  // one change. Never twice: a ledger that already has a pass, or a payment with this reference, is left exactly as it is.
+  const ref=str(payload.reference),a=payload.adjustment||null;if(!ref)fail('처음 설정 표시를 확인해 주세요.');
+  if(active(state.passes).length||active(state.payments).some(row=>row.reference===ref))return clone(original);
+  const pass=passWrite({name:payload.pass?.name,totalUnits:payload.pass?.totalUnits,amount:payload.pass?.amount,teacher:payload.pass?.teacher,memo:payload.pass?.memo});
+  paymentWrite({passId:pass.id,date:payload.payment?.date,kind:'payment',amount:payload.payment?.amount,memo:payload.payment?.memo,reference:ref});
+  if(a){
+   integer(a.unitsDelta,'이미 한 레슨',{negative:true,max:100000000});
+   if(a.unitsDelta>=0||-a.unitsDelta>=pass.totalUnits)fail('이미 한 레슨은 낸 횟수보다 적어야 해요.');
+   put('adjustments',{passId:pass.id,date:date(a.date),unitsDelta:a.unitsDelta,amountDelta:0,memo:str(a.memo)||'처음 설정'},'adjustment.create');
+  }
  }else if(command.type==='deduction.cancelForDeletion'||command.type==='deduction.delete'){
   const row=state.deductions.find(r=>r.id===payload.id),op=str(payload.operationId);
   if(!row||!op||op.length>128||command.type==='deduction.cancelForDeletion'&&!str(payload.lessonId))fail('차감 취소 대상을 확인해 주세요.');

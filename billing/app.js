@@ -396,6 +396,18 @@ async function appAction(){
   }
   return {ok:true,operationId:cmd.payload.operationId,message:'선택한 레슨의 차감을 취소했어요.'};
  }
+ if(kind==='setup'){
+  // 처음 설정 (the app's first-run question, after the person tapped 시작하기): one pass, its payment and the lessons already
+  // taken as one adjustment, through 'setup.create'. Never twice (that reference, or any pass already here: nothing is added).
+  let plan=null;try{plan=JSON.parse(params.get('plan')||'null')}catch{}
+  if(!plan||plan.reference!=='vzip-setup-1'||!plan.pass||!plan.payment)return {ok:false,message:'처음 설정 내용을 읽지 못했어요.'};
+  const mine=()=>C.active(state.payments).find(row=>row.reference===plan.reference);
+  if(mine())return {ok:true,already:'setup',message:'이미 레슨비 정산에 적혀 있어요 · '+left(mine().passId)};
+  if(C.active(state.passes).length)return {ok:true,already:'pass',message:'레슨비 정산에 레슨권이 이미 있어서 새로 만들지 않았어요.'};
+  await persist({type:'setup.create',payload:{reference:plan.reference,pass:plan.pass,payment:plan.payment,adjustment:plan.adjustment||null}},null,'처음 설정을 정산에 적었어요.');
+  if(!mine())return {ok:false,message:'레슨비 정산에 적지 못했어요. 다시 시도해 주세요.'};
+  return {ok:true,created:true,message:'레슨권을 만들었어요 · '+left(mine().passId)};
+ }
  if(kind==='void'){
   const row=C.active(state.deductions).find(item=>item.id===params.get('deduction'));
   if(!row)return {ok:true,message:'이미 차감이 취소돼 있어요.'};
@@ -403,6 +415,15 @@ async function appAction(){
   return {ok:true,message:'차감을 취소했어요 · '+left(row.passId)};
  }
  return null;
+}
+/* ?open=payment (the app's 레슨 tab, "레슨권을 다 썼어요" › 결제 등록): opens the payment form. A pass bought by count gets
+ * no new lessons from a payment, so when no pass has lessons left (and no hourly rate) the 레슨권 form opens instead,
+ * saying why. Nothing is saved until the person saves the form. */
+function openFromApp(){
+ if(autoOnly||params.get('open')!=='payment')return;
+ const open=C.totals(state).passes.some(row=>row.remainingUnits>0);
+ if(state.hourlyRate||open){show('payments');openForm('payment');return}
+ show('passes');openForm('pass');notify('남은 횟수가 있는 레슨권이 없어요. 새로 낸 레슨권을 먼저 적고, 결제는 그 레슨권에 이어서 적어요.');
 }
 const report=data=>{if(autoOnly&&window.parent!==window)window.parent.postMessage({type:'vzip-billing-auto',...data},location.origin)};
 /* Records saved under another owner on this device (e.g. while signed out): offer to bring them in. */
@@ -457,7 +478,7 @@ function showConflict(remote){
   pick('이 기기 기록 쓰기','device','클라우드를 이 기기 기록으로 바꿔요. 클라우드의 직전 기록은 서버에 한 번 보관돼요.'));
  box.append(row);
 }
-S.load().then(async data=>{state=data;render();notify('정산 데이터를 불러왔어요.');checkOthers();
+S.load().then(async data=>{state=data;render();notify('정산 데이터를 불러왔어요.');checkOthers();openFromApp();
  // Get what other devices changed first (bounded, so a slow network never blocks the lesson deduction), then deduct, then send.
  const bounded=ms=>Promise.race([runSync(),new Promise(r=>setTimeout(r,ms))]);
  await bounded(autoOnly?5000:8000);

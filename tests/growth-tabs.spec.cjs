@@ -71,13 +71,13 @@ const current = page => page.locator('.growth-top-tabs a[aria-current="page"]');
 const overflow = page => page.evaluate(() => ({wide:document.documentElement.scrollWidth > innerWidth + 1,
   over:[...document.querySelectorAll('#view *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length}));
 
-test('성장 opens on 요약 with three tabs (요약 · 지표 · 곡); the period pill sits in the header and opens its own control', async ({page}) => {
+test('성장 opens on 요약 with four tabs (요약 · 달력 · 지표 · 곡); the period pill sits in the header and opens its own control', async ({page}) => {
   await page.setViewportSize({width:375, height:812});
   await boot(page);
   await page.locator('.v-nav a[data-nav="growth"]').click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
   await expect(page.locator('#top h1')).toHaveText('성장');
-  await expect(tabs(page)).toHaveText(['요약', '지표', '곡']);
+  await expect(tabs(page)).toHaveText(['요약', '달력', '지표', '곡']); // 달력 added 2026-12-06 (기록 left the dock)
   await expect(current(page)).toHaveText('요약');
   await expect(page.locator('#top [data-growth-report-link]')).toHaveAttribute('href', '#/growth-report');
   await expect(page.locator('#top [data-growth-archive], #top a[aria-label="설정"]')).toHaveCount(0);   // 보관함 is inside 리포트 now
@@ -98,10 +98,10 @@ test('성장 opens on 요약 with three tabs (요약 · 지표 · 곡); the peri
   await period(page, 'all');
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
   // The period is kept on the device: 지표, 곡 and back to 요약 open 전체 again.
-  await tabs(page).nth(1).click();
+  await tabs(page).nth(2).click();
   await expect(page).toHaveURL(/#\/growth-metrics$/);
   await expect(page.locator('#top [data-gm-pill-text]')).toHaveText('전체');
-  await tabs(page).nth(2).click();
+  await tabs(page).nth(3).click();
   await expect(page.locator('#top [data-gm-period-open]')).toHaveCount(0);      // 곡 does not read the period
   await tabs(page).nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
@@ -114,7 +114,7 @@ test('곡: songs with an analysed take and their real counts (the rest folded as
   await page.setViewportSize({width:375, height:812});
   await boot(page, {comparisonReports:[{id:'r1', kind:'vocal-lab', songId:'s1', song:'Defying Gravity', created:Date.now(), mediaIds:['a5', 'a6'], snapshots:[]}]});
   await page.goto('/#/vocal-growth');
-  await tabs(page).nth(2).click();
+  await tabs(page).nth(3).click();
   await expect(page).toHaveURL(/#\/vocal-analysis$/);
   await expect(current(page)).toHaveText('곡');
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
@@ -323,7 +323,7 @@ test('empty account: each tab says what is missing instead of showing numbers', 
   await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
   await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
   // 지표 says it too, per song.
-  await tabs(page).nth(1).click();
+  await tabs(page).nth(2).click();
   await expect(page.locator('[data-gm-where-empty]')).toBeVisible();
   await expect(page.locator('[data-gm-range-empty]')).toBeVisible();
   // 곡별로 달라진 것 (what 곡마다 자세히 was) says there is nothing to compare yet (with the part that is missing).
