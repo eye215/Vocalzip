@@ -1,0 +1,18 @@
+name: zz-diag-home-dock (temporary)
+on:
+  pull_request:
+    paths: ['tests/zz-diag-home-dock.spec.cjs', '.github/workflows/zz-diag-home-dock.yml']
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright test tests/zz-diag-home-dock.spec.cjs --reporter=list --workers=2 || true
