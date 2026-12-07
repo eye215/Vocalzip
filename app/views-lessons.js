@@ -320,24 +320,49 @@ function feedbackSheet(l) {
       };
     }});
 }
+/** 레슨 녹음 추천 (app/lesson-rec-match-model.js): recordings made in this lesson's time (trusted times only) and
+ * same-day recordings without a trusted time. Reads only; nothing is linked until 연결 저장. */
+const recMatches = (l, media) => window.VzipLessonRecMatch && l ? window.VzipLessonRecMatch.match(l, media, {lessons:VZ.db.lessons, dateOf:M.dateOf,
+  deleted:VZ.db.deleted?.media || [], zone:window.VzipLocalDay?.zone?.()}) : {inTime:[], sameDay:[]};
+/** For other screens (e.g. 레슨 정리): the suggestions for a lesson (object or id), {inTime:[{id, at, why}], sameDay:[{id, why}]}. */
+VZ.lessonRecMatches = async lesson => {
+  const l = typeof lesson === 'string' ? VZ.db.lessons.find(x => x.id === lesson) : lesson;
+  return recMatches(l, await M.list().catch(() => []));
+};
+/** 레슨 정리's "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" opens this same sheet (lesson object or id). */
+VZ.linkMediaSheet = lesson => { const l = typeof lesson === 'string' ? VZ.db.lessons.find(x => x.id === lesson) : lesson; if (l) return linkMediaSheet(l); };
 async function linkMediaSheet(l) {
   const media = await M.list().catch(() => []);
   const linked = new Set((l.recordings || []).map(x => x.id));
   const songIds = VZ.lessonSongIds(l);
-  const sorted = [...media].sort((a, b) => {
+  // Suggestions first (레슨 시간에 녹음한 것, then 같은 날 녹음), nothing ticked; the usual list follows without them.
+  const byId = new Map(media.map(m => [m.id, m])), sug = recMatches(l, media);
+  const inTime = sug.inTime.filter(s => byId.has(s.id)), sameDay = sug.sameDay.filter(s => byId.has(s.id));
+  const above = new Set([...inTime, ...sameDay].map(s => s.id));
+  const sorted = [...media].filter(m => !above.has(m.id)).sort((a, b) => {
     const near = m => Math.abs(VZ.daysBetween(l.date, M.dateOf(m) || '1970-01-01')) - (songIds.includes(m.songId) ? 3 : 0);
     return near(a) - near(b);
   }).slice(0, 60);
-  VZ.sheet({title:'녹음 연결', body:sorted.length ? '<p class="small muted" style="margin-top:0">레슨 날짜와 가까운 녹음부터 보여요.</p><div class="list">' + sorted.map(m => '<label class="item"><input type="checkbox" value="' + esc(m.id) + '"' + (linked.has(m.id) ? ' checked' : '') + ' style="width:22px;height:22px;accent-color:var(--accent)"><span class="item-main"><span class="item-title">' + esc(M.label(m)) + '</span><span class="item-sub">' + esc(VZ.dateLabel(M.dateOf(m)) + ' · ' + (VZ.songTitle(m.songId) || '곡 미지정')) + '</span></span></label>').join('') + '</div>' : VZ.empty('waveform', '아직 녹음이 없어요.'),
-    foot:sorted.length ? '<button type="button" class="btn block" data-save>연결 저장</button>' : '',
+  const row = (m, why) => '<label class="item"><input type="checkbox" value="' + esc(m.id) + '"' + (linked.has(m.id) ? ' checked' : '') + ' style="width:22px;height:22px;accent-color:var(--accent)"><span class="item-main"><span class="item-title">' + esc(M.label(m)) + '</span><span class="item-sub">' + esc(VZ.dateLabel(M.dateOf(m)) + ' · ' + (VZ.songTitle(m.songId) || '곡 미지정')) + '</span>' +
+    (why ? '<span class="item-sub" data-rec-why style="white-space:normal;color:var(--accent)">' + esc(why) + '</span>' : '') + '</span></label>';
+  const head = (text, first) => '<h3 class="vz-section-label" style="margin:' + (first ? '0' : '18px') + ' 4px 8px">' + text + '</h3>';
+  const top = (inTime.length ? head('레슨 시간에 녹음한 것', true) + '<div class="list" data-rec-in-time>' + inTime.map(s => row(byId.get(s.id), s.why)).join('') + '</div>' +
+      '<button type="button" class="btn secondary block" data-rec-pick-all style="margin-top:10px">추천 ' + inTime.length + '개 모두 고르기</button>' : '') +
+    (sameDay.length ? head('같은 날 녹음 (시각 모름)', !inTime.length) + '<div class="list" data-rec-same-day>' + sameDay.map(s => row(byId.get(s.id), s.why)).join('') + '</div>' : '');
+  const any = sorted.length || above.size;
+  VZ.sheet({title:'녹음 연결', body:any ? top + (sorted.length ? (top ? head('다른 녹음') : '') + '<p class="small muted" style="margin-top:0">레슨 날짜와 가까운 녹음부터 보여요.</p><div class="list" data-rec-other>' + sorted.map(m => row(m)).join('') + '</div>' : '') : VZ.empty('waveform', '아직 녹음이 없어요.'),
+    foot:any ? '<button type="button" class="btn block" data-save>연결 저장</button>' : '',
     onMount:(el, close) => {
+      el.querySelector('[data-rec-pick-all]')?.addEventListener('click', () => {
+        el.querySelectorAll('[data-rec-in-time] input[type=checkbox]').forEach(i => { i.checked = true; });
+      });
       el.parentNode.querySelector('[data-save]')?.addEventListener('click', () => {
         const ids = [...el.querySelectorAll('input:checked')].map(i => i.value);
         const ok = VZ.change(d => {
           const x = d.lessons.find(y => y.id === l.id); if (!x) return;
           const notes = new Map((x.recordings || []).map(r => [r.id, r.note || '']));
           // Keep links to files not shown in this list (e.g. other device only).
-          const shown = new Set(sorted.map(m => m.id));
+          const shown = new Set([...sorted.map(m => m.id), ...above]);
           x.recordings = [...(x.recordings || []).filter(r => !shown.has(r.id)), ...ids.map(id => ({id, note:notes.get(id) || ''}))];
         });
         if (ok) { close(); VZ.toast('녹음 연결을 저장했어요.'); }
