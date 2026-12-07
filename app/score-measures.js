@@ -37,8 +37,9 @@ async function conversion(score) {
   if (old?.stamp === stamp) return old.layout;
   const res = await fetch(await R2.url(job.resultKey), {cache:'no-store'});
   if (!res.ok) throw Error('변환된 악보를 받지 못했어요 (' + res.status + ').');
-  const layout = M.read(await R.unzip(await res.arrayBuffer()));
-  kept.set(score.id, {stamp, layout});
+  const xml = await R.unzip(await res.arrayBuffer()), layout = M.read(xml);
+  // The MusicXML text stays with it for 자동으로 맞추기 (app/score-sync.js reads its notes).
+  kept.set(score.id, {stamp, layout, xml});
   for (const id of [...kept.keys()].slice(0, Math.max(0, kept.size - 6))) kept.delete(id);
   return layout;
 }
@@ -281,7 +282,7 @@ function mount(v) {
     }});
   }
 
-  try { sync = window.VzipScoreSync?.attach({v, layout:() => layout, geometry, see, reveal, repaint:paintLayer, show, boxAt, boxes:() => prefs.on && !!layout, menu:() => syncMenu(), fix:fixFor}) || null; } catch { sync = null; }
+  try { sync = window.VzipScoreSync?.attach({v, layout:() => layout, geometry, see, reveal, repaint:paintLayer, show, boxAt, boxes:() => prefs.on && !!layout, menu:() => syncMenu(), fix:fixFor, xml:() => layout ? kept.get(score.id)?.xml || null : null}) || null; } catch { sync = null; }
   return {
     /** Reads the conversion once the first page is on screen. Quiet when there is none or it does not fit. */
     async load() {

@@ -18,7 +18,7 @@
  *   window.VzipScoreSync.attach(context) → {refresh, menu, now, list, marked, destroy} — called by app/score-measures.js */
 (() => {
 'use strict';
-const VZ = window.VZ, M = window.VzipScoreMeasures, S = window.VzipScoreSyncModel, K = window.VzipScoreMarks || null;
+const VZ = window.VZ, M = window.VzipScoreMeasures, S = window.VzipScoreSyncModel, K = window.VzipScoreMarks || null, AS = window.VzipScoreAutoSync || null;
 if (!VZ || !M || !S) return;
 const esc = VZ.esc, NS = 'http://www.w3.org/2000/svg';
 const node = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
@@ -27,6 +27,10 @@ const WHY = {measures:'악보를 다시 변환해서 마디 수가 달라졌어�
 const POINT_CHOICE = '<button type="button" class="vz-choice" data-mark-point><i class="ph ph-chat-circle-text" aria-hidden="true"></i> 지적으로</button>';
 const TAP_GAP = .08, HOLD_MS = 550, HOLD_MOVE = 10, SLOW = .75, BACK = 2, MARK_REACH = 14;
 const seconds = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '초';
+/* 자동으로 맞추기 (app/score-autosync-model.js in app/score-autosync-worker.js): the MR is heard on this device and the
+ * measures are found in it; the result is only shown in 확인 until 저장. */
+const AUTO_WORKER = 'app/score-autosync-worker.js?v=mrauto1-20261207', AUTO_MAX_BYTES = 120 * 1024 * 1024, AUTO_MAX_SECONDS = 15 * 60;
+const AUTO_HINT = ' ‘맞추기’에서 자동으로 맞출 수도 있어요.', AUTO_BAD = '이 MR은 악보와 잘 맞지 않아요. 직접 찍어 주세요.', AUTO_SHORT = 'MR에서 들리는 음악이 너무 짧아요. 직접 찍어 주세요.';
 
 function attach(c) {
   const {v} = c, {score, songId, owner, storage, stage} = v;
@@ -45,6 +49,8 @@ function attach(c) {
   const files = () => tracks().filter(S.fileTrack);
   /** The MR the viewer plays: the bar's choice when that is a file, else the song's first MR file. */
   const track = () => { const t = audio()?.track?.(); return S.fileTrack(t) ? t : files()[0] || null; };
+  /** 자동으로 맞추기 needs the converted MusicXML (its notes) and an MR file. */
+  const autoOk = () => { try { return !!AS && !!window.VzipScoreNotes && !!c.xml?.() && files().length > 0; } catch { return false; } };
 
   /** Reads the saved sync for the MR in use again when the conversion, the MR choice or the saved data changed. */
   function refresh() {
@@ -150,7 +156,8 @@ function attach(c) {
     if (state.state !== 'ok') {
       const stale = state.state === 'stale';
       return {rows:null, head:'<p class="score-sync-need" data-sync-need data-state="' + state.state + '"><i class="ph ph-' + (stale ? 'warning' : 'repeat') + '" aria-hidden="true"></i><span>' +
-        (stale ? '<strong>' + AGAIN + '.</strong> ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + (roles ? ' ' + MARK_NEED : '') + '</span><button type="button" data-sync-open>' + (stale ? '다시 맞추기' : '맞추기') + '</button></p>',
+        (stale ? '<strong>' + AGAIN + '.</strong> ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + (roles ? ' ' + MARK_NEED : '') + '</span><button type="button" data-sync-open>' + (stale ? '다시 맞추기' : '맞추기') + '</button></p>' +
+          (autoOk() ? '<p class="score-sync-auto-hint" data-sync-auto-hint><i class="ph ph-waveform" aria-hidden="true"></i><span>' + AUTO_HINT.trim() + '</span></p>' : ''),
         wire:(host, close) => { host.querySelector('[data-sync-open]').onclick = () => { close(); openSheet(); }; }};
     }
     const ranges = items.map(it => { const ords = it.measures.map(i => ordOf.get(i)).filter(Number.isInteger); return ords.length ? {from:Math.min(...ords), to:Math.max(...ords)} : null; });
@@ -370,6 +377,9 @@ function attach(c) {
     const aspects = new Map();
     let t = track(), anchors = [], offset = 0, base = '', wasStale = false, mode = 'tap', lines = false, slow = false, pageNo = 1, shownPage = 0, nowOrd = -1;
     let player = null, built = null, timer = 0, drawing = 0, sayTimer = 0, resizeTimer = 0, shut = false, downTap = false, keyTap = false, boxTime = null, observer = null;
+    // 자동으로 맞추기: the running job ({ctl, worker, stage, p}), the result now in 확인 ({result, low: measures it is
+    // unsure of}) and a plain message after a result that cannot be used.
+    let job = null, auto = null, autoNote = null;
     let host, close, form, stageEl, pageEl, canvasEl, svgEl, tapButton, saveButton;
     // The shared player runs the MR off screen (its seek slider must not count as a field of this sheet).
     const engine = document.createElement('div');
@@ -385,7 +395,12 @@ function attach(c) {
     const GUIDE = {tap:'MR을 들으면서 마디가 시작될 때마다 ‘다음 마디’를 눌러 주세요. 도돌이표처럼 다른 곳으로 넘어가면 그 마디를 악보에서 직접 눌러 주세요.',
       check:'표시가 음악보다 늦으면 ‘전체 앞당기기’, 빠르면 ‘전체 늦추기’를 눌러 맞춰 주세요. 마디를 누르면 거기서부터 들려줘요.'};
     function say(text) { const g = q('guide'); if (!g) return; g.textContent = text; g.dataset.note = 'true'; clearTimeout(sayTimer); sayTimer = setTimeout(() => { if (!shut) paintGuide(); }, 4000); }
-    function paintGuide() { const g = q('guide'); g.dataset.note = 'false'; g.textContent = (wasStale && mode === 'tap' && !anchors.length ? '악보나 MR이 바뀌어서 처음부터 다시 맞춰야 해요. ' : '') + (mode === 'tap' && lines ? 'MR을 들으면서 줄이 시작될 때마다 ‘다음 줄’을 눌러 주세요. 그 사이 마디는 고르게 나눠요.' : GUIDE[mode]); }
+    function paintGuide() {
+      const g = q('guide'); g.dataset.note = 'false';
+      if (mode === 'check' && auto) { g.textContent = auto.low.size ? 'MR을 들으면서 마디 표시가 맞는지 확인해 주세요. 회색 점선 마디는 자동으로 찾기 어려웠던 곳이에요. 틀리면 ‘찍기’에서 되돌리기로 그 마디까지 지우고 다시 찍어 주세요.' : 'MR을 들으면서 마디 표시가 맞는지 확인한 뒤 저장해 주세요. 조금 어긋나면 ‘전체 앞당기기·늦추기’로 맞춰요.'; paintAuto(); return; }
+      g.textContent = (wasStale && mode === 'tap' && !anchors.length ? '악보나 MR이 바뀌어서 처음부터 다시 맞춰야 해요. ' : '') + (mode === 'tap' && lines ? 'MR을 들으면서 줄이 시작될 때마다 ‘다음 줄’을 눌러 주세요. 그 사이 마디는 고르게 나눠요.' : GUIDE[mode]);
+      paintAuto();
+    }
 
     /** Takes up the MR: what was saved for it (when it still fits), and its own player. */
     function load(next) {
@@ -393,6 +408,7 @@ function attach(c) {
       const st = S.status(saved(), t, {count:seq.length, tracks:tracks()});
       anchors = st.state === 'ok' ? st.data.anchors.map(x => ({t:x.t, m:x.m})) : []; offset = st.state === 'ok' ? st.data.offset : 0;
       wasStale = st.state === 'stale'; base = signature(); mode = 'tap';
+      stopAuto(); auto = null; autoNote = null;
       player?.destroy(); player = P(engine, item(t), {});
       for (const type of ['play', 'pause', 'ended', 'loadedmetadata']) el().addEventListener(type, () => { if (!shut) paintControls(); });
       if (last()) seek(Math.max(0, last().t - BACK));
@@ -428,6 +444,10 @@ function attach(c) {
       q('pageno').textContent = pageNo + ' / ' + v.pages() + '쪽';
       q('prev').disabled = pageNo <= 1; q('next').disabled = pageNo >= v.pages();
       saveButton.disabled = anchors.length < 2 || !changed();
+      // While the MR is being heard nothing else changes the taps.
+      if (job) { tapButton.disabled = saveButton.disabled = q('undo').disabled = q('restart').disabled = true; host.querySelectorAll('[data-sync-mode]').forEach(b => { b.disabled = true; }); }
+      else { q('restart').disabled = false; host.querySelectorAll('[data-sync-mode]').forEach(b => { b.disabled = false; }); }
+      const pick = q('track'); if (pick) pick.disabled = !!job;
       paintTime();
     }
     function paintTime() { q('time').textContent = VZ.clock(clock()) + ' / ' + VZ.clock(length() || 0); }
@@ -461,7 +481,8 @@ function attach(c) {
         for (const m of sys.measures) {
           const ord = ordOf.get(m.index), x = m.x0 * 1000, w = Math.max(0, m.x1 - m.x0) * 1000, name = S.label(seq, ord);
           const state = ord === nowOrd ? 'now' : ord === next ? 'next' : built?.occurrences(ord) ? 'done' : 'todo';
-          svgEl.append(node('rect', {class:'score-sync-box', 'data-ord':ord, 'data-number':m.number, 'data-state':state, role:'button', 'aria-label':name + (state === 'now' ? ' (지금)' : ''), x:x.toFixed(2), y:y.toFixed(2), width:w.toFixed(2), height:h.toFixed(2), rx:6}));
+          const unsure = !!auto?.low.has(ord) && !!built?.occurrences(ord);
+          svgEl.append(node('rect', {class:'score-sync-box', 'data-ord':ord, 'data-number':m.number, 'data-state':state, ...(unsure ? {'data-sure':'low'} : {}), role:'button', 'aria-label':name + (state === 'now' ? ' (지금)' : '') + (unsure ? ' (확인 필요)' : ''), x:x.toFixed(2), y:y.toFixed(2), width:w.toFixed(2), height:h.toFixed(2), rx:6}));
           const text = node('text', {class:'score-measure-number', x:(x + 8).toFixed(2), y:Math.max(size, y - size * .3).toFixed(2), 'font-size':size.toFixed(1)});
           text.textContent = m.last ? m.number + '–' + m.last : m.number; svgEl.append(text);
         }
@@ -499,13 +520,13 @@ function attach(c) {
       if (mode === 'tap' && anchors.length) {
         player.pause();
         if (!await VZ.confirm('처음부터 다시 찍기', '지금까지 찍은 ' + anchors.length + '곳을 지우고 처음부터 다시 찍을까요?', {ok:'다시 찍기', danger:true}) || shut) return;
-        anchors = [];
+        anchors = []; auto = null; autoNote = null;
       }
       seek(0); update({page:mode === 'tap' ? 1 : pageNo});
     }
     const toggle = () => { if (el().paused) player.play(); else player.pause(); };
     /** The big button (and Space / Enter): a tap while the MR runs, otherwise play or pause. */
-    function press() { if (mode === 'tap' && !el().paused) tap(target()); else toggle(); }
+    function press() { if (job) return; if (mode === 'tap' && !el().paused) tap(target()); else toggle(); }
     /** A measure box: 지금 여기 while tapping (a repeat, a jump); in 확인 the MR goes there. */
     function boxPress(ord, time) {
       if (mode === 'tap') { tap(ord, time ?? clock()); return; }
@@ -515,7 +536,7 @@ function attach(c) {
       seek(built.timeOf(ord, occurrence) + .001); if (el().paused) player.play();
     }
     function setMode(next) {
-      if (next === mode) return;
+      if (next === mode || job) return;
       if (next === 'check' && anchors.length < 2) { say('두 곳 이상 찍은 뒤에 확인할 수 있어요.'); return; }
       mode = next;
       if (mode === 'check') { nowOrd = -1; seek(Math.max(0, anchors[0].t + offset - BACK)); update(); player.play(); }
@@ -532,12 +553,112 @@ function attach(c) {
       nowOrd = ord; paintControls();
       if (ord >= 0 && seq[ord].page !== pageNo) { pageNo = seq[ord].page; drawPage(); } else { paintBoxes(); reveal(); }
     }
+    // --- 자동으로 맞추기 ---
+    /** The score as played (every note of every part, repeats unfolded) for app/score-autosync-model.js. */
+    function autoTimeline(xml) {
+      const N = window.VzipScoreNotes, doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const ids = [...doc.getElementsByTagName('score-part')].map(p => p.getAttribute('id') || '');
+      const parts = ids.map(id => { try { return N.extract(doc, id, {mode:'all'}); } catch { return null; } }).filter(p => p && p.events.length);
+      if (!parts.length) throw Error('악보에서 음표를 찾지 못했어요.');
+      const order = AS.playOrder(seq, AS.form(doc)), tl = AS.timeline({parts, seq, order});
+      if (tl.steps.length < 2 || !tl.notes.length) throw Error('악보에서 음표를 찾지 못했어요.');
+      return tl;
+    }
+    /** The MR as mono samples at a low rate (enough for the pitch classes), decoded by the browser. */
+    async function decodeMono(bytes) {
+      const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Ctx) throw Error('이 브라우저는 MR을 읽지 못해요.');
+      let ctx = null; for (const rate of [11025, 22050, 44100]) { try { ctx = new Ctx(1, rate, rate); break; } catch {} }
+      if (!ctx) throw Error('이 브라우저는 MR을 읽지 못해요.');
+      const buf = await new Promise((resolve, reject) => { const p = ctx.decodeAudioData(bytes, resolve, reject); if (p?.then) p.then(resolve, reject); });
+      const n = Math.min(buf.length, Math.floor(AUTO_MAX_SECONDS * buf.sampleRate)), mono = new Float32Array(n);
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+      return {samples:mono, sampleRate:buf.sampleRate};
+    }
+    const aborted = () => new DOMException('그만했어요', 'AbortError');
+    /** Features and alignment in a Worker (in this thread only when a Worker cannot start). */
+    function inWorker(mine, pcm, tl, onProgress) {
+      return new Promise((resolve, reject) => {
+        const signal = mine.ctl.signal;
+        if (signal.aborted) { reject(aborted()); return; }
+        let w = null; try { w = new Worker(AUTO_WORKER); } catch { w = null; }
+        if (!w) { setTimeout(() => { if (signal.aborted) { reject(aborted()); return; } try { resolve(AS.run(pcm.samples, pcm.sampleRate, tl, {onProgress})); } catch (e) { reject(e); } }, 30); return; }
+        mine.worker = w;
+        const end = () => { signal.removeEventListener('abort', stop); w.terminate(); }, stop = () => { end(); reject(aborted()); };
+        signal.addEventListener('abort', stop, {once:true});
+        w.onmessage = e => { const d = e.data || {}; if (d.progress != null) { onProgress(d.progress); return; } end(); if (d.error) reject(Error(d.error)); else resolve(d.result); };
+        w.onerror = e => { end(); reject(Error(e?.message || '자동으로 맞추다가 멈췄어요.')); };
+        w.postMessage({samples:pcm.samples, sampleRate:pcm.sampleRate, timeline:tl}, [pcm.samples.buffer]);
+      });
+    }
+    function stopAuto() { const j = job; job = null; if (j) { try { j.ctl.abort(); } catch {} } }
+    async function runAuto() {
+      if (job || shut || !autoOk()) return;
+      if (anchors.length && changed() && !await VZ.confirm('자동으로 맞추기', '지금 찍은 ' + anchors.length + '곳 대신 자동으로 맞춘 결과를 볼까요? 저장하기 전에는 아무것도 바뀌지 않아요.', {ok:'자동으로 맞추기'})) return;
+      if (shut || job) return;
+      player.pause();
+      const mine = job = {ctl:new AbortController(), worker:null, stage:'MR 불러오는 중…', p:0}, from = t;
+      autoNote = null; paintControls(); paintAuto();
+      const stage = (text, p) => { if (job !== mine) return; mine.stage = text; if (p != null) mine.p = Math.max(mine.p, p); paintAuto(); };
+      try {
+        const tl = autoTimeline(c.xml());
+        const L = window.VzipAudioFile;
+        const bytes = await L.read({source:L.recordingSource(VZ.media, item(from)), signal:mine.ctl.signal, maxBytes:AUTO_MAX_BYTES, onProgress:p => stage('MR 불러오는 중…', p == null ? null : p * .08)});
+        if (job !== mine) return;
+        stage('MR 듣는 중…', .08);
+        const pcm = await decodeMono(bytes);
+        if (job !== mine) return;
+        stage('MR 듣는 중…', .12);
+        const result = await inWorker(mine, pcm, tl, p => stage('MR 듣는 중…', .12 + p * .88));
+        if (job !== mine || shut || t !== from) return;
+        job = null; applyAuto(result);
+      } catch (e) {
+        if (job !== mine) return;
+        job = null;
+        if (e?.name !== 'AbortError') autoNote = {kind:'error', text:'자동으로 맞추지 못했어요. ' + (e?.message ? e.message + ' ' : '') + '직접 찍어 주세요.'};
+        paintControls(); paintAuto();
+      }
+    }
+    /** A usable result goes into 확인 (nothing is saved); a bad one is said plainly and the taps stay as they were. */
+    function applyAuto(result) {
+      if (!result || result.verdict === 'bad' || !(result.anchors?.length >= 2) || S.check(result.anchors, seq.length)) {
+        autoNote = {kind:'bad', text:result?.why === 'short' ? AUTO_SHORT : AUTO_BAD}; auto = null;
+        paintControls(); paintGuide(); paintBoxes(); return;
+      }
+      const worst = new Map();
+      result.anchors.forEach((a, i) => worst.set(a.m, Math.min(worst.get(a.m) ?? 1, Number(result.sure?.[i]) || 0)));
+      auto = {result, low:new Set([...worst].filter(([, v]) => v < AS.SURE).map(([m]) => m))};
+      anchors = result.anchors.map(a => ({t:a.t, m:a.m})); offset = 0; autoNote = null;
+      mode = 'tap'; setMode('check');
+    }
+    function paintAuto() {
+      const box = q('autobox');
+      if (!box) return;
+      const run = box.querySelector('[data-sync-auto-run]');
+      if (job && run) { // only the numbers move while it runs (the 그만하기 button keeps its focus)
+        run.querySelector('[data-sync-auto-stage]').textContent = job.stage + ' ' + Math.round(job.p * 100) + '%';
+        run.querySelector('.score-sync-auto-bar i').style.width = Math.round(job.p * 100) + '%'; return;
+      }
+      let html = '';
+      if (job) html = '<div class="score-sync-auto-run" role="status" data-sync-auto-run><i class="ph ph-waveform" aria-hidden="true"></i><span class="score-sync-auto-stage" data-sync-auto-stage>' + esc(job.stage) + ' ' + Math.round(job.p * 100) + '%</span>' +
+        '<span class="score-sync-auto-bar" aria-hidden="true"><i style="width:' + Math.round(job.p * 100) + '%"></i></span><button type="button" data-sync-auto-cancel>그만하기</button></div>';
+      else if (autoNote) html = '<p class="score-sync-auto-note" data-sync-auto-note data-kind="' + autoNote.kind + '"><i class="ph ph-info" aria-hidden="true"></i><span>' + esc(autoNote.text) + '</span></p>';
+      else if (auto && mode === 'check') html = '<p class="score-sync-auto-done" data-sync-auto-done data-low="' + auto.low.size + '"><i class="ph ph-waveform" aria-hidden="true"></i><span>' +
+        (auto.low.size ? '<strong class="score-sync-warn">확인이 필요해요.</strong> 자동으로 맞췄어요. 회색 점선 마디 ' + auto.low.size + '곳은 자신이 없어요.' : '<strong>자동으로 맞췄어요.</strong> 들어 보고 맞으면 저장해 주세요.') + '</span></p>';
+      if (!job && mode === 'tap' && autoOk()) html += '<button type="button" class="score-sync-auto-go" data-sync-auto><i class="ph ph-waveform" aria-hidden="true"></i><span><strong>자동으로 맞추기</strong><small>MR을 듣고 마디를 찾아요. 이 기기 안에서만 해요.</small></span></button>';
+      box.innerHTML = html; box.hidden = !html;
+      const go = box.querySelector('[data-sync-auto]'); if (go) go.onclick = () => runAuto();
+      const stop = box.querySelector('[data-sync-auto-cancel]'); if (stop) stop.onclick = () => { stopAuto(); paintControls(); paintAuto(); say('자동으로 맞추기를 그만했어요.'); };
+    }
+
     async function save() {
       const entry = (song()?.scores || []).find(s => s.id === score.id);
       if (anchors.length < 2) { say('두 곳 이상 찍어야 저장할 수 있어요.'); return; }
       if (!entry || !tracks().some(x => x.id === t.id && S.fileTrack(x))) { say('악보나 MR이 지워져서 저장할 수 없어요.'); return; }
       if (!length()) { say('MR 길이를 아직 몰라요. MR을 한 번 재생한 뒤 저장해 주세요.'); return; }
       const stored = S.entry({anchors, count:seq.length, duration:length(), offset});
+      // Found by 자동으로 맞추기 (and confirmed here): one small optional field that older versions ignore.
+      if (stored && auto) stored.auto = AS.stamp(auto.result);
       if (!stored) { say('찍은 순서를 읽을 수 없어요. 되돌리기로 마지막 것을 지우고 다시 찍어 주세요.'); return; }
       const {map, over} = S.withEntry(entry.mrSync, t.id, stored, tracks());
       if (over) {
@@ -557,7 +678,7 @@ function attach(c) {
     const body = '<form id="score-sync-form" class="score-sync" data-score-sync data-mode="tap" novalidate>' +
       '<div class="score-sync-head"><div class="score-sync-modes" role="group" aria-label="맞추기 단계"><button type="button" data-sync-mode="tap" aria-pressed="true">찍기</button><button type="button" data-sync-mode="check" aria-pressed="false">확인</button></div>' +
       (multi ? '<select class="score-sync-track" data-sync-track data-q aria-label="맞출 MR">' + files().map(x => '<option value="' + esc(x.id) + '"' + (x.id === t.id ? ' selected' : '') + '>' + esc(x.title || 'MR') + '</option>').join('') + '</select>' : '<span class="score-sync-track-name" data-sync-track-name>' + esc(t.title || 'MR') + '</span>') + '</div>' +
-      '<p class="score-sync-guide" data-sync-guide role="status"></p>' +
+      '<p class="score-sync-guide" data-sync-guide role="status"></p><div class="score-sync-auto" data-sync-autobox hidden></div>' +
       '<div class="score-sync-status"><strong data-sync-now>시작 전</strong><span class="score-sync-time" data-sync-time role="timer">0:00 / 0:00</span><span data-sync-count>찍은 곳 0</span>' +
       '<span class="score-sync-pages"><button type="button" class="icon-btn" data-sync-prev aria-label="이전 쪽"><i class="ph ph-caret-left" aria-hidden="true"></i></button><span data-sync-pageno></span><button type="button" class="icon-btn" data-sync-next aria-label="다음 쪽"><i class="ph ph-caret-right" aria-hidden="true"></i></button></span></div>' +
       '<div class="score-sync-stage" data-sync-stage><div class="score-sync-page" data-sync-page hidden><canvas aria-hidden="true"></canvas><svg xmlns="' + NS + '" data-sync-boxes role="group" aria-label="마디"></svg></div></div>' +
@@ -568,7 +689,7 @@ function attach(c) {
       '</form>';
     const foot = '<div class="btn-row"><button type="button" class="btn ghost" data-close>취소</button><button type="submit" form="score-sync-form" class="btn" data-sync-save disabled>저장</button></div>';
     sheet = VZ.sheet({title:'마디와 MR 맞추기', body, foot, dirtyState:() => changed() ? 'changed' : '',
-      onClose:() => { shut = true; clearInterval(timer); clearTimeout(sayTimer); clearTimeout(resizeTimer); observer?.disconnect(); try { player?.destroy(); } catch {} sheet = null; if (alive) { refresh(); c.menu(); c.repaint(); } },
+      onClose:() => { shut = true; stopAuto(); clearInterval(timer); clearTimeout(sayTimer); clearTimeout(resizeTimer); observer?.disconnect(); try { player?.destroy(); } catch {} sheet = null; if (alive) { refresh(); c.menu(); c.repaint(); } },
       onMount:(node_, done) => {
         host = node_; close = done; host.classList.add('score-sync-sheet');
         form = host.querySelector('form'); stageEl = q('stage'); pageEl = q('page'); canvasEl = pageEl.querySelector('canvas'); svgEl = q('boxes'); tapButton = q('tap'); saveButton = q('save');

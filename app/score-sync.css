@@ -113,12 +113,37 @@ body .score-sync-sheet .sheet-body{display:flex;flex-direction:column;overflow:h
 .score-sync-tap:focus-visible{outline:3px solid #dcc4ff;outline-offset:2px}
 .score-sync-tap:disabled{background:#d9d1e3;color:#7a7285;cursor:default}
 body .sheet-page .score-sync-sheet .sheet-foot{padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+/* 자동으로 맞추기 (2026-12-07): one secondary row under the guide in 찍기; while the MR is heard a progress row with
+ * 그만하기; after it, one line in 확인. Unsure measures are grey and dashed (purple and grey only; the warning colour is
+ * only on the words 확인이 필요해요). */
+.score-sync-auto{flex:none;display:flex;flex-direction:column;gap:8px}
+.score-sync-auto-hint{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:#475467;font-size:12px;line-height:16px}.score-sync-auto-hint i{color:#7a32f5;font-size:16px}
+.score-sync-auto[hidden]{display:none}
+.score-sync-auto-go{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 14px;border:0;border-radius:14px;background:#f3ecff;color:#344054;text-align:left;font:inherit;cursor:pointer}
+.score-sync-auto-go>i{flex:none;font-size:22px;color:#7a32f5}
+.score-sync-auto-go strong{display:block;font-size:15px;line-height:20px;font-weight:700;color:#7a32f5}
+.score-sync-auto-go small{display:block;font-size:12px;line-height:16px;color:#475467}
+.score-sync-auto-run{display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 4px 4px 14px;border-radius:14px;background:#f3ecff;color:#3b2a63}
+.score-sync-auto-run>i{flex:none;font-size:20px;color:#7a32f5;animation:score-sync-pulse 1.2s ease-in-out infinite}
+.score-sync-auto-stage{flex:none;font-size:14px;line-height:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.score-sync-auto-bar{flex:1;min-width:48px;height:6px;border-radius:99px;background:#e4d7ff;overflow:hidden}
+.score-sync-auto-bar i{display:block;height:100%;border-radius:99px;background:#7a32f5}
+.score-sync-auto-run button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:#fff;color:#7a32f5;font-size:13px;font-weight:700;cursor:pointer}
+.score-sync-auto-note,.score-sync-auto-done{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 14px;border-radius:14px;background:#f2eff7;color:#344054;font-size:13px;line-height:18px}
+.score-sync-auto-note>i,.score-sync-auto-done>i{flex:none;font-size:18px;color:#667085}
+.score-sync-auto-done{background:#f3ecff}.score-sync-auto-done>i{color:#7a32f5}
+.score-sync-auto-done strong{font-weight:700;color:#7a32f5}.score-sync-auto-done strong.score-sync-warn{color:#b26a00}
+.score-sync-box[data-sure=low]{fill:rgba(152,162,179,.18);stroke:#98a2b3;stroke-width:1.5px;stroke-dasharray:5 4}
+.score-sync-box[data-sure=low][data-state=now]{fill:rgba(122,50,245,.3);stroke:#7a32f5;stroke-width:2.5px;stroke-dasharray:5 4}
+@keyframes score-sync-pulse{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){.score-sync-auto-run>i{animation:none}}
 @media(max-width:350px){.score-sync-tools button{font-size:11px}.score-sync-nudge button{font-size:13px;padding:0 4px}.score-sync-modes button{padding:0 12px}.score-sync-status{gap:6px}}
 /* Tablets lying down: the score on the left at full height, the controls beside it. */
 @media(min-width:900px) and (orientation:landscape){
  .score-sync{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:16px;row-gap:8px}
  .score-sync-stage{grid-column:1;grid-row:1/-1;min-height:0}
  .score-sync-head{grid-column:2;grid-row:1}.score-sync-guide{grid-column:2;grid-row:2}.score-sync-status{grid-column:2;grid-row:3}.score-sync-panel{grid-column:2;grid-row:5}
+ .score-sync-auto{grid-column:2;grid-row:4;align-self:start}
  .score-sync-tap{min-height:96px}
 }
 @media(prefers-reduced-motion:reduce){.score-sync-stage{scroll-behavior:auto}}
