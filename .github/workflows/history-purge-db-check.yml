@@ -1,0 +1,61 @@
+name: History clean-up of deleted planner rows
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261206_planner_permanent_delete.sql'
+      - 'supabase/tests/history-purge.sql'
+      - 'supabase/migrations/20261106_keep_history.sql'
+      - 'supabase/migrations/20261114_permanent_lesson_delete.sql'
+      - 'app/history-purge*'
+      - 'cloud-sync.js'
+      - 'tests/history-purge*'
+      - '.github/workflows/history-purge-db-check.yml'
+  workflow_dispatch:
+concurrency:
+  group: history-purge-db-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  history-purge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: history_purge_ci_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: history_purge_ci_only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Queue rules (no database)
+        run: node --test tests/history-purge.test.cjs
+      - name: Disposable database with history and the lesson-delete migration (as on the operating database)
+        run: |
+          psql -v ON_ERROR_STOP=1 -f billing/tests/sql-setup.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/app-tables.sql
+          psql -v ON_ERROR_STOP=1 -f billing/migrations/20261104_billing_cloud.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261106_keep_history.sql
+          psql -v ON_ERROR_STOP=1 -c "create function public.vzip_session_read_allowed() returns boolean language sql stable as \$\$ select auth.uid() is not null and coalesce(current_setting('request.fixture_active',true),'')='yes' \$\$;"
+          psql -v ON_ERROR_STOP=1 -c "create function public.vzip_assert_session() returns void language plpgsql as \$\$ begin if not public.vzip_session_read_allowed() then raise exception 'inactive session' using errcode='42501'; end if; end; \$\$; grant execute on function public.vzip_assert_session() to authenticated;"
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261114_permanent_lesson_delete.sql
+      - name: SQL checks (only the caller's tombstoned rows, other rows byte-identical, re-run is a no-op, grants)
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/history-purge.sql
+      - name: The app's queue against the real function (fresh database)
+        env:
+          VZ_HISTORY_PURGE_TEST_DB: postgres://postgres:history_purge_ci_only@localhost:5432/history_purge_node
+        run: |
+          createdb history_purge_node
+          node --test tests/history-purge-db.test.mjs

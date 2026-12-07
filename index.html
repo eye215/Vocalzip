@@ -41,6 +41,7 @@
 <link rel="stylesheet" href="app/lyrics-memo.css?v=1">
 <link rel="stylesheet" href="app/journal.css?v=diary1-20261205">
 <link rel="stylesheet" href="app/score-ink.css?v=songrec1-20261203">
+<link rel="stylesheet" href="app/ink-vision.css?v=hand1-20261206">
 <link rel="stylesheet" href="app/song-check-ui.css?v=7">
 <link rel="stylesheet" href="app/vocal-lab.css?v=merge2-20261129">
 <link rel="stylesheet" href="app/best-take.css?v=best2-20261130">
@@ -126,7 +127,10 @@
 <script src="app/journal-model.js?v=diary1-20261205"></script>
 <script src="app/condition-model.js?v=diary1-20261205"></script>
 <script src="app/demo-data.js?v=tutor1-20261205"></script>
-<script src="app/core.js?v=p1storage3-20261201"></script>
+<script src="app/rows-model.js?v=rows1-20261206"></script>
+<script src="app/row-store.js?v=rows1-20261206"></script>
+<script src="app/rows.js?v=rows1-20261206"></script>
+<script src="app/core.js?v=rows1-20261206"></script>
 <script src="app/picker.js?v=4"></script>
 <script src="app/spotlight.js?v=onboard1-20261205"></script>
 <script src="app/metric-help.js?v=tutor1-20261205"></script>
@@ -134,7 +138,7 @@
 <script src="app/mic-channels.js?v=mono1-20261130"></script>
 <script src="app/one-side-model.js?v=oneside2-20261201"></script>
 <script src="app/media.js?v=oneside2-20261201"></script>
-<script src="data-merge.js?v=p1sync4-20261130"></script>
+<script src="data-merge.js?v=rows1-20261206"></script>
 <script src="app/lesson-deletion-model.js?v=2"></script>
 <script src="app/student-home-model.js?v=onboard1-20261205"></script>
 <script src="app/daily-checklist-model.js?v=diary1-20261205"></script>
@@ -146,7 +150,7 @@
 <script src="app/practice-overlap-model.js?v=p1int-20261130"></script>
 <script src="r2-config.js?v=2"></script>
 <script src="r2-resumable-upload.js?v=v4copy-20261112"></script>
-<script src="r2-storage.js?v=read-retry-20261116"></script>
+<script src="r2-storage.js?v=hand1-20261206"></script>
 <script src="app/device-sessions.js?v=2"></script>
 <script src="media-upload-recovery.js?v=v4copy-20261112"></script>
 <script src="sync/snapshot-transport.js?v=5"></script>
@@ -156,8 +160,9 @@
 <script src="media-metadata-edits.js?v=1"></script>
 <script src="app/auth-return-error.js?v=1"></script>
 <script src="app/kakao-auth-diagnostic.js?v=1"></script>
-<script src="sync/app-floor.js?v=p1sync-20261130"></script>
-<script src="cloud-sync.js?v=tutor2-20261205"></script>
+<script src="sync/app-floor.js?v=rows1-20261206"></script>
+<script src="sync/row-sync.js?v=rows1-20261206"></script>
+<script src="cloud-sync.js?v=rows1-20261206"></script>
 <script src="app/song-mr.js?v=songrec1-20261203"></script>
 <script src="app/views-main.js?v=lessonday1-20261206"></script>
 <script src="app/mr-key-shift.js?v=2"></script>
@@ -171,14 +176,19 @@
 <script src="app/lesson-repeat-model.js?v=lessonday1-20261206"></script>
 <script src="app/lesson-day-model.js?v=lessonday1-20261206"></script>
 <script src="app/views-lessons.js?v=lessonday1-20261206"></script>
-<script src="app/journal.js?v=diary1-20261205"></script>
+<script src="app/journal.js?v=hist1-20261206"></script>
 <script src="app/billing-lessons.js?v=12"></script>
 <script src="app/lesson-deletion.js?v=issues1-20261205"></script>
 <script src="app/views-more.js?v=songfit1-20261206"></script>
 <script src="app/import-hub.js?v=tidy3-20261127"></script>
-<script src="app/link-audit-model.js?v=p1sync3-20261130"></script>
+<script src="app/link-audit-model.js?v=links1-20261206"></script>
 <script src="app/storage-budget-model.js?v=p1storage-20261130"></script>
-<script src="app/storage.js?v=p1storage3-20261201"></script>
+<script src="app/storage.js?v=rows1-20261206"></script>
+<script src="app/rows-move.js?v=rows1-20261206"></script>
+<script src="app/history-purge-model.js?v=hist1-20261206"></script>
+<script src="app/history-purge.js?v=hist1-20261206"></script>
+<script src="app/link-repair-model.js?v=links1-20261206"></script>
+<script src="app/link-repair.js?v=links1-20261206"></script>
 <script src="app/library-tidy-model.js?v=tidy-20261126"></script>
 <script src="app/library-tidy.js?v=oneside1-20261130"></script>
 <script src="app/one-side.js?v=oneside2-20261201"></script>
@@ -229,7 +239,7 @@
 <script src="app/voice-path-separation-model.js?v=1"></script>
 <script src="app/voice-path-separation.js?v=1"></script>
 <script src="app/voice-path.js?v=mralign1-20261130"></script>
-<script src="app/weekly-summary-model.js?v=p1time-20261130"></script>
+<script src="app/weekly-summary-model.js?v=links1-20261206"></script>
 <script src="app/weekly-summary.js?v=p1time-20261130"></script>
 <script src="app/growth-month-model.js?v=p1time-20261130"></script>
 <script src="app/growth-next-model.js?v=nextone-20261126"></script>
@@ -239,8 +249,10 @@
 <script src="app/score-ink-model.js?v=pic-20261122"></script>
 <script src="app/score-ink-settings.js?v=m2p-20261120"></script>
 <script src="app/score-ink-export.js?v=pic-20261122"></script>
+<script src="app/ink-words-model.js?v=hand1-20261206"></script>
+<script src="app/ink-vision.js?v=hand1-20261206"></script>
 <script src="app/score-audio.js?v=lessonday1-20261206"></script>
-<script src="app/score-ink.js?v=myscore4-20261206"></script>
+<script src="app/score-ink.js?v=hand1-20261206"></script>
 <script src="app/goodnotes-parse.js?v=10"></script>
 <script src="app/pdf-decrypt.js?v=1"></script>
 <script src="app/goodnotes-import.js?v=16"></script>
@@ -258,7 +270,7 @@
 <script src="app/score-points-model.js?v=m2p-20261120"></script>
 <script src="app/score-points.js?v=lessonday1-20261206"></script>
 <script src="app/score-ink-points-bulk-model.js?v=bulk-20261119"></script>
-<script src="app/score-ink-points-bulk.js?v=m2p-20261120"></script>
+<script src="app/score-ink-points-bulk.js?v=hand1-20261206"></script>
 <script src="app/score-align-model.js?v=2"></script>
 <script src="app/score-note-compare.js?v=2"></script>
 <script src="app/ar-melody-model.js?v=1"></script>
@@ -285,7 +297,7 @@
 <script src="app/recording-time.js?v=rectime1-20261130"></script>
 <script src="app/past-link-model.js?v=rectime1-20261130"></script>
 <script src="app/past-link.js?v=plink1-20261130"></script>
-<script src="app/record-handoff.js?v=push2-20261123"></script>
+<script src="app/record-handoff.js?v=rows1-20261206"></script>
 <script src="app/push-handoff.js?v=push-origin-20261124"></script>
 <script src="app/pitch-lane.js?v=pitch2-20261129"></script>
 <script src="app/daily-set-run.js?v=meter1-20261206"></script>
@@ -328,7 +340,7 @@
 <script src="app/tutorial.js?v=tutor1-20261205"></script>
 <script src="app/onboarding.js?v=onboard1-20261205"></script>
 <script src="app/demo-mode.js?v=tutor1-20261205"></script>
-<script src="app/app.js?v=601"></script>
+<script src="app/app.js?v=rows1-20261206"></script>
 <script src="design-system/home-quick.js?v=bundle3-20261205"></script>
 <script type="module" src="design-system/student-home-app.js?v=lessonday1-20261206"></script>
 </body>

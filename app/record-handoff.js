@@ -43,8 +43,8 @@ async function send(songId){
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-record-handoff]');if(b){e.preventDefault();send(b.dataset.recordHandoff);}});
 
 /* ---------- the phone: one line at the top ---------- */
-let shown=null;
-function hide(){shown?.remove();shown=null;}
+let shown=null,shownReq=null;
+function hide(){shown?.remove();shown=null;shownReq=null;}
 /** Is it safe to take the person straight to the recorder? Not while they are already on it (a take may be running)
  * nor while a sheet is open, a form is half typed or the app is busy (the same signs core.js waits on): then the line at the top waits for a tap instead. */
 const canOpen=()=>{
@@ -68,10 +68,13 @@ function offer(r){
     '<button type="button" class="rh-x" data-rh-close aria-label="닫기"><i class="ph ph-x" aria-hidden="true"></i></button>';
   el.querySelector('[data-rh-go]').addEventListener('click',()=>{markSeen(r.at);hide();});
   el.querySelector('[data-rh-close]').addEventListener('click',()=>{markSeen(r.at);hide();});
-  document.body.appendChild(el);shown=el;
+  document.body.appendChild(el);shown=el;shownReq=r;
 }
 const kept=()=>(V.db?.practicePlans||[]).find(p=>p?.id===ROW&&p.kind===ROW&&!(V.db.deleted?.practicePlans||[]).includes(p.id));
-const check=()=>{const r=kept();if(r&&fresh(r))offer(r);else if(shown&&!(r&&String(r.at)===shown.dataset.at))hide();};
+// The line goes away only when its own request is used or closed here, is older than HANDOFF_MINUTES or its song is
+// gone, or when a newer request takes its place. An older kept row (already used here) or any other change of the
+// record never takes it away (2026-12-06: the line came by message and vanished when the row store finished loading).
+const check=()=>{const r=kept();if(r&&fresh(r)&&!(shownReq&&Number(shownReq.at)>Number(r.at)))offer(r);else if(shown&&!fresh(shownReq))hide();};
 window.vzipCloudDeviceListen?.(payload=>offer(payload||{}));
 window.addEventListener('vzip:data-changed',()=>setTimeout(check,0));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});

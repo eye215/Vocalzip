@@ -39,7 +39,7 @@ window.supabase = {createClient:() => ({
 const base = () => ({categories:[], assignments:[], practices:[], comparisonReports:[]});
 const local = () => ({...base(), songs:[{id:'shared', title:'On My Own', updatedAt:10}, {id:'deleted-on-new', title:'지운 곡', updatedAt:5}],
   lessons:[{id:'L1', date:'2026-11-10', startTime:'15:00', teacher:'김선생', songIds:['shared'], songId:'shared', status:'done', feedback:'저장된 피드백', memo:'', songFeedback:{}, recordings:[], prepMemo:'', created:1, updatedAt:10}]});
-const remote = (floor = {planner:2, at:20}) => ({payload:{...base(), songs:[{id:'shared', title:'On My Own', updatedAt:10}, {id:'cloud-only', title:'Stars', updatedAt:10}],
+const remote = (floor = {planner:3, at:20}) => ({payload:{...base(), songs:[{id:'shared', title:'On My Own', updatedAt:10}, {id:'cloud-only', title:'Stars', updatedAt:10}],
   lessons:local().lessons, deleted:{songs:['deleted-on-new']}, ...(floor ? {appFloor:floor} : {})}, updated_at:'2026-11-30T00:00:00.000Z'});
 const floorSource = fs.readFileSync(path.join(__dirname, '..', 'sync', 'app-floor.js'), 'utf8');
 
@@ -52,7 +52,7 @@ async function boot(page, {updated, cloud = remote()} = {}) {
   await page.route('**/*.supabase.co/**', r => r.abort());
   // The app version: this release, or (after "update") the same file with a higher level.
   await page.route('**/sync/app-floor.js*', r => r.fulfill({contentType:'application/javascript',
-    body:updated.value ? floorSource.replace(/const CLIENT_LEVEL = \d+;/, 'const CLIENT_LEVEL = 2;') : floorSource}));
+    body:updated.value ? floorSource.replace(/const CLIENT_LEVEL = \d+;/, 'const CLIENT_LEVEL = 3;') : floorSource}));
   await page.addInitScript(([k, s, r, user]) => {
     if (sessionStorage.getItem('seeded')) return;
     localStorage.setItem(k, s); localStorage.setItem('__remote', r); localStorage.setItem('vzip_cloud_linked_user', user);
@@ -132,7 +132,7 @@ test('blocked old app keeps edits, drafts and recordings on the device and syncs
   expect(c.practices.map(p => p.id)).toEqual(['p-blocked']);
   expect(c.songs.map(s => s.id)).toEqual(['cloud-only']);
   expect([...c.deleted.songs].sort()).toEqual(['deleted-on-new', 'shared']);
-  expect(c.appFloor).toEqual({planner:2, at:20});
+  expect(c.appFloor).toEqual({planner:3, at:20});
   d = await stored(page);
   expect(d.songs.map(s => s.id)).toEqual(['cloud-only']);
   expect(d.practices.map(p => p.id)).toEqual(['p-blocked']);
@@ -169,8 +169,8 @@ test('저장 공간 관리 shows the read-only link check and the app level, and
   const before = await page.evaluate(k => localStorage.getItem(k), KEY);
   await go(page, '#/storage');
   await expect(page.locator('[data-link-audit]')).toContainText('기록 연결 점검: 끊긴 연결 2건 (곡 1건 · 숙제 1건)');
-  await expect(page.locator('[data-link-audit]')).toContainText('보기만 하고 고치지 않아요');
-  await expect(page.locator('[data-app-level]')).toContainText('플래너 레벨 1');
+  await expect(page.locator('[data-link-audit]')).toContainText('눌러서 하나씩 보고 고칠 수 있어요');
+  await expect(page.locator('[data-app-level]')).toContainText('플래너 레벨 2');
   expect(await page.evaluate(k => localStorage.getItem(k), KEY)).toBe(before);
 });
 
@@ -181,7 +181,7 @@ test('지난 녹음 복구 (hotfix #599) never runs while the app is write-locke
   await page.evaluate(() => VZ.change(d => { d.deleted = {...(d.deleted || {}), practices:['rec-time:2026-11-10:shared']}; }));
   await expect.poll(() => page.evaluate(() => window.vzipCloudSynced?.())).toBe(true);
   // A newer app sets the floor; this page's next sync is blocked.
-  await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('__remote')); r.payload.appFloor = {planner:2, at:20}; localStorage.setItem('__remote', JSON.stringify(r)); });
+  await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('__remote')); r.payload.appFloor = {planner:3, at:20}; localStorage.setItem('__remote', JSON.stringify(r)); });
   await page.locator('#cloud-upload').evaluate(b => b.click());
   await expect(page.locator('#vzip-app-floor-banner')).toHaveAttribute('data-state', 'block');
   expect(await page.evaluate(() => window.vzipCloudSynced())).toBe(false);

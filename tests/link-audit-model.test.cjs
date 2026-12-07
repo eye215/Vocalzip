@@ -52,5 +52,5 @@ test('same-id duplicates are counted apart from broken links, and nothing is rem
   assert.equal(r.duplicates, 3); assert.equal(r.total, 0);
   assert.deepEqual(r.where, {'duplicates.lessons':1, 'duplicates.practices':2});
   assert.equal(A.line(r), '기록 연결 점검: 끊긴 연결이 없어요. 같은 id 중복 3건 (보기만 해요).');
-  assert.match(A.line({...r, total:1, songs:1}), /끊긴 연결 1건 \(곡 1건\)\. 보기만 하고 고치지 않아요\. 같은 id 중복 3건/);
+  assert.match(A.line({...r, total:1, songs:1}), /끊긴 연결 1건 \(곡 1건\)\. 눌러서 하나씩 보고 고칠 수 있어요\. 같은 id 중복 3건/);
 });

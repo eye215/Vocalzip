@@ -82,6 +82,11 @@ test('the request opens the recorder with the song at once (kept row on opening,
   await expect(page).toHaveURL(/#\/home$/);
   await page.locator('.sheet-back [data-close]').first().click();  // the sheet closed, the line is still there
   await expect(page.locator('.sheet-back')).toHaveCount(0);
+  // Another change of the record (the row store finishing loading, a cloud merge) and the start-up check keep the line:
+  // the kept row is the older request, already used here.
+  await page.evaluate(() => { window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'cloud-merge'}})); VZ.recordHandoff.check(); });
+  await page.evaluate(() => new Promise(r => setTimeout(r, 20)));
+  await expect(bar(page)).toBeVisible();
   await bar(page).locator('[data-rh-go]').click();
   await expect(page).toHaveURL(/#\/record\?song=s1$/);
   await expect(bar(page)).toHaveCount(0);

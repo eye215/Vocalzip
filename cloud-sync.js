@@ -53,6 +53,8 @@ const boundOwner=()=>window.VZIP_ONE_ACCOUNT_PER_BROWSER===false?'':window.VzipA
 const otherAccountMessage='이 기기에서 사용한 계정이 있어요. 기존 계정으로 로그인해 주세요.';
 let accountRejected=false;
 window.vzipCloudSessionId=()=>sessionVerified?activeSessionId:null;
+// 앱 기록 줄이기 (sync/row-sync.js): the signed-in client for vocal_rows, never while this app is below the floor.
+window.vzipRowsCloud=()=>{if(!client||!user||(window.VzipAccountScope&&!sessionVerified)||floorBlocked)return null;const owner=user.id;return {client,owner,check:()=>{if(user?.id!==owner||(window.VzipAccountScope&&!sessionVerified))throw Error('계정이 변경되어 동기화를 중단했어요.');}};};
 function say(message){status.textContent=message;const a=document.querySelector('#vzip-auth-message');if(a){a.textContent=message;a.hidden=message==='로그인하면 다른 기기에서도 기록을 불러올 수 있어요.'}}
 function localData(){try{return JSON.parse(localStorage.getItem(dataKey)||'null')}catch{return null}}
 function count(data){return (data?.lessons?.length||0)+(data?.practices?.length||0)+(data?.assignments?.length||0)}
@@ -279,6 +281,10 @@ async function sync({silent=false,reload=false}={}){
  const syncOwner=user.id,checkOwner=()=>{if(user?.id!==syncOwner||(window.VzipAccountScope&&!sessionVerified))throw Error('계정이 변경되어 동기화를 중단했어요.');};
  busy=true;let local=null,merged=null,changedLocal=false,bridge=null,confirmed=null;
  try{
+  // A kind kept in the row store (app/rows.js) is joined only once IndexedDB is read: wait for it.
+  if(window.VzipRows?.ready)await window.VzipRows.ready;
+  // Rows first: what vocal_rows confirms now does not need to ride in the payload below (it never waits on failure).
+  if(window.VzipRowSync?.run)await Promise.race([window.VzipRowSync.run(),wait(8000)]);
   bridge=snapshotBridge();if(bridge&&floorGate()!=='block')await bridge.recover();
   // The same records in another text (key order, the empty `deleted` a merge writes) are not a change. The revision
   // bridge compares the stored text itself, so with it the device copy stays character-for-character as before.
@@ -307,7 +313,9 @@ async function sync({silent=false,reload=false}={}){
    else prepare(localData());
    if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
    // Keep other accounts' unsynced archive data on this device; scope only the outbound payload.
-   checkOwner();const payload=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
+   checkOwner();const scoped=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
+   // A moved kind (app/rows.js) sends only the rows vocal_rows does not hold yet; the device copy keeps what it has.
+   const payload=window.VzipRows?.outbound?window.VzipRows.outbound(scoped):scoped;
    if(remote&&Merge.same(payload,remote)){confirmed=remote;break;}
    if(bridge){const saved=await bridge.write(row,payload);confirmed=saved.payload;merged=localData();break;}
    const stamp=nextVersion(row?.updated_at);
@@ -326,6 +334,7 @@ async function sync({silent=false,reload=false}={}){
   checkOwner();localStorage.setItem('vzip_cloud_linked_user',user.id);ready=true;syncFailed=false;
   if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
   announceChecked(syncOwner,false);
+  window.VzipRowSync?.run?.();
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}
@@ -869,6 +878,10 @@ window.vzipCloudLessonDelete=async({owner,lesson,mediaIds=[],lessonSignature,id}
  }
  throw Error('레슨의 서버 이력 정리가 진행 중이거나 다른 기기에서 수정 중이에요. 미완료 삭제에서 다시 확인해 주세요.');
 };
+/* T2-11 (app/history-purge.js): the server history clean-up of permanently deleted planner rows. Ready: true, false (the
+ * function is not on the server yet) or null (cannot tell now). One call = one bounded page; never throws. */
+window.vzipCloudHistoryPurgeReady=async()=>{if(!window.vzipCloudSignedIn?.()||!client?.rpc)return null;try{const {data,error}=await client.rpc('vzip_history_purge_capabilities');if(error)return window.VzipHistoryPurge?.classify(error)==='missing'?false:null;return data?.version===1;}catch{return null;}};
+window.vzipCloudHistoryPurge=async(kind,ids,after,limit)=>{const owner=user?.id;if(!owner||!window.vzipCloudSignedIn?.()||!client?.rpc)return {error:{code:'42501',message:'signed out'}};try{const {data,error}=await client.rpc('vzip_purge_history_entries',{p_kind:kind,p_ids:ids,p_after:after,p_limit:limit});return user?.id===owner?{data,error}:{error:{code:'42501',message:'account changed'}};}catch(error){return {error};}};
 async function unlinkCloudMedia(owner,id){
  for(let attempt=0;attempt<5;attempt++){
   if(user?.id!==owner)throw Error('로그인 계정이 변경됐어요.');
@@ -1133,11 +1146,12 @@ window.vzipAnalysisLive=(onMedia,onJobs)=>{
 window.vzipAutoSttUsage=async()=>{if(!client||!user)return null;const {data,error}=await client.rpc('vzip_auto_stt_month_usage');if(error)return null;const row=Array.isArray(data)?data[0]:data;if(!row)return null;return {spent:Number(row.spent_usd)||0,cap:Number(row.cap_usd)||0,clips:Number(row.clips)||0}};
 window.vzipSttUsage=async()=>{if(!client||!user)return null;const {data,error}=await client.rpc('vzip_song_stt_usage');if(error)return null;const row=Array.isArray(data)?data[0]:data;return {total:Number(row?.used_total)||0,today:Number(row?.used_today)||0}};
 window.vzipCloudAccessToken=async()=>{if(!client||!user||(window.VzipAccountScope&&!sessionVerified))return null;const owner=user.id;const {data}=await client.auth.getSession();if(user?.id!==owner||(window.VzipAccountScope&&!sessionVerified))return null;return data.session?.access_token||null};window.vzipCloudSignedIn=()=>!!user&&(!window.VzipAccountScope||sessionVerified);
-window.vzipCloudScoreVision=async(mode,image,signal)=>{
+// hints (handwriting only, optional): {words, lyrics}; a function that does not know them ignores them.
+window.vzipCloudScoreVision=async(mode,image,signal,hints)=>{
  const owner=user?.id,session=window.vzipCloudSessionId?.();
  if(!owner||!session||!window.vzipCloudSignedIn?.())throw Error('로그인을 확인해 주세요.');
  const access=await window.vzipCloudAccessToken();if(!access)throw Error('로그인을 다시 확인해 주세요.');
- const res=await fetch(url+'/functions/v1/vzip-score-vision',{method:mode?'POST':'GET',headers:{apikey:key,authorization:'Bearer '+access,...(mode?{'content-type':'application/json'}:{})},body:mode?JSON.stringify({mode,image}):undefined,signal,cache:'no-store'});
+ const res=await fetch(url+'/functions/v1/vzip-score-vision',{method:mode?'POST':'GET',headers:{apikey:key,authorization:'Bearer '+access,...(mode?{'content-type':'application/json'}:{})},body:mode?JSON.stringify(hints&&mode==='handwriting'?{mode,image,hints}:{mode,image}):undefined,signal,cache:'no-store'});
  let data={};try{data=await res.json();}catch{}
  if(user?.id!==owner||window.vzipCloudSessionId?.()!==session)throw Error('계정이 변경되어 인식을 중단했어요.');
  if(!res.ok)throw Error(data.error||'악보 인식 오류 ('+res.status+').');

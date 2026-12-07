@@ -74,8 +74,10 @@ const localStorage=window.VzipAccountScope?.storage||window.localStorage;
       content.append(make('span','',kind==='media'?`녹음 · ${record.song||song?.title||'곡 미지정'}${record.dateSource==='metadata'?' · 메타데이터 날짜':record.dateSource==='file-modified'?' · 파일 수정일':''}`:kind==='lesson'?(record.feedback||record.memo||song?.title||'레슨 메모 보기'):`연습 · ${duration}${record.rating?' · 만족도 '+record.rating+'/5':''}`));
       const arrow=make('i','ph ph-caret-right');arrow.setAttribute('aria-hidden','true');row.append(icon,content,arrow);
       row.onclick=()=>openRecord(kind,record.id);list.append(row);
-      if (kind==='practice' && record.completed?.length) {
-        const tasks = [...new Set(record.completed)].map(id=>(db.assignments||[]).find(task=>task.id===id)?.title||'이전 숙제');
+      // completedGone: removed 숙제 moved aside by 끊긴 연결 고치기 (app/link-repair-model.js), listed as before.
+      const done = kind==='practice' ? [...(Array.isArray(record.completed)?record.completed:[]),...(Array.isArray(record.completedGone)?record.completedGone:[])] : [];
+      if (kind==='practice' && done.length) {
+        const tasks = [...new Set(done)].map(id=>(db.assignments||[]).find(task=>task.id===id)?.title||'이전 숙제');
         const homework=make('button','vzip-calendar-record vzip-calendar-homework');homework.type='button';
         const taskIcon=make('i','ph ph-check-square');taskIcon.setAttribute('aria-hidden','true');
         const info=make('span','vzip-calendar-record-text');info.append(make('strong','',`숙제 수행 ${tasks.length}개`),make('span','',tasks.join(' · ')));
