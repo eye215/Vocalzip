@@ -61,7 +61,7 @@ const word = page => page.locator('[data-gm-section="word"]');
 
 test('요약 for 월 (the default): 11월 한마디, 달라진 것, 다음 연습 (three), 연습량 · 목 상태, 단계 — and nothing of the old rows', async ({page}) => {
   await boot(page);
-  await expect(page.locator('.growth-top-tabs a')).toHaveText(['요약', '지표', '곡']);
+  await expect(page.locator('.growth-top-tabs a')).toHaveText(['요약', '달력', '지표', '곡']); // 달력 added 2026-12-06 (기록 left the dock)
   await expect(page.locator('#top [data-gm-period-open]')).toHaveText('이번 달 · 11월');
   // 11월 한마디: the sentence, what it compares, how many analysed recordings it read, 측정값 기반 참고.
   await expect(word(page).locator('h2')).toHaveText('11월 한마디');
@@ -531,9 +531,9 @@ test('older addresses lead to where their content is now, and 뒤로 is what it 
   await period(page, 'week');
   await move(page, -1);
   await expect(page).toHaveURL(/#\/vocal-growth\?period=week&week=2026-11-02$/);
-  await page.locator('.growth-top-tabs a').nth(1).click();
-  await expect(page).toHaveURL(/#\/growth-metrics\?period=week&week=2026-11-02$/);
   await page.locator('.growth-top-tabs a').nth(2).click();
+  await expect(page).toHaveURL(/#\/growth-metrics\?period=week&week=2026-11-02$/);
+  await page.locator('.growth-top-tabs a').nth(3).click();
   await expect(page).toHaveURL(/#\/vocal-analysis$/);
   await page.locator('.growth-top-tabs a').nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
@@ -585,7 +585,7 @@ test('phone 390 × 844: one column, 44px targets, nothing wider than the screen 
   for (const sel of ['[data-gm-period-open]', '[data-growth-report-link]', '[data-gm-suggest]', '[data-gm-ai]', '[data-gm-period-report]', '[data-gm-tile2]', '[data-gm-np-add]', '.gm-link', '[data-gme-lv]', '[data-gme-area]', '.growth-top-tabs a']) {
     for (const el of await page.locator(sel).all()) { const b = await el.boundingBox(); if (b && b.height) expect(b.height, sel).toBeGreaterThanOrEqual(44); }
   }
-  await page.locator('.growth-top-tabs a').nth(1).click();
+  await page.locator('.growth-top-tabs a').nth(2).click();
   await expect(page.locator('[data-gm-section="where"]')).toBeVisible();
   col = await column();
   expect(new Set(col).size).toBe(1);

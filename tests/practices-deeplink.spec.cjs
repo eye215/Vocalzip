@@ -15,7 +15,7 @@ test('#/practices 로 바로 열거나 새로고침해도 연습 기록 화면�
  await boot(page,'#/practices');
  await expect(page.locator('#top h1')).toHaveText('연습 기록');
  await expect(page.locator('#view [data-practice="p1"]')).toBeVisible();
- await expect(page.locator('.v-nav a[data-nav=calendar]')).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.v-nav a[data-nav=growth]')).toHaveAttribute('aria-current','page'); // 연습 기록 belongs to 성장 since 2026-12-06 (기록 left the dock)
  await page.reload();await expect(page.locator('#top h1')).toHaveText('연습 기록');await expect(page.locator('#view [data-practice="p1"]')).toBeVisible();
 });
 test('오늘의 목표 시트는 스스로 한 번만 물어봐요 (앱 공통 질문과 겹치지 않음)',async({page})=>{

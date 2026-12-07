@@ -135,7 +135,15 @@ function attach(c) {
   const offChange = audio()?.onChange?.(onMode) || null;
   // 레슨 지적 체크 (app/score-points.js): 부르면서 체크 follows the MR through this sync; a measure box can take a point.
   let points = null;
-  try { points = window.VzipScorePoints?.viewer({songId, scoreId:score.id, audio, outside:() => v.outside?.(), timing:() => ({seq, model})}) || null; } catch { points = null; }
+  // reveal(from, to): 악보에서 보기 of a 지적 (printed measure numbers; app/lesson-day.js) — scrolls to them and lights them.
+  const revealPrinted = (from, to = from) => {
+    refresh();
+    const hit = seq.filter(m => { const n = parseInt(String(m.number ?? ''), 10); return Number.isFinite(n) && n >= from && n <= to; });
+    if (!hit.length) return false;
+    const page = hit[0].page; c.reveal({page, measures:hit.filter(m => m.page === page).map(m => m.index)});
+    return true;
+  };
+  try { points = window.VzipScorePoints?.viewer({songId, scoreId:score.id, audio, outside:() => v.outside?.(), timing:() => ({seq, model}), timingNow:() => { refresh(); return {seq, model}; }, reveal:revealPrinted, el:v.el}) || null; } catch { points = null; }
 
   // ---------- 여기서 재생 · 이 마디 반복 ----------
   async function startLoop(from, to, occurrence = 0) {

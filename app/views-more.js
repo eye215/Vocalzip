@@ -435,6 +435,8 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
       // 기준음 소리 (app/piano-ui.js): 피아노 / 맑은 소리, written only when a choice is tapped.
       (VZ.toneSoundRow ? VZ.toneSoundRow().replace('사이렌 · 화음</span>', '사이렌 · 화음 · 리듬</span>') : '') + // 곡 리듬's 피아노 멜로디 (app/song-fit.js) follows it too
       // 처음 안내 다시 보기 (app/onboarding.js): its own row; nothing is written until a step is tapped there.
+      // 레슨 받아요 · 레슨비 기록 (app/lesson-tab.js): switches that write only when tapped; 레슨 질문 다시 보기.
+      (VZ.lessonSettingsRows ? VZ.lessonSettingsRows() : '') +
       (window.VZIP_ONBOARDING_ENABLED !== false && VZ.onboarding ? '<a class="item" href="#/onboarding?again=1" data-onboarding-again><i class="ph ph-flag"></i><span class="item-main"><span class="item-title">처음 안내 다시 보기</span><span class="item-sub">준비하는 무대 · 첫 녹음 · 주간 목표</span></span><i class="ph ph-caret-right chev"></i></a>' : '') +
       '</div></section>' + (VZ.toneSoundPlaces ? VZ.toneSoundPlaces() : '') +
     '<section class="vz-settings-section" data-settings-group="analysis"><h2>분석</h2><div class="list icons vz-settings-list" data-auto-analysis></div></section>' +
@@ -444,6 +446,7 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
     (VZ.pianoCredit ? VZ.pianoCredit() : '') +
     '</div>';
 }, mount(main) {
+  VZ.lessonSettingsMount?.(main);
   // Daily time target: chosen at signup (account metadata), changeable here; stored on this account's records.
   main.querySelector('[data-daily-target]').onclick=()=>VZ.sheet({title:'하루 연습 목표 시간',body:'<form id="daily-target-form"><label class="field"><span>하루에 몇 분 연습할까요?</span><input name="minutes" type="number" min="1" max="1440" required inputmode="numeric" value="'+VZ.esc(VZ.db.settings?.dailyTargetMinutes ?? window.vzipCloudUserDailyTarget?.() ?? 30)+'"></label><p class="small muted">주간 연습에서 매일의 시간 목표로 사용해요.</p><p role="alert" data-target-error></p></form>',foot:'<button type="submit" form="daily-target-form" class="btn block">저장</button>',onMount:(el,close)=>{
     el.querySelector('form').onsubmit=e=>{e.preventDefault();const input=e.target.elements.namedItem('minutes'),value=Number(input.value);if(!Number.isInteger(value)||value<1||value>1440){el.querySelector('[data-target-error]').textContent='1분부터 1,440분 사이로 입력해 주세요.';return;}const ok=VZ.change(db=>{db.settings||={};db.settings.dailyTargetMinutes=value;},{silent:true});if(ok){close();

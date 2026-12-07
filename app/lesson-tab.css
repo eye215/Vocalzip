@@ -1,0 +1,63 @@
+/* 레슨 탭 #/lesson-home and its 설정 rows (app/lesson-tab.js). Palette (owner 2026-12-06): accent purple and greys;
+   success green only for done marks and 안정화; warning only when the 레슨권 are used up (and the 1-left words);
+   red only for the 재발 word. No lesson teal. */
+.lt{display:grid;gap:14px}
+.lt-card{display:grid;gap:14px;padding:16px}
+.lt-next{display:flex;align-items:center;gap:12px;min-width:0;color:inherit;text-decoration:none}
+.lt-ico{display:grid;flex:none;place-items:center;width:44px;height:44px;border-radius:var(--vz-list-icon-radius,12px);background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font-size:24px}
+.lt-next-words{display:grid;flex:1;min-width:0}
+.lt-next-words small{font-size:13px;line-height:18px;color:var(--vz-color-ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt-next-words strong{font-size:20px;line-height:28px;font-weight:700;color:var(--vz-color-ink)}
+.lt-next .chev{flex:none;color:var(--vz-color-ink-tertiary,#98A2B3);font-size:18px}
+.lt-pass{display:grid;gap:8px}
+.lt-pass-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:14px;color:var(--vz-color-ink-secondary)}
+.lt-pass-line b{font-size:16px;font-weight:700;color:var(--vz-color-accent)}
+.lt-pass[data-level="low"] .lt-pass-line b{color:var(--vz-color-warning)}
+.lt-bar{height:8px;border-radius:99px;background:#F2F0F6;overflow:hidden}
+.lt-bar>span{display:block;height:100%;border-radius:inherit;background:var(--vz-color-accent)}
+.lt-chips{display:flex;flex-wrap:wrap;gap:8px}
+.lt-chip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 12px;border-radius:999px;background:#F2F0F6;color:var(--vz-color-ink-secondary);font-size:14px;font-weight:600}
+.lt-chip.on{background:var(--vz-color-accent-soft);color:var(--vz-color-accent)}
+.lt-card[data-level="empty"]{background:var(--vz-color-warning-soft)}
+.lt-card[data-level="empty"] .lt-ico{background:var(--vz-color-surface,#fff);color:var(--vz-color-warning)}
+.lt-card[data-level="empty"] .lt-next-words small{color:var(--vz-color-warning)}
+.lt-empty-text{margin:0;font-size:15px;line-height:22px;color:var(--vz-color-ink-secondary)}
+.lt-sum{display:grid;gap:4px;padding:18px;border-radius:var(--vz-radius-card,20px);background:var(--vz-gradient-primary);color:#fff;box-shadow:var(--vz-shadow-card,none)}
+.lt-sum small{font-size:13px;line-height:18px;opacity:.85}
+.lt-sum strong{font-size:20px;line-height:28px;font-weight:700}
+.lt-sum>span{font-size:13px;line-height:18px;opacity:.85}
+.lt-sum-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px;margin-top:12px}
+.lt-sum-btn{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:14px;background:rgba(255,255,255,.18);color:#fff;font-weight:650;text-decoration:none}
+.lt-sum-btn.on{background:#fff;color:var(--vz-color-accent)}
+.lt-sum-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.lt-dir{display:grid;gap:10px}
+.lt-dir .sec{margin:0 4px}
+.lt-dir-row{gap:12px}
+.lt-row-ico{display:grid;flex:none;place-items:center;width:40px;height:40px;border-radius:var(--vz-list-icon-radius,12px);background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font-size:22px}
+.lt-dir-row[data-status="stable"] .lt-row-ico{background:var(--vz-color-success-soft);color:var(--vz-color-success)}
+.lt-st{flex:none;padding:3px 9px;border-radius:999px;background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font-size:12px;line-height:18px;font-weight:700;white-space:nowrap}
+.lt-st[data-status="open"]{background:#F2F0F6;color:var(--vz-color-ink-secondary)}
+.lt-st[data-status="stable"]{background:var(--vz-color-success-soft);color:var(--vz-color-success)}
+.lt-st[data-status="relapsed"]{background:none;padding:3px 0;color:var(--vz-color-danger)}
+.lt-dir-none{margin:4px}
+.lt-switch[aria-checked="true"]{background:var(--vz-color-accent)}
+.lt-switch:disabled{opacity:.45;cursor:not-allowed}
+.lt-help{white-space:normal!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lt-bar,:root:not([data-theme="light"]) .lt-chip,:root:not([data-theme="light"]) .lt-st[data-status="open"]{background:var(--vz-color-surface-secondary)}}
+:root[data-theme="dark"] .lt-bar,:root[data-theme="dark"] .lt-chip,:root[data-theme="dark"] .lt-st[data-status="open"]{background:var(--vz-color-surface-secondary)}
+/* 디렉션 = 숙제 · 지적 · 문제 (2026-12-06): the 이번 주 chip and the assignment-only rows (a check and the words as buttons). */
+.lt-wk{flex:none;padding:3px 9px;border-radius:999px;background:var(--vz-color-accent);color:#fff;font-size:12px;line-height:18px;font-weight:700;white-space:nowrap}
+.lt-task-check{border:0;padding:0;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent;min-width:44px;min-height:44px;width:44px;height:44px}
+.lt-task-check:focus-visible,.lt-task-main:focus-visible{outline:2px solid var(--vz-color-accent);outline-offset:2px}
+.lt-task-main{display:block;flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lt-task-main .item-title,.lt-task-main .item-sub{display:block}
+.lt-dir-row[data-status="doing"] .lt-st{background:var(--vz-color-accent-soft);color:var(--vz-color-accent)}
+.lt-head-add{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font:inherit;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+.lt-head-add:focus-visible{outline:2px solid var(--vz-color-accent);outline-offset:2px}
+.lt-task-body{display:grid;flex:1;gap:6px;min-width:0}
+.lt-task-sub{display:flex!important;align-items:center;gap:6px;min-width:0}
+.lt-task-sub .ellipsis{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt-late{flex:none;color:var(--vz-color-ink-secondary);font-weight:700;white-space:nowrap}
+.lt-task-acts{display:flex;flex-wrap:wrap;gap:6px}
+html body .lt-seg button{flex:1 1 auto;padding-inline:6px;white-space:nowrap}
+@media(max-width:360px){html body .lt-seg button{padding-inline:3px;font-size:13px}}

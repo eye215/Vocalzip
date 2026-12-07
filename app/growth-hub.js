@@ -22,9 +22,10 @@
 const V = window.VZ, M = V?.media;
 if (!V || !M) return;
 const e = V.esc, G = window.VzipGrowthMetrics;
-// 성장 구조 정리 (2026-11-29): 요약 · 지표 · 곡.
-const TABS = [['summary', '요약', '#/vocal-growth'], ['metrics', '지표', '#/growth-metrics'], ['songs', '곡', '#/vocal-analysis']];
-/** The three 성장 tabs; `active` is summary | metrics | songs. Links, so each tab has its own address. Only the chosen
+// 성장 구조 정리 (2026-11-29): 요약 · 지표 · 곡. 레슨 탭 (2026-12-06, D1 changed): 기록 left the dock, its calendar is
+// 성장 › 달력 (#/calendar, app/views-lessons.js, the same screen with its own buttons).
+const TABS = [['summary', '요약', '#/vocal-growth'], ['calendar', '달력', '#/calendar'], ['metrics', '지표', '#/growth-metrics'], ['songs', '곡', '#/vocal-analysis']];
+/** The four 성장 tabs; `active` is summary | calendar | metrics | songs. Links, so each tab has its own address. Only the chosen
  * one is a pill (no track behind them). */
 V.growthTabs = (active, side = '') => '<div class="growth-tabbar"><nav class="growth-top-tabs" aria-label="성장 메뉴">' + TABS.map(([key, label, href]) =>
   '<a href="' + href + '" data-growth-tab="' + key + '" data-growth-replace' + (key === active ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') + '</nav>' + side + '</div>';
@@ -42,7 +43,7 @@ V.growthPeriod = {
   get() { try { const p = localStorage.getItem(PERIOD_KEY); return PERIODS.includes(p) ? p : 'month'; } catch { return 'month'; } },
   set(p) { if (!PERIODS.includes(p)) return; try { localStorage.setItem(PERIOD_KEY, p); } catch {} }
 };
-const ROOTS = ['vocal-growth', 'growth-metrics', 'vocal-analysis'];
+const ROOTS = ['vocal-growth', 'calendar', 'growth-metrics', 'vocal-analysis'];
 const route = () => document.body.dataset.vzRoute;
 document.addEventListener('click', ev => {
   if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;

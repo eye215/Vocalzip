@@ -338,7 +338,7 @@ test('Vocal lab keeps the viewport on date, metric, and satisfaction selection',
 
 test('Bottom navigation reaches the four main screens and the record button without horizontal overflow', async ({page}) => {
  await boot(page);
- for(const [label,route,heading]of [['내 곡','songs','내 곡'],['녹음 시작','record','녹음'],['기록','calendar','기록']]){
+ for(const [label,route,heading]of [['내 곡','songs','내 곡'],['녹음 시작','record','녹음'],['레슨','lesson-home','레슨']]){ // 레슨 replaced 기록 (2026-12-06)
   await page.goto('/#/home');await expect(page.locator('.vz-student-home')).toBeVisible();
   await page.getByRole('button',{name:label,exact:true}).click();await expect(page).toHaveURL(new RegExp('#/'+route+'$'));
   await expect(page.locator('#top h1')).toHaveText(heading);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -487,8 +487,9 @@ test('Homework has a period; each practice in it asks whether it was done, how m
   // The date was edited: closing asks first (sheet dirty guard).
   await page.locator('.sheet-page [data-close]').first().click();
   await page.getByRole('dialog', {name:'작성 중인 내용이 있어요'}).getByRole('button', {name:'닫기', exact:true}).click();
-  // The homework shows the period, the total and each time with its memo.
+  // The homework shows the period, the total and each time with its memo (#/homework is the 디렉션 list since 2026-12-06: 하는 중).
   await page.goto('/#/homework');
+  await page.locator('[data-lt-seg="doing"]').click();
   await expect(page.locator('[data-task="' + task.id + '"]')).toContainText('3회 했어요');
   await page.locator('[data-task="' + task.id + '"]').click();
   await expect(sheet(page)).toContainText('연습 1번 · 3회');
@@ -500,6 +501,7 @@ test('Homework row 기록 opens the practice sheet on its song with 했어요, a
     assignments:[{id:'a1', title:'2절 고음 5회', songId:'s1', startDate:day(-1), dueDate:day(3), status:'active'}],
     practices:[{id:'p0', date:day(0), minutes:20, manualMinutes:20, practiceTimeSource:'manual', practiceMode:'song', songId:'s1', technique:[], mediaIds:[], completed:[], memo:''}], comparisonReports:[]}});
   await page.goto('/#/homework');
+  await page.locator('[data-lt-seg="doing"]').click(); // the 디렉션 list (2026-12-06); the row keeps 기록 · 따라 하기 here
   await page.getByRole('button', {name:'2절 고음 5회 연습 기록'}).click();
   const s = sheet(page);
   await expect(s.locator('[name=song]')).toHaveValue('s1');
@@ -1130,6 +1132,7 @@ test('Homework: add with song, complete from home, practice log records it separ
   await sheet(page).locator('[name=title]').fill('On My Own 브릿지 10번');
   await sheet(page).locator('[name=song]').selectOption('s2');
   await sheet(page).getByRole('button', {name:'저장'}).click();
+  await page.locator('[data-lt-seg="all"]').click(); // #/homework is the 디렉션 list since 2026-12-06
   await expect(page.getByText('On My Own 브릿지 10번')).toBeVisible();
   // Practice log marks homework practiced but not completed.
   await page.goto('/#/home');
@@ -1151,7 +1154,7 @@ test('Homework: add with song, complete from home, practice log records it separ
   expect(d.assignments.find(a => a.id === task.id).status).toBe('done');
   expect(d.assignments.find(a => a.id === task.id).doneAt).toBeGreaterThan(0);
   await page.goto('/#/homework');
-  await page.getByRole('button', {name:/완료 1/}).click();
+  await page.getByRole('button', {name:/몸에 붙음 1/}).click(); // 완료 is 몸에 붙음 in the 디렉션 list (2026-12-06)
   await expect(page.getByText('On My Own 브릿지 10번')).toBeVisible();
 });
 
@@ -3401,7 +3404,7 @@ test('v4 IA: 보관함 survives as 내 곡 › 전체 녹음 with the old route 
  await expect(page.locator('#top h1')).toHaveText('내 곡');
  await expect(page.getByRole('navigation',{name:'내 곡 보기'}).getByRole('link',{name:'전체 녹음'})).toHaveAttribute('aria-current','page');
  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('data-nav','songs');
- for(const [route,tab] of [['calendar','calendar'],['homework','calendar'],['performances','calendar'],['vocal-growth','growth']]){
+ for(const [route,tab] of [['calendar','growth'],['homework','lesson'],['performances','songs'],['vocal-growth','growth']]){ // 기록's routes have new owners (2026-12-06)
   await page.goto('/#/'+route);await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('data-nav',tab);
  }
  expect(await page.evaluate(()=>localStorage.getItem('vocal-zip_mvp_v1'))).toBe(before);

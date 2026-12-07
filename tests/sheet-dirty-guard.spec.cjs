@@ -46,7 +46,8 @@ test('lesson feedback: X asks once, 계속 작성 keeps the text, 닫기 discard
 });
 
 test('browser back with an edited homework sheet stays, asks once, then leaves on 닫기',async({page})=>{
- await boot(page,'#/homework');await page.locator('[data-task="a1"]').first().click();
+ // #/homework is the 디렉션 list on 이번 주 since 2026-12-06: a1 is under 하는 중.
+ await boot(page,'#/homework');await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
  const sheet=page.getByRole('dialog',{name:'숙제',exact:true});await sheet.locator('textarea[name=title]').fill('고친 숙제 내용');
  await page.goBack();
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');
@@ -59,7 +60,7 @@ test('browser back with an edited homework sheet stays, asks once, then leaves o
  // The refused back did not rewrite history: forward returns to the homework list.
  await page.goForward();await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('#/homework');
  // Untouched sheet: back just leaves.
- await page.locator('[data-task="a1"]').first().click();await expect(sheet).toBeVisible();
+ await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();await expect(sheet).toBeVisible();
  await page.goBack();await expect(sheet).toHaveCount(0);await expect(ask(page)).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('#/calendar');
 });
@@ -67,7 +68,7 @@ test('browser back with an edited homework sheet stays, asks once, then leaves o
 test('browsers without the Navigation API: back still stays and asks',async({page})=>{
  await page.addInitScript(()=>{try{Object.defineProperty(window,'navigation',{value:undefined,configurable:true})}catch{}});
  await boot(page,'#/homework');expect(await page.evaluate(()=>window.navigation)).toBeUndefined();
- await page.locator('[data-task="a1"]').first().click();
+ await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
  const sheet=page.getByRole('dialog',{name:'숙제',exact:true});await sheet.locator('textarea[name=title]').fill('고친 숙제 내용');
  await page.evaluate(()=>{location.hash='#/lessons'});
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');

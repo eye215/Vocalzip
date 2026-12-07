@@ -32,7 +32,7 @@ test('1. settings pages keep the bottom tab the user came from', async ({page}) 
   await boot(page, '#/calendar');
   for (const hash of ['#/settings', '#/processing-log', '#/data-export', '#/shares']) {
     await go(page, hash); await expect(page).toHaveURL(new RegExp(hash + '$'));
-    expect(await currentTab(page), hash).toBe('calendar');
+    expect(await currentTab(page), hash).toBe('growth'); // #/calendar is 성장 › 달력 since 2026-12-06
   }
   await go(page, '#/songs'); await expect.poll(() => currentTab(page)).toBe('songs');
   await go(page, '#/settings'); await expect(page.locator('.vz-settings')).toBeVisible();
@@ -57,9 +57,12 @@ test('2. another month selects its 1st (today for this month); a stale day gives
   await expect(head).toContainText(label(tomorrow));
 });
 
-test('3. the overdue badge stays whole; the text before it ellipsizes', async ({page}) => {
+test('3. the overdue words stay whole; the text before them ellipsizes', async ({page}) => {
   await boot(page, '#/homework');
-  const badge = page.locator('.item .badge.warn'), row = page.locator('.item').filter({has:page.locator('.badge.warn')});
+  // #/homework is the 디렉션 list on 이번 주 since 2026-12-06 (숙제 · 지적 · 문제 merged on screen): this row is 하는 중.
+  // 기간 지남 is grey words now (the 레슨 screens keep warning colours for 레슨권 used up only, owner 2026-12-06).
+  await page.locator('[data-lt-seg="doing"]').click();
+  const badge = page.locator('.item .lt-late'), row = page.locator('.item').filter({has:page.locator('.lt-late')});
   await expect(badge).toHaveText('기간 지남');
   const b = await badge.boundingBox(), r = await row.locator('.item-sub').boundingBox();
   expect(b.x + b.width).toBeLessThanOrEqual(r.x + r.width + 0.5);

@@ -176,6 +176,14 @@ VZ.billingStatusOf = (doc, l) => {
   if (VZ.lessonStatus(l) !== 'done' || !l.date || l.date > VZ.today()) return null;
   return rows.some(x => x.date === l.date) ? {kind:'sameDay'} : {kind:'pending'};
 };
+/** 처음 설정 step 4 (app/onboarding.js, after the final tap): asks 레슨비 정산 to make the pass, its payment and the
+ * "already used" adjustment at once (billing/app.js do=setup → billing/core.js 'setup.create'; never twice).
+ * Resolves to {ok, created?, already?, message}. */
+VZ.billingSetup = async plan => {
+  const r = await runBilling('&do=setup&plan=' + encodeURIComponent(JSON.stringify(plan)));
+  changed();
+  return r.action || {ok:false, message:r.error === 'not-authenticated' ? '로그인한 뒤에 레슨비를 적을 수 있어요.' : r.error === 'timeout' ? '레슨비 정산이 응답하지 않아요. 잠시 후 다시 시도해 주세요.' : '레슨비 정산을 열지 못했어요.'};
+};
 VZ.billingLedger = () => ledger().catch(() => null);
 // Deletion must distinguish a failed ledger read from an account that never had a ledger.
 VZ.billingDeletionLedger = () => ledger();

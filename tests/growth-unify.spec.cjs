@@ -78,12 +78,12 @@ test('three tabs with their own addresses; switching never piles up history and 
   await boot(page);
   await dock(page).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
-  await expect(tabs(page)).toHaveText(['요약', '지표', '곡']);
+  await expect(tabs(page)).toHaveText(['요약', '달력', '지표', '곡']); // 달력 added 2026-12-06 (기록 left the dock)
   await expect(current(page)).toHaveText('요약');
   await expect(page.locator('[data-gm-section="word"]')).toBeVisible();
   const entered = await depth(page);
-  for (const [i, url, label, mark] of [[2, /#\/vocal-analysis$/, '곡', '[data-hub-song]'], [1, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'],
-    [0, /#\/vocal-growth$/, '요약', '[data-gm-section="word"]'], [1, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'], [2, /#\/vocal-analysis$/, '곡', '[data-hub-song]']]) {
+  for (const [i, url, label, mark] of [[3, /#\/vocal-analysis$/, '곡', '[data-hub-song]'], [2, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'],
+    [0, /#\/vocal-growth$/, '요약', '[data-gm-section="word"]'], [2, /#\/growth-metrics$/, '지표', '[data-gm-section="metrics"]'], [3, /#\/vocal-analysis$/, '곡', '[data-hub-song]']]) {
     await tabs(page).nth(i).click();
     await expect(page).toHaveURL(url);
     await expect(current(page)).toHaveText(label);
@@ -182,7 +182,7 @@ test('a reload stays on the same tab and period; the /analysis and /training spe
 test('뒤로 from the screens a tab opens returns to that tab, with 성장 lit on the way', async ({page}) => {
   await boot(page, {extra:{...REPORT, practices:ROOM}});
   await dock(page).click();
-  await tabs(page).nth(2).click();
+  await tabs(page).nth(3).click();
   const back = async url => { await page.locator('[data-back]').click(); await expect(page).toHaveURL(url); };
   // 곡 → 곡 분석 (the ONE song screen, light like the others) → 뒤로
   await page.locator('[data-hub-song="s1"]').click();
@@ -372,7 +372,7 @@ test('곡: songs with their one word from the shared verdict (one list read, one
   });
   await page.evaluate(() => { location.hash = '#/vocal-growth'; });
   await expect(page.locator('[data-gm-section="word"]')).toBeVisible();
-  await tabs(page).nth(2).click();
+  await tabs(page).nth(3).click();
   const rows = page.locator('[data-hub-song]');
   await expect(rows).toHaveCount(4);                                 // s3 has no recording
   // 성장 개편 phase 3: the word is the song's verdict as 이번 달 says it (처음·최근, same method and version) —
@@ -397,8 +397,8 @@ test('곡: songs with their one word from the shared verdict (one list read, one
   await expect(page.locator('.growth-hub-more:not([data-hub-waiting]) summary')).toHaveText('녹음이 없는 곡 1');
   // Back and forth between the tabs: still the one read and the one pass (이번 달's 다음 연습 reads the same model).
   await tabs(page).nth(0).click(); await openReport(page); await expect(page.locator('[data-gm-report="month"] [data-month-section="results"]')).toBeVisible();
-  await page.locator('[data-back]').click(); await tabs(page).nth(1).click(); await expect(page.locator('[data-gm-section="where"]')).toBeVisible();
-  await tabs(page).nth(2).click(); await expect(rows).toHaveCount(4);
+  await page.locator('[data-back]').click(); await tabs(page).nth(2).click(); await expect(page.locator('[data-gm-section="where"]')).toBeVisible();
+  await tabs(page).nth(3).click(); await expect(rows).toHaveCount(4);
   expect(await page.evaluate(() => [window.__reads, window.__passes])).toEqual([1, 1]);
   // A new analysis arrives while the tab is open: the row follows.
   await page.evaluate(async a => { const m = (await VZ.media.list()).find(x => x.id === 'd2'); await VZ.media.update(m, {analysis:a}); }, v2({into:20}));

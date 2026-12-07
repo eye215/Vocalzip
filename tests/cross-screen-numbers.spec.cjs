@@ -139,6 +139,8 @@ test('T1-22: a deleted homework, lesson or song reads 삭제된 숙제 · 삭제
   await page.keyboard.press('Escape');
   // 숙제: a homework of the deleted lesson
   await page.evaluate(() => { location.hash = '#/homework'; });
+  // #/homework is the 디렉션 list on 이번 주 since 2026-12-06 (숙제 · 지적 · 문제 merged on screen): this row is 하는 중.
+  await page.locator('[data-lt-seg="all"]').click();
   await expect(page.locator('[data-task="asg-oom-v1"]')).toContainText('삭제된 레슨');
   // nothing was rewritten: the references are still there
   const db = await page.evaluate(() => VZ.db);
