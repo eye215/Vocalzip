@@ -38,11 +38,16 @@ function attach(c) {
   /** The score's marks with a function (K.collect) and the pages they are on. */
   let fn = {starts:[], repeats:[], cuts:[]}, rolePages = new Set();
   let alive = true, seq = [], seqFor = null, ordOf = new Map(), state = {state:'none'}, model = null, stamp = '', lengthFor = '', now = null, sheet = null;
-  let syncButton = null, followButton = null, hold = null, offTick = null;
+  let syncButton = null, followButton = null, rangeButton = null, hold = null, offTick = null;
   let prefs = {follow:true};
   try { const p = JSON.parse(storage.getItem(key) || 'null'); if (p && typeof p === 'object') prefs = {follow:p.follow !== false}; } catch {}
   const remember = () => { try { storage.setItem(key, JSON.stringify(prefs)); } catch {} };
   const audio = () => v.audio?.() || null;
+  // 배속 and 구간 반복 are remembered per score on this device only (like the other vzip_score_* choices): {score id: value}.
+  const speedKey = 'vzip_score_speed_v1:' + owner, rangeKey = 'vzip_score_range_v1:' + owner;
+  const prefOf = k => { try { const o = JSON.parse(storage.getItem(k) || 'null'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+  const keepPref = (k, value) => { try { const o = prefOf(k); delete o[score.id]; if (value != null) o[score.id] = value; const ids = Object.keys(o); for (const id of ids.slice(0, Math.max(0, ids.length - 60))) delete o[id]; storage.setItem(k, JSON.stringify(o)); } catch {} };
+  try { audio()?.speedStore?.({get:() => Number(prefOf(speedKey)[score.id]) || null, set:rate => keepPref(speedKey, Math.abs(rate - 1) < 1e-9 ? null : rate)}); } catch {}
   const song = () => VZ.song(songId) || null;
   const saved = () => (song()?.scores || []).find(s => s.id === score.id)?.mrSync || null;
   const tracks = () => song()?.mrTracks || [];
@@ -80,13 +85,16 @@ function attach(c) {
 
   // ---------- ⋯ menu ----------
   function menu(actions) {
-    if (!actions) { syncButton?.remove(); followButton?.remove(); syncButton = followButton = null; points?.menu(null); return; }
+    if (!actions) { syncButton?.remove(); followButton?.remove(); rangeButton?.remove(); syncButton = followButton = rangeButton = null; endPick(); points?.menu(null); return; }
     refresh();
     const make = (name, icon, run) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn'; b.setAttribute('data-ink-' + name, ''); b.innerHTML = '<i class="ph ph-' + icon + '" aria-hidden="true"></i><span class="score-ink-menu-label"></span>'; b.onclick = run; return b; };
     if (!syncButton) actions.append(syncButton = make('measure-sync', 'hand-tap', () => openSheet()));
     // 재생 위치 따라가기 is offered only while there is a sync to follow.
     if (state.state === 'ok' && !followButton) syncButton.after(followButton = make('measure-follow', 'crosshair-simple', () => setFollow(!prefs.follow)));
     else if (state.state !== 'ok' && followButton) { followButton.remove(); followButton = null; }
+    // 구간 반복: from measure A to measure B, again and again (only with a usable sync).
+    if (state.state === 'ok' && !rangeButton) followButton.after(rangeButton = make('measure-range', 'repeat', () => rangeOpen()));
+    else if (state.state !== 'ok' && rangeButton) { rangeButton.remove(); rangeButton = null; endPick(); }
     const label = (b, text, note = '') => {
       b.setAttribute('aria-label', text + (note ? ' · ' + note : '')); b.title = text;
       const l = b.querySelector('.score-ink-menu-label'); l.textContent = text;
@@ -95,6 +103,7 @@ function attach(c) {
     label(syncButton, '마디와 MR 맞추기', state.state === 'stale' ? AGAIN : '');
     syncButton.dataset.state = state.state;
     if (followButton) { label(followButton, '재생 위치 따라가기'); followButton.setAttribute('aria-pressed', String(prefs.follow)); }
+    if (rangeButton) label(rangeButton, '구간 반복');
     points?.menu(actions);
   }
   function setFollow(next) { prefs.follow = !!next; remember(); now = null; refresh(); c.menu(); c.repaint(); }
@@ -319,7 +328,8 @@ function attach(c) {
     const body = '<p class="score-sync-menu-title">' + esc(name) + '</p>' + (ok
       ? (known ? '' : '<p class="small muted score-sync-menu-text">이 마디는 MR에서 위치를 알 수 없어요.</p>') +
         '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-here' + (known ? '' : ' disabled') + '><i class="ph ph-play" aria-hidden="true"></i> 여기서 재생</button>' +
-        '<button type="button" class="vz-choice" data-sync-loop' + (known ? '' : ' disabled') + '><i class="ph ph-repeat" aria-hidden="true"></i> 이 마디 반복</button></div>'
+        '<button type="button" class="vz-choice" data-sync-loop' + (known ? '' : ' disabled') + '><i class="ph ph-repeat" aria-hidden="true"></i> 이 마디 반복</button>' +
+        '<button type="button" class="vz-choice" data-sync-range' + (known ? '' : ' disabled') + '><i class="ph ph-arrows-horizontal" aria-hidden="true"></i> 여기부터 구간 반복…</button></div>'
       : '<p class="small muted score-sync-menu-text" data-sync-need>' + (stale ? AGAIN + '. ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + '</p>' +
         '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-open><i class="ph ph-hand-tap" aria-hidden="true"></i> ' + (stale ? '다시 맞추기' : 'MR과 맞추기') + '</button></div>') +
       (points ? '<div class="vz-choice-list">' + (points.at?.(seq[ord]) || []).map(p => '<button type="button" class="vz-choice" data-sync-point-edit="' + esc(p.id) + '"><i class="ph ph-pencil-simple" aria-hidden="true"></i> <span class="score-sync-point-text">' + esc(p.text) + '</span> <small class="muted">' + esc(p.label) + ' · 고치기</small></button>').join('') +
@@ -328,7 +338,7 @@ function attach(c) {
     VZ.menu({title:name, label:name + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
       host.classList.add('score-sync-menu');
       const on = (what, fn) => { const b = host.querySelector('[data-sync-' + what + ']'); if (b) b.onclick = () => { close(); fn(); }; };
-      on('here', () => playHere(ord)); on('loop', () => startLoop(ord, ord)); on('open', () => openSheet()); on('point', () => points?.add(seq[ord])); on('fix', () => fix.run());
+      on('here', () => playHere(ord)); on('loop', () => startLoop(ord, ord)); on('range', () => rangeOpen(ord)); on('open', () => openSheet()); on('point', () => points?.add(seq[ord])); on('fix', () => fix.run());
       host.querySelectorAll('[data-sync-point-edit]').forEach(b => { b.onclick = () => { close(); points?.edit?.(b.dataset.syncPointEdit); }; });
     }});
   }
@@ -341,7 +351,7 @@ function attach(c) {
   const scrolled = () => { if (hold) { clearTimeout(hold.timer); hold.timer = 0; } };
   const down = e => {
     if (hold) { drop(); return; } // a second finger: a pinch or a two-finger swipe
-    if (!alive || sheet || e.button > 0 || !v.canHold?.(e)) return;
+    if (!alive || sheet || pick || e.button > 0 || !v.canHold?.(e)) return;
     const hit = c.boxes() ? c.boxAt(e.clientX, e.clientY) : null;
     if (!hit && !rolePages.has(v.page())) return;
     const mine = hold = {id:e.pointerId, x:e.clientX, y:e.clientY, at:Date.now(), timer:hit && e.pointerType !== 'touch' ? setTimeout(() => { if (hold !== mine) return; hold = null; if (alive && c.boxes() && v.canHold?.(e)) measureMenu(hit, mine.x, mine.y); }, HOLD_MS) : 0};
@@ -350,12 +360,72 @@ function attach(c) {
   const up = e => {
     if (!hold || e.pointerId !== hold.id) return;
     const press = hold; drop();
-    if (e.type !== 'pointerup' || !alive || sheet || Date.now() - press.at >= HOLD_MS || !v.canHold?.(e)) return;
+    if (e.type !== 'pointerup' || !alive || sheet || pick || Date.now() - press.at >= HOLD_MS || !v.canHold?.(e)) return;
     const row = markAt(e.clientX, e.clientY);
     if (row) markMenu(row, e.clientX, e.clientY);
   };
   stage.addEventListener('pointerdown', down, true); stage.addEventListener('pointermove', move, true);
   stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true); stage.addEventListener('scroll', scrolled, {passive:true});
+
+  // ---------- 구간 반복 (owner, 2026-12-07: "어디서부터 어디까지 구간 찍으면 무한반복되게") ----------
+  // Tap the first measure, then the last (the same one twice: one measure; backwards: swapped). The measures between
+  // light up; a small bar says "12–16마디 · 반복 재생 · 다시 고르기 · 취소". 반복 재생 is 이 마디 반복 over the range
+  // (lead-in, 다음 등장, cuts, never over a take). The last range is remembered for this score on this device only.
+  let pick = null, rangeBar = null, catcher = null;
+  const known = ord => !!model && Number.isInteger(ord) && ord >= 0 && ord < seq.length && model.timeOf(ord) != null;
+  function lastRange() { const r = prefOf(rangeKey)[score.id]; return r && known(r.from) && Number.isInteger(r.to) && r.to >= r.from && r.to < seq.length ? {from:r.from, to:r.to} : null; }
+  function rangeOpen(from = null) {
+    refresh();
+    if (!alive || !model || sheet) return;
+    const a = audio();
+    if (['rec', 'mrrec', 'review'].includes(a?.mode?.())) { VZ.toast('녹음을 끝낸 뒤에 들을 수 있어요.', 'error'); return; }
+    pick = known(from) ? {from, to:null} : {...(lastRange() || {from:null, to:null})};
+    audio()?.prepare?.(track()?.id);
+    paintPick();
+    const first = pick.from != null ? seq[pick.from] : null;
+    if (first && first.page !== v.page()) Promise.resolve(v.go(first.page)).then(() => { if (alive && pick) { c.repaint(); c.show(first.index); } }, () => {});
+  }
+  function endPick() { if (!pick && !rangeBar && !catcher) return; pick = null; rangeBar?.remove(); catcher?.remove(); rangeBar = catcher = null; if (alive) c.repaint(); }
+  function pickTap(ord) {
+    if (!pick) return;
+    if (!known(ord)) { pickSay('이 마디는 MR에서 위치를 알 수 없어요. 다른 마디를 골라 주세요.'); return; }
+    if (pick.from == null || pick.to != null) pick = {from:ord, to:null};
+    else pick = {from:Math.min(pick.from, ord), to:Math.max(pick.from, ord)};
+    paintPick();
+  }
+  function pickSay(text) { const t = rangeBar?.querySelector('[data-range-text]'); if (t) { t.textContent = text; t.dataset.note = 'true'; } }
+  function paintPick() {
+    if (!pick || !alive) return;
+    if (!catcher) {
+      // Over the page while choosing: a tap picks a measure and never draws; a finger can still scroll the page.
+      catcher = document.createElement('div'); catcher.className = 'score-range-catch'; catcher.dataset.rangeCatch = '';
+      catcher.addEventListener('click', e => { const hit = c.boxAt(e.clientX, e.clientY), ord = hit ? ordOf.get(hit.index) : null; if (ord == null) { pickSay('마디 위를 눌러 주세요.'); return; } pickTap(ord); });
+      v.box.append(catcher);
+    }
+    if (!rangeBar) {
+      rangeBar = document.createElement('div'); rangeBar.className = 'score-range-bar'; rangeBar.dataset.rangeBar = ''; rangeBar.setAttribute('role', 'group'); rangeBar.setAttribute('aria-label', '구간 반복 고르기');
+      const host = audio()?.el;
+      if (host?.parentNode) host.before(rangeBar); else stage.after(rangeBar);
+    }
+    const done = pick.from != null && pick.to != null;
+    const text = pick.from == null ? '시작 마디를 눌러 주세요' : !done ? S.label(seq, pick.from) + '부터 · 끝 마디를 눌러 주세요' : S.label(seq, pick.from, pick.to);
+    rangeBar.innerHTML = '<i class="ph ph-repeat" aria-hidden="true"></i><span class="score-range-text" data-range-text role="status">' + esc(text) + '</span>' +
+      (done ? '<button type="button" class="score-range-go" data-range-play><i class="ph-fill ph-play" aria-hidden="true"></i> 반복 재생</button>' : '') +
+      (pick.from != null ? '<button type="button" data-range-again>다시 고르기</button>' : '') +
+      '<button type="button" data-range-cancel>취소</button>';
+    rangeBar.dataset.state = done ? 'done' : pick.from != null ? 'start' : 'empty';
+    const on = (name, fn) => { const b = rangeBar.querySelector('[data-range-' + name + ']'); if (b) b.onclick = fn; };
+    on('play', () => pickPlay()); on('again', () => { pick = {from:null, to:null}; paintPick(); }); on('cancel', () => endPick());
+    // The boxes show while choosing (score-measures paints them through picking / picked).
+    c.repaint();
+  }
+  async function pickPlay() {
+    if (!pick || pick.from == null || pick.to == null) return;
+    const {from, to} = pick;
+    keepPref(rangeKey, {from, to});
+    endPick();
+    await startLoop(from, to);
+  }
 
   // ---------- 맞추기 화면 ----------
   /** No MR file to match with: say what is needed. */
@@ -733,7 +803,17 @@ function attach(c) {
     holdMenu(hit, x, y) { refresh(); if (!alive || !hit || ordOf.get(hit.index) == null) return false; measureMenu(hit, x, y); return true; },
     /** The measure (file index) sounding now on page n, or null. */
     now:n => now && seq[now.m]?.page === n ? seq[now.m].index : null,
-    destroy() { alive = false; drop(); offTick?.(); offChange?.(); try { points?.destroy(); } catch {} try { audio()?.setPlan?.(null); } catch {} try { sheet?.close(); } catch {}
+    /** 구간 반복 is being chosen: the measure boxes show. */
+    picking:() => !!pick,
+    /** How the measure box (file index) is lit while 구간 반복 is chosen: 'start' | 'end' | 'in' | ''. */
+    picked(index) {
+      if (!pick || pick.from == null) return '';
+      const ord = ordOf.get(index);
+      if (ord == null) return '';
+      if (pick.to == null) return ord === pick.from ? 'start' : '';
+      return ord === pick.from ? 'start' : ord === pick.to ? 'end' : ord > pick.from && ord < pick.to ? 'in' : '';
+    },
+    destroy() { endPick(); alive = false; drop(); offTick?.(); offChange?.(); try { points?.destroy(); } catch {} try { audio()?.setPlan?.(null); } catch {} try { sheet?.close(); } catch {}
       stage.removeEventListener('pointerdown', down, true); stage.removeEventListener('pointermove', move, true); stage.removeEventListener('pointerup', up, true); stage.removeEventListener('pointercancel', up, true); stage.removeEventListener('scroll', scrolled);
       syncButton?.remove(); followButton?.remove(); }
   };

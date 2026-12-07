@@ -147,3 +147,27 @@ body .sheet-page .score-sync-sheet .sheet-foot{padding:8px 12px calc(10px + env(
  .score-sync-tap{min-height:96px}
 }
 @media(prefers-reduced-motion:reduce){.score-sync-stage{scroll-behavior:auto}}
+
+/* 배속 (− value +): the control itself is styled with the bar in app/score-ink.css. */
+/* With the speed control the strip takes two rows on a phone: what loops and 멈춤 on top, the tools below. */
+@media(max-width:520px){
+  .score-audio-loop:has(.score-audio-speed){flex-wrap:wrap;row-gap:0;padding-bottom:2px}
+  .score-audio-loop:has(.score-audio-speed) .score-audio-loop-stop{order:1}
+  .score-audio-loop:has(.score-audio-speed) .score-audio-loop-tools{order:2;flex:1 0 100%;flex-wrap:nowrap}
+  .score-audio-loop:has(.score-audio-speed) .score-audio-time{display:inline}
+}
+
+/* 구간 반복: choosing the first and the last measure on the page. A layer over the page takes the taps (a finger
+ * still scrolls and zooms); the picked measures are purple; a dark bar like the 마디 반복 strip says what is chosen. */
+.score-range-catch{position:absolute;inset:0;z-index:4;touch-action:pan-x pan-y pinch-zoom;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.score-measure-pick{fill:rgba(122,50,245,.16);stroke:rgba(122,50,245,.55);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.score-measure-pick[data-pick=start],.score-measure-pick[data-pick=end]{fill:rgba(122,50,245,.3);stroke:#7a32f5;stroke-width:2.5px}
+[data-ink-measures][data-picking=true] .score-measure-box{stroke-dasharray:4 4}
+.score-range-bar{flex:none;display:flex;align-items:center;gap:4px;min-height:44px;margin:0 4px;padding:0 4px 0 12px;border:solid transparent;border-width:5px 0;background-clip:padding-box;border-radius:17px;background-color:rgba(16,24,40,.88);color:#fff;letter-spacing:-.02em;box-sizing:border-box}
+.score-range-bar>i{flex:none;color:#d6bbff;font-size:16px}
+.score-range-text{flex:1 1 0;min-width:0;font-size:13px;line-height:16px;word-break:keep-all;font-weight:700;font-variant-numeric:tabular-nums}
+.score-range-text[data-note=true]{color:#ffd28a}
+.score-range-bar button{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-5px 0;padding:0 10px;border:solid transparent;border-width:9px 0;background-clip:padding-box;border-radius:99px;background-color:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);color:#fff;font-family:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer;box-sizing:border-box}
+@media(max-width:360px){.score-range-bar{padding-left:10px}.score-range-bar>i{display:none}.score-range-bar button{padding:0 8px}}
+.score-range-bar .score-range-go{background-color:#fff;box-shadow:none;color:#101828}
+.score-range-bar button:focus-visible{outline:2px solid #d6bbff;outline-offset:-6px}

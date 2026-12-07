@@ -116,9 +116,9 @@ function mount(v) {
   function paintLayer() {
     const n = v.page(), pg = shownPage === n ? geometry(n) : null, aspect = v.aspect(), H = 1000 * aspect;
     layer.replaceChildren();
-    const boxes = (prefs.on || peeking) && !!pg, flash = flashed?.page === n && pg ? flashed : null, live = pg ? sync?.now(n) ?? null : null;
+    const picking = !!sync?.picking?.(), boxes = (prefs.on || peeking || picking) && !!pg, flash = flashed?.page === n && pg ? flashed : null, live = pg ? sync?.now(n) ?? null : null;
     layer.toggleAttribute('hidden', !boxes && !flash && live === null);
-    layer.dataset.on = String(boxes); layer.dataset.snapped = String(!!pg?.snapped); layer.dataset.peek = String(boxes && !prefs.on);
+    layer.dataset.on = String(boxes); layer.dataset.snapped = String(!!pg?.snapped); layer.dataset.peek = String(boxes && !prefs.on); layer.dataset.picking = String(picking);
     if (!boxes && !flash && live === null) return;
     layer.setAttribute('viewBox', '0 0 1000 ' + H);
     // Seen staff lines: one staff space around. From the file alone: more room, as the place is less exact.
@@ -132,6 +132,9 @@ function mount(v) {
           const label = node('text', {class:'score-measure-number', x:(x + 8).toFixed(2), y:Math.max(size, y - size * .3).toFixed(2), 'font-size':size.toFixed(1)});
           label.textContent = m.last ? m.number + '–' + m.last : m.number; layer.append(label);
         }
+        // 구간 반복 being chosen (app/score-sync.js): the first and last measure and the ones between, in purple.
+        const pk = picking ? sync.picked(m.index) : '';
+        if (pk) layer.append(node('rect', {class:'score-measure-pick', 'data-pick':pk, 'data-number':m.number, x:x.toFixed(2), y:y.toFixed(2), width:w.toFixed(2), height:h.toFixed(2), rx:6}));
         if (hit) layer.append(node('rect', {class:'score-measure-flash', 'data-flash':m.index, x:x.toFixed(2), y:y.toFixed(2), width:w.toFixed(2), height:h.toFixed(2), rx:6}));
         // 재생 위치 따라가기: the measure sounding now, lightly.
         if (m.index === live) layer.append(node('rect', {class:'score-measure-now', 'data-now':m.index, 'data-number':m.number, x:x.toFixed(2), y:y.toFixed(2), width:w.toFixed(2), height:h.toFixed(2), rx:6}));
@@ -312,7 +315,7 @@ function mount(v) {
       if (!alive) return;
       shownPage = n; clearTimeout(lookTimer);
       // With the boxes on the staves are read before they are drawn; otherwise a moment later, off the page turn.
-      try { if (prefs.on || peeking || flashed || sync?.now(n) != null) look(n); else if (layout) lookTimer = setTimeout(() => { if (alive) try { look(n); } catch {} }, 400); paintLayer(); } catch {}
+      try { if (prefs.on || peeking || flashed || sync?.picking?.() || sync?.now(n) != null) look(n); else if (layout) lookTimer = setTimeout(() => { if (alive) try { look(n); } catch {} }, 400); paintLayer(); } catch {}
     },
     // ---- 마디 선택 (app/score-ink.js) ----
     /** Whether this score has measure boxes to place marks on. */
