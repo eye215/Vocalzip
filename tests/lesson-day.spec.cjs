@@ -495,7 +495,9 @@ test('레슨 정리 suggests recordings made in the lesson time only through VZ.
   await boot(page, day(), {time:KST('2026-12-05', '21:30')});
   await fakeBilling(page);
   const before = await stored(page);
-  // Without the function (the suggestion work not merged yet): nothing shows.
+  // Without the function (an app without the suggestion work, #616): nothing shows. Main now has both exports, so take
+  // them away here; the stubs below stand in for them.
+  await page.evaluate(() => { delete VZ.lessonRecMatches; delete VZ.linkMediaSheet; });
   await go(page, '#/lesson-wrap/LD');
   await expect(wrap(page)).toBeVisible();
   await page.waitForTimeout(300);
