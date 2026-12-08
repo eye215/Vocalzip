@@ -343,7 +343,7 @@ test('takesOf: 전 first, then 후, each by the recording day then attach time; 
   const list = M.takesOf(d, 'issue:I1');
   assert.deepEqual(list.map(t => t.mediaId), ['m-merged', 'm-before', 'm-after-1128a', 'm-after-1128b', 'm-after-1203']);
   assert.deepEqual(list.map(t => t.from), ['issue:I2', '', '', '', '']);
-  assert.deepEqual(M.takeCounts(d, 'issue:I1'), {before:2, after:3});
+  assert.deepEqual(M.takeCounts(d, 'issue:I1'), {before:2, after:3, example:0});
   // The same recording on I1 and on merged I2: shown once, I1's own row.
   M.attachTake(d, {issueId:'issue:I2', mediaId:'m-before', role:'after', date:'2026-11-28'}, {now:20, rand:r});
   assert.equal(M.takesOf(d, 'issue:I1').filter(t => t.mediaId === 'm-before').length, 1);

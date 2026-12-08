@@ -51,10 +51,11 @@ const pointMeta = p => [p.songId ? VZ.songName(p.songId) : '', p.measures ? (p.m
   p.fromMark ? '악보 필기' : '', IM.TAGS.find(t => t[0] === p.tag)?.[1] || ''].filter(Boolean).join(' · ');
 
 // ---------- 레슨 정리 (the lesson screen) ----------
-/** 전·후 녹음 of a problem on its point row: "전 n · 후 n" and 전·후 듣기 (the compare screen), only when it has takes. */
+/** 전·후·예시 녹음 of a problem on its point row: "전 n · 후 n · 예시 n" (zero parts left out, owner 2026-12-08) and 듣기
+ * (the compare screen), only when it has takes. */
 function takesChip(db, issueId) {
-  const c = IM.takeCounts(db, issueId); if (!c.before && !c.after) return '';
-  return '<a class="iss-chip ba-chip" href="' + hash(issueId) + '/compare" data-ba-compare-chip="' + esc(issueId) + '" aria-label="전·후 듣기, 전 ' + c.before + '개 후 ' + c.after + '개"><i class="ph ph-arrows-left-right" aria-hidden="true"></i><span>전·후 듣기 · 전 ' + c.before + ' · 후 ' + c.after + '</span></a>';
+  const c = IM.takeCounts(db, issueId), text = IM.takeCountText(c); if (!text) return '';
+  return '<a class="iss-chip ba-chip" href="' + hash(issueId) + '/compare" data-ba-compare-chip="' + esc(issueId) + '" aria-label="' + esc('녹음 듣기, ' + text) + '"><i class="ph ph-arrows-left-right" aria-hidden="true"></i><span>듣기 · ' + esc(text) + '</span></a>';
 }
 function sevButtons(p) {
   return '<div class="iss-sev" role="group" aria-label="심각도, 내 평가">' + [1, 2, 3, 4, 5].map(n => '<button type="button" data-iss-sev="' + n + '" data-point="' + esc(p.id) + '" aria-pressed="' + (p.severity >= n) + '" aria-label="심각도 ' + n + '"><i aria-hidden="true"></i></button>').join('') + '</div>';

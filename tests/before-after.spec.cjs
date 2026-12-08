@@ -74,11 +74,11 @@ test('lesson screen: attach a clip as 전, change it to 후, detach — the reco
   await expect(s.locator('.ba-issue')).toContainText(['고음에서 턱이 들림', '숨이 부족해 프레이즈 끝이 흔들림']);
   await expect(s.locator('[data-ba-new]')).toContainText('+ 새 디렉션 적기');
   await expect(s.locator('[name=ba-role]:checked')).toHaveCount(0);
-  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤']);
-  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 전·후인지 표시만 붙여요.');
+  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤', '예시 · 시범·본보기']); // 예시: tests/direction-take-upload.spec.cjs
+  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 전·후·예시인지 표시만 붙여요.');
   await s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).click();
   await s.locator('[data-ba-go]').click();
-  await expect(page.locator('.toast').last()).toContainText('전인지 후인지 골라 주세요');
+  await expect(page.locator('.toast').last()).toContainText('전인지 후인지 예시인지 골라 주세요');
   expect(takes(await db(page))).toHaveLength(0);
   await s.locator('.ba-seg-item.before').click();
   await s.locator('[data-ba-go]').click();
@@ -200,8 +200,10 @@ test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 atta
   expect(planner(await db(page))).toBe(before);
   await targets(card.locator('button,a'));
   await noOverflow(page);
-  // 녹음 붙이기: s1's recordings newest first, the attached ones marked.
+  // 녹음 붙이기: 이 디렉션에 녹음 붙이기 (앱에 있는 녹음 / 파일, tests/direction-take-upload.spec.cjs) → s1's recordings
+  // newest first, the attached ones marked.
   await card.locator('[data-ba-pick]').click();
+  await sheet(page, '이 디렉션에 녹음 붙이기').locator('[data-ba-add-app]').click();
   const pick = sheet(page, '녹음 붙이기');
   await expect(pick.locator('[data-ba-pick-media]')).toHaveCount(4);
   expect(await pick.locator('[data-ba-pick-media]').evaluateAll(b => b.map(x => x.dataset.baPickMedia))).toEqual(['rec-p', 'rec-c', 'rec-a', 'rec-b']);
