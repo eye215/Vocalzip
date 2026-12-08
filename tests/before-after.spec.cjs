@@ -200,8 +200,10 @@ test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 atta
   expect(planner(await db(page))).toBe(before);
   await targets(card.locator('button,a'));
   await noOverflow(page);
-  // 녹음 붙이기: s1's recordings newest first, the attached ones marked.
+  // 녹음 붙이기: 이 디렉션에 녹음 붙이기 (앱에 있는 녹음 / 파일, tests/direction-take-upload.spec.cjs) → s1's recordings
+  // newest first, the attached ones marked.
   await card.locator('[data-ba-pick]').click();
+  await sheet(page, '이 디렉션에 녹음 붙이기').locator('[data-ba-add-app]').click();
   const pick = sheet(page, '녹음 붙이기');
   await expect(pick.locator('[data-ba-pick-media]')).toHaveCount(4);
   expect(await pick.locator('[data-ba-pick-media]').evaluateAll(b => b.map(x => x.dataset.baPickMedia))).toEqual(['rec-p', 'rec-c', 'rec-a', 'rec-b']);
