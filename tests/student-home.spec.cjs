@@ -1224,7 +1224,9 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
   await page.evaluate(()=>scrollTo(0,0));
  }
  // No songs for today: 다가오는 일 is the last block and still clears the button; one card alone spans the row.
- await page.evaluate(()=>VZ.change(d=>{d.songs=[];d.lessons=[];})); // the stage stays (the lesson is the compact row since 2026-12-06)
+ // Lessons now live in a separate compact row. Keep them: deleting their parent would legitimately
+ // unlink assignments during the fixture's cloud merge, contradicting the unchanged-data assertion.
+ await page.evaluate(()=>VZ.change(d=>{d.songs=[];}));
  await expect(page.locator('.vz-recent')).toBeHidden();await expect(cards).toHaveCount(1);
  for(const width of widths){
   await page.setViewportSize({width,height:844});await noOverflow(page);
@@ -1235,7 +1237,7 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
  // Neither: the whole section leaves.
  await page.evaluate(()=>VZ.change(d=>{d.performances=[];}));
  await expect(page.locator('[data-home-upcoming]')).toBeHidden();await expect(cards).toHaveCount(0);await noOverflow(page);
- const after=await db(page);for(const key of ['dailyGoals','practicePlans','practices','assignments'])expect(after[key]).toEqual(before[key]);
+ const after=await db(page);for(const key of ['dailyGoals','practicePlans','practices','assignments','lessons'])expect(after[key]).toEqual(before[key]);
 });
 test('지난주 요약 stays on home as a slim row under the date cards (alone when there is no date card); 랜덤 is a light pill',async({page})=>{
  await phoneWidth(page);
