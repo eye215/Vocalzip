@@ -294,7 +294,7 @@ function addSheet({target, songId = '', role = '', silent = false} = {}) {
 /** The picked file through the existing import sheet; its saved recording goes to the attach sheet for this 디렉션. */
 function fromFile(file, {id, song = '', role = '', silent = false}) {
   if (!VZ.importSheet) { VZ.toast('가져오기를 열 수 없어요. 새로고침해 주세요.', 'error'); return; }
-  VZ.importSheet({songId:song, files:[file], onSaved:items => {
+  VZ.importSheet({songId:song, files:[file], minSeconds:1, onSaved:items => {
     const m = items[0]; if (!m?.id) return;
     const intro = '가져온 녹음 · ' + [VZ.dateLabel(M.dateOf(m)), DATE_FROM[m.dateSource] ? '(' + DATE_FROM[m.dateSource] + ')' : ''].filter(Boolean).join(' ');
     attachSheet({media:m, issueId:targetOf(VZ.db, id) || id, role, silent, intro});

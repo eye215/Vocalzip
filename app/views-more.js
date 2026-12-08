@@ -9,7 +9,10 @@ const VZ = window.VZ, M = VZ.media, esc = VZ.esc;
 let importRunning = false;
 /* onSaved(items): called once, after an import run that saved files and left none failed; the sheet closes first
  * (app/issue-takes.js: 이 디렉션에 녹음 붙이기 → 파일에서 가져오기 hands the saved recording to its 전·후 sheet). */
-VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null} = {}) => {
+// minSeconds: the shortest file taken (25 s for ordinary imports; a 디렉션's 녹음 올리기 takes short clips such as a
+// teacher's demonstration, so it passes 1).
+VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null, minSeconds = 25} = {}) => {
+  const MIN = Math.max(1, Number(minSeconds) || 25), SHORT = MIN >= 25 ? '25초 미만' : MIN + '초 미만';
   if (importRunning) { VZ.toast('이미 파일을 가져오는 중이에요.', 'error'); return; }
   const signed = !!window.vzipCloudSignedIn?.();
   VZ.sheet({title:'파일 가져오기', body:'<div data-step1><label class="btn block" style="cursor:pointer"><i class="ph ph-image"></i>사진 보관함<input type="file" multiple accept="video/*" class="sr-only" data-file></label><label class="btn ghost block" style="cursor:pointer;margin-top:8px"><i class="ph ph-video-camera"></i>비디오 촬영<input type="file" accept="video/*" capture="environment" class="sr-only" data-file></label><label class="btn ghost block" style="cursor:pointer;margin-top:8px"><i class="ph ph-folder-open"></i>파일 선택<input type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4,.m4v,.webm,.ogg,.flac" class="sr-only" data-file></label><p class="small muted">여러 파일을 한 번에 고를 수 있어요. 파일당 최대 1GB · 원본 음질 그대로 저장해요. 영상 파일은 음성만 추출해 음원으로 저장해요.' + (signed ? '' : '<br>로그인하지 않으면 25MB 이하 파일만 이 기기에 저장돼요.') + '</p></div><div data-step2 hidden></div>',
@@ -44,14 +47,14 @@ VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null} = {})
           try {
             const info = await window.vzipInspectMedia(r.file);
             r.duration = info.duration ?? await M.measure({blob:r.file, type:M.typeOf(r.file), name:r.file.name}, 8000);
-            if (!(Number(r.duration) >= 25)) { r.state = 'invalid'; r.error = r.duration > 0 ? '25초 미만 파일은 가져오지 않아요.' : '길이를 확인할 수 없어 가져오지 않아요.'; }
+            if (!(Number(r.duration) >= MIN)) { r.state = 'invalid'; r.error = r.duration > 0 ? SHORT + ' 파일은 가져오지 않아요.' : '길이를 확인할 수 없어 가져오지 않아요.'; }
           } catch { r.state = 'invalid'; r.error = '길이를 확인할 수 없어 가져오지 않아요.'; }
         }
         const excluded = rows.filter(r => r.state === 'invalid').length;
         if (excluded) VZ.toast(excluded + '개 파일을 가져오기 목록에서 제외했어요. 원본 파일은 그대로예요.');
         el.querySelector('[data-step1]').hidden = true; step2.hidden = false; foot.hidden = false;
         step2.innerHTML = '<fieldset class="field vz-type-field" style="border:0;padding:0"><legend>녹음 유형 (모든 파일)</legend><div class="seg" role="radiogroup" aria-label="가져올 파일의 녹음 유형">' + [['practice', 'song'], ['lesson', 'lesson'], ['training', 'training'], ['room', 'room']].map(([k, kind]) => '<button type="button" role="radio" data-occ="' + k + '" aria-pressed="' + (k === occasion) + '" aria-checked="' + (k === occasion) + '">' + M.recordingTypeName(kind) + '</button>').join('') + '</div><label class="vz-type-performance"><input type="checkbox" data-performance><span>공연 녹음 <small>공연·오디션에서 부른 곡 녹음이에요</small></span></label></fieldset>' + (rows.length > 1 ? '<label class="field"><span>모든 파일의 곡 한 번에 지정</span><select data-bulk data-pick="song"><option value="">선택…</option>' + songOpts('').replace('<option value="">곡 미지정</option>', '<option value="__none">곡 미지정</option>') + '</select></label>' : '') +
-          '<p class="up-done" data-done role="status" hidden></p><div class="list up-saved" data-saved hidden></div><p class="small muted" style="margin-top:0">25초 미만 파일은 제외해요. 파일명 날짜·곡 제목을 먼저 인식하고, 인식되지 않은 날짜는 파일 속 촬영·녹음 날짜(없으면 수정일)를 사용해요.</p><div class="stack" data-rows>' + rows.map((r, i) =>
+          '<p class="up-done" data-done role="status" hidden></p><div class="list up-saved" data-saved hidden></div><p class="small muted" style="margin-top:0">' + SHORT + ' 파일은 제외해요. 파일명 날짜·곡 제목을 먼저 인식하고, 인식되지 않은 날짜는 파일 속 촬영·녹음 날짜(없으면 수정일)를 사용해요.</p><div class="stack" data-rows>' + rows.map((r, i) =>
           '<div class="up-row' + (r.state === 'invalid' ? ' failed' : '') + '" data-i="' + i + '"><div class="up-head"><strong title="' + esc(r.file.name) + '">' + esc(r.file.name) + '</strong><span class="small muted">' + VZ.size(r.file.size) + '</span></div>' +
           (r.state === 'invalid' ? '<div class="small" style="color:var(--danger)">' + esc(r.error) + ' (건너뜀)</div>' :
           (r.video ? '<span class="badge accent" style="justify-self:start">영상 → 음성만 저장</span>' : /\.wav$/i.test(r.file.name) || /wav/.test(r.file.type) ? '<span class="badge accent" style="justify-self:start">WAV → FLAC 무손실 압축</span>' : '') + '<select aria-label="' + esc(r.file.name) + ' 곡" data-song data-pick="song">' + songOpts(r.songId) + '</select><label class="up-date"><span>녹음 날짜 <em>' + (r.namedDate ? '파일명에서 인식' : '비우면 자동') + '</em></span><input type="date" aria-label="' + esc(r.file.name) + ' 날짜" data-date value="' + esc(r.namedDate?.recordedDate || '') + '"></label>' + (r.namedDate && !r.namedDate.timeless ? '<span class="small muted">파일명 시각 ' + esc(new Date(r.namedDate.created).toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', second:'2-digit'})) + ' 적용</span>' : '') + '<div class="bar-mini"><i></i></div><div class="row between"><span class="small muted" data-st>대기 중</span><button type="button" class="btn sm ghost" data-retry hidden>다시 시도</button></div>') + '</div>').join('') + '</div><p class="small muted" data-summary role="status"></p>';
@@ -76,7 +79,7 @@ VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null} = {})
           for (const r of list) {
             if (abort.signal.aborted) { r.state = 'cancelled'; setRow(r, '취소됨'); continue; }
             const u = ui(r), sid = u.querySelector('[data-song]').value, date = u.querySelector('[data-date]').value;
-            if (!(Number(r.duration) >= 25)) { r.state = 'invalid'; setRow(r, '25초 미만 또는 길이 미확인 파일은 제외돼요.'); continue; }
+            if (!(Number(r.duration) >= MIN)) { r.state = 'invalid'; setRow(r, SHORT + ' 또는 길이 미확인 파일은 제외돼요.'); continue; }
             r.state = 'uploading'; setRow(r, '준비 중…', 2);
             try {
               // The original name and a content fingerprint go with the file, so a later bulk upload can skip it.

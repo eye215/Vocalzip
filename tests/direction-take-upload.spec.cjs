@@ -180,7 +180,7 @@ test('panel → 녹음 올리기 → 파일에서 가져오기 (WAV): a recordin
   await expect(panel.locator('[data-ld-pt="point:p6"] .ld-pt-meta')).toContainText('전 녹음 1');
 });
 
-test('cancelling at each step writes nothing: the choice sheet, the list, the 전·후 sheet, the import sheet, a too-short file; after an import 나중에 할게요 adds no label', async ({page}) => {
+test('cancelling at each step writes nothing: the choice sheet, the list, the 전·후 sheet, the import sheet, a short clip; after an import 나중에 할게요 adds no label', async ({page}) => {
   test.setTimeout(90000);
   await open(page, '#/song/s1');
   const panel = await openPanel(page);
@@ -197,10 +197,10 @@ test('cancelling at each step writes nothing: the choice sheet, the list, the �
   await s.locator('.ba-seg-item.after').click(); await s.locator('[data-ba-later]').click(); await expect(s).toHaveCount(0);
   // 4. the import sheet: 취소 before 가져오기
   await up(); await pick(page, '2026-11-30_19-20-05.wav', 26, UPLOAD_TIME); await imp.locator('[data-cancel]').click(); await expect(imp).toHaveCount(0);
-  // 5. a file shorter than 25 seconds: left out, 가져오기 stays off (the existing import rule)
+  // 5. a 3-second clip (owner 2026-12-08: "짧은 것도 받게"): taken here, then 취소 before 가져오기
   await up(); await pick(page, '2026-11-30_19-40-00.wav', 3, UPLOAD_TIME);
-  await expect(imp.locator('.up-row.failed')).toContainText('25초 미만');
-  await expect(page.locator('.sheet-foot [data-start]')).toBeDisabled();
+  await expect(imp.locator('.up-row.failed')).toHaveCount(0);
+  await expect(page.locator('.sheet-foot [data-start]')).toBeEnabled();
   await imp.locator('[data-cancel]').click(); await expect(imp).toHaveCount(0);
   expect(await stored()).toBe(before);
   expect(await mediaIds(page)).toEqual(media0);
@@ -388,4 +388,33 @@ test('레슨 정리: each 디렉션 row has a calm [올리기] icon button (44px
   const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await s.locator('.ba-seg-item.after').click(); await s.locator('[data-ba-go]').click();
   await expect(wrap.locator('[data-ld-pt="point:p6"] .ld-pt-meta')).toContainText('후 녹음 1');
+});
+
+// Owner 2026-12-08: "짧은 것도 받게 풀어". A 디렉션's 녹음 올리기 takes clips under 25 s (a teacher's demonstration);
+// the ordinary 파일 가져오기 keeps its 25-second rule.
+test('a 4-second clip goes in through 녹음 올리기 as 예시; the ordinary import still leaves it out', async ({page}) => {
+  test.setTimeout(90000);
+  await open(page, '#/song/s1');
+  const panel = await openPanel(page);
+  const media0 = await mediaIds(page), d0 = await db(page);
+  await panel.locator('[data-ld-pt="point:p6"] [data-ld-up]').click();
+  await pick(page, '2026-11-30_19-45-00.wav', 4, UPLOAD_TIME);
+  const imp = sheet(page, '파일 가져오기');
+  await expect(imp.locator('.up-row.failed')).toHaveCount(0);
+  await expect(imp).toContainText('1초 미만 파일은 제외해요');
+  await page.locator('.sheet-foot [data-start]').click();
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await expect(s).toBeVisible({timeout:45000});
+  await s.locator('.ba-seg-item.example').click();
+  await s.locator('[data-ba-go]').click(); await expect(s).toHaveCount(0);
+  const added = (await mediaIds(page)).filter(id => !media0.includes(id));
+  expect(added).toHaveLength(1);
+  const t = takes(await db(page)).filter(x => !takes(d0).some(o => o.id === x.id));
+  expect(t).toHaveLength(1); expect(t[0]).toMatchObject({mediaId:added[0], role:'example'});
+  // The ordinary import sheet (no minSeconds) still refuses it.
+  await page.evaluate(() => { document.querySelectorAll('.sheet [data-close]').forEach(b => b.click()); });
+  await page.evaluate(() => { window.VZ.importSheet({songId:'s1'}); });
+  const plain = sheet(page, '파일 가져오기');
+  await plain.locator('[data-file]').first().setInputFiles({name:'2026-11-30_19-50-00.wav', mimeType:'audio/wav', buffer:Buffer.from(wav(4).split(',').pop(), 'base64')});
+  await expect(plain.locator('.up-row.failed')).toContainText('25초 미만');
 });
