@@ -1,14 +1,16 @@
-/* 레슨 지적 전·후 녹음 (app/issue-takes.js): labels on the lesson's recording rows, the attach sheet, the 전·후 녹음 card on
- * 문제 상세 and the 전 ↔ 후 compare screen. App tokens only; every control is a 44px target; Korean wraps by word. */
+/* 디렉션별 녹음 기록 (app/issue-takes.js): the 디렉션 chips on the lesson's recording rows, the attach sheet, the 녹음 기록
+ * card on 문제 상세 (one list by time) and the A / B compare screen. App tokens only; every control is a 44px target;
+ * Korean wraps by word. No 전·후 colours since 2026-12-08 ("전후개념 없애자"). */
 .ba-role{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:7px;font-size:12px;font-weight:800;line-height:1}
-.ba-role.before{background:var(--warn-soft);color:var(--warn)}
-.ba-role.after{background:var(--accent-soft);color:var(--accent)}
 
 /* 레슨 화면 녹음 rows */
 .ba-rec{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding:0 14px 10px 68px}
 .ba-rec-tags{display:flex;flex-wrap:wrap;gap:4px 6px;flex:1 1 160px;min-width:0}
 .ba-tag{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:44px;padding:0 6px 0 0;border:0;background:none;color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .ba-tag span{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.ba-tag::before{content:"";flex:none;width:8px;height:8px;border-radius:99px;background:var(--accent)}
+.ba-tag:has(.ba-role)::before{display:none}
+.ba-tag-sec{flex:none;color:var(--ink-2);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .ba-rec-go{flex:none;margin-left:auto;min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .ba-chip{border-color:transparent}
 
@@ -32,15 +34,13 @@
 .ba-others{display:grid;gap:8px}
 .ba-others>summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-size:14px;font-weight:600;cursor:pointer}
 .ba-others>.ba-issue{margin-top:8px}
-.ba-role-pick{margin:0;padding:0;border:0;min-width:0}
-.ba-role-pick legend{margin-bottom:8px;font-size:14px;font-weight:700;color:var(--ink)}
-.ba-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--surface-2)}
-.ba-seg-item{position:relative;display:block;min-width:0}
-.ba-seg-item input{position:absolute;opacity:0;pointer-events:none}
-.ba-seg-item span{display:grid;place-items:center;min-height:44px;padding:4px 6px;border-radius:11px;color:var(--ink-2);font-size:14px;font-weight:700;text-align:center;word-break:keep-all;cursor:pointer}
-.ba-seg-item.before input:checked+span{background:var(--surface);color:var(--warn);box-shadow:var(--shadow)}
-.ba-seg-item.after input:checked+span{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
-.ba-seg-item input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
+.ba-example-pick{display:grid;min-width:0}
+.ba-example-toggle{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer}
+.ba-example-toggle input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--accent)}
+.ba-example-toggle span{display:grid;gap:2px;min-width:0}
+.ba-example-toggle strong{font-size:15px;font-weight:650;color:var(--ink)}
+.ba-example-toggle small{color:var(--ink-2);font-size:12px;word-break:keep-all}
+.ba-example-toggle:has(input:checked){border-color:var(--accent)}
 .ba-note{margin:0;padding:12px 14px;border-radius:12px;background:var(--surface-2);color:var(--ink-2);font-size:13px;line-height:20px;word-break:keep-all}
 .ba-foot{display:flex;gap:8px}
 .ba-foot .btn.block{flex:1}
@@ -53,11 +53,12 @@
 .ba-card h3{margin:0;font-size:16px;font-weight:750;color:var(--ink)}
 .ba-card-sub{margin:-4px 0 0;word-break:keep-all}
 .ba-takes{display:grid;margin:0;padding:0;list-style:none}
-.ba-take{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 10px;min-width:0;padding:6px 0;border-top:1px solid var(--line)}
+.ba-take{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;min-width:0;padding:6px 0;border-top:1px solid var(--line)}
 .ba-take:first-child{border-top:0}
 .ba-take-main{display:grid;gap:2px;min-width:0;min-height:44px;padding:4px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .ba-take-main strong{font-size:15px;font-weight:700;word-break:keep-all}
 .ba-take-main small{color:var(--ink-2);font-size:12px;word-break:keep-all}
+.ba-take-main .ba-take-sec{color:var(--accent);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .ba-play{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1.5px solid var(--accent);border-radius:99px;background:var(--surface);color:var(--accent);font-size:16px;cursor:pointer}
 .ba-play[aria-expanded="true"]{background:var(--accent);color:#fff}
 .ba-take .iss-media.gone{justify-self:end}
@@ -68,32 +69,28 @@
 
 /* compare screen */
 .ba-compare{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
-.ba-cmp-card,.ba-ref,.ba-verdict{display:grid;gap:10px;min-width:0}
+.ba-cmp-card,.ba-ref{display:grid;gap:10px;min-width:0}
 .ba-cmp-title{margin:0;word-break:keep-all}
 .ba-toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ba-toggle{display:grid;place-items:center;gap:2px;min-height:76px;padding:8px;border:2px solid transparent;border-radius:16px;font:inherit;cursor:pointer}
 .ba-toggle strong{font-size:20px;font-weight:800}
 .ba-toggle small{font-size:13px;font-weight:600}
-.ba-toggle.before{background:var(--warn-soft);color:var(--warn)}
-.ba-toggle.after{background:var(--accent-soft);color:var(--accent)}
-.ba-toggle[aria-pressed="true"].before{border-color:var(--warn)}
-.ba-toggle[aria-pressed="true"].after{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ba-toggle{background:var(--surface-2);color:var(--ink-2)}
+.ba-toggle[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ba-cmp-chooses{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .ba-cmp-choose{margin:0}
+.ba-cmp-choose select{max-width:100%}
 .ba-cmp-tools{display:flex;flex-wrap:wrap;gap:8px}
 .ba-cmp-tools .chip{min-height:44px;min-width:44px}
-.ba-ref h3,.ba-verdict h3{margin:0;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:750;color:var(--ink)}
+.ba-ref h3{margin:0;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:750;color:var(--ink)}
 .ba-ref p{margin:0;word-break:keep-all}
 .ba-ref-nums{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center}
 .ba-ref-nums small{display:block;color:var(--ink-2);font-size:12px}
-.ba-ref-nums strong{font-size:30px;font-weight:800;color:var(--warn);font-variant-numeric:tabular-nums}
+.ba-ref-nums strong{font-size:30px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .ba-ref-nums .after strong{color:var(--accent)}
 .ba-ref-line{text-align:center;font-weight:600}
 .ba-ref-analyze{flex-wrap:wrap}
-.ba-verdicts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.ba-verdict-btn{min-width:0;min-height:48px;padding:4px;border:1.5px solid transparent;border-radius:14px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px;font-weight:700;word-break:keep-all;cursor:pointer}
-.ba-verdict-btn[aria-pressed="true"]{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
-.ba-sol{margin:0}
-@media (max-width:360px){.ba-rec{padding-left:58px}.ba-verdict-btn{font-size:13px}}
+@media (max-width:360px){.ba-rec{padding-left:58px}}
 
 /* 이 디렉션에 녹음 붙이기 (owner 2026-12-08): 앱에 있는 녹음에서 고르기 · 파일에서 가져오기, then the attach sheet */
 .ba-add{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
@@ -109,9 +106,8 @@
 .ba-choice-chev{flex:none;color:var(--ink-2)}
 .ba-sheet-from{margin:0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:700;word-break:keep-all}
 
-/* 예시 (owner 2026-12-08 "예시칸 전후에서 더하는거!"): the purple / grey family, never green or red */
+/* 예시 (owner 2026-12-08 "예시칸"): the purple / grey family, never green or red */
 .ba-role.example{background:var(--surface-2);color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft) inset}
-.ba-seg-item.example input:checked+span{background:var(--surface);color:var(--accent);box-shadow:var(--shadow),0 0 0 1px var(--accent-soft) inset}
 .ba-example{display:grid;gap:8px;margin-top:10px}
 .ba-example[hidden]{display:none}
 .ba-example-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -121,9 +117,6 @@
 .ba-sub{display:flex;align-items:baseline;gap:6px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:14px;font-weight:750;color:var(--ink)}
 .ba-sub small{color:var(--ink-2);font-size:12px;font-weight:600}
 .ba-take.example .ba-take-main strong{color:var(--ink)}
-.ba-toggles[data-ba-sides="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
-.ba-toggle.example{background:var(--surface-2);color:var(--ink-2)}
-.ba-toggle[aria-pressed="true"].example{border-color:var(--accent);background:var(--surface);color:var(--accent)}
 .ba-toggle small{word-break:keep-all;text-align:center}
 .ba-cmp-up{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .ba-cmp-up .btn{min-height:44px}

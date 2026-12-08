@@ -4,7 +4,7 @@
  * supabase/migrations/20261206_planner_permanent_delete.sql (vzip_purge_history_entries).
  *
  * What goes in: only ids this device's own delete turned into tombstones (deleted[kind]) in the four kinds D9 names —
- * 일지 journals, 컨디션 conditions, 발성 감각·시도 discoveries, 문제·해결책·상태 issues. 전·후 표시 rows ('take:…') are
+ * 일지 journals, 컨디션 conditions, 발성 감각·시도 discoveries, 문제·해결책·상태 issues. 녹음 표시 rows (takes) ('take:…') are
  * labels on a recording with no words of their own: they are left alone (the recording side is protected by D9).
  * The local delete never waits for this: the queue only remembers ids and asks the server later.
  *
@@ -27,7 +27,7 @@ const backoff = tries => BACKOFF[Math.min(Math.max(tries, 1), BACKOFF.length) - 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = v => Array.isArray(v) ? v : [];
 const okId = id => typeof id === 'string' && id.length > 0 && id.length <= 300;
-/** A row id this queue may ask about (not a 전·후 label). */
+/** A row id this queue may ask about (not a take label). */
 const eligible = (kind, id) => KINDS.includes(kind) && okId(id) && !(kind === 'discoveries' && id.startsWith('take:'));
 
 function empty() { return {v:1, items:[], done:{}, available:null, checkedAt:0, page:PAGE, resume:null}; }

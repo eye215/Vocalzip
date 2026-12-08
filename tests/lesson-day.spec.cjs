@@ -404,7 +404,7 @@ async function viewerDay(page, time) {
 }
 const keep = page => page.evaluate(() => JSON.stringify(['lessons', 'issues', 'discoveries', 'scoreAnnotations'].map(k => VZ.db[k] || [])));
 
-test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take goes on as 전 with 바꾸기', async ({page}) => {
+test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take joins the 디렉션\'s 녹음 기록 with 바꾸기', async ({page}) => {
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-05', '20:30'));
   const before = await keep(page);
@@ -441,24 +441,31 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await bar.getByRole('button', {name:'정지', exact:true}).click();
   await bar.getByRole('button', {name:'저장', exact:true}).click();
   const toast = page.locator('.ld-toast');
-  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘전’ 녹음으로 붙였어요');
-  await expect(toast).toHaveAttribute('data-ld-role-toast', 'before');
-  await shot(page, 'role-toast');
+  await expect(toast.locator('[data-ld-take-words]')).toHaveText('‘숨을 미리 마시기’에 붙였어요');
+  await expect(toast).toHaveAttribute('data-ld-take-toast', /^take:/);
+  await expect(toast).not.toContainText(/‘전’|‘후’/);
+  await shot(page, 'take-toast');
   const take = async () => { const d = await db(page); return (d.discoveries || []).filter(r => r.kind === 'take'); };
   let takes = await take();
   expect(takes).toHaveLength(1);
   const d1 = await db(page), group = d1.issues.find(g => g.id === takes[0].issueId);
   expect(group).toMatchObject({kind:'issue', title:'숨을 미리 마시기'}); // the one-디렉션 group, made on this save
   expect(d1.scoreAnnotations.find(p => p.id === 'point:a').issueId).toBe(group.id);
-  expect(takes[0]).toMatchObject({role:'before', date:'2026-12-05'});
+  expect(takes[0]).toMatchObject({role:'take', date:'2026-12-05', lessonId:'LD'});
   const media = await page.evaluate(async () => (await VZ.media.list()).map(m => ({id:m.id, songId:m.songId, withMr:m.withMr})));
   expect(media.find(m => m.id === takes[0].mediaId)).toMatchObject({songId:'s1', withMr:{id:'mr-1', from:5}});
-  // 바꾸기: one tap, the same take becomes 후; the recording itself is untouched.
+  // 바꾸기: the attach sheet for this take (the 디렉션 chosen); marked 예시 here, the same take; the recording untouched.
   await toast.getByRole('button', {name:'바꾸기'}).click();
-  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘후’ 녹음으로 바꿨어요');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await expect(s.locator('label.ba-issue', {hasText:'숨을 미리 마시기'}).locator('input')).toBeChecked();
+  await expect(s.locator('[name=ba-role]')).toHaveCount(0);
+  await s.locator('[name=ba-example]').check();
+  await s.locator('[data-ba-go]').click();
+  await expect(s).toHaveCount(0);
+  const id0 = takes[0].id;
   takes = await take();
   expect(takes).toHaveLength(1);
-  expect(takes[0]).toMatchObject({role:'after', mediaId:media.find(m => m.id === takes[0].mediaId).id});
+  expect(takes[0]).toMatchObject({id:id0, role:'example', mediaId:media.find(m => m.id === takes[0].mediaId).id});
   // In fullscreen the head hides: the same two are in 더보기. 레슨 정리 leaves the score for the wrap screen.
   await dialog.locator('[data-ink-more]').click();
   const more = dialog.locator('.score-ink-actions');
@@ -466,10 +473,10 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await more.locator('button[data-ld-wrap="LD"]').click();
   await expect(wrap(page)).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('후 녹음 1');
+  await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('예시 1');
 });
 
-test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson goes on as 후', async ({page}) => {
+test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson joins the 녹음 기록 without a lesson', async ({page}) => {
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-08', '11:00'));
   await page.goto('/#/song/s1'); await page.getByRole('tab', {name:'악보', exact:true}).click();
@@ -485,10 +492,11 @@ test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 with
   const bar = dialog.locator('[data-score-audio]');
   await bar.getByRole('button', {name:'정지', exact:true}).click();
   await bar.getByRole('button', {name:'저장', exact:true}).click();
-  await expect(page.locator('.ld-toast [data-ld-role-words]')).toHaveText('‘후’ 녹음으로 붙였어요');
+  await expect(page.locator('.ld-toast [data-ld-take-words]')).toHaveText('‘고음에서 턱이 들림’에 붙였어요');
   const takes = (await db(page)).discoveries.filter(r => r.kind === 'take');
   expect(takes).toHaveLength(1);
-  expect(takes[0]).toMatchObject({role:'after', date:'2026-12-08'});
+  expect(takes[0]).toMatchObject({role:'take', date:'2026-12-08'});
+  expect(takes[0]).not.toHaveProperty('lessonId');
 });
 
 test('레슨 정리 suggests recordings made in the lesson time only through VZ.lessonRecMatches; the tap opens the 녹음 연결 sheet (else the lesson screen) and links nothing itself', async ({page}) => {

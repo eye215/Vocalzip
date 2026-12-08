@@ -1,16 +1,18 @@
-/* 레슨 녹음에서 디렉션마다 그 구간 찾아 ‘전’으로 붙이기 (owner 2026-12-08: "레슨 곡녹음한거중에도 대표 선택해가지고
- * 어떤구간 지적한거 before로 자동으로 못들어가나 녹음?", "아니 구간별로 붙여야지 녹음도"). VZ.takeSegments.
- *   findSheet({lesson})     레슨 정리 → "녹음에서 구간 찾아 전으로": the lesson's song recordings (VZ.lessonRecMatches and
- *                           the recordings linked to the lesson, by song) → the person picks ONE 대표 → one sheet with
- *                           every 디렉션 of that song from that lesson (earlier open ones behind a switch, off), each with
- *                           the section found in the 대표 recording, ▶ 들어 보기, a confidence mark, [다른 곳] and
- *                           [직접 정하기] → [전으로 붙이기 (n)] writes the ticked rows as 전 takes with their sections.
+/* 녹음에서 디렉션마다 그 마디 구간 찾아 붙이기 (owner 2026-12-08: "레슨 곡녹음한거중에도 대표 선택해가지고 어떤구간 지적한거
+ * … 자동으로 못들어가나 녹음?", "아니 구간별로 붙여야지 녹음도", "레슨이든 연습이든 녹음에서 마디별로 지적구간따기",
+ * "전후개념 없애자"). VZ.takeSegments.
+ *   findSheet({lesson})     레슨 정리 → "녹음에서 마디 구간 찾아 붙이기": the lesson's song recordings (VZ.lessonRecMatches
+ *                           and the recordings linked to the lesson, by song) and the song's other recordings (practice,
+ *                           other lessons) → the person picks ONE → one sheet with every 디렉션 of that song from that
+ *                           lesson (earlier open ones behind a switch, off), each with the section found in that
+ *                           recording, ▶ 들어 보기, a confidence mark, [다른 곳] and [직접 정하기] → [붙이기 (n)] adds the
+ *                           ticked ones to each 디렉션's 녹음 기록 (one list by time; no 전·후) with their sections.
  *   line(host, {...})       the attach sheet's "구간" line (app/issue-takes.js attachSheet): 전체 or a section, found the
  *                           same way when the 디렉션 has measures and the score is converted, else set by hand.
  *   play(host, item, sec)   a player that plays only the section (from start to end, then stops — or loops).
  * The search (app/take-segment-model.js) runs in app/take-segment-worker.js on this device: the recording is read and
  * decoded here, nothing is uploaded or sent anywhere. Finding writes nothing ("AI 매칭 결과는 사용자 확인 후 확정한다":
- * the same for this automatic search); only [전으로 붙이기] / 붙이기 writes, through app/issue-model.js, inside VZ.change.
+ * the same for this automatic search); only [붙이기 (n)] / 붙이기 writes, through app/issue-model.js, inside VZ.change.
  * The recording itself is never cut, copied, re-encoded, moved or deleted: a take only remembers start / end seconds. */
 (() => {
 'use strict';
@@ -18,7 +20,8 @@ const VZ = window.VZ, IM = window.VzipIssueModel, TM = window.VzipTakeSegmentMod
 if (!VZ || !IM || !TM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
 const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0], josa:(w, p) => w + p.split('/')[0]}, N = PW.NOUN;
-const WORKER = 'app/take-segment-worker.js?v=segs1-20261208';
+const OTHERS_MAX = 40;
+const WORKER = 'app/take-segment-worker.js?v=tl1-20261208';
 /** A clip shorter than this is attached whole by default; a longer one to a 디렉션 with measures gets a section. */
 const SHORT = 40, MAX_SECONDS = 45 * 60, MAX_BYTES = 300 * 1024 * 1024, NUDGE = 1;
 const L = () => VZ.lessonIssues;
@@ -214,7 +217,7 @@ function handEditor(host, item, sec, {onDone, onCancel} = {}) {
 const MARK = {good:['good', '잘 맞아요'], check:['check', '확인이 필요해요'], none:['check', '확인이 필요해요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
 const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ts-' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
 
-// ---------- 레슨 정리: 녹음에서 구간 찾아 전으로 ----------
+// ---------- 레슨 정리: 녹음에서 마디 구간 찾아 붙이기 ----------
 /** The lesson's song recordings: suggested by time (VZ.lessonRecMatches) and linked to the lesson, alive, by song.
  * → [{songId, recs:[item]}] for the lesson's songs (a recording without a song goes under each of them). */
 async function lessonRecordings(l, {found} = {}) {
@@ -224,7 +227,11 @@ async function lessonRecordings(l, {found} = {}) {
   try { const f = found !== undefined ? found : await VZ.lessonRecMatches?.(l); for (const x of f?.inTime || []) ids.add(x.id); } catch {}
   const recs = media.filter(m => ids.has(m.id) && alive(m)).sort((a, b) => (Number(a.created) || 0) - (Number(b.created) || 0));
   const songs = VZ.lessonSongIds(l).filter(id => VZ.song(id));
-  return songs.map(songId => ({songId, recs:recs.filter(m => m.songId === songId || !m.songId)})).filter(g => g.recs.length);
+  // others (owner 2026-12-08 "레슨이든 연습이든 녹음에서 마디별로 지적구간따기"): the song's other recordings — practice,
+  // other lessons — newest first, so a 디렉션's measures can be cut from any of them too.
+  const newest = (a, b) => (M.dateOf(b) || '').localeCompare(M.dateOf(a) || '') || (Number(b.created) || 0) - (Number(a.created) || 0);
+  return songs.map(songId => ({songId, recs:recs.filter(m => m.songId === songId || !m.songId),
+    others:media.filter(m => m.songId === songId && !ids.has(m.id) && alive(m)).sort(newest).slice(0, OTHERS_MAX)})).filter(g => g.recs.length || g.others.length);
 }
 /** The 디렉션 of a song in a lesson (measure order), and the song's earlier open ones (not 안정화). */
 function pointsFor(l, songId) {
@@ -234,22 +241,27 @@ function pointsFor(l, songId) {
     .sort(by);
   return {mine, earlier};
 }
-/** Step 1: which song and which recording is the 대표. Opening and closing write nothing. */
+/** Step 1: which song and which recording (lesson or practice). Opening and closing write nothing. */
 async function findSheet({lesson:l0} = {}) {
   const l = lessonById(l0?.id) || l0; if (!l) return null;
   const groups = await lessonRecordings(l);
-  if (!groups.length) { VZ.toast('이 레슨 시간에 녹음한 곡 녹음이 없어요.'); return null; }
+  if (!groups.length) { VZ.toast('이 곡의 녹음이 없어요.'); return null; }
   let songId = groups.find(g => pointsFor(l, g.songId).mine.length)?.songId || groups[0].songId, chosen = '';
   let player = null;
+  const all = () => groups.flatMap(x => [...x.recs, ...x.others]);
+  const inLesson = id => groups.some(x => x.recs.some(m => m.id === id));
+  const recRow = m => '<label class="ts-rec"><input type="radio" name="ts-rec" value="' + esc(m.id) + '"' + (m.id === chosen ? ' checked' : '') + '><span class="ts-dot" aria-hidden="true"></span><span class="ts-rec-text"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([inLesson(m.id) ? hm(m.created) : VZ.dateLabel(M.dateOf(m)) + ' ' + hm(m.created), lengthOf(m) ? VZ.clock(lengthOf(m)) : '', m.songId ? '' : '곡 미정'].filter(Boolean).join(' · ')) + '</small></span>' +
+    '<button type="button" class="ts-listen" data-ts-listen="' + esc(m.id) + '" aria-label="' + esc(M.label(m) + ' 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button></label><div class="ts-rec-player" data-ts-rec-player="' + esc(m.id) + '" hidden></div>';
   const body = () => {
     const g = groups.find(x => x.songId === songId);
-    if (g.recs.length === 1) chosen = g.recs[0].id; else if (!g.recs.some(m => m.id === chosen)) chosen = '';
+    if (!g.others.length && g.recs.length === 1) chosen = g.recs[0].id; else if (![...g.recs, ...g.others].some(m => m.id === chosen)) chosen = '';
     const n = pointsFor(l, songId).mine.length;
-    return '<div class="ts-pick" data-ts-pick><p class="ts-lead">대표 녹음 하나를 고르면, 이 레슨 ' + esc(N) + '마다 그 녹음에서 해당 구간을 찾아요. 녹음 파일은 그대로예요.</p>' +
+    return '<div class="ts-pick" data-ts-pick><p class="ts-lead">녹음 하나를 고르면, 이 레슨 ' + esc(N) + '마다 그 녹음에서 해당 마디 구간을 찾아요. 레슨 녹음도 연습 녹음도 돼요. 녹음 파일은 그대로예요.</p>' +
       (groups.length > 1 ? '<div class="ts-songs" role="group" aria-label="곡">' + groups.map(x => '<button type="button" class="chip" data-ts-song="' + esc(x.songId) + '" aria-pressed="' + (x.songId === songId) + '">' + esc(VZ.songTitle(x.songId)) + '</button>').join('') + '</div>' : '<p class="ts-song"><strong>' + esc(VZ.songTitle(songId)) + '</strong></p>') +
       '<p class="small muted" data-ts-count="' + n + '">이 레슨에서 이 곡 ' + esc(N) + ' ' + n + '개</p>' +
-      '<div class="ts-recs" role="radiogroup" aria-label="대표 녹음">' + g.recs.map(m => '<label class="ts-rec"><input type="radio" name="ts-rec" value="' + esc(m.id) + '"' + (m.id === chosen ? ' checked' : '') + '><span class="ts-dot" aria-hidden="true"></span><span class="ts-rec-text"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([hm(m.created), lengthOf(m) ? VZ.clock(lengthOf(m)) : '', m.songId ? '' : '곡 미정'].filter(Boolean).join(' · ')) + '</small></span>' +
-        '<button type="button" class="ts-listen" data-ts-listen="' + esc(m.id) + '" aria-label="' + esc(M.label(m) + ' 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button></label><div class="ts-rec-player" data-ts-rec-player="' + esc(m.id) + '" hidden></div>').join('') + '</div></div>';
+      '<div class="ts-recs" role="radiogroup" aria-label="녹음">' +
+        (g.recs.length ? '<p class="ts-recs-head" data-ts-head="lesson">이 레슨에서 녹음</p>' + g.recs.map(recRow).join('') : '') +
+        (g.others.length ? '<p class="ts-recs-head" data-ts-head="others">이 곡의 다른 녹음 <small>연습 · 다른 레슨</small></p>' + g.others.map(recRow).join('') : '') + '</div></div>';
   };
   return VZ.sheet({title:'녹음에서 구간 찾기', confirmClose:false, onClose:() => player?.destroy(),
     body:body(), foot:'<button type="button" class="btn block" data-ts-go disabled>구간 찾기</button>',
@@ -265,63 +277,72 @@ async function findSheet({lesson:l0} = {}) {
           const box = el.querySelector('[data-ts-rec-player="' + CSS.escape(b.dataset.tsListen) + '"]'), open = !box.hidden;
           player?.destroy(); player = null; el.querySelectorAll('[data-ts-rec-player]').forEach(x => { x.hidden = true; x.innerHTML = ''; });
           if (open) return;
-          const m = groups.flatMap(x => x.recs).find(x => x.id === b.dataset.tsListen); if (!m) return;
+          const m = all().find(x => x.id === b.dataset.tsListen); if (!m) return;
           box.hidden = false; player = M.player(box, m, {}); player.play();
         }
       });
       go.onclick = () => {
-        const m = groups.flatMap(x => x.recs).find(x => x.id === chosen); if (!m) return;
-        close(); rowsSheet({lesson:l, songId, item:m});
+        const m = all().find(x => x.id === chosen); if (!m) return;
+        close(); rowsSheet({lesson:l, songId, item:m, fromLesson:inLesson(m.id)});
       };
       sync();
     }});
 }
-/** Step 2: every 디렉션 with its section; nothing written before [전으로 붙이기 (n)]. */
-function rowsSheet({lesson:l, songId, item:m}) {
+/** Step 2: every 디렉션 with the section of the chosen recording (the earliest good window first); nothing written
+ * before [붙이기 (n)]. fromLesson: the recording was made in this lesson (the take then names the lesson; a practice
+ * recording does not). Each ticked one goes into that 디렉션's 녹음 기록 (role 'take'); another section of a recording that
+ * is already on the 디렉션 is a new item of the list, the same place updates the one there. */
+function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
   const {mine, earlier} = pointsFor(l, songId);
   const ctl = new AbortController();
   const st = {old:false, busy:true, stage:'녹음 불러오는 중…', p:0, rows:new Map(), error:''};
-  const has = p => { const g = groupOf(VZ.db, p); return g ? IM.takeCounts(VZ.db, g).before : 0; };
-  const pairRole = p => { const g = groupOf(VZ.db, p); return g ? IM.takesOf(VZ.db, g).find(t => t.mediaId === m.id)?.role || '' : ''; };
-  for (const p of [...mine, ...earlier]) st.rows.set(p.id, {p, status:'wait', candidates:[], idx:0, sec:null, tick:false, by:'', why:''});
+  const groupTakes = p => { const g = groupOf(VZ.db, p); return g ? IM.takesOf(VZ.db, g).filter(t => !IM.isExample(t)) : []; };
+  /** This recording's sections already on the 디렉션 (null = the whole recording). */
+  const onIt = p => groupTakes(p).filter(t => t.mediaId === m.id).map(t => IM.section(t));
+  const already = (p, sec) => onIt(p).some(x => IM.samePlace(x, sec));
+  for (const p of [...mine, ...earlier]) st.rows.set(p.id, {p, status:'wait', candidates:[], idx:-1, sec:null, tick:false, by:'', why:''});
   let player = null, editor = null, host = null, foot = null;
   const len = lengthOf(m);
   const rowOf = id => st.rows.get(id);
   const shown = () => [...mine, ...(st.old ? earlier : [])].map(p => rowOf(p.id));
   const ticked = () => shown().filter(r => r.tick && r.sec);
+  const markOf = r => { const c = r.candidates[r.idx]; return r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.good ? 'good' : 'check') : 'need'; };
   const rowHtml = r => {
-    const p = r.p, c = r.candidates[r.idx], before = has(p), role = pairRole(p);
-    const meta = [p.measures ? measureText(p.measures) + '마디' : '마디 없음', before ? '전 ' + before + '개 있어요' : '', role && role !== 'before' ? '이 녹음이 ‘' + IM.roleName(role) + '’로 붙어 있어요' : ''].filter(Boolean).join(' · ');
-    const mark = r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.good ? 'good' : 'check') : 'need';
-    const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : !r.sec ? (r.why === 'measures' ? '마디가 없어 자동으로 못 찾아요' : r.why === 'score' ? '악보가 변환되지 않아 자동으로 못 찾아요' : r.why === 'notfound' ? '악보에 이 마디가 없어요' : '녹음에서 찾지 못했어요') : '';
+    const p = r.p, mark = markOf(r), n = groupTakes(p).length, here = onIt(p);
+    const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : r.sec ? '' :
+      r.why === 'measures' ? '마디가 없어 자동으로 못 찾아요' : r.why === 'score' ? '악보가 변환되지 않아 자동으로 못 찾아요' : r.why === 'notfound' ? '악보에 이 마디가 없어요' : '녹음에서 찾지 못했어요';
+    const meta = [p.measures ? measureText(p.measures) + '마디' : '마디 없음', n ? '녹음 ' + n + '개 있어요' : '', here.length ? '이 녹음이 ' + (here.length > 1 ? here.length + '곳 ' : '') + '붙어 있어요' : ''].filter(Boolean).join(' · ');
+    const free = r.candidates.filter((_, i) => i !== r.idx).length;
     return '<li class="ts-row" data-ts-row="' + esc(p.id) + '" data-ts-state="' + esc(mark || 'wait') + '">' +
-      '<label class="ts-tick"><input type="checkbox" data-ts-tick="' + esc(p.id) + '"' + (r.tick ? ' checked' : '') + (r.sec ? '' : ' disabled') + ' aria-label="' + esc(p.text + ' 전으로 붙이기') + '"></label>' +
+      '<label class="ts-tick"><input type="checkbox" data-ts-tick="' + esc(p.id) + '"' + (r.tick ? ' checked' : '') + (r.sec ? '' : ' disabled') + ' aria-label="' + esc(p.text + ' 붙이기') + '"></label>' +
       '<div class="ts-main"><strong class="ts-title">' + esc(p.text) + '</strong><small class="ts-meta">' + esc(meta) + '</small>' +
-      '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(r.sec ? secText(r.sec) : why) + '</span>' + (mark ? markHtml(mark) : '') + '</p>' +
+      '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(r.sec ? secText(r.sec) : why) + '</span>' + (mark ? markHtml(mark) : '') + (r.sec && already(p, r.sec) ? '<span class="ts-on" data-ts-on>이미 붙어 있어요</span>' : '') + '</p>' +
       '<div class="ts-acts">' + (r.sec ? '<button type="button" class="ts-act" data-ts-play="' + esc(p.id) + '" aria-expanded="false">▶ 들어 보기</button>' : '') +
-        (r.candidates.length > 1 ? '<button type="button" class="ts-act" data-ts-next="' + esc(p.id) + '">다른 곳 <small>' + (r.idx + 1) + '/' + r.candidates.length + '</small></button>' : '') +
+        (free ? '<button type="button" class="ts-act" data-ts-next="' + esc(p.id) + '">다른 곳' + (r.idx >= 0 ? ' <small>' + (r.idx + 1) + '/' + r.candidates.length + '</small>' : '') + '</button>' : '') +
         (st.busy && r.status === 'wait' ? '' : '<button type="button" class="ts-act" data-ts-hand="' + esc(p.id) + '">직접 정하기</button>') + '</div>' +
       '<div class="ts-player" data-ts-player="' + esc(p.id) + '" hidden></div><div class="ts-editor" data-ts-edit="' + esc(p.id) + '" hidden></div></div></li>';
   };
   const bodyHtml = () => '<div class="ts-rows" data-ts-rows>' +
-    '<p class="ts-from"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([VZ.songTitle(songId), hm(m.created), len ? VZ.clock(len) : ''].filter(Boolean).join(' · ')) + '</small></p>' +
+    '<p class="ts-from"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([VZ.songTitle(songId), VZ.dateLabel(M.dateOf(m)) + ' ' + hm(m.created), len ? VZ.clock(len) : ''].filter(Boolean).join(' · ')) + '</small></p>' +
     '<div class="ts-progress" data-ts-progress' + (st.busy ? '' : ' hidden') + ' role="status"><span data-ts-stage>' + esc(st.stage) + ' ' + Math.round(st.p * 100) + '%</span><span class="ts-bar"><i style="width:' + Math.round(st.p * 100) + '%"></i></span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></div>' +
     (st.error ? '<p class="ts-error" role="alert" data-ts-error>' + esc(st.error) + '</p>' : '') +
     '<ol class="ts-list" data-ts-list>' + shown().map(rowHtml).join('') + '</ol>' +
     (earlier.length ? '<label class="ts-old"><input type="checkbox" data-ts-old' + (st.old ? ' checked' : '') + '><span>지난 레슨의 이 곡 ' + esc(N) + '도 보기 <small>' + earlier.length + '개</small></span></label>' : '') +
-    '<p class="small muted ts-note">찾은 구간은 자동으로 찾은 거예요. 들어 보고 맞는 것만 체크해 주세요. 체크한 ' + esc(N) + '에 이 녹음의 그 구간이 ‘전’으로 붙어요. 원래 있던 전·후 녹음과 메모는 그대로예요.</p></div>';
-  const paintFoot = () => { const b = foot?.querySelector('[data-ts-attach]'); if (!b) return; const n = ticked().length; b.textContent = '전으로 붙이기 (' + n + ')'; b.disabled = !n || st.busy; };
+    '<p class="small muted ts-note">체크한 ' + esc(N) + '의 녹음 기록에 이 녹음의 그 구간이 붙어요. 녹음한 때 순서로 쌓여요. 자동으로 찾은 거라 들어 보고 맞는 것만 체크해 주세요. 원래 있던 녹음과 메모는 그대로예요.</p></div>';
+  const paintFoot = () => { const b = foot?.querySelector('[data-ts-attach]'); if (!b) return; const n = ticked().length; b.textContent = '붙이기 (' + n + ')'; b.disabled = !n || st.busy; };
   const paint = () => { if (!host?.isConnected) return; stopPlay(); editor?.destroy(); editor = null; host.querySelector('[data-ts-rows]').outerHTML = bodyHtml(); paintFoot(); };
+  const paintRow = r => { const li = host?.querySelector('[data-ts-row="' + CSS.escape(r.p.id) + '"]'); stopPlay(); editor?.destroy(); editor = null; if (li) li.outerHTML = rowHtml(r); paintFoot(); };
   const paintProgress = () => { const box = host?.querySelector('[data-ts-progress]'); if (!box) return; box.querySelector('[data-ts-stage]').textContent = st.stage + ' ' + Math.round(st.p * 100) + '%'; box.querySelector('.ts-bar i').style.width = Math.round(st.p * 100) + '%'; };
   const stopPlay = () => { player?.destroy(); player = null; host?.querySelectorAll('[data-ts-player]').forEach(x => { x.hidden = true; x.innerHTML = ''; }); host?.querySelectorAll('[data-ts-play]').forEach(x => x.setAttribute('aria-expanded', 'false')); };
+  const setIdx = (r, i) => { const c = r.candidates[i]; r.idx = c ? i : -1; r.sec = c ? {start:c.start, end:c.end} : null; r.by = c ? 'auto' : ''; };
   const apply = found => {
     for (const r of st.rows.values()) {
       const f = found.get(r.p.id);
       if (!f) { r.status = 'none'; continue; }
-      r.status = f.status; r.why = f.why || ''; r.candidates = f.candidates || []; r.idx = 0;
-      const c = r.candidates[0]; r.sec = c ? {start:c.start, end:c.end} : null; r.by = c ? 'auto' : '';
-      // Ticked only when it is sure and the 디렉션 has no 전 yet (and this recording is not on it as 후 / 예시).
-      r.tick = !!c?.good && !has(r.p) && !pairRole(r.p);
+      r.status = f.status; r.why = f.why || ''; r.candidates = f.candidates || [];
+      setIdx(r, r.candidates.length ? 0 : -1);
+      // Ticked only when it is sure and this place of the recording is not on the 디렉션 yet.
+      r.tick = !!r.candidates[r.idx]?.good && !already(r.p, r.sec);
     }
   };
   (async () => {
@@ -337,7 +358,7 @@ function rowsSheet({lesson:l, songId, item:m}) {
     st.busy = false; paint();
   })();
   return VZ.sheet({title:'디렉션별 구간', confirmClose:false, onClose:() => { ctl.abort(); stopPlay(); editor?.destroy(); },
-    body:bodyHtml(), foot:'<button type="button" class="btn block" data-ts-attach disabled>전으로 붙이기 (0)</button>',
+    body:bodyHtml(), foot:'<button type="button" class="btn block" data-ts-attach disabled>붙이기 (0)</button>',
     onMount(el, close) {
       host = el; foot = el.parentNode.querySelector('.sheet-foot') || el;
       el.classList.add('ts-sheet');
@@ -356,14 +377,14 @@ function rowsSheet({lesson:l, songId, item:m}) {
           stopPlay(); if (open) return;
           box.hidden = false; b.setAttribute('aria-expanded', 'true'); player = play(box, m, r.sec); player.play();
         } else if (d.tsNext) {
-          r.idx = (r.idx + 1) % r.candidates.length; const c = r.candidates[r.idx];
-          r.sec = {start:c.start, end:c.end}; r.by = 'auto';
-          const li = el.querySelector('[data-ts-row="' + CSS.escape(id) + '"]'); stopPlay(); li.outerHTML = rowHtml(r); paintFoot();
+          setIdx(r, (r.idx + 1) % r.candidates.length);
+          if (already(r.p, r.sec)) r.tick = false;
+          paintRow(r);
         } else if (d.tsHand) {
           stopPlay(); editor?.destroy();
           const box = el.querySelector('[data-ts-edit="' + CSS.escape(id) + '"]'); box.hidden = false;
           editor = handEditor(box, m, r.sec, {
-            onDone:sec => { editor = null; r.sec = sec; r.by = 'hand'; r.tick = true; const li = el.querySelector('[data-ts-row="' + CSS.escape(id) + '"]'); li.outerHTML = rowHtml(r); paintFoot(); },
+            onDone:sec => { editor = null; r.sec = sec; r.by = 'hand'; r.idx = -1; r.tick = true; paintRow(r); },
             onCancel:() => { editor = null; box.hidden = true; box.innerHTML = ''; }});
           box.scrollIntoView?.({block:'nearest'});
         }
@@ -374,10 +395,10 @@ function rowsSheet({lesson:l, songId, item:m}) {
         const ok = save(d => {
           for (const r of list) {
             const gid = IM.issueFor(d, r.p.id, {now, uid:VZ.uid()});
-            IM.attachTake(d, {issueId:gid, mediaId:m.id, role:'before', date, lessonId:l.id, duration:len,
+            IM.attachTake(d, {issueId:gid, mediaId:m.id, role:'take', date, lessonId:fromLesson ? l.id : '', duration:len,
               segment:{start:r.sec.start, end:r.sec.end, measures:measureText(r.p.measures), segBy:r.by === 'hand' ? 'hand' : 'auto'}}, {now});
           }
-        }, '‘전’으로 ' + list.length + '개 붙였어요. 녹음은 그대로예요.');
+        }, list.length + '개 ' + N + '에 구간을 붙였어요. 녹음은 그대로예요.');
         if (ok) close();
       };
       paintFoot();

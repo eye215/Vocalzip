@@ -7,6 +7,8 @@
 .ts-songs{display:flex;flex-wrap:wrap;gap:6px}
 .ts-songs .chip{min-height:44px}
 .ts-recs{display:grid;gap:8px;min-width:0}
+.ts-recs-head{margin:6px 0 0;color:var(--ink-2);font-size:13px;font-weight:700}
+.ts-recs-head small{font-weight:500;margin-left:4px}
 .ts-rec{position:relative;display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:6px 6px 6px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);cursor:pointer}
 .ts-rec input{position:absolute;opacity:0;pointer-events:none}
 .ts-rec:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
@@ -45,6 +47,7 @@
 .ts-mark.ts-check{background:var(--warn-soft);color:var(--warn)}
 .ts-mark.ts-hand,.ts-mark.ts-need{background:var(--surface-2);color:var(--ink-2)}
 .ts-acts{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.ts-on{color:var(--ink-2);font-size:12px;font-weight:600}
 .ts-act{display:inline-flex;align-items:center;gap:4px;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer;word-break:keep-all}
 .ts-act small{color:var(--ink-2);font-weight:600}
 .ts-old{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
