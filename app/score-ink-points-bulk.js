@@ -88,7 +88,7 @@ async function begin(v) {
   }
   let consent = false;
   if (send.length && canSend) {
-    consent = await VZ.confirm('선택 영역 인식', (H ? H.bulkConfirmText({count:send.length, lyrics:send.some(c => c.prep?.lyrics)}) : '손글씨 ' + send.length + '곳의 획만 OpenAI API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.') +
+    consent = await VZ.confirm('선택 영역 인식', (H ? H.bulkConfirmText({count:send.length, lyrics:send.some(c => c.prep?.lyrics)}) : '손글씨 ' + send.length + '곳의 획만 NVIDIA API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.') +
       (later ? '\n한 번에 ' + T.LIMIT + '곳까지 보내요. 나머지 ' + later + '곳은 다시 가져오기를 누르면 이어서 보내요.' : ''), {ok:'인식하기'});
     if (v.closed()) return;
     if (!consent && !known.length && !marks.length) { v.say('인식을 취소했어요. 보낸 것도 저장한 것도 없어요.'); return; }

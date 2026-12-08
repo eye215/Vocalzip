@@ -59,7 +59,7 @@ test('텍스트로 변환: two memos → two PNG pictures with hints; correction
  await select(page,dialog,[.12,.47],[.78,.56],8);
  await dialog.locator('[data-ink-selection-bar] [data-ink-recognize]').click();
  // The question says what goes: two pictures, the words, and the lyrics words near measures 4–5.
- await expect(ask(page)).toContainText('선택한 손글씨 획만 필기 그림 2장으로 OpenAI API에 보내 인식할까요?');
+ await expect(ask(page)).toContainText('선택한 손글씨 획만 필기 그림 2장으로 NVIDIA API에 보내 인식할까요?');
  await expect(ask(page)).toContainText('레슨 단어와 내 단어장, 이 마디 근처 가사 단어도 함께 보내요.');
  await expect(ask(page)).toContainText('결과는 확인 후 저장할 수 있어요.');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
