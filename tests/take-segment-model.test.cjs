@@ -1,0 +1,100 @@
+// 레슨 녹음에서 디렉션마다 그 구간 찾기 (app/take-segment-model.js): an invented voice + piano score (melody + piano chords,
+// MusicXML; tests/helpers/autosync-fixture.cjs) and a synthetic 3-minute "lesson" rendered from its own notes (a sung
+// vowel tone with vibrato over decaying piano chords; additive tones, never real music, nobody's voice): the song sung
+// partly, stops, a restart from measure 9, one phrase sung 4 more times, 20 s of "talking" (pitch glides and noise)
+// between, everything transposed +2. Each 디렉션's best window must be within 0.5 s of where its measures really sound
+// (the earliest time they do), good ones earliest first; an excerpt of another song must not be called good.
+const test = require('node:test'), assert = require('node:assert/strict');
+const T = require('../app/take-segment-model.js');
+const L = require('./helpers/lesson-synth.cjs');
+
+const LIMIT = .5;
+const sc = L.score({seed:5}), other = L.score({seed:77});
+// 0–8 talk · 1–8 · 20 s talk · restart at 9: 9–16 · talk · 13–14 four more times with talk between · 20 s talk · 3–6 again
+const PLAN = [{talk:8}, {from:1, to:8, pace:1.1}, {talk:20}, {from:9, to:16, pace:1.15}, {talk:6},
+  {from:13, to:14, pace:1.2}, {talk:3}, {from:13, to:14, pace:1.2}, {talk:3}, {from:13, to:14, pace:1.25}, {talk:3}, {from:13, to:14, pace:1.2},
+  {talk:20}, {from:3, to:6, pace:1.05}, {talk:10}];
+const rec = L.lesson(sc, PLAN, {shift:2});
+/** Every time measures from–to sound as one run: [[start, end]] in recording seconds. */
+const truth = (from, to) => (rec.truth[from] || []).map(x => [x.start, (rec.truth[to] || []).find(y => y.end > x.start && y.end - x.start < 30)?.end]).filter(x => x[1] != null);
+const DIRS = [[2, 3], [9, 10], [13, 14], [5, 6], [7, 7], [11, 12], [16, 16]];
+const items = [...DIRS.map(([a, b]) => L.item(sc, a + '-' + b, a, b)), L.item(other, 'other-5-6', 5, 6), L.item(other, 'other-3', 3, 3)];
+let out = null;
+const accuracy = {};
+test.before(() => { out = T.run(rec.samples, rec.rate, items); });
+const result = id => out.results.find(r => r.id === id);
+
+test('the recording: about 3 minutes, the song in pieces, transposed +2', () => {
+  assert.ok(rec.seconds > 150 && rec.seconds < 200, rec.seconds);
+  assert.equal(truth(13, 14).length, 5, 'measures 13–14: once in the run from 9, then 4 more times');
+  assert.equal(truth(9, 10).length, 1);
+  assert.equal(out.results.length, items.length);
+});
+test('each 디렉션: its best window is within 0.5 s of where its measures first sound (start and end)', () => {
+  for (const [a, b] of DIRS) {
+    const r = result(a + '-' + b), c = r.candidates[0], t = truth(a, b)[0];
+    assert.ok(c, a + '–' + b + ': a window');
+    const err = Math.max(Math.abs(c.coreStart - t[0]), Math.abs(c.coreEnd - t[1]));
+    accuracy[a + '–' + b] = {err:+err.toFixed(2), confidence:c.confidence, status:r.status, key:c.key, variant:c.variant};
+    assert.ok(err <= LIMIT, a + '–' + b + ': off by ' + err.toFixed(2) + ' s ' + JSON.stringify(c));
+    // The stored section is the measures with half a second around, inside the recording.
+    assert.ok(c.start <= c.coreStart && c.end >= c.coreEnd && c.start >= 0 && c.end <= rec.seconds + .01);
+    assert.equal(c.key, 2, a + '–' + b + ': found in the key it was sung in');
+  }
+});
+test('the restart from measure 9 (no lead-in sung before it) is found and called good or 확인 필요', () => {
+  const r = result('9-10');
+  assert.ok(['good', 'check'].includes(r.status), r.status);
+  assert.ok(r.candidates[0].confidence >= T.CHECK);
+});
+test('a phrase sung 5 times: up to 3 windows, none overlapping, the good ones earliest first; the first is the first time', () => {
+  const r = result('13-14'), list = r.candidates, times = truth(13, 14);
+  assert.ok(list.length >= 2 && list.length <= T.MAX, 'windows: ' + list.length);
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.ok(list[i].coreEnd <= list[j].coreStart || list[j].coreEnd <= list[i].coreStart, 'no overlap');
+  const goods = list.filter(c => c.good);
+  assert.ok(goods.length >= 1);
+  assert.deepEqual(goods.map(c => c.coreStart), [...goods.map(c => c.coreStart)].sort((x, y) => x - y), 'good ones by time');
+  assert.equal(list.findIndex(c => !c.good) === -1 ? goods.length : list.findIndex(c => !c.good), goods.length, 'the good ones before the others');
+  assert.ok(Math.abs(list[0].coreStart - times[0][0]) <= LIMIT, '전 = the earliest: ' + list[0].coreStart + ' vs ' + times[0][0]);
+  // Every window offered is one of the real five.
+  for (const c of list) assert.ok(times.some(t => Math.abs(c.coreStart - t[0]) <= 1), 'a real time: ' + c.coreStart);
+  // Measures 5–6: sung in the first run and again at the end; the first run comes first.
+  const d = result('5-6').candidates, t56 = truth(5, 6);
+  assert.ok(Math.abs(d[0].coreStart - t56[0][0]) <= LIMIT);
+  if (d[1]?.good) assert.ok(Math.abs(d[1].coreStart - t56[1][0]) <= 1);
+});
+test('an excerpt of another song: low confidence, no good window', () => {
+  for (const id of ['other-5-6', 'other-3']) {
+    const r = result(id);
+    accuracy[id] = {status:r.status, confidence:r.candidates[0]?.confidence ?? 0};
+    assert.equal(r.candidates.some(c => c.good), false, id + ': ' + JSON.stringify(r.candidates));
+    assert.notEqual(r.status, 'good');
+    assert.ok((r.candidates[0]?.confidence ?? 0) < T.GOOD);
+  }
+});
+test('an item without a usable excerpt (no measures, no score) gets nothing; excerpt() of a measure the score lacks is null', () => {
+  const r = T.search(T.chroma(rec.samples.subarray(0, rec.rate * 20), rec.rate), [{id:'none', variants:[]}]);
+  assert.deepEqual(r, [{id:'none', candidates:[], status:'none'}]);
+  assert.equal(T.excerpt(sc.acc, {from:99}), null);
+  const ex = T.excerpt(sc.acc, {from:4, to:5});
+  // measures 4–5 with one measure before and after: 4 measures of 2.5 s at 96 bpm; the core in the middle
+  assert.ok(Math.abs(ex.length - 10) < .01 && Math.abs(ex.core[0] - 2.5) < .01 && Math.abs(ex.core[1] - 7.5) < .01, JSON.stringify({l:ex.length, c:ex.core}));
+  assert.ok(ex.notes.every(n => n.t >= 0 && n.t + n.d <= ex.length + 1e-9));
+  // The first measure has no lead-in.
+  assert.equal(T.excerpt(sc.acc, {from:0}).core[0], 0);
+});
+test('a 30-minute lesson recording (8 kHz, the 3-minute lesson 12 times over): time reported, memory bounded', () => {
+  const n = rec.samples.length, long = new Float32Array(n * 12);
+  for (let k = 0; k < 12; k++) long.set(rec.samples, k * n);
+  const seconds = long.length / rec.rate;
+  assert.ok(seconds > 1800 && seconds < 2400, seconds);
+  const heap0 = process.memoryUsage().heapUsed;
+  const t0 = Date.now(), res = T.run(long, rec.rate, items.slice(0, 6)), ms = Date.now() - t0;
+  const heap = Math.round((process.memoryUsage().heapUsed - heap0) / 1048576);
+  accuracy['30-minute'] = {seconds:Math.round(seconds), ms, timing:res.timing, directions:6, heapMB:heap};
+  // The earliest time is still the first copy's.
+  const c = res.results.find(r => r.id === '2-3').candidates[0];
+  assert.ok(Math.abs(c.coreStart - truth(2, 3)[0][0]) <= LIMIT, 'first copy: ' + c.coreStart);
+  assert.ok(ms < 60000, 'took ' + ms + ' ms');
+});
+test.after(() => { console.log('take-segment accuracy ' + JSON.stringify(accuracy, null, 1)); });

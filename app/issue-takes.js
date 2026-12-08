@@ -33,6 +33,18 @@ const alive = (media, id) => !(VZ.db.deleted?.media || []).includes(id) && media
 /** 레슨 / 연습: the take was made in a lesson (its lesson, or a lesson recording). */
 const fromLesson = (t, m) => !!lessonOf(t.lessonId) || (!!m && M.occasion(m) === 'lesson');
 const sayAttached = role => '‘' + IM.roleName(role) + '’ 녹음으로 붙였어요.';
+/** 구간 (app/take-segments.js): a take with a section plays only that part; without one, the whole recording. */
+const TS = () => VZ.takeSegments;
+const playTake = (host, m, t, opts) => TS()?.play && IM.section ? TS().play(host, m, IM.section(t), opts) : M.player(host, m, {});
+const secLine = t => IM.sectionText ? IM.sectionText(t) : '';
+/** The 디렉션 a choice of the attach sheet stands for: its points (a measure range first) and its song. */
+function pointsOfChoice(db, value) {
+  if (!value) return {points:[], songId:''};
+  const p = String(value).startsWith('point:') ? IM.point(db, value) : null;
+  const points = p ? [p] : IM.pointsOf(db, value, VZ.dayOfMs).slice().reverse();
+  const songId = points.find(x => x.songId)?.songId || (IM.summary(db, value, {today:VZ.today(), dayOf:VZ.dayOfMs})?.songIds || [])[0] || '';
+  return {points:[...points.filter(x => x.measures), ...points.filter(x => !x.measures)], songId};
+}
 
 /** The 디렉션 a take goes on: its group (followed through merges), or a point not grouped yet — that point's one-point
  * group is made only on 붙이기 (attachSheet). */
@@ -83,8 +95,8 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
   const group = (g, head) => { const rows = list.filter(c => c.group === g); return rows.length ? (head ? '<p class="ba-h">' + head + '</p>' : '') + rows.map(radio).join('') : ''; };
   const others = list.filter(c => c.group === 'other');
   const meta = [hm(m.created), m.durationSeconds ? VZ.clock(m.durationSeconds) : ''].filter(Boolean).join(' · ') || M.label(m);
-  let player = null;
-  return VZ.sheet({title:'이 녹음은 어떤 ' + PW.of('이에요/예요') + '?', confirmClose:false, onClose:() => player?.destroy(),
+  let player = null, segLine = null;
+  return VZ.sheet({title:'이 녹음은 어떤 ' + PW.of('이에요/예요') + '?', confirmClose:false, onClose:() => { player?.destroy(); segLine?.destroy?.(); },
     body:'<div class="ba-sheet" data-ba-attach="' + esc(m.id) + '">' + (intro ? '<p class="ba-sheet-from" data-ba-intro>' + esc(intro) + '</p>' : '') + '<p class="ba-sheet-rec"><span>' + esc(meta) + '</span><button type="button" class="ba-listen" data-ba-listen aria-expanded="false"><i class="ph-fill ph-play" aria-hidden="true"></i>듣기</button></p><div class="ba-sheet-player" data-ba-sheet-player hidden></div>' +
       '<div class="ba-issues" role="radiogroup" aria-label="어느 ' + N + '의 녹음인가요">' + group('lesson', lesson && list.some(c => c.group === 'lesson' && c.value !== current) ? '이 레슨에서 들은 ' + N : '') + group('song', list.some(c => c.group === 'lesson') ? '이 곡의 다른 ' + N : '') +
       (others.length ? '<details class="ba-others"' + (others.some(c => c.value === current) ? ' open' : '') + '><summary>다른 ' + N + ' ' + others.length + '개</summary>' + others.map(radio).join('') + '</details>' : '') +
@@ -93,6 +105,7 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         // 예시 (owner 2026-12-08): one optional line — a quick word or free text — kept on the take row.
         '<div class="ba-example" data-ba-example' + (chosenRole === 'example' ? '' : ' hidden') + '><div class="ba-example-chips" role="group" aria-label="예시 메모 빠른 선택">' + (IM.EXAMPLE_NOTES || []).map(w => '<button type="button" class="ba-example-chip" data-ba-note-chip="' + esc(w) + '" aria-pressed="' + (take?.note === w) + '">' + esc(w) + '</button>').join('') + '</div>' +
         '<label class="field ba-example-note"><span>한 줄 메모 (선택)</span><input type="text" name="ba-note" maxlength="' + (IM.TAKE_NOTE_MAX || 80) + '" value="' + esc(take?.note || '') + '" placeholder="예: 선생님 시범, 고음 턱 내리고"></label></div></fieldset>' +
+      (TS()?.line ? '<div class="ba-seg-line" data-ba-seg-line></div>' : '') +
       '<p class="ba-note">녹음 파일은 그대로예요. 어느 ' + N + '의 전·후·예시인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
     foot:'<div class="ba-foot">' + (take ? '<button type="button" class="btn ghost ba-detach" data-ba-detach>떼기</button>' : '') + '<button type="button" class="btn block" data-ba-go>붙이기</button></div><button type="button" class="btn ghost block ba-later" data-ba-later>나중에 할게요</button>',
     onMount(el, close) {
@@ -103,8 +116,15 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         const host = el.querySelector('[data-ba-sheet-player]'), b = ev.currentTarget;
         if (!host.hidden) { player?.destroy(); player = null; host.hidden = true; host.innerHTML = ''; b.setAttribute('aria-expanded', 'false'); return; }
         host.hidden = false; b.setAttribute('aria-expanded', 'true');
-        player = M.player(host, m, {}); player.play();
+        player = playTake(host, m, take); player.play();
       };
+      // 구간 (owner 2026-12-08 "구간별로 붙여야지 녹음도"): 전체 or only the part of this recording for the chosen 디렉션.
+      const pickedIssue = () => el.querySelector('[name=ba-issue]:checked')?.value || '';
+      const segHost = el.querySelector('[data-ba-seg-line]');
+      if (segHost) {
+        segLine = TS().line(segHost, {media:m, take, target:() => pointsOfChoice(VZ.db, pickedIssue())});
+        el.addEventListener('change', e => { if (e.target.name === 'ba-issue') segLine.retarget?.(); });
+      }
       const pickedRole = () => el.querySelector('[name=ba-role]:checked')?.value || '';
       const ex = el.querySelector('[data-ba-example]'), noteBox = el.querySelector('[name=ba-note]');
       const paintChips = () => ex.querySelectorAll('[data-ba-note-chip]').forEach(b => b.setAttribute('aria-pressed', String(noteBox.value.trim() === b.dataset.baNoteChip)));
@@ -115,12 +135,15 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
       const noteFor = r => r === 'example' ? noteBox.value.trim() : undefined;
       const date = M.dateOf(m) || lesson?.date || '';
       const lid = lessonId || take?.lessonId || M.owner?.(m)?.lesson?.id || '';
-      const attach = (id, r) => {
+      const duration = Number(m.durationSeconds) > 0 ? Number(m.durationSeconds) : null;
+      const attach = (id, r, segment) => {
         let row;
         const note = noteFor(r), noted = (d, t) => note !== undefined && IM.setTakeNote ? IM.setTakeNote(d, t.id, note, {now:Date.now()}) : t;
-        if (take && (IM.resolve(VZ.db, take.issueId) === id || take.issueId === id)) row = save(d => noted(d, IM.setTakeRole(d, take.id, r, {now:Date.now()})), '‘' + IM.roleName(r) + '’로 바꿨어요.', {silent});
-        else if (take) row = save(d => { IM.detachTake(d, take.id); return IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note}, {now:Date.now()}); }, '‘' + titleOf(id) + '’의 ' + IM.roleName(r) + ' 녹음으로 옮겼어요.', {silent});
-        else row = save(d => IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note}, {now:Date.now()}), sayAttached(r), {silent});
+        const cut = (d, t) => segment !== undefined && IM.setTakeSegment ? IM.setTakeSegment(d, t.id, segment, {now:Date.now(), duration}) : t;
+        const seg = segment === undefined ? {} : {segment, duration};
+        if (take && (IM.resolve(VZ.db, take.issueId) === id || take.issueId === id)) row = save(d => cut(d, noted(d, IM.setTakeRole(d, take.id, r, {now:Date.now()}))), '‘' + IM.roleName(r) + '’로 바꿨어요.', {silent});
+        else if (take) row = save(d => { IM.detachTake(d, take.id); return IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note, ...seg}, {now:Date.now()}); }, '‘' + titleOf(id) + '’의 ' + IM.roleName(r) + ' 녹음으로 옮겼어요.', {silent});
+        else row = save(d => IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note, ...seg}, {now:Date.now()}), sayAttached(r), {silent});
         if (row) onDone?.(row);
         return row;
       };
@@ -128,9 +151,11 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         const pick = el.querySelector('[name=ba-issue]:checked')?.value || '', r = pickedRole();
         if (!pick) { VZ.toast('어느 ' + N + '인지' + ' 골라 주세요.', 'error'); return; }
         if (!r) { VZ.toast('전인지 후인지 예시인지 골라 주세요.', 'error'); el.querySelector('.ba-role-pick').scrollIntoView?.({block:'nearest'}); return; }
+        const segment = segLine ? segLine.segment() : undefined;
+        if (segment === false) { VZ.toast('구간을 정하거나 ‘전체’를 골라 주세요.', 'error'); segHost?.scrollIntoView?.({block:'nearest'}); return; }
         // A 지적 without a group yet gets its one-point group now, silently (this tap needs it; the person sees only 지적).
-        if (pick.startsWith('point:')) { const id = save(d => IM.issueFor(d, pick, {now:Date.now(), uid:VZ.uid()}), '', {silent}); if (id && attach(id, r)) close(); return; }
-        if (attach(pick, r)) close();
+        if (pick.startsWith('point:')) { const id = save(d => IM.issueFor(d, pick, {now:Date.now(), uid:VZ.uid()}), '', {silent}); if (id && attach(id, r, segment)) close(); return; }
+        if (attach(pick, r, segment)) close();
       };
       // + 새 지적 적기: the 지적 추가 sheet of 레슨 정리 (then 같은 지적? or a one-point group), then back here with it chosen.
       q('[data-ba-new]').onclick = () => {
@@ -213,7 +238,8 @@ async function card(host, issueId) {
     const head = ex ? (t.note || IM.roleName(t.role)) + ' · ' + md(t.date) + ' ' + where : md(t.date) + ' ' + where + ' · ' + roleWords(t.role);
     return '<li class="ba-take' + (ex ? ' example' : '') + '" data-ba-take="' + esc(t.id) + '">' + roleChip(t.role) +
       '<button type="button" class="ba-take-main" data-ba-edit="' + esc(t.id) + '" aria-label="' + esc(IM.roleName(t.role) + ' · ' + (ex && t.note ? t.note + ' · ' : '') + md(t.date) + ' ' + where + ', 바꾸기') + '"><strong' + (ex ? ' data-ba-note' : '') + '>' + esc(head) + '</strong>' +
-      (m ? '<small>' + esc([where === '레슨' ? '레슨 중 녹음' : '연습 녹음', m.durationSeconds ? VZ.clock(m.durationSeconds) : '', t.verdict ? '내 귀로: ' + IM.verdictName(t.verdict) : '', t.from ? '합친 ' + N + '에서' : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</button>' +
+      (m ? '<small>' + esc([where === '레슨' ? '레슨 중 녹음' : '연습 녹음', secLine(t) ? '' : m.durationSeconds ? VZ.clock(m.durationSeconds) : '', t.verdict ? '내 귀로: ' + IM.verdictName(t.verdict) : '', t.from ? '합친 ' + N + '에서' : ''].filter(Boolean).join(' · ')) + '</small>' : '') +
+      (secLine(t) ? '<small class="ba-take-sec" data-ba-sec>' + esc(secLine(t)) + '</small>' : '') + '</button>' +
       (m ? '<button type="button" class="ba-play" data-ba-play="' + esc(t.id) + '" aria-label="' + esc(md(t.date) + ' ' + IM.roleName(t.role) + ' 녹음 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button>' : L().mediaChip(t.mediaId)) +
       '<div class="ba-take-player" data-ba-take-player hidden></div></li>';
   };
@@ -231,7 +257,7 @@ async function card(host, issueId) {
       stopCard();
       if (wasOpen || !m) return;
       box.hidden = false; play.setAttribute('aria-expanded', 'true');
-      cardPlayer = M.player(box, m, {}); cardPlayer.play();
+      cardPlayer = playTake(box, m, t); cardPlayer.play();
     } else if (edit) {
       const t = IM.take(VZ.db, edit.dataset.baEdit); if (!t) return;
       const m = alive(media, t.mediaId);
@@ -338,7 +364,7 @@ async function compareMount(main, r) {
   if (!sides.includes(cmp.side)) cmp.side = sides.includes('after') ? 'after' : sides[0];
   const takeOf = side => list.find(t => t.id === cmp[side]);
   const mediaOf = side => alive(media, takeOf(side)?.mediaId);
-  const when = t => !t ? '' : (t.role === 'example' && t.note ? t.note + ' · ' : '') + md(t.date) + ' ' + (t.date === VZ.today() ? '오늘' : fromLesson(t, alive(media, t.mediaId)) ? '레슨' : '연습');
+  const when = t => !t ? '' : (t.role === 'example' && t.note ? t.note + ' · ' : '') + md(t.date) + ' ' + (t.date === VZ.today() ? '오늘' : fromLesson(t, alive(media, t.mediaId)) ? '레슨' : '연습') + (secLine(t) ? ' · ' + secLine(t) : '');
   const select = (side, rows) => rows.length > 1 ? '<label class="field ba-cmp-choose"><span>어느 ' + IM.roleName(side) + ' 녹음</span><select data-ba-choose="' + side + '">' + rows.map(t => '<option value="' + esc(t.id) + '"' + (t.id === cmp[side] ? ' selected' : '') + '>' + esc(when(t) + (alive(media, t.mediaId) ? '' : ' · 찾을 수 없는 녹음')) + '</option>').join('') + '</select></label>' : '';
   const sols = IM.solutionsOf(db, id);
   host.innerHTML = '<section class="card ba-cmp-card">' + head +
@@ -357,8 +383,10 @@ async function compareMount(main, r) {
     stopCmp();
     const m = mediaOf(cmp.side);
     if (!m) { playerHost.innerHTML = '<p class="small muted" data-ba-player-gone>찾을 수 없는 녹음이에요. 지워졌거나 다른 기기에만 있어요.</p>'; playerHost.baPlayer = null; return; }
-    const p = cmpPlayer = playerHost.baPlayer = M.player(playerHost, m, {});
-    p.el.loop = cmp.loop; p.el.defaultPlaybackRate = cmp.rate; p.el.playbackRate = cmp.rate;
+    // A take with a section plays only that part (반복 loops inside it); the other side starts at the same place in it.
+    const p = cmpPlayer = playerHost.baPlayer = playTake(playerHost, m, takeOf(cmp.side), {loop:cmp.loop});
+    if (!p.section) p.el.loop = cmp.loop;
+    p.el.defaultPlaybackRate = cmp.rate; p.el.playbackRate = cmp.rate;
     p.el.addEventListener('loadedmetadata', () => { p.el.playbackRate = cmp.rate; if (at) p.seek(at); }, {once:true});
     if (at && p.el.readyState >= 1) p.seek(at);
     if (play) p.play();
@@ -388,7 +416,8 @@ async function compareMount(main, r) {
     const side = b.dataset.baSide;
     if (side === cmp.side) { if (cmpPlayer) cmpPlayer.el.paused ? cmpPlayer.play() : cmpPlayer.pause(); return; }
     const from = cmpPlayer, playing = !!from && !from.el.paused, toItem = alive(media, takeOf(side).mediaId);
-    const at = from && toItem ? S.mapPosition(from.el.currentTime, {start:0, end:null}, {start:0, end:null}, {fromLength:len(from), toLength:Number(toItem.durationSeconds) || null}) : 0;
+    const range = t => { const sec = IM.section ? IM.section(t) : null; return sec ? {start:sec.start, end:sec.end} : {start:0, end:null}; };
+    const at = from && toItem ? S.mapPosition(from.el.currentTime, range(takeOf(cmp.side)), range(takeOf(side)), {fromLength:len(from), toLength:Number(toItem.durationSeconds) || null}) : 0;
     cmp.side = side; mount({at, play:playing}); paint();
   });
   host.querySelectorAll('[data-ba-choose]').forEach(sel => sel.onchange = () => {
@@ -396,7 +425,7 @@ async function compareMount(main, r) {
     if (cmp.side === sel.dataset.baChoose) mount();
     paint();
   });
-  host.querySelector('[data-ba-loop]').onclick = ev => { cmp.loop = !cmp.loop; ev.currentTarget.setAttribute('aria-pressed', String(cmp.loop)); if (cmpPlayer) cmpPlayer.el.loop = cmp.loop; };
+  host.querySelector('[data-ba-loop]').onclick = ev => { cmp.loop = !cmp.loop; ev.currentTarget.setAttribute('aria-pressed', String(cmp.loop)); if (cmpPlayer) { if (cmpPlayer.setLoop) cmpPlayer.setLoop(cmp.loop); else cmpPlayer.el.loop = cmp.loop; } };
   host.querySelector('[data-ba-rate]').onclick = ev => { cmp.rate = RATES[(RATES.indexOf(cmp.rate) + 1) % RATES.length]; ev.currentTarget.textContent = '속도 ' + cmp.rate + '×'; if (cmpPlayer) { cmpPlayer.el.defaultPlaybackRate = cmp.rate; cmpPlayer.el.playbackRate = cmp.rate; } };
   if (pair) host.querySelectorAll('[data-ba-verdict]').forEach(b => b.onclick = () => {
     const t = IM.take(VZ.db, cmp.after); if (!t) return;

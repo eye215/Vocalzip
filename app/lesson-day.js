@@ -262,7 +262,8 @@ async function playLatest(host, b, p) {
   const m = media.find(x => x.id === take.mediaId);
   if (!m) { VZ.toast('이 녹음은 이 기기에 없어요.'); return; }
   box.hidden = false; b.setAttribute('aria-expanded', 'true');
-  player = VZ.media.player(box, m, {}); player.play?.();
+  // A take with a section (app/take-segments.js) plays only that part.
+  player = VZ.takeSegments?.play && IM.section ? VZ.takeSegments.play(box, m, IM.section(take)) : VZ.media.player(box, m, {}); player.play?.();
 }
 /** The 지적 panel over the score: this lesson's first (measure order), then the song's others (latest first). */
 async function panel(c, {lessonId = '', fromWrap = false} = {}) {
@@ -481,6 +482,8 @@ function wrapView(r) {
       (offers.length ? '<div class="ld-offer" data-ld-offers><p class="small"><strong>이날 악보에 적은 ' + esc(N) + ' ' + offers.length + '개</strong> · 이 레슨 ' + esc(PW.of('으로/로')) + ' 넣을까요? 누른 것만 옮겨요.</p><ul>' +
         offers.map(p => '<li><span>' + esc((p.measures ? measureText(p.measures) + ' · ' : '') + p.text) + '</span><button type="button" class="btn sm secondary" data-ld-offer="' + esc(p.id) + '">이 레슨 ' + esc(PW.of('으로/로')) + '</button></li>').join('') + '</ul></div>' : '') +
       '<p class="ld-recs" data-ld-recs hidden></p>' +
+      // 녹음에서 구간 찾아 전으로 (owner 2026-12-08): shown by wrapMount when the lesson has a song recording and 디렉션 of that song.
+      (open && pts.length && VZ.takeSegments?.findSheet ? '<button type="button" class="btn ghost block ld-segs" data-ld-segs hidden><i class="ph ph-waveform" aria-hidden="true"></i>녹음에서 구간 찾아 전으로 붙이기 <small>대표 녹음 하나 고르기 · 들어 보고 붙여요</small></button>' : '') +
       (hasScore && st !== 'cancelled' ? '<button type="button" class="btn ghost block" data-ld-ink><i class="ph ph-pen-nib" aria-hidden="true"></i>악보 필기 가져오기 <small>악보 더보기에서 · 보내기 전에 물어봐요</small></button>' : '') +
       (aiOn() && pts.length ? '<div class="ld-ai" data-ld-ai><button type="button" class="btn ghost block" data-ld-ai-go><i class="ph ph-sparkle" aria-hidden="true"></i>AI로 같은 ' + esc(N) + ' 찾기</button><p class="small muted">이 레슨 ' + esc(N) + ' 글과 지난 ' + esc(N) + ' 이름만 보내요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p><p class="small" role="status" data-ld-ai-status></p></div>' : '') +
     '</section>' +
@@ -504,6 +507,7 @@ async function wrapMount(main, r) {
     else if (d.ldTodoNew != null) todoSheet(l);
     else if (d.ldTodoEdit) { const t = D.todoRows(db, l.id).find(x => x.id === d.ldTodoEdit); if (t) todoSheet(l, t); }
     else if (d.ldTodoDone) todoDone(d.ldTodoDone);
+    else if (d.ldSegs != null) VZ.takeSegments?.findSheet({lesson:lessonById(l.id) || l});
     else if (d.ldComplete != null) { b.disabled = true; try { await VZ.resolveLesson?.(l.id, 'done'); } finally { if (b.isConnected) b.disabled = false; } }
     else if (!p) return;
     else if (d.ldEdit) L()?.pointSheet({point:p});
@@ -536,9 +540,19 @@ async function wrapMount(main, r) {
   // recording-suggestion work, app/views-lessons.js on its own branch). The tap opens that lesson's 녹음 연결 sheet
   // (VZ.linkMediaSheet when exported, else the lesson screen, where 기존 녹음 연결 is); nothing is linked here — only that
   // sheet's [연결 저장] links. Without the function nothing shows. Reading only.
+  // 녹음에서 구간 찾아 전으로: only when this lesson has a song recording (suggested by time or linked) and 디렉션 of that
+  // song. Reading only; the button opens the sheet, which writes nothing before [전으로 붙이기].
+  // VZ.lessonRecMatches is asked once here for both this button and the "녹음한 게 n개" line below.
+  const matched = typeof VZ.lessonRecMatches === 'function' ? Promise.resolve().then(() => VZ.lessonRecMatches(l)).catch(() => null) : Promise.resolve(null);
+  const segs = host.querySelector('[data-ld-segs]');
+  if (segs) (async () => {
+    let groups = []; try { groups = await VZ.takeSegments.lessonRecordings(l, {found:await matched}); } catch { groups = []; }
+    const songsWith = new Set(IM.lessonPoints(VZ.db, l.id).filter(p => !p.retired && p.songId).map(p => p.songId));
+    if (segs.isConnected && groups.some(g => songsWith.has(g.songId))) segs.hidden = false;
+  })();
   const recs = host.querySelector('[data-ld-recs]');
   if (recs && typeof VZ.lessonRecMatches === 'function') {
-    let found = null; try { found = await VZ.lessonRecMatches(l); } catch { found = null; }
+    const found = await matched;
     const n = Array.isArray(found?.inTime) ? found.inTime.length : 0;
     if (n > 0 && recs.isConnected) {
       recs.hidden = false; recs.dataset.ldRecsCount = String(n);
