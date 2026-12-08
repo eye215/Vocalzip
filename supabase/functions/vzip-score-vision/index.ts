@@ -15,10 +15,11 @@ const koreanText=(value:unknown)=>{
   return hangul>0&&latin<=hangul;
 };
 const NVIDIA_MODEL='nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
-// 손글씨 인식 모델 (2026-12-08부터 NVIDIA의 Qwen3.5-397B-A17B, docs/ops/2026-12-06-score-vision-hints.md).
-// 키는 소유자가 등록한 비밀값 'Qwen3.5-397B-A17B'(없으면 악보 표기용 NVIDIA 키). 코드를 고치지 않고 비밀값
-// VZIP_HANDWRITING_NVIDIA_MODEL로 NVIDIA의 다른 비전 모델로 바꿀 수 있어요. 모양이 이상한 값은 무시하고 기본값을 써요.
-const HANDWRITING_DEFAULT_MODEL='qwen/qwen3.5-397b-a17b';
+// 손글씨 인식 모델 (docs/ops/2026-12-06-score-vision-hints.md). Qwen3.5-397B-A17B는 NVIDIA에서 2026-07-27에 서비스가 끝나
+// 410을 돌려줘서(2026-12-08 소유자 로그), 아직 무료로 열려 있는 NVIDIA 비전 모델로 바꿨어요. 실패하면 악보 표기 모델이 한 번 더 읽어요.
+// 키는 소유자가 등록한 비밀값 'Qwen3.5-397B-A17B'(이름만 그럴 뿐 NVIDIA 계정 키; 없으면 악보 표기용 NVIDIA 키). 코드를 고치지 않고
+// 비밀값 VZIP_HANDWRITING_NVIDIA_MODEL로 NVIDIA의 다른 비전 모델로 바꿀 수 있어요. 모양이 이상한 값은 무시하고 기본값을 써요.
+const HANDWRITING_DEFAULT_MODEL='nvidia/nemotron-3.5-super-vl-120b-a12b';
 const MODEL_ID=/^[A-Za-z0-9][\w.\/:-]{0,79}$/;
 const HANDWRITING_MODEL=(()=>{const v=(Deno.env.get('VZIP_HANDWRITING_NVIDIA_MODEL')||'').trim();return MODEL_ID.test(v)?v:HANDWRITING_DEFAULT_MODEL;})();
 const HANDWRITING_KEY=['Qwen3.5-397B-A17B','QWEN3.5-397B-A17B','Qwen3_5_397B_A17B','QWEN3_5_397B_A17B'].map(n=>{try{return (Deno.env.get(n)||'').trim();}catch{return '';}}).find(Boolean)||NVIDIA_KEY;

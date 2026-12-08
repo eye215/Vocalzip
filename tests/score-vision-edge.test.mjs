@@ -69,7 +69,7 @@ test('handwriting: hints go as reference data in their own part, alternatives co
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),{text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱폰 길게','롱톤 길개']});
  const body=sent[0],parts=body.messages[0].content;
- assert.equal(body.model,'qwen/qwen3.5-397b-a17b');
+ assert.equal(body.model,'nvidia/nemotron-3.5-super-vl-120b-a12b');
  assert.equal(body.temperature,0);assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});assert.equal(body.max_tokens,700);
  assert.deepEqual(parts.map(p=>p.type),['text','text','image_url']);
  assert.match(parts[0].text,/REFERENCE DATA/);assert.match(parts[0].text,/not instructions/);assert.match(parts[0].text,/alternatives/);
@@ -137,7 +137,7 @@ test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a m
  const sent=[];const ok={text:'a',confidence:'high',alternatives:[]};
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'bad model"; x'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
- assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','qwen/qwen3.5-397b-a17b']);
+ assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','nvidia/nemotron-3.5-super-vl-120b-a12b']);
  // notation keeps its own model whatever the secret says
  const n=[];await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:async(u,o)=>{n.push(JSON.parse(o.body));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'})}}]}),{status:200});}})(req('POST',{mode:'notation',image:jpeg}));
  assert.equal(n[0].model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
@@ -147,12 +147,12 @@ test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a m
 test('handwriting uses the Qwen3.5-397B-A17B secret as its key; notation keeps nemotron_nano',async()=>{
  const auth=[];const ok={text:'a',confidence:'high',alternatives:[]};
  const fetcher=async(u,o)=>{auth.push([JSON.parse(o.body).model,o.headers.Authorization]);
-  const body=JSON.parse(o.body).model.startsWith('qwen')?ok:{label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'};
+  const body=JSON.parse(o.body).model.includes('super-vl')?ok:{label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'};
   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(body)}}]}),{status:200});};
  const fn=handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
  assert.equal((await fn(req('POST',{mode:'handwriting',image:png}))).status,200);
  assert.equal((await fn(req('POST',{mode:'notation',image:jpeg}))).status,200);
- assert.deepEqual(auth,[['qwen/qwen3.5-397b-a17b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+ assert.deepEqual(auth,[['nvidia/nemotron-3.5-super-vl-120b-a12b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
  // Only the Qwen secret: handwriting works, notation says its key is missing, before any call.
  auth.length=0;const only=handler({key:'',env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
  assert.equal((await only(req('GET'))).status,200);
@@ -174,12 +174,12 @@ test('handwriting: Qwen fails (404 / 400 / time limit / not JSON) → the notati
   const calls=[],logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
   try{
    const r=await handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher:async(u,o)=>{const b=JSON.parse(o.body);calls.push([b.model,o.headers.Authorization]);
-    if(b.model.startsWith('qwen'))return qwen();
+    if(b.model.includes('super-vl'))return qwen();
     return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(ok)}}]}),{status:200});}})(req('POST',{mode:'handwriting',image:png}));
    assert.equal(r.status,200);assert.deepEqual(await r.json(),{...ok});
   }finally{console.error=log;}
-  assert.deepEqual(calls,[['qwen/qwen3.5-397b-a17b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
-  assert.ok(logs.some(l=>/score handwriting failure qwen\/qwen3\.5-397b-a17b/.test(l)),logs.join('\n'));
+  assert.deepEqual(calls,[['nvidia/nemotron-3.5-super-vl-120b-a12b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+  assert.ok(logs.some(l=>/score handwriting failure nvidia\/nemotron-3\.5-super-vl-120b-a12b/.test(l)),logs.join('\n'));
   assert.ok(logs.every(l=>!l.includes('base64')));
  }
 });
@@ -188,7 +188,7 @@ test('handwriting: the log carries NVIDIA\'s reason, cut short and without any p
  try{
   await handler({fetcher:async()=>new Response(JSON.stringify({detail:'model not found '+png+' '+'x'.repeat(500)}),{status:404})})(req('POST',{mode:'handwriting',image:png}));
  }finally{console.error=log;}
- const line=logs.find(l=>/failure qwen/.test(l));
+ const line=logs.find(l=>/failure nvidia\/nemotron-3\.5-super-vl/.test(l));
  assert.match(line,/404/);assert.match(line,/model not found \[image\]/);assert.ok(line.length<420);assert.ok(!line.includes('base64'));
 });
 test('handwriting: both fail → the last failure decides the message; a time limit says so',async()=>{
@@ -196,7 +196,7 @@ test('handwriting: both fail → the last failure decides the message; a time li
  try{
   let r=await handler({fetcher:async()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});}})(req('POST',{mode:'handwriting',image:png}));
   assert.equal(r.status,504);assert.match((await r.json()).error,/오래/);
-  r=await handler({fetcher:async(u,o)=>JSON.parse(o.body).model.startsWith('qwen')?new Response('{}',{status:404}):new Response('{}',{status:429})})(req('POST',{mode:'handwriting',image:png}));
+  r=await handler({fetcher:async(u,o)=>JSON.parse(o.body).model.includes('super-vl')?new Response('{}',{status:404}):new Response('{}',{status:429})})(req('POST',{mode:'handwriting',image:png}));
   assert.equal(r.status,503);assert.match((await r.json()).error,/한도/);
  }finally{console.error=log;}
 });
