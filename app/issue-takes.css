@@ -34,7 +34,7 @@
 .ba-others>.ba-issue{margin-top:8px}
 .ba-role-pick{margin:0;padding:0;border:0;min-width:0}
 .ba-role-pick legend{margin-bottom:8px;font-size:14px;font-weight:700;color:var(--ink)}
-.ba-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2)}
+.ba-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--surface-2)}
 .ba-seg-item{position:relative;display:block;min-width:0}
 .ba-seg-item input{position:absolute;opacity:0;pointer-events:none}
 .ba-seg-item span{display:grid;place-items:center;min-height:44px;padding:4px 6px;border-radius:11px;color:var(--ink-2);font-size:14px;font-weight:700;text-align:center;word-break:keep-all;cursor:pointer}
@@ -108,3 +108,23 @@
 .ba-choice-text small{color:var(--ink-2);font-size:12px;word-break:keep-all}
 .ba-choice-chev{flex:none;color:var(--ink-2)}
 .ba-sheet-from{margin:0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:700;word-break:keep-all}
+
+/* 예시 (owner 2026-12-08 "예시칸 전후에서 더하는거!"): the purple / grey family, never green or red */
+.ba-role.example{background:var(--surface-2);color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft) inset}
+.ba-seg-item.example input:checked+span{background:var(--surface);color:var(--accent);box-shadow:var(--shadow),0 0 0 1px var(--accent-soft) inset}
+.ba-example{display:grid;gap:8px;margin-top:10px}
+.ba-example[hidden]{display:none}
+.ba-example-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ba-example-chip{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.ba-example-chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ba-example-note{margin:0}
+.ba-sub{display:flex;align-items:baseline;gap:6px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:14px;font-weight:750;color:var(--ink)}
+.ba-sub small{color:var(--ink-2);font-size:12px;font-weight:600}
+.ba-take.example .ba-take-main strong{color:var(--ink)}
+.ba-toggles[data-ba-sides="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ba-toggle.example{background:var(--surface-2);color:var(--ink-2)}
+.ba-toggle[aria-pressed="true"].example{border-color:var(--accent);background:var(--surface);color:var(--accent)}
+.ba-toggle small{word-break:keep-all;text-align:center}
+.ba-cmp-up{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.ba-cmp-up .btn{min-height:44px}
+.ba-card-btns .btn i{margin-right:4px}

@@ -242,11 +242,13 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   if (!last || !isDay(last.date)) return null;
   const from = last.date, after = d => isDay(d) && d > from && (!today || d <= today);
   let directions = null, takes = 0;
-  const groupTried = id => IM.solutionsOf(data, id).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, id).some(t => after(t.date));
+  // A 예시 take (a teacher demonstration, owner 2026-12-08) is not the person's own try: only 전 · 후 takes count.
+  const mine = t => t.role !== 'example';
+  const groupTried = id => IM.solutionsOf(data, id).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, id).some(t => mine(t) && after(t.date));
   if (IM) {
     const rows = IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(x => x && x.status !== 'stable');
     if (rows.length) directions = {tried:rows.filter(x => groupTried(x.issueId)).length, total:rows.length};
-    takes = IM.takeRows(data).filter(t => after(t.date)).length;
+    takes = IM.takeRows(data).filter(t => mine(t) && after(t.date)).length;
   }
   let week = null;
   const wl = weekLesson(data, today);
@@ -256,7 +258,7 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
     const targets = new Map();
     for (const t of D.weekRows(data, wl.id)) {
       const g = t.pointId ? groupOf(data, IM, t.pointId) : '', key = g && IM?.issue(data, g) ? 'g:' + g : 't:' + t.id;
-      targets.set(key, targets.get(key) || done(t) || (key.startsWith('g:') && (IM.solutionsOf(data, g).some(sol => list(sol.rep?.list).some(x => since(x.date))) || IM.takesOf(data, g).some(x => since(x.date)))));
+      targets.set(key, targets.get(key) || done(t) || (key.startsWith('g:') && (IM.solutionsOf(data, g).some(sol => list(sol.rep?.list).some(x => since(x.date))) || IM.takesOf(data, g).some(x => x.role !== 'example' && since(x.date)))));
     }
     if (targets.size) week = {tried:[...targets.values()].filter(Boolean).length, total:targets.size};
   }

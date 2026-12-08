@@ -16,9 +16,13 @@
  *   시도   discoveries {kind:'trial', id:'trial:<target>:<at base36><rand4>', target, date, at,
  *            result:'works'|'partial'|'not-yet'|'no', songId?, mediaId?, note? ≤200, created} — added; only its
  *            result / note may be changed later. target = a solution id (or, later, a 발성 감각 id: same rate function).
- *   전·후  discoveries {kind:'take', id:'take:<issueId>:<at base36><rand4>', issueId, mediaId, role:'before'|'after', date,
- *            created, lessonId?, verdict?:'better'|'same'|'notyet', updatedAt} — "this recording is the 전 / 후 of this
- *            problem" (owner, 2026-12-06: "레슨받고 특정구간(지적?)에 녹음한거 저장할 수 잇엇으면 before after"). A label
+ *   전·후  discoveries {kind:'take', id:'take:<issueId>:<at base36><rand4>', issueId, mediaId, role:'before'|'after'|'example',
+ *            date, created, lessonId?, verdict?:'better'|'same'|'notyet', note? ≤80, updatedAt} — "this recording is the
+ *            전 / 후 of this problem" (owner, 2026-12-06: "레슨받고 특정구간(지적?)에 녹음한거 저장할 수 잇엇으면 before after"),
+ *            or its 예시 (owner 2026-12-08 "예시칸 전후에서 더하는거!": a teacher demonstration, a take that got it right,
+ *            one to avoid; `note` says which, one line). 예시 is never counted as 전 or 후. Compatibility: the app before
+ *            예시 keeps only rows whose role it knows (takeRows), so it neither shows, counts, changes nor deletes an
+ *            'example' row; the row stays in the store untouched (whole-record merge). A label
  *            only: the recording itself is never touched, moved or deleted here. date = the RECORDING's own day (never
  *            the day it was attached). One live row per (issueId, mediaId): attaching the same pair again changes its
  *            role. A recording may be attached to several problems. Deleting a take or its problem drops the row only.
@@ -56,7 +60,10 @@ const SKILLS = Object.freeze([['pitch-stability', '음정 안정'], ['breath-sup
 const TAG_SKILL = Object.freeze({pitch:'pitch-stability', breath:'breath-support', path:'passaggio'});
 const TAGS = Object.freeze([['path', '소리 길'], ['pitch', '음정'], ['breath', '호흡'], ['power', '소리 크기·힘'], ['expression', '표현']]);
 /** 전·후 녹음: [key, short label, the words on the 전 / 후 choice]. */
-const ROLES = Object.freeze([['before', '전', PW.NOUN + ' 받기 전'], ['after', '후', '고친 뒤']]);
+const ROLES = Object.freeze([['before', '전', PW.NOUN + ' 받기 전'], ['after', '후', '고친 뒤'], ['example', '예시', '시범·본보기']]);
+/** The quick words for a 예시 take's note (one tap fills the line; free text too). */
+const EXAMPLE_NOTES = Object.freeze(['선생님 시범', '잘 된 예', '피할 예']);
+const TAKE_NOTE_MAX = 80;
 /** 내 귀로는? on a 후 take: [key, words, the trial result it records when a solution is chosen]. */
 const VERDICTS = Object.freeze([['better', '좋아졌어요', 'works'], ['same', '비슷해요', 'partial'], ['notyet', '아직이에요', 'not-yet']]);
 const STATUS_KEYS = STATUSES.map(s => s[0]), RESULT_KEYS = RESULTS.map(r => r[0]), ROLE_KEYS = ROLES.map(r => r[0]), VERDICT_KEYS = VERDICTS.map(v => v[0]);
@@ -311,12 +318,14 @@ function takesOf(data, id) {
     if (!had || (had.issueId !== id && t.issueId === id)) seen.set(t.mediaId, t);
   }
   const rows = [...seen.values()].map(t => ({...t, from:t.issueId === id ? '' : t.issueId}));
-  return [...rows.filter(t => t.role === 'before').sort(byDay), ...rows.filter(t => t.role === 'after').sort(byDay)];
+  return [...rows.filter(t => t.role === 'before').sort(byDay), ...rows.filter(t => t.role === 'after').sort(byDay), ...rows.filter(t => t.role === 'example').sort(byDay)];
 }
 /** Where one recording is attached: [{...take, top}] (top = the problem it shows under), by day. */
 const takesOfMedia = (data, mediaId) => { const ok = new Set(issueRows(data).map(r => r.id)); return takeRows(data).filter(t => t.mediaId === mediaId && ok.has(t.issueId)).sort(byDay).map(t => ({...t, top:resolve(data, t.issueId)})); };
 /** {before, after} of a problem's takes (merged ones included). */
-const takeCounts = (data, id) => { const t = takesOf(data, id); return {before:t.filter(x => x.role === 'before').length, after:t.filter(x => x.role === 'after').length}; };
+const takeCounts = (data, id) => { const t = takesOf(data, id); return {before:t.filter(x => x.role === 'before').length, after:t.filter(x => x.role === 'after').length, example:t.filter(x => x.role === 'example').length}; };
+/** "전 n · 후 n · 예시 n", the zero parts left out ('' when none). */
+const takeCountText = c => [['before', c?.before], ['after', c?.after], ['example', c?.example]].filter(([, n]) => n > 0).map(([k, n]) => roleName(k) + ' ' + n).join(' · ');
 const roleName = k => ROLES.find(r => r[0] === k)?.[1] || '';
 const verdictName = k => VERDICTS.find(v => v[0] === k)?.[1] || '';
 /** 녹음으로 잰 참고값 for a 전 and a 후 take, from their SAVED analysis only (nothing is analysed here, nothing sent).
@@ -604,21 +613,30 @@ function clearFocus(d, planId, issueId) {
 // ---------- 전·후 녹음 (takes) — write ----------
 /** The id of a new take: the problem, the time in base 36 and 4 random letters (two devices never make the same). */
 const takeId = (issueId, at, rand = Math.random) => 'take:' + issueId + ':' + Number(at).toString(36) + Array.from({length:4}, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36) % 36]).join('');
-const roleIn = r => ROLE_KEYS.includes(r) ? r : fail('전인지 후인지 골라 주세요.');
+const roleIn = r => ROLE_KEYS.includes(r) ? r : fail('전인지 후인지 예시인지 골라 주세요.');
+const noteIn = n => clean(n, TAKE_NOTE_MAX);
 const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS, id) : fail('전·후 표시를 찾을 수 없어요.'); };
 /** "This recording is the 전 / 후 of this problem". date: the recording's own day. The same (issueId, mediaId) again
  * changes the role of the row that is there (no second row). Nothing about the recording is written. */
-function attachTake(d, {issueId, mediaId, role, date, lessonId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
+function attachTake(d, {issueId, mediaId, role, date, lessonId = '', note} = {}, {now = Date.now(), rand = Math.random} = {}) {
   if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (!validId(mediaId)) fail('녹음을 찾을 수 없어요.');
   roleIn(role);
   const same = takeRows(d).find(t => t.issueId === issueId && t.mediaId === mediaId);
-  if (same) return setTakeRole(d, same.id, role, {now});
+  if (same) { setTakeRole(d, same.id, role, {now}); return note === undefined ? same : setTakeNote(d, same.id, note, {now}); }
   if (!isDay(date)) fail('녹음 날짜를 확인해 주세요.');
   let id = takeId(issueId, now, rand); while (findIn(d, TRIALS, id) || gone(d, TRIALS).has(id)) id = takeId(issueId, now, rand);
   const row = {id, kind:TAKE, issueId, mediaId, role, date, created:now, updatedAt:now};
   if (lessonId) { if (!validId(lessonId)) fail('레슨을 확인해 주세요.'); row.lessonId = lessonId; }
+  if (noteIn(note)) row.note = noteIn(note);
   ensure(d, TRIALS).push(row); return row;
+}
+/** The take's one-line note (예시: 선생님 시범 · 잘 된 예 · 피할 예 or free words); '' takes it away. Only the note changes. */
+function setTakeNote(d, id, note, {now = Date.now()} = {}) {
+  const t = liveTake(d, id), v = noteIn(note);
+  if ((t.note || '') === v) return t;
+  if (v) t.note = v; else delete t.note;
+  t.updatedAt = now; return t;
 }
 /** Only the role changes (every other field stays). */
 function setTakeRole(d, id, role, {now = Date.now()} = {}) {
@@ -648,7 +666,8 @@ function trialFromVerdict(d, {takeId:id, solutionId, songId = ''} = {}, {now = D
 }
 
 return {ISSUES, TRIALS, ROUTES, TITLE_MAX, TEXT_MAX, NOTE_MAX, POINT_MAX, MIN_TRIALS, SUGGEST_MIN, STATUSES, RESULTS, SOURCES, SKILLS, TAG_SKILL, TAGS, ROLES, VERDICTS,
-  takeRows, take, takesOf, takesOfMedia, takeCounts, roleName, verdictName, takeReference, takeId, attachTake, setTakeRole, detachTake, setVerdict, trialFromVerdict,
+  takeRows, take, takesOf, takesOfMedia, takeCounts, takeCountText, roleName, verdictName, takeReference, takeId, attachTake, setTakeRole, setTakeNote, detachTake, setVerdict, trialFromVerdict,
+  EXAMPLE_NOTES, TAKE_NOTE_MAX,
   isOccurrence, occurrences, issueRows, solutionRows, statusRows, trialRows, issue, solution, point, resolve, members, tops, occDate, lessonGone, pointsOf, pastLessons,
   stats, silentLessons, current, statusName, proposals, trialsOf, reproduction, resultName, rateText, solutionsOf, norm, likeness, suggest, focus, openOrder, prep, prepText,
   counts, summary, ofSong, home, lessonPoints, unlinked, homeworkOf, deletePlan,

@@ -25,6 +25,8 @@ const save = (fn, message, opts) => L().save(fn, message, opts);
 const lessonOf = id => id ? VZ.db.lessons.find(l => l.id === id) || null : null;
 const titleOf = id => IM.issue(VZ.db, IM.resolve(VZ.db, id))?.title || '';
 const roleWords = k => IM.ROLES.find(r => r[0] === k)?.[2] || '';
+/** The roles a problem has takes of, in order (전, 후, 예시). */
+const sidesOf = c => ['before', 'after', 'example'].filter(k => c?.[k] > 0);
 const roleChip = k => '<b class="ba-role ' + esc(k) + '" aria-hidden="true">' + esc(IM.roleName(k)) + '</b>';
 const mediaList = async () => { try { return await M.list(); } catch { return M.cached(); } };
 const alive = (media, id) => !(VZ.db.deleted?.media || []).includes(id) && media.find(m => m.id === id) || null;
@@ -87,7 +89,10 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
       '<div class="ba-issues" role="radiogroup" aria-label="어느 ' + N + '의 녹음인가요">' + group('lesson', lesson && list.some(c => c.group === 'lesson' && c.value !== current) ? '이 레슨에서 들은 ' + N : '') + group('song', list.some(c => c.group === 'lesson') ? '이 곡의 다른 ' + N : '') +
       (others.length ? '<details class="ba-others"' + (others.some(c => c.value === current) ? ' open' : '') + '><summary>다른 ' + N + ' ' + others.length + '개</summary>' + others.map(radio).join('') + '</details>' : '') +
       '<button type="button" class="ba-issue ba-new" data-ba-new><span class="ba-dot dashed" aria-hidden="true"></span><span class="ba-issue-text"><strong>+ 새 ' + N + ' 적기</strong></span></button></div>' +
-      '<fieldset class="ba-role-pick"><legend>언제 부른 거예요?</legend><div class="ba-seg">' + IM.ROLES.map(([k, n, words]) => '<label class="ba-seg-item ' + k + '"><input type="radio" name="ba-role" value="' + k + '"' + (chosenRole === k ? ' checked' : '') + '><span>' + esc(n + ' · ' + words) + '</span></label>').join('') + '</div></fieldset>' +
+      '<fieldset class="ba-role-pick"><legend>어떤 녹음이에요?</legend><div class="ba-seg">' + IM.ROLES.map(([k, n, words]) => '<label class="ba-seg-item ' + k + '"><input type="radio" name="ba-role" value="' + k + '"' + (chosenRole === k ? ' checked' : '') + '><span>' + esc(n + ' · ' + words) + '</span></label>').join('') + '</div>' +
+        // 예시 (owner 2026-12-08): one optional line — a quick word or free text — kept on the take row.
+        '<div class="ba-example" data-ba-example' + (chosenRole === 'example' ? '' : ' hidden') + '><div class="ba-example-chips" role="group" aria-label="예시 메모 빠른 선택">' + (IM.EXAMPLE_NOTES || []).map(w => '<button type="button" class="ba-example-chip" data-ba-note-chip="' + esc(w) + '" aria-pressed="' + (take?.note === w) + '">' + esc(w) + '</button>').join('') + '</div>' +
+        '<label class="field ba-example-note"><span>한 줄 메모 (선택)</span><input type="text" name="ba-note" maxlength="' + (IM.TAKE_NOTE_MAX || 80) + '" value="' + esc(take?.note || '') + '" placeholder="예: 선생님 시범, 고음 턱 내리고"></label></div></fieldset>' +
       '<p class="ba-note">녹음 파일은 그대로예요. 어느 ' + N + '의 전·후인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
     foot:'<div class="ba-foot">' + (take ? '<button type="button" class="btn ghost ba-detach" data-ba-detach>떼기</button>' : '') + '<button type="button" class="btn block" data-ba-go>붙이기</button></div><button type="button" class="btn ghost block ba-later" data-ba-later>나중에 할게요</button>',
     onMount(el, close) {
@@ -101,20 +106,28 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         player = M.player(host, m, {}); player.play();
       };
       const pickedRole = () => el.querySelector('[name=ba-role]:checked')?.value || '';
+      const ex = el.querySelector('[data-ba-example]'), noteBox = el.querySelector('[name=ba-note]');
+      const paintChips = () => ex.querySelectorAll('[data-ba-note-chip]').forEach(b => b.setAttribute('aria-pressed', String(noteBox.value.trim() === b.dataset.baNoteChip)));
+      el.querySelectorAll('[name=ba-role]').forEach(r => r.addEventListener('change', () => { ex.hidden = pickedRole() !== 'example'; }));
+      ex.querySelectorAll('[data-ba-note-chip]').forEach(b => b.onclick = () => { noteBox.value = noteBox.value.trim() === b.dataset.baNoteChip ? '' : b.dataset.baNoteChip; paintChips(); });
+      noteBox.addEventListener('input', paintChips);
+      /** The note is written with a 예시 only; another role leaves a note that is there as it is (hidden, not deleted). */
+      const noteFor = r => r === 'example' ? noteBox.value.trim() : undefined;
       const date = M.dateOf(m) || lesson?.date || '';
       const lid = lessonId || take?.lessonId || M.owner?.(m)?.lesson?.id || '';
       const attach = (id, r) => {
         let row;
-        if (take && (IM.resolve(VZ.db, take.issueId) === id || take.issueId === id)) row = save(d => IM.setTakeRole(d, take.id, r, {now:Date.now()}), '‘' + IM.roleName(r) + '’로 바꿨어요.', {silent});
-        else if (take) row = save(d => { IM.detachTake(d, take.id); return IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid}, {now:Date.now()}); }, '‘' + titleOf(id) + '’의 ' + IM.roleName(r) + ' 녹음으로 옮겼어요.', {silent});
-        else row = save(d => IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid}, {now:Date.now()}), sayAttached(r), {silent});
+        const note = noteFor(r), noted = (d, t) => note !== undefined && IM.setTakeNote ? IM.setTakeNote(d, t.id, note, {now:Date.now()}) : t;
+        if (take && (IM.resolve(VZ.db, take.issueId) === id || take.issueId === id)) row = save(d => noted(d, IM.setTakeRole(d, take.id, r, {now:Date.now()})), '‘' + IM.roleName(r) + '’로 바꿨어요.', {silent});
+        else if (take) row = save(d => { IM.detachTake(d, take.id); return IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note}, {now:Date.now()}); }, '‘' + titleOf(id) + '’의 ' + IM.roleName(r) + ' 녹음으로 옮겼어요.', {silent});
+        else row = save(d => IM.attachTake(d, {issueId:id, mediaId:m.id, role:r, date, lessonId:lid, note}, {now:Date.now()}), sayAttached(r), {silent});
         if (row) onDone?.(row);
         return row;
       };
       q('[data-ba-go]').onclick = () => {
         const pick = el.querySelector('[name=ba-issue]:checked')?.value || '', r = pickedRole();
         if (!pick) { VZ.toast('어느 ' + N + '인지' + ' 골라 주세요.', 'error'); return; }
-        if (!r) { VZ.toast('전인지 후인지 골라 주세요.', 'error'); el.querySelector('.ba-role-pick').scrollIntoView?.({block:'nearest'}); return; }
+        if (!r) { VZ.toast('전인지 후인지 예시인지 골라 주세요.', 'error'); el.querySelector('.ba-role-pick').scrollIntoView?.({block:'nearest'}); return; }
         // A 지적 without a group yet gets its one-point group now, silently (this tap needs it; the person sees only 지적).
         if (pick.startsWith('point:')) { const id = save(d => IM.issueFor(d, pick, {now:Date.now(), uid:VZ.uid()}), '', {silent}); if (id && attach(id, r)) close(); return; }
         if (attach(pick, r)) close();
@@ -188,20 +201,26 @@ async function card(host, issueId) {
   const song = (sum?.songIds || []).find(id => VZ.song(id)) || '';
   host.innerHTML = '<section class="card ba-card" data-ba-takes aria-labelledby="ba-card-title"><h3 id="ba-card-title">전·후 녹음</h3><p class="small muted ba-card-sub">레슨·연습에서 이 ' + N + '에 붙인 녹음이에요.</p>' +
     (list.length ? '<div data-ba-rows>' + (VZ.loadingRows?.(Math.min(list.length, 3)) || '') + '</div>' : '<p class="small muted" data-ba-empty>아직 붙인 녹음이 없어요. ' + N + ' 받기 전과 고친 뒤 녹음을 붙이면 나란히 들어 볼 수 있어요.</p>') +
-    '<div class="ba-card-btns"><a class="btn" href="#/record?' + (song ? 'song=' + encodeURIComponent(song) + '&' : '') + 'issue=' + encodeURIComponent(issueId) + '" data-ba-record><i class="ph-fill ph-microphone" aria-hidden="true"></i>이 구간 녹음</a><button type="button" class="btn secondary" data-ba-pick>녹음 붙이기</button></div>' +
-    (c.before && c.after ? '<a class="btn ghost block ba-compare-link" href="' + issueHash(issueId) + '/compare" data-ba-compare>전 ↔ 후 비교 듣기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</section>';
+    '<div class="ba-card-btns"><a class="btn" href="#/record?' + (song ? 'song=' + encodeURIComponent(song) + '&' : '') + 'issue=' + encodeURIComponent(issueId) + '" data-ba-record><i class="ph-fill ph-microphone" aria-hidden="true"></i>이 구간 녹음</a><button type="button" class="btn secondary" data-ba-pick><i class="ph ph-upload-simple" aria-hidden="true"></i>녹음 올리기</button></div>' +
+    (sidesOf(c).length > 1 ? '<a class="btn ghost block ba-compare-link" href="' + issueHash(issueId) + '/compare" data-ba-compare>' + esc(sidesOf(c).map(IM.roleName).join(' ↔ ')) + ' 비교 듣기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</section>';
   host.querySelector('[data-ba-pick]').onclick = () => addSheet({target:issueId, songId:song});
   if (!list.length) return;
   const media = await mediaList();
   const rows = host.querySelector('[data-ba-rows]'); if (!rows?.isConnected) return;
-  rows.innerHTML = '<ul class="ba-takes">' + list.map(t => {
-    const m = alive(media, t.mediaId), where = fromLesson(t, m) ? '레슨' : '연습';
-    return '<li class="ba-take" data-ba-take="' + esc(t.id) + '">' + roleChip(t.role) +
-      '<button type="button" class="ba-take-main" data-ba-edit="' + esc(t.id) + '" aria-label="' + esc(IM.roleName(t.role) + ' · ' + md(t.date) + ' ' + where + ', 바꾸기') + '"><strong>' + esc(md(t.date) + ' ' + where + ' · ' + roleWords(t.role)) + '</strong>' +
+  const row = t => {
+    const m = alive(media, t.mediaId), where = fromLesson(t, m) ? '레슨' : '연습', ex = t.role === 'example';
+    // A 예시 row leads with its note (선생님 시범 · 잘 된 예 · 피할 예 or the person's words), then the day.
+    const head = ex ? (t.note || IM.roleName(t.role)) + ' · ' + md(t.date) + ' ' + where : md(t.date) + ' ' + where + ' · ' + roleWords(t.role);
+    return '<li class="ba-take' + (ex ? ' example' : '') + '" data-ba-take="' + esc(t.id) + '">' + roleChip(t.role) +
+      '<button type="button" class="ba-take-main" data-ba-edit="' + esc(t.id) + '" aria-label="' + esc(IM.roleName(t.role) + ' · ' + (ex && t.note ? t.note + ' · ' : '') + md(t.date) + ' ' + where + ', 바꾸기') + '"><strong' + (ex ? ' data-ba-note' : '') + '>' + esc(head) + '</strong>' +
       (m ? '<small>' + esc([where === '레슨' ? '레슨 중 녹음' : '연습 녹음', m.durationSeconds ? VZ.clock(m.durationSeconds) : '', t.verdict ? '내 귀로: ' + IM.verdictName(t.verdict) : '', t.from ? '합친 ' + N + '에서' : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</button>' +
       (m ? '<button type="button" class="ba-play" data-ba-play="' + esc(t.id) + '" aria-label="' + esc(md(t.date) + ' ' + IM.roleName(t.role) + ' 녹음 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button>' : L().mediaChip(t.mediaId)) +
       '<div class="ba-take-player" data-ba-take-player hidden></div></li>';
-  }).join('') + '</ul>';
+  };
+  // The card keeps its name "전·후 녹음"; 예시 takes (owner 2026-12-08) are their own small group under the 전·후 rows.
+  const own = list.filter(t => t.role !== 'example'), examples = list.filter(t => t.role === 'example');
+  rows.innerHTML = (own.length ? '<ul class="ba-takes">' + own.map(row).join('') + '</ul>' : '') +
+    (examples.length ? '<p class="ba-sub" data-ba-example-head>예시 <small>시범·본보기</small></p><ul class="ba-takes ba-examples" data-ba-examples>' + examples.map(row).join('') + '</ul>' : '');
   rows.onclick = async e => {
     const play = e.target.closest('[data-ba-play]'), edit = e.target.closest('[data-ba-edit]');
     if (play) {
@@ -226,7 +245,7 @@ async function card(host, issueId) {
 }
 /** 녹음 붙이기: this song's recordings, newest first (every recording when the problem has no song). issueId: a group or
  * a point not grouped yet; silent: the attach sheet does not redraw the screen under it (the score viewer). */
-async function pickSheet(issueId, songId, {silent = false} = {}) {
+async function pickSheet(issueId, songId, {silent = false, role = ''} = {}) {
   const media = await mediaList(), on = new Map(IM.takesOf(VZ.db, issueId).map(t => [t.mediaId, t.role]));
   const ordered = media.filter(m => !songId || m.songId === songId).sort((a, b) => (M.dateOf(b) || '').localeCompare(M.dateOf(a) || '') || (Number(b.created) || 0) - (Number(a.created) || 0)).slice(0, 80);
   VZ.sheet({title:'녹음 붙이기', confirmClose:false, body:(songId ? '<p class="small muted">' + esc(VZ.songTitle(songId)) + ' 녹음이에요. 최근 것부터 보여요.</p>' : '<p class="small muted">최근 녹음부터 보여요.</p>') +
@@ -235,7 +254,7 @@ async function pickSheet(issueId, songId, {silent = false} = {}) {
     onMount:(el, close) => el.querySelectorAll('[data-ba-pick-media]').forEach(b => b.onclick = () => {
       const m = ordered.find(x => x.id === b.dataset.baPickMedia); close();
       const take = IM.takesOf(VZ.db, issueId).find(t => t.mediaId === m.id) || null;
-      attachSheet({media:m, issueId, take, lessonId:M.owner?.(m)?.lesson?.id || '', silent});
+      attachSheet({media:m, issueId, take, role, lessonId:M.owner?.(m)?.lesson?.id || '', silent});
     })});
 }
 
@@ -244,8 +263,9 @@ async function pickSheet(issueId, songId, {silent = false} = {}) {
 const FILE_ACCEPT = 'audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mov,.mp4';
 const DATE_FROM = {metadata:'파일 속 날짜', filename:'파일 이름의 날짜', 'file-modified':'파일 수정일', manual:'직접 고른 날짜'};
 /**
- * addSheet({target, songId, silent}) — "이 디렉션에 녹음 붙이기", two ways to the same attach sheet, pre-filled with
- * this 디렉션 (target: its group or a point not grouped yet):
+ * addSheet({target, songId, role, silent}) — "이 디렉션에 녹음 붙이기", two ways to the same attach sheet, pre-filled with
+ * this 디렉션 (target: its group or a point not grouped yet) and, when the place already knows it (the compare screen's
+ * "후 녹음 올리기"), the label (전 / 후 / 예시), which the person can still change:
  *   앱에 있는 녹음에서 고르기 → pickSheet (this song's recordings first, newest first) → attachSheet
  *   파일에서 가져오기 → the phone's file picker → VZ.importSheet (app/views-more.js, the existing one-file import: this
  *     song set, the date from the file's own date or its name — never the upload time, a WAV kept lossless, a video
@@ -253,35 +273,36 @@ const DATE_FROM = {metadata:'파일 속 날짜', filename:'파일 이름의 날�
  * Opening, choosing and closing write nothing. Only 가져오기 saves the recording (a normal recording of this song) and
  * only 붙이기 writes the label; a cancelled or failed import attaches nothing. The recording is never moved or changed.
  */
-function addSheet({target, songId = '', silent = false} = {}) {
+function addSheet({target, songId = '', role = '', silent = false} = {}) {
+  if (role && !IM.ROLES.some(r => r[0] === role)) role = '';
   const db = VZ.db, id = targetOf(db, target);
   const p = String(id).startsWith('point:') ? IM.point(db, id) : null, title = p ? p.text : IM.issue(db, id)?.title || '';
   if (!id || !title) { VZ.toast(PW.of('을/를') + ' 찾을 수 없어요.', 'error'); return null; }
   const song = songId && VZ.song(songId) ? songId : '', songName = song ? VZ.songTitle(song) : '';
   const choice = (icon, head, sub) => '<i class="ph ph-' + icon + ' ba-choice-icon" aria-hidden="true"></i><span class="ba-choice-text"><strong>' + esc(head) + '</strong><small>' + esc(sub) + '</small></span><i class="ph ph-caret-right ba-choice-chev" aria-hidden="true"></i>';
   return VZ.sheet({title:'이 ' + N + '에 녹음 붙이기', confirmClose:false,
-    body:'<div class="ba-add" data-ba-add="' + esc(id) + '"><p class="ba-add-for"><strong>‘' + esc(title) + '’</strong>' + (songName ? '<small>' + esc(songName) + '</small>' : '') + '</p>' +
+    body:'<div class="ba-add" data-ba-add="' + esc(id) + '"' + (role ? ' data-ba-add-role="' + esc(role) + '"' : '') + '><p class="ba-add-for"><strong>‘' + esc(title) + '’</strong>' + (songName ? '<small>' + esc(songName) + '</small>' : '') + '</p>' +
       '<button type="button" class="ba-choice" data-ba-add-app>' + choice('waveform', '앱에 있는 녹음에서 고르기', songName ? '이 곡 녹음, 최근 것부터' : '최근 녹음부터') + '</button>' +
       '<label class="ba-choice" data-ba-add-file-row>' + choice('folder-open', '파일에서 가져오기', '음성 메모·파일 앱·사진의 영상') + '<input type="file" accept="' + FILE_ACCEPT + '" class="sr-only" data-ba-add-file aria-label="파일에서 가져오기"></label>' +
       '<p class="ba-note">가져온 파일은 ' + (songName ? '이 곡의 ' : '') + '녹음으로 저장돼요. 날짜는 파일 속 날짜나 파일 이름에서 가져오고, 영상은 소리만 저장해요. 그다음 전·후를 골라 붙여요.</p></div>',
     onMount(el, close) {
-      el.querySelector('[data-ba-add-app]').onclick = () => { close(); pickSheet(id, song, {silent}); };
+      el.querySelector('[data-ba-add-app]').onclick = () => { close(); pickSheet(id, song, {silent, role}); };
       const input = el.querySelector('[data-ba-add-file]');
-      input.onchange = () => { const file = input.files?.[0]; input.value = ''; if (!file) return; close(); fromFile(file, {id, song, silent}); };
+      input.onchange = () => { const file = input.files?.[0]; input.value = ''; if (!file) return; close(); fromFile(file, {id, song, role, silent}); };
     }});
 }
 /** The picked file through the existing import sheet; its saved recording goes to the attach sheet for this 디렉션. */
-function fromFile(file, {id, song = '', silent = false}) {
+function fromFile(file, {id, song = '', role = '', silent = false}) {
   if (!VZ.importSheet) { VZ.toast('가져오기를 열 수 없어요. 새로고침해 주세요.', 'error'); return; }
   VZ.importSheet({songId:song, files:[file], onSaved:items => {
     const m = items[0]; if (!m?.id) return;
     const intro = '가져온 녹음 · ' + [VZ.dateLabel(M.dateOf(m)), DATE_FROM[m.dateSource] ? '(' + DATE_FROM[m.dateSource] + ')' : ''].filter(Boolean).join(' ');
-    attachSheet({media:m, issueId:targetOf(VZ.db, id) || id, silent, intro});
+    attachSheet({media:m, issueId:targetOf(VZ.db, id) || id, role, silent, intro});
   }});
 }
 
 // ---------- #/issue/<id>/compare ----------
-const cmp = {issueId:'', before:'', after:'', side:'after', loop:false, rate:1};
+const cmp = {issueId:'', before:'', after:'', example:'', side:'after', loop:false, rate:1};
 const RATES = [1, .75, .5, 1.25];
 let cmpPlayer = null;
 const stopCmp = () => { cmpPlayer?.destroy(); cmpPlayer = null; };
@@ -294,31 +315,42 @@ async function compareMount(main, r) {
   const id = IM.resolve(VZ.db, r.params[0]), host = main.querySelector('[data-ba-compare-screen]'); if (!host) return;
   const media = await mediaList(); if (!host.isConnected) return;
   const db = VZ.db, row = IM.issue(db, id), list = IM.takesOf(db, id);
-  const befores = list.filter(t => t.role === 'before'), afters = list.filter(t => t.role === 'after');
+  const befores = list.filter(t => t.role === 'before'), afters = list.filter(t => t.role === 'after'), examples = list.filter(t => t.role === 'example');
+  const by = {before:befores, after:afters, example:examples};
+  // 예시 (owner 2026-12-08) is a third side when the 디렉션 has one: any two sides can be compared (전 ↔ 예시 too); the
+  // reference value and 내 귀로는? stay 전 ↔ 후 only.
+  const sides = ['before', 'after', 'example'].filter(k => by[k].length), pair = befores.length > 0 && afters.length > 0;
   const sum = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), song = (sum?.songIds || []).find(s => VZ.song(s)) || '';
   const head = '<p class="small muted ba-cmp-title">' + esc([row.title, song ? VZ.songTitle(song) : ''].filter(Boolean).join(' · ')) + '</p>';
-  if (!befores.length || !afters.length) {
-    host.innerHTML = '<section class="card ba-cmp-card">' + head + '<p data-ba-cmp-missing>비교하려면 전 녹음과 후 녹음이 하나씩 있어야 해요. 지금은 전 ' + befores.length + '개 · 후 ' + afters.length + '개예요.</p><a class="btn secondary block" href="' + issueHash(id) + '">' + PW.of('으로/로') + ' 가서 녹음 붙이기</a></section>';
+  if (sides.length < 2) {
+    // Not enough to compare: 올리기 for each missing side, with that label already chosen (owner 2026-12-08 "다 업로드 가능하게").
+    const missing = ['before', 'after'].filter(k => !by[k].length);
+    host.innerHTML = '<section class="card ba-cmp-card">' + head + '<p data-ba-cmp-missing>비교하려면 전 녹음과 후 녹음이 하나씩 있어야 해요. 지금은 전 ' + befores.length + '개 · 후 ' + afters.length + '개' + (examples.length ? ' · 예시 ' + examples.length + '개' : '') + '예요.</p>' +
+      '<div class="ba-cmp-up">' + missing.map(k => '<button type="button" class="btn secondary" data-ba-cmp-up="' + k + '"><i class="ph ph-upload-simple" aria-hidden="true"></i>' + esc(IM.roleName(k)) + ' 녹음 올리기</button>').join('') + '</div>' +
+      '<a class="btn ghost block" href="' + issueHash(id) + '">' + PW.of('으로/로') + ' 가서 녹음 붙이기</a></section>';
+    host.querySelectorAll('[data-ba-cmp-up]').forEach(b => b.onclick = () => addSheet({target:id, songId:song, role:b.dataset.baCmpUp}));
     return;
   }
-  if (cmp.issueId !== id) Object.assign(cmp, {issueId:id, before:'', after:'', side:'after'});
-  if (!befores.some(t => t.id === cmp.before)) cmp.before = befores[0].id;
-  if (!afters.some(t => t.id === cmp.after)) cmp.after = afters.at(-1).id; // the newest 후 by default
+  if (cmp.issueId !== id) Object.assign(cmp, {issueId:id, before:'', after:'', example:'', side:'after'});
+  if (befores.length && !befores.some(t => t.id === cmp.before)) cmp.before = befores[0].id;
+  if (afters.length && !afters.some(t => t.id === cmp.after)) cmp.after = afters.at(-1).id; // the newest 후 by default
+  if (examples.length && !examples.some(t => t.id === cmp.example)) cmp.example = examples.at(-1).id;
+  if (!sides.includes(cmp.side)) cmp.side = sides.includes('after') ? 'after' : sides[0];
   const takeOf = side => list.find(t => t.id === cmp[side]);
   const mediaOf = side => alive(media, takeOf(side)?.mediaId);
-  const when = t => md(t.date) + ' ' + (t.date === VZ.today() ? '오늘' : fromLesson(t, alive(media, t.mediaId)) ? '레슨' : '연습');
+  const when = t => !t ? '' : (t.role === 'example' && t.note ? t.note + ' · ' : '') + md(t.date) + ' ' + (t.date === VZ.today() ? '오늘' : fromLesson(t, alive(media, t.mediaId)) ? '레슨' : '연습');
   const select = (side, rows) => rows.length > 1 ? '<label class="field ba-cmp-choose"><span>어느 ' + IM.roleName(side) + ' 녹음</span><select data-ba-choose="' + side + '">' + rows.map(t => '<option value="' + esc(t.id) + '"' + (t.id === cmp[side] ? ' selected' : '') + '>' + esc(when(t) + (alive(media, t.mediaId) ? '' : ' · 찾을 수 없는 녹음')) + '</option>').join('') + '</select></label>' : '';
   const sols = IM.solutionsOf(db, id);
   host.innerHTML = '<section class="card ba-cmp-card">' + head +
-    '<div class="ba-toggles" role="group" aria-label="전 후 고르기">' + ['before', 'after'].map(side => '<button type="button" class="ba-toggle ' + side + '" data-ba-side="' + side + '" aria-pressed="' + (cmp.side === side) + '"><strong>' + esc(IM.roleName(side)) + '</strong><small data-ba-side-when="' + side + '">' + esc(when(takeOf(side))) + '</small></button>').join('') + '</div>' +
-    select('before', befores) + select('after', afters) +
+    '<div class="ba-toggles" role="group" aria-label="' + esc(sides.map(IM.roleName).join(' ') + ' 고르기') + '" data-ba-sides="' + sides.length + '">' + sides.map(side => '<button type="button" class="ba-toggle ' + side + '" data-ba-side="' + side + '" aria-pressed="' + (cmp.side === side) + '"><strong>' + esc(IM.roleName(side)) + '</strong><small data-ba-side-when="' + side + '">' + esc(when(takeOf(side))) + '</small></button>').join('') + '</div>' +
+    select('before', befores) + select('after', afters) + select('example', examples) +
     '<div class="ba-cmp-player" data-ba-player></div>' +
     '<div class="ba-cmp-tools"><button type="button" class="chip" data-ba-loop aria-pressed="' + cmp.loop + '">반복</button><button type="button" class="chip" data-ba-rate>속도 ' + cmp.rate + '×</button></div>' +
-    '<p class="small muted">듣는 중에 전·후를 누르면 같은 위치에서 바뀌어요.</p></section>' +
-    '<section class="card ba-ref" data-ba-ref></section>' +
+    '<p class="small muted">듣는 중에 ' + esc(sides.map(IM.roleName).join('·')) + '를 누르면 같은 위치에서 바뀌어요.</p></section>' +
+    (pair ? '<section class="card ba-ref" data-ba-ref></section>' +
     '<section class="card ba-verdict" data-ba-verdict-card><h3>내 귀로는?</h3><div class="ba-verdicts" role="group" aria-label="내 귀로는">' + IM.VERDICTS.map(([k, n]) => '<button type="button" class="ba-verdict-btn ' + k + '" data-ba-verdict="' + k + '" aria-pressed="false">' + esc(n) + '</button>').join('') + '</div>' +
     (sols.length ? '<label class="field ba-sol"><span>해 본 해결책 (선택)</span><select data-ba-sol><option value="">고르지 않음</option>' + sols.map(s => '<option value="' + esc(s.id) + '">' + esc(s.text) + '</option>').join('') + '</select></label>' : '') +
-    '<p class="small muted" data-ba-verdict-note></p></section>';
+    '<p class="small muted" data-ba-verdict-note></p></section>' : '');
   const playerHost = host.querySelector('[data-ba-player]');
   const len = p => Number.isFinite(p?.el?.duration) && p.el.duration > 0 ? p.el.duration : Number(p?.item?.durationSeconds) || null;
   const mount = ({at = 0, play = false} = {}) => {
@@ -333,8 +365,8 @@ async function compareMount(main, r) {
   };
   const paint = () => {
     host.querySelectorAll('[data-ba-side]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.baSide === cmp.side)));
-    for (const side of ['before', 'after']) host.querySelector('[data-ba-side-when="' + side + '"]').textContent = when(takeOf(side));
-    paintRef(); paintVerdict();
+    for (const side of sides) host.querySelector('[data-ba-side-when="' + side + '"]').textContent = when(takeOf(side));
+    if (pair) { paintRef(); paintVerdict(); }
   };
   const paintRef = () => {
     const a = mediaOf('before'), b = mediaOf('after'), ref = IM.takeReference(a?.analysis || null, b?.analysis || null, {S, ok:x => !!VZ.analysisReliable?.(x)});
@@ -366,7 +398,7 @@ async function compareMount(main, r) {
   });
   host.querySelector('[data-ba-loop]').onclick = ev => { cmp.loop = !cmp.loop; ev.currentTarget.setAttribute('aria-pressed', String(cmp.loop)); if (cmpPlayer) cmpPlayer.el.loop = cmp.loop; };
   host.querySelector('[data-ba-rate]').onclick = ev => { cmp.rate = RATES[(RATES.indexOf(cmp.rate) + 1) % RATES.length]; ev.currentTarget.textContent = '속도 ' + cmp.rate + '×'; if (cmpPlayer) { cmpPlayer.el.defaultPlaybackRate = cmp.rate; cmpPlayer.el.playbackRate = cmp.rate; } };
-  host.querySelectorAll('[data-ba-verdict]').forEach(b => b.onclick = () => {
+  if (pair) host.querySelectorAll('[data-ba-verdict]').forEach(b => b.onclick = () => {
     const t = IM.take(VZ.db, cmp.after); if (!t) return;
     const v = t.verdict === b.dataset.baVerdict ? '' : b.dataset.baVerdict, sol = v ? host.querySelector('[data-ba-sol]')?.value || '' : '';
     const songId = mediaOf('after')?.songId || '';

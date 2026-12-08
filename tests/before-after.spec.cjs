@@ -74,11 +74,11 @@ test('lesson screen: attach a clip as 전, change it to 후, detach — the reco
   await expect(s.locator('.ba-issue')).toContainText(['고음에서 턱이 들림', '숨이 부족해 프레이즈 끝이 흔들림']);
   await expect(s.locator('[data-ba-new]')).toContainText('+ 새 디렉션 적기');
   await expect(s.locator('[name=ba-role]:checked')).toHaveCount(0);
-  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤']);
+  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤', '예시 · 시범·본보기']); // 예시: tests/direction-take-upload.spec.cjs
   await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 전·후인지 표시만 붙여요.');
   await s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).click();
   await s.locator('[data-ba-go]').click();
-  await expect(page.locator('.toast').last()).toContainText('전인지 후인지 골라 주세요');
+  await expect(page.locator('.toast').last()).toContainText('전인지 후인지 예시인지 골라 주세요');
   expect(takes(await db(page))).toHaveLength(0);
   await s.locator('.ba-seg-item.before').click();
   await s.locator('[data-ba-go]').click();
