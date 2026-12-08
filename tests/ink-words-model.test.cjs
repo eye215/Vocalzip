@@ -225,3 +225,19 @@ test('the writing height is a syllable\'s, not a stroke\'s: stacked parts are on
   assert.equal(W.split(phrase, A).length, 1);
   assert.ok(Math.abs(W.plan(phrase, A).glyphPx - 80) < 8);
 });
+
+test('the picture is sized by the letters, not by a circle, stem or arrow drawn beside them', () => {
+  // Three small letters (0.008 high) and, beside them, a circle 0.06 across with a 0.08 stem: one memo.
+  const letters = word(.30, .20);
+  const ring = {id:'s900', page:1, tool:'pen', color:'#d92d20', width:.0015, createdAt:900,
+    points:Array.from({length:25}, (_, i) => [.27 + .03 * Math.cos(i / 24 * 2 * Math.PI), .30 + .03 / A * Math.sin(i / 24 * 2 * Math.PI), .5])};
+  const stem = line(.295, .205, .0001, .08 / A);
+  const memo = [...letters, ring, stem];
+  assert.ok(W.glyph(memo, A) > .02, 'the split still sees the drawing');
+  const g = W.glyph(memo, A, {writing:true});
+  assert.ok(Math.abs(g - .008) < .002, 'letter height ' + g);
+  const p = W.plan(memo, A);
+  assert.ok(p.glyphPx > 60, 'letters drawn ' + p.glyphPx + ' px high');
+  // Letters alone, or letters of mixed size, are unchanged.
+  assert.equal(W.glyph(letters, A, {writing:true}), W.glyph(letters, A));
+});
