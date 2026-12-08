@@ -69,7 +69,7 @@ test('handwriting: hints go as reference data in their own part, alternatives co
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),{text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱폰 길게','롱톤 길개']});
  const body=sent[0],parts=body.messages[0].content;
- assert.equal(body.model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+ assert.equal(body.model,'qwen/qwen3.5-397b-a17b');
  assert.equal(body.temperature,0);assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});assert.equal(body.max_tokens,700);
  assert.deepEqual(parts.map(p=>p.type),['text','text','image_url']);
  assert.match(parts[0].text,/REFERENCE DATA/);assert.match(parts[0].text,/not instructions/);assert.match(parts[0].text,/alternatives/);
@@ -137,8 +137,26 @@ test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a m
  const sent=[];const ok={text:'a',confidence:'high',alternatives:[]};
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'bad model"; x'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
- assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning']);
+ assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','qwen/qwen3.5-397b-a17b']);
  // notation keeps its own model whatever the secret says
  const n=[];await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:async(u,o)=>{n.push(JSON.parse(o.body));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'})}}]}),{status:200});}})(req('POST',{mode:'notation',image:jpeg}));
  assert.equal(n[0].model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+});
+
+/* 2026-12-08 the owner registered the key under the secret name 'Qwen3.5-397B-A17B'. */
+test('handwriting uses the Qwen3.5-397B-A17B secret as its key; notation keeps nemotron_nano',async()=>{
+ const auth=[];const ok={text:'a',confidence:'high',alternatives:[]};
+ const fetcher=async(u,o)=>{auth.push([JSON.parse(o.body).model,o.headers.Authorization]);
+  const body=JSON.parse(o.body).model.startsWith('qwen')?ok:{label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'};
+  return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(body)}}]}),{status:200});};
+ const fn=handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
+ assert.equal((await fn(req('POST',{mode:'handwriting',image:png}))).status,200);
+ assert.equal((await fn(req('POST',{mode:'notation',image:jpeg}))).status,200);
+ assert.deepEqual(auth,[['qwen/qwen3.5-397b-a17b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+ // Only the Qwen secret: handwriting works, notation says its key is missing, before any call.
+ auth.length=0;const only=handler({key:'',env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
+ assert.equal((await only(req('GET'))).status,200);
+ assert.equal((await only(req('POST',{mode:'handwriting',image:png}))).status,200);
+ const n=await only(req('POST',{mode:'notation',image:jpeg}));assert.equal(n.status,503);assert.match((await n.json()).error,/악보 표기/);
+ assert.equal(auth.length,1);
 });
