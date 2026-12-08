@@ -160,3 +160,50 @@ test('handwriting uses the Qwen3.5-397B-A17B secret as its key; notation keeps n
  const n=await only(req('POST',{mode:'notation',image:jpeg}));assert.equal(n.status,503);assert.match((await n.json()).error,/악보 표기/);
  assert.equal(auth.length,1);
 });
+
+/* 2026-12-08 fix: Qwen answered with an error on the owner's iPad ("손글씨 인식 요청에 실패했어요"). Now any failure of
+ * the chosen model falls back to the notation model once, and the log says which model failed and why. */
+test('handwriting: Qwen fails (404 / 400 / time limit / not JSON) → the notation model reads it with the notation key',async()=>{
+ const ok={text:'숨 미리',confidence:'medium',alternatives:[]};
+ for(const qwen of [
+  ()=>new Response(JSON.stringify({status:404,detail:"Function 'x': Not found for account"}),{status:404}),
+  ()=>new Response('{"detail":"bad request"}',{status:400}),
+  ()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});},
+  ()=>new Response(JSON.stringify({choices:[{message:{content:'모르겠어요'}}]}),{status:200}),
+ ]){
+  const calls=[],logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+  try{
+   const r=await handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher:async(u,o)=>{const b=JSON.parse(o.body);calls.push([b.model,o.headers.Authorization]);
+    if(b.model.startsWith('qwen'))return qwen();
+    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(ok)}}]}),{status:200});}})(req('POST',{mode:'handwriting',image:png}));
+   assert.equal(r.status,200);assert.deepEqual(await r.json(),{...ok});
+  }finally{console.error=log;}
+  assert.deepEqual(calls,[['qwen/qwen3.5-397b-a17b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+  assert.ok(logs.some(l=>/score handwriting failure qwen\/qwen3\.5-397b-a17b/.test(l)),logs.join('\n'));
+  assert.ok(logs.every(l=>!l.includes('base64')));
+ }
+});
+test('handwriting: the log carries NVIDIA\'s reason, cut short and without any picture',async()=>{
+ const logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+ try{
+  await handler({fetcher:async()=>new Response(JSON.stringify({detail:'model not found '+png+' '+'x'.repeat(500)}),{status:404})})(req('POST',{mode:'handwriting',image:png}));
+ }finally{console.error=log;}
+ const line=logs.find(l=>/failure qwen/.test(l));
+ assert.match(line,/404/);assert.match(line,/model not found \[image\]/);assert.ok(line.length<420);assert.ok(!line.includes('base64'));
+});
+test('handwriting: both fail → the last failure decides the message; a time limit says so',async()=>{
+ const log=console.error;console.error=()=>{};
+ try{
+  let r=await handler({fetcher:async()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,504);assert.match((await r.json()).error,/오래/);
+  r=await handler({fetcher:async(u,o)=>JSON.parse(o.body).model.startsWith('qwen')?new Response('{}',{status:404}):new Response('{}',{status:429})})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,503);assert.match((await r.json()).error,/한도/);
+ }finally{console.error=log;}
+});
+test('handwriting with VZIP_HANDWRITING_NVIDIA_MODEL set to the notation model: one call, no fallback loop',async()=>{
+ let n=0;const log=console.error;console.error=()=>{};
+ try{
+  const r=await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'},fetcher:async()=>{n++;return new Response('{}',{status:500});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,502);assert.equal(n,1);
+ }finally{console.error=log;}
+});

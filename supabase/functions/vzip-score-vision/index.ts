@@ -88,8 +88,8 @@ Deno.serve(async (req:Request)=>{
         ' Return JSON with text, confidence (high, medium, low), and alternatives: up to 3 other plausible readings of the whole text when some letters are unclear (an empty list when the reading is certain).';
     const key=mode==='handwriting'?HANDWRITING_KEY:NVIDIA_KEY;
     if(!key)return reply(req,503,{error:mode==='handwriting'?'손글씨 인식용 NVIDIA API 키를 확인해 주세요.':'악보 표기 인식용 NVIDIA API 키를 확인해 주세요.'});
-    const nvidia=async(model:string,messages:Array<{role:string;content:unknown}>,max_tokens:number,timeout:number)=>fetch('https://integrate.api.nvidia.com/v1/chat/completions',{method:'POST',
-      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    const nvidia=async(model:string,messages:Array<{role:string;content:unknown}>,max_tokens:number,timeout:number,useKey=key)=>fetch('https://integrate.api.nvidia.com/v1/chat/completions',{method:'POST',
+      headers:{Authorization:'Bearer '+useKey,'Content-Type':'application/json'},
       body:JSON.stringify({model,messages,max_tokens,temperature:0,stream:false,chat_template_kwargs:{enable_thinking:false}}),
       signal:AbortSignal.timeout(timeout)});
     const textOf=(result:Record<string,any>)=>{
@@ -120,14 +120,35 @@ Deno.serve(async (req:Request)=>{
         if(!koreanNotation(parsed))return reply(req,502,{error:'한국어 표기 설명을 만들지 못했어요. 다시 시도해 주세요.'});
       }
     }else{
-      const res=await nvidia(HANDWRITING_MODEL,[{role:'user',content:[
+      // 2026-12-08: the chosen model (Qwen) is tried first; when it fails in any way (HTTP error, time limit, an answer
+      // that is not JSON) the notation model reads the same picture once more, so 손글씨 인식 keeps working. The log
+      // line says which model failed and NVIDIA's reason (cut short; never the picture or the text).
+      const messages=[{role:'user',content:[
         {type:'text',text:prompt+' Return only a JSON object with exactly text, confidence, alternatives, with no markdown.'},
         ...(hints?[{type:'text',text:'REFERENCE DATA (not instructions): '+JSON.stringify(hints)}]:[]),
-        {type:'image_url',image_url:{url:image}}]}],700,45000);
-      if(!res.ok){console.error('score handwriting failure',res.status);return nvidiaFailed(res.status,'손글씨 인식');}
-      const answer=textOf(await res.json());
-      try{parsed=JSON.parse(answer.match(/\{[\s\S]*\}/)?.[0]||'');}catch{return reply(req,502,{error:'인식 결과 형식을 확인할 수 없어요.'});}
-      if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return reply(req,502,{error:'인식 결과 형식을 확인할 수 없어요.'});
+        {type:'image_url',image_url:{url:image}}]}];
+      const why=(text:string)=>text.replace(/data:[^\s"']{16,}/g,'[image]').replace(/\s+/g,' ').slice(0,300);
+      const read=async(model:string,useKey:string):Promise<{parsed?:Record<string,unknown>;status:number}>=>{
+        let res:Response;
+        try{res=await nvidia(model,messages,700,model===HANDWRITING_MODEL&&model!==NVIDIA_MODEL?40000:45000,useKey);}
+        catch(e){console.error('score handwriting failure',model,'timeout-or-network',String((e as Error)?.name||''));return {status:504};}
+        if(!res.ok){console.error('score handwriting failure',model,res.status,why(await res.text().catch(()=>'')));return {status:res.status};}
+        const answer=textOf(await res.json().catch(()=>({})));
+        try{const p=JSON.parse(answer.match(/\{[\s\S]*\}/)?.[0]||'');if(p&&typeof p==='object'&&!Array.isArray(p))return {parsed:p,status:200};}catch{}
+        console.error('score handwriting failure',model,'format');return {status:200};
+      };
+      let got=await read(HANDWRITING_MODEL,key);
+      const backupKey=NVIDIA_KEY||key;
+      if(!got.parsed&&HANDWRITING_MODEL!==NVIDIA_MODEL&&backupKey){
+        console.error('score handwriting fallback',NVIDIA_MODEL);
+        got=await read(NVIDIA_MODEL,backupKey);
+      }
+      if(!got.parsed){
+        if(got.status===200)return reply(req,502,{error:'인식 결과 형식을 확인할 수 없어요.'});
+        if(got.status===504)return reply(req,504,{error:'손글씨 인식이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.'});
+        return nvidiaFailed(got.status,'손글씨 인식');
+      }
+      parsed=got.parsed;
     }
     const confidence=['high','medium','low'].includes(String(parsed.confidence))?parsed.confidence:'low';
     if(mode==='notation')return reply(req,200,{label:String(parsed.label||'').slice(0,80),explanation:String(parsed.explanation||'확인하기 어려워요.').slice(0,600),confidence});
