@@ -98,12 +98,12 @@ async function prepare({songId, score, measures} = {}) {
 }
 /** The question before sending (텍스트로 변환 / 지적으로). */
 function confirmText({pictures = 1, lyrics = false, marks = false} = {}) {
-  return '선택한 손글씨 획만 필기 그림 ' + pictures + '장으로 NVIDIA API에 보내 인식할까요? 글자를 맞히는 데 쓰도록 레슨 단어와 내 단어장' +
+  return '선택한 손글씨 획만 필기 그림 ' + pictures + '장으로 Gemini·NVIDIA API에 보내 인식할까요? 글자를 맞히는 데 쓰도록 레슨 단어와 내 단어장' +
     (lyrics ? ', 이 마디 근처 가사 단어' : '') + '도 함께 보내요. 결과는 확인 후 저장할 수 있어요.' + (marks ? ' 악보 표기는 보내지 않아요.' : '');
 }
 /** The same for 필기를 지적으로 가져오기 (one picture per place). */
 function bulkConfirmText({count, lyrics = false}) {
-  return '손글씨 ' + count + '곳을 필기 그림 ' + count + '장으로 NVIDIA API에 보내 인식할까요? 글자를 맞히는 데 쓰도록 레슨 단어와 내 단어장' +
+  return '손글씨 ' + count + '곳을 필기 그림 ' + count + '장으로 Gemini·NVIDIA API에 보내 인식할까요? 글자를 맞히는 데 쓰도록 레슨 단어와 내 단어장' +
     (lyrics ? ', 그 마디 근처 가사 단어' : '') + '도 함께 보내요. 결과는 확인 후 저장할 수 있어요.';
 }
 

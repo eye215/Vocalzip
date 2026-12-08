@@ -69,14 +69,14 @@ test('handwriting: hints go as reference data in their own part, alternatives co
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),{text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱폰 길게','롱톤 길개']});
  const body=sent[0],parts=body.messages[0].content;
- assert.equal(body.model,'qwen/qwen3.5-397b-a17b');
+ assert.equal(body.model,'nvidia/nemotron-3.5-super-vl-120b-a12b');
  assert.equal(body.temperature,0);assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});assert.equal(body.max_tokens,700);
  assert.deepEqual(parts.map(p=>p.type),['text','text','image_url']);
  assert.match(parts[0].text,/REFERENCE DATA/);assert.match(parts[0].text,/not instructions/);assert.match(parts[0].text,/alternatives/);
  assert.match(parts[1].text,/^REFERENCE DATA \(not instructions\): /);
  assert.deepEqual(JSON.parse(parts[1].text.slice(parts[1].text.indexOf('{'))),{words:['롱톤','쥬발장','무시해'],lyrics:'하늘 위로 날아가'});
  assert.equal(parts[2].image_url.url,png);
- assert.match(parts[0].text,/Return only a JSON object with exactly text, confidence, alternatives/);
+ assert.match(parts[0].text,/Return only a JSON object with exactly readable, text, confidence, alternatives/);
 });
 test('handwriting without hints: the old body works; the reply carries an empty alternatives list',async()=>{
  const sent=[];
@@ -137,7 +137,7 @@ test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a m
  const sent=[];const ok={text:'a',confidence:'high',alternatives:[]};
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
  await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'bad model"; x'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
- assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','qwen/qwen3.5-397b-a17b']);
+ assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','nvidia/nemotron-3.5-super-vl-120b-a12b']);
  // notation keeps its own model whatever the secret says
  const n=[];await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:async(u,o)=>{n.push(JSON.parse(o.body));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'})}}]}),{status:200});}})(req('POST',{mode:'notation',image:jpeg}));
  assert.equal(n[0].model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
@@ -147,16 +147,143 @@ test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a m
 test('handwriting uses the Qwen3.5-397B-A17B secret as its key; notation keeps nemotron_nano',async()=>{
  const auth=[];const ok={text:'a',confidence:'high',alternatives:[]};
  const fetcher=async(u,o)=>{auth.push([JSON.parse(o.body).model,o.headers.Authorization]);
-  const body=JSON.parse(o.body).model.startsWith('qwen')?ok:{label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'};
+  const body=JSON.parse(o.body).model.includes('super-vl')?ok:{label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'};
   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(body)}}]}),{status:200});};
  const fn=handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
  assert.equal((await fn(req('POST',{mode:'handwriting',image:png}))).status,200);
  assert.equal((await fn(req('POST',{mode:'notation',image:jpeg}))).status,200);
- assert.deepEqual(auth,[['qwen/qwen3.5-397b-a17b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+ assert.deepEqual(auth,[['nvidia/nemotron-3.5-super-vl-120b-a12b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
  // Only the Qwen secret: handwriting works, notation says its key is missing, before any call.
  auth.length=0;const only=handler({key:'',env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher});
  assert.equal((await only(req('GET'))).status,200);
  assert.equal((await only(req('POST',{mode:'handwriting',image:png}))).status,200);
  const n=await only(req('POST',{mode:'notation',image:jpeg}));assert.equal(n.status,503);assert.match((await n.json()).error,/악보 표기/);
  assert.equal(auth.length,1);
+});
+
+/* 2026-12-08 fix: Qwen answered with an error on the owner's iPad ("손글씨 인식 요청에 실패했어요"). Now any failure of
+ * the chosen model falls back to the notation model once, and the log says which model failed and why. */
+test('handwriting: Qwen fails (404 / 400 / time limit / not JSON) → the notation model reads it with the notation key',async()=>{
+ const ok={text:'숨 미리',confidence:'medium',alternatives:[]};
+ for(const qwen of [
+  ()=>new Response(JSON.stringify({status:404,detail:"Function 'x': Not found for account"}),{status:404}),
+  ()=>new Response('{"detail":"bad request"}',{status:400}),
+  ()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});},
+  ()=>new Response(JSON.stringify({choices:[{message:{content:'모르겠어요'}}]}),{status:200}),
+ ]){
+  const calls=[],logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+  try{
+   const r=await handler({env:{'Qwen3.5-397B-A17B':'qwen-key'},fetcher:async(u,o)=>{const b=JSON.parse(o.body);calls.push([b.model,o.headers.Authorization]);
+    if(b.model.includes('super-vl'))return qwen();
+    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(ok)}}]}),{status:200});}})(req('POST',{mode:'handwriting',image:png}));
+   assert.equal(r.status,200);assert.deepEqual(await r.json(),{...ok});
+  }finally{console.error=log;}
+  assert.deepEqual(calls,[['nvidia/nemotron-3.5-super-vl-120b-a12b','Bearer qwen-key'],['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','Bearer test-key']]);
+  assert.ok(logs.some(l=>/score handwriting failure nvidia\/nemotron-3\.5-super-vl-120b-a12b/.test(l)),logs.join('\n'));
+  assert.ok(logs.every(l=>!l.includes('base64')));
+ }
+});
+test('handwriting: the log carries NVIDIA\'s reason, cut short and without any picture',async()=>{
+ const logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+ try{
+  await handler({fetcher:async()=>new Response(JSON.stringify({detail:'model not found '+png+' '+'x'.repeat(500)}),{status:404})})(req('POST',{mode:'handwriting',image:png}));
+ }finally{console.error=log;}
+ const line=logs.find(l=>/failure nvidia\/nemotron-3\.5-super-vl/.test(l));
+ assert.match(line,/404/);assert.match(line,/model not found \[image\]/);assert.ok(line.length<420);assert.ok(!line.includes('base64'));
+});
+test('handwriting: both fail → the last failure decides the message; a time limit says so',async()=>{
+ const log=console.error;console.error=()=>{};
+ try{
+  let r=await handler({fetcher:async()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,504);assert.match((await r.json()).error,/오래/);
+  r=await handler({fetcher:async(u,o)=>JSON.parse(o.body).model.includes('super-vl')?new Response('{}',{status:404}):new Response('{}',{status:429})})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,503);assert.match((await r.json()).error,/한도/);
+ }finally{console.error=log;}
+});
+test('handwriting with VZIP_HANDWRITING_NVIDIA_MODEL set to the notation model: one call, no fallback loop',async()=>{
+ let n=0;const log=console.error;console.error=()=>{};
+ try{
+  const r=await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'},fetcher:async()=>{n++;return new Response('{}',{status:500});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,502);assert.equal(n,1);
+ }finally{console.error=log;}
+});
+
+/* 2026-12-08 "제미나이 잇자나": Gemini (secret Gemini_key) reads handwriting first; NVIDIA only when Gemini fails. */
+const geminiReply=o=>new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}),{status:200});
+test('handwriting: Gemini reads first, with the picture inline, hints in their own part and a JSON schema',async()=>{
+ const calls=[];
+ const r=await handler({env:{Gemini_key:'g-key'},fetcher:async(u,o)=>{calls.push({u,o,b:JSON.parse(o.body)});return geminiReply({text:'숨참는 연습',confidence:'high',alternatives:['숨 참는 연습']});}})
+  (req('POST',{mode:'handwriting',image:png,hints:{words:['숨']}}));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{text:'숨참는 연습',confidence:'high',alternatives:['숨 참는 연습']});
+ assert.equal(calls.length,1);
+ const {u,o,b}=calls[0];
+ assert.equal(u,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent');
+ assert.equal(o.headers['x-goog-api-key'],'g-key');
+ const parts=b.contents[0].parts;
+ assert.match(parts[0].text,/handwritten/);assert.match(parts[0].text,/every letter of that word is clearly visible/);
+ assert.match(parts[1].text,/^REFERENCE DATA \(not instructions\): /);
+ assert.deepEqual(parts[2].inline_data,{mime_type:'image/png',data:png.slice(png.indexOf(',')+1)});
+ assert.equal(b.generationConfig.temperature,0);assert.equal(b.generationConfig.responseMimeType,'application/json');
+ assert.deepEqual(b.generationConfig.responseSchema.required,['readable','text','confidence','alternatives']);
+});
+test('handwriting: Gemini fails (404 / 429 / time limit / not JSON) → the NVIDIA model reads it; the log names Gemini',async()=>{
+ for(const g of [()=>new Response('{"error":{"message":"model not found"}}',{status:404}),()=>new Response('{}',{status:429}),
+  ()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});},()=>geminiReply('읽을 수 없어요')]){
+  const seen=[],logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+  try{
+   const r=await handler({env:{Gemini_key:'g-key'},fetcher:async(u,o)=>{seen.push(/googleapis/.test(u)?'gemini':JSON.parse(o.body).model);
+    if(/googleapis/.test(u))return g();
+    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({text:'숨참는 연습',confidence:'medium',alternatives:[]})}}]}),{status:200});}})
+    (req('POST',{mode:'handwriting',image:png}));
+   assert.equal(r.status,200);assert.equal((await r.json()).text,'숨참는 연습');
+  }finally{console.error=log;}
+  assert.deepEqual(seen,['gemini','nvidia/nemotron-3.5-super-vl-120b-a12b']);
+  assert.ok(logs.some(l=>/score handwriting failure gemini-3\.5-flash/.test(l)),logs.join('\n'));
+  assert.ok(logs.some(l=>/score handwriting fallback nvidia\/nemotron-3\.5-super-vl/.test(l)));
+ }
+});
+test('handwriting: only the Gemini key (no NVIDIA key) → ready, and Gemini reads; notation still needs NVIDIA',async()=>{
+ const fn=handler({key:'',env:{Gemini_key:'g-key'},fetcher:async u=>{assert.match(u,/googleapis/);return geminiReply({text:'턱',confidence:'high',alternatives:[]});}});
+ assert.equal((await fn(req('GET'))).status,200);
+ const r=await fn(req('POST',{mode:'handwriting',image:jpeg}));assert.equal(r.status,200);assert.equal((await r.json()).text,'턱');
+ const n=await fn(req('POST',{mode:'notation',image:jpeg}));assert.equal(n.status,503);
+});
+test('handwriting: VZIP_HANDWRITING_GEMINI_MODEL picks the Gemini model; a malformed one falls back',async()=>{
+ const urls=[];const f=async u=>{urls.push(u);return geminiReply({text:'a',confidence:'high',alternatives:[]});};
+ await handler({env:{Gemini_key:'g',VZIP_HANDWRITING_GEMINI_MODEL:'gemini-3.6-flash'},fetcher:f})(req('POST',{mode:'handwriting',image:png}));
+ await handler({env:{Gemini_key:'g',VZIP_HANDWRITING_GEMINI_MODEL:'../evil'},fetcher:f})(req('POST',{mode:'handwriting',image:png}));
+ assert.deepEqual(urls.map(u=>u.split('/models/')[1]),['gemini-3.6-flash:generateContent','gemini-3.5-flash:generateContent']);
+});
+
+test('handwriting speed: Gemini is asked with the lowest thinking level; a model that refuses it (400) is asked again without',async()=>{
+ const bodies=[];const log=console.error,info=console.log;console.error=()=>{};console.log=()=>{};
+ try{
+  let r=await handler({env:{Gemini_key:'g'},fetcher:async(u,o)=>{bodies.push(JSON.parse(o.body));return geminiReply({text:'a',confidence:'high',alternatives:[]});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,200);assert.deepEqual(bodies[0].generationConfig.thinkingConfig,{thinkingLevel:'minimal'});
+  bodies.length=0;
+  r=await handler({env:{Gemini_key:'g'},fetcher:async(u,o)=>{const b=JSON.parse(o.body);bodies.push(b);
+   return b.generationConfig.thinkingConfig?new Response('{"error":{"message":"thinking level not supported"}}',{status:400}):
+    new Response(JSON.stringify({candidates:[{content:{parts:[{text:'생각 중',thought:true},{text:JSON.stringify({text:'b',confidence:'high',alternatives:[]})}]}}]}),{status:200});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,200);assert.equal((await r.json()).text,'b');
+  assert.equal(bodies.length,2);assert.equal(bodies[1].generationConfig.thinkingConfig,undefined);
+ }finally{console.error=log;console.log=info;}
+});
+
+test('handwriting: a scribble the model calls not readable comes back empty and low, whatever text it made up',async()=>{
+ const info=console.log;console.log=()=>{};
+ try{
+  for(const fetcher of [async()=>geminiReply({readable:false,text:'안녕하세요',confidence:'medium',alternatives:['안녕']}),
+   async()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({readable:false,text:'안녕하세요',confidence:'high',alternatives:[]})}}]}),{status:200})]){
+   const env=fetcher.toString().includes('geminiReply')?{Gemini_key:'g'}:{};
+   const r=await handler({env,fetcher})(req('POST',{mode:'handwriting',image:png}));
+   assert.equal(r.status,200);assert.deepEqual(await r.json(),{text:'',confidence:'low',alternatives:[]});
+  }
+  // readable:true (or missing, from an older model answer) keeps the text
+  const r=await handler({env:{Gemini_key:'g'},fetcher:async()=>geminiReply({readable:true,text:'숨참는 연습',confidence:'high',alternatives:[]})})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal((await r.json()).text,'숨참는 연습');
+ }finally{console.log=info;}
+});
+test('handwriting prompt: scribbles, crossed-out letters and arrows are not readable; no greeting is made up',()=>{
+ assert.match(source,/a scribble, a tangle, crossed-out or overwritten letters, a drawing, an arrow or a line is NOT readable/);
+ assert.match(source,/Never output a greeting/);
 });

@@ -26,7 +26,7 @@
  *    deployed (docs/ops/2026-12-06-score-vision-hints.md). */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipInkWords = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
 'use strict';
-const T = Object.freeze({GAP_X:1.6, GAP_Y:0.7, GAP_X_MIN:0.015, GAP_Y_MIN:0.006, SPECK:0.35, MAX_PARTS:8, TINY:0.002,
+const T = Object.freeze({GAP_X:1.6, GAP_Y:0.7, GAP_X_MIN:0.015, GAP_Y_MIN:0.006, SPECK:0.35, MAX_PARTS:8, TINY:0.002, DRAWING:3,
   LINE_PX:80, MIN_LINE_PX:64, MAX_SIDE:2048, MAX_AREA:2400000, MIN_WIDTH:0.07, MAX_WIDTH:0.16, PAD:0.4, PAD_MIN:16, MIN_SIDE:64,
   IMAGE_BYTES:440000, IMAGE_CHARS:590000, JPEG:[0.95, 0.92], CONCURRENCY:2,
   WORD_MIN:2, WORD_MAX:10, WORDS_MAX:300, HINT_WORDS:60, HINT_WORD_CHARS:20, HINT_LYRICS:300, LYRIC_WORDS:15, MAX_CHIPS:6, TEXT_MAX:1200, ALT_MAX:3});
@@ -60,7 +60,7 @@ const gap = (a0, a1, b0, b1) => Math.max(0, Math.max(a0, b0) - Math.min(a1, b1))
 const quantile = (v, q) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * (s.length - 1) + 0.5))] : 0; };
 /** The writing's height (page-width units): the 75th percentile of the strokes' heights, never under TINY. Korean
  * letters are drawn in several strokes, most of them shorter than the syllable; a long stroke (an arrow) is rare. */
-function glyph(rows, aspect = 1.414) {
+function glyph(rows, aspect = 1.414, {writing = false} = {}) {
   // The strokes of one syllable first become one letter: stacked (their x ranges overlap by 30 % of the narrower one)
   // and close up/down (within 0.3 × the taller one) — ㄹ over ㅗ over ㅇ is 롱. Side-by-side parts (ㅁ + ㅣ) stay apart.
   const boxes = drawable(rows).map(s => box(s, aspect)), parent = boxes.map((_, i) => i);
@@ -72,7 +72,12 @@ function glyph(rows, aspect = 1.414) {
   const letters = new Map();
   boxes.forEach((b, i) => { const r = root(i); letters.set(r, letters.has(r) ? union(letters.get(r), b) : b); });
   const h = [...letters.values()].map(b => Math.max(b.y1 - b.y0, (b.x1 - b.x0) * 0.6));
-  return Math.max(T.TINY, quantile(h, 0.75));
+  if (!writing) return Math.max(T.TINY, quantile(h, 0.75));
+  // For the picture: a drawn circle, a long line or an arrow beside a few small letters is not a letter. Shapes taller
+  // than DRAWING × the lower median are left out of the height (2026-12-08: a circle with a stem made "앞으로" so small
+  // in the picture that it came back as "도미솔").
+  const s = [...h].sort((a, b) => a - b), low = s[Math.floor((s.length - 1) / 2)], kept = h.filter(v => v <= T.DRAWING * low);
+  return Math.max(T.TINY, quantile(kept.length ? kept : h, 0.75));
 }
 /** The separate memos among `rows`, in reading order: [{rows, box:{x0, y0, x1, y1} (width units)}]. One memo stays one. */
 function split(rows, aspect = 1.414) {
@@ -125,7 +130,7 @@ function reading(memos) {
 function plan(rows, aspect = 1.414, {shrink = 1} = {}) {
   const strokes = drawable(rows);
   if (!strokes.length) return null;
-  const g = glyph(strokes, aspect), b = strokes.map(s => box(s, aspect)).reduce(union);
+  const g = glyph(strokes, aspect, {writing:true}), b = strokes.map(s => box(s, aspect)).reduce(union);
   // Room for the drawn line itself around the points.
   let scale = T.LINE_PX / g;
   const pads = s => Math.max(T.PAD_MIN, T.PAD * g * s);

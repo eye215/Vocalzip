@@ -111,7 +111,7 @@ async function selectPhrase(page,dialog){
 /** The question 텍스트로 변환 asks before the handwriting goes to OpenAI: the same for 지적으로. */
 async function consent(page,answer){
  const ask=page.getByRole('dialog',{name:'선택 영역 인식',exact:true});
- await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 NVIDIA API에 보내 인식할까요?');await expect(ask).toContainText('결과는 확인 후 저장할 수 있어요.');
+ await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 Gemini·NVIDIA API에 보내 인식할까요?');await expect(ask).toContainText('결과는 확인 후 저장할 수 있어요.');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0); // nothing sent before the answer
  await ask.getByRole('button',{name:answer,exact:true}).click();await expect(ask).toHaveCount(0);
 }
