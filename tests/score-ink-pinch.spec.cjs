@@ -66,7 +66,8 @@ async function start(page,penOnly){
  if(!penOnly)await page.evaluate(k=>localStorage.setItem(k,JSON.stringify({version:1,owner:'ui-test-user',penOnly:false})),SETTINGS);
  const dialog=await open(page);
  expect(await dialog.locator('[data-ink-svg]').getAttribute('data-pen-only')).toBe(String(penOnly));
- if(!penOnly)await dialog.getByRole('button',{name:'펜',exact:true}).click();
+ // The score opens on 이동 (owner 2026-12-08: "손 선택이 기본"), 펜만 필기 or not: the pen is picked to write.
+ await dialog.getByRole('button',{name:'펜',exact:true}).click();
  return dialog;
 }
 test.skip(({browserName})=>browserName!=='chromium','real touches need Chromium (CDP)');

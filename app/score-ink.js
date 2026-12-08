@@ -147,7 +147,11 @@ VZ.openScoreInk=(songId,scoreId)=>{
   return [...extra,...rows].sort((a,c)=>a.createdAt-c.createdAt||a.id.localeCompare(c.id));
  }};}
  const controller=new AbortController();let quickFolded=false,audioBar=null,doc,loadingTask,renderTask,prepared=new Map(),prepareTask=null,prepareTimer=0,closed=false,binding,ready=false,viewReady=false,busy=false,pageNo=1,zoom=1,aspect=1.414,baseWidth=0,spreadOn=false,spreadBox=null;
- let thumbBatch=0,thumbObserver=null,thumbGeneration=0,thumbTasks=new Set(),selection=null,selectionFrame=0,exportUrl=null,exportStamp='',exportBusy=false,lastSaveMessage='',tool=profiles.penOnly?'pen':'pan',paintTool='pen',settingsTab='pen',full=false,performance=false,performanceOriginFull=false,performanceTimer=0,hadNative=false,fullGeneration=0,touchPan=null,pageSwipe=null,twoSwipe=null,touchSwipe=null,touchInkStart=null,touchEraser=null,touches=new Map(),pinch=null,pinchDirty=false,markerId='breath',markerEditing=false,markFrame=0,markerStart=null,markerDrag=null,active=null,pending=null,undo=[],redo=[],frame=0,renderNumber=0,cleanupHook=()=>{},resizeObserver,resizeTimer,sheet,el,svg,canvas,box,stage,status,done,visionDrag=null,scoreRect=null,visionBusy=false,visionController=null,visionAvailable=false,notes=[],notesHistory=[],memo=null,memoEdit=null,memoFrame=0,fingerHold=null,heldPointer=null,touchAt=0,penAt=0,swallowClick=0,holdLift=null,holdClick=null,noteCtx=null,noteClip=0,pageMemos=[],measures=null,inkAt=0;
+ let thumbBatch=0,thumbObserver=null,thumbGeneration=0,thumbTasks=new Set(),selection=null,selectionFrame=0,exportUrl=null,exportStamp='',exportBusy=false,lastSaveMessage='',tool='pan',paintTool='pen',settingsTab='pen',full=false,performance=false,performanceOriginFull=false,performanceTimer=0,hadNative=false,fullGeneration=0,touchPan=null,pageSwipe=null,twoSwipe=null,touchSwipe=null,touchInkStart=null,touchEraser=null,touches=new Map(),pinch=null,pinchDirty=false,markerId='breath',markerEditing=false,markFrame=0,markerStart=null,markerDrag=null,active=null,pending=null,undo=[],redo=[],frame=0,renderNumber=0,cleanupHook=()=>{},resizeObserver,resizeTimer,sheet,el,svg,canvas,box,stage,status,done,visionDrag=null,scoreRect=null,visionBusy=false,visionController=null,visionAvailable=false,notes=[],notesHistory=[],memo=null,memoEdit=null,memoFrame=0,fingerHold=null,heldPointer=null,touchAt=0,penAt=0,swallowClick=0,holdLift=null,holdClick=null,noteCtx=null,noteClip=0,pageMemos=[],measures=null,inkAt=0;
+ // 디렉션 쓰기 (below, before the Waits helper)
+ const WRITE_REST=1600,WRITE_MODE_KEY='vzip-score-write-mode',WRITE_OK_KEY='vzip-score-write-read-ok';
+ let writeTap=null,writeBox=null,writeGroup=null,writeTimer=0,writeAbort=null;
+ const writeStore={get:k=>{try{return localStorage.getItem(k)||'';}catch{return '';}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch{}}};
  const viewKey='vzip_score_view_v1:'+owner+':'+scoreId;
  const viewStorage=scope?.storage||localStorage;
  const notesKey='vzip_score_text_v1:'+owner+':'+scoreId;
@@ -163,8 +167,8 @@ VZ.openScoreInk=(songId,scoreId)=>{
   try{viewStorage.setItem(viewKey,JSON.stringify({r2Key:score.r2Key,size:score.size,pdfHash:binding.pdfHash,page:pageNo,zoom}));}catch{}
  }
  const button=(name,icon,label)=>'<button type="button" class="icon-btn" data-ink-'+name+' aria-label="'+label+'" title="'+label+'"><i class="ph ph-'+icon+'"></i></button>';
- const tools=['pan','pen','highlighter','eraser','select','note'];
- const names=['이동','펜','형광펜','지우개','선택','메모'],icons=['hand','pen','highlighter','eraser','selection','note'];
+ const tools=['pan','pen','highlighter','eraser','select','note','write'];
+ const names=['이동','펜','형광펜','지우개','선택','메모','디렉션 쓰기'],icons=['hand','pen','highlighter','eraser','selection','note','text-aa'];
  const body='<div class="score-ink-editor"><div class="score-ink-header"><p class="score-ink-title">'+VZ.esc(score.title||score.fileName||'PDF 악보')+'</p><button type="button" data-ink-other-scores>다른 악보</button></div><div class="score-ink-score-picker" data-ink-score-picker hidden></div>'+
   '<div class="score-ink-save-state" data-ink-save-state role="status">PDF 준비 중</div>'+ 
   '<div class="score-ink-bar"><div class="score-ink-row-main" data-ink-row-main role="toolbar" aria-label="보기 도구" hidden><div class="score-ink-row-left" data-ink-row-left>'+button('pages-open','sidebar-simple','페이지 목록')+
@@ -175,6 +179,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   '</div>'+
   '<div class="score-ink-actions">'+button('undo','arrow-counter-clockwise','필기 되돌리기')+button('redo','arrow-clockwise','필기 다시 실행')+button('paste','clipboard-text','그림 붙여넣기')+button('clear','trash','현재 페이지 필기 삭제')+button('settings','sliders-horizontal','색상·굵기·투명도 설정')+button('performance','eye','무대용 보기')+button('fullscreen','arrows-out','전체화면')+'</div>'+
   '<div class="score-ink-quick" data-ink-quick hidden><div class="score-ink-quick-row" data-ink-quick-color-row><span>색상</span><div class="score-ink-quick-options" data-ink-quick-colors></div></div><div class="score-ink-quick-row" data-ink-quick-size-row><span data-ink-quick-size-label>굵기</span><div class="score-ink-quick-options" data-ink-quick-sizes></div></div></div>'+
+  '<div class="score-ink-quick score-ink-write-modes" data-ink-write-modes role="group" aria-label="디렉션 쓰기 방식" hidden><button type="button" data-ink-write-mode="ink" aria-pressed="false"><i class="ph ph-pen-nib" aria-hidden="true"></i>펜으로 쓰고 읽기</button><button type="button" data-ink-write-mode="box" aria-pressed="false"><i class="ph ph-text-aa" aria-hidden="true"></i>글자 칸</button></div>'+
   '<div class="score-ink-full-actions" data-ink-full-actions hidden><button type="button" data-ink-more aria-label="더보기" aria-expanded="false"><i class="ph ph-dots-three"></i><span>더보기</span></button></div>'+
   '<div class="score-ink-marker-palette" data-ink-marker-palette hidden><div class="score-ink-marker-list" data-ink-marker-list role="group" aria-label="악보 표기"></div>'+
   '<div class="score-ink-marker-manage"><button type="button" data-ink-marker-add><i class="ph ph-plus" aria-hidden="true"></i>표기 추가</button><button type="button" data-ink-marker-edit aria-pressed="false"><i class="ph ph-pencil-simple" aria-hidden="true"></i>편집</button></div>'+
@@ -225,6 +230,8 @@ VZ.openScoreInk=(songId,scoreId)=>{
  function syncQuick(){
   const quick=el.querySelector('[data-ink-quick]'),drawing=tool==='pen'||tool==='highlighter',erasing=tool==='eraser';
   fullBar();
+  const modes=el.querySelector('[data-ink-write-modes]');
+  if(modes){modes.hidden=tool!=='write'||full&&!toolRowShown();const m=writeMode();modes.querySelectorAll('[data-ink-write-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inkWriteMode===m)));}
   // Folded after the first stroke so the score gets the room; tapping the active tool opens it again.
   quick.hidden=!(drawing||erasing)||quickFolded||full&&!toolRowShown();
   if(quick.hidden)return;
@@ -985,6 +992,140 @@ VZ.openScoreInk=(songId,scoreId)=>{
    }catch(e){VZ.toast('지적은 저장했고 손글씨는 그대로 두었어요. '+e.message,'error');}
   });
  }
+ /* 디렉션 쓰기 (tool 'write'), two ways (the owner 2026-12-08: the words at once, and the handwriting kept — "둘 다"):
+  *  · 펜으로 쓰고 읽기 ('ink', the default): the pen writes on the score as the 펜 does and the strokes stay. When the
+  *    pen has rested WRITE_REST ms, the strokes written since the box opened are read (app/ink-vision.js: the picture to
+  *    Gemini, else NVIDIA — asked on this device when the way is first chosen, and said in the box) and a small box
+  *    beside them shows the words and the measures under them.
+  *  · 글자 칸 ('box'): a tap opens the box at the measure tapped; Apple Pencil writing in its field becomes letters by
+  *    iPad's own 손글씨 입력 (Scribble: on the device, nothing is sent). Its 저장 also puts the words on the score as a
+  *    글자 메모 where it was tapped.
+  * Either way nothing is saved before the box's 저장 (one 디렉션, VZ.scorePoints.quickAdd, 되돌리기 in its toast), and
+  * 취소 keeps the ink. */
+ const writeMode=()=>writeStore.get(WRITE_MODE_KEY)==='box'?'box':'ink';
+ const writeIPad=()=>/iPad/.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+ const WRITE_ASK='펜을 멈추면 방금 쓴 글씨의 그림만 Gemini API(안 되면 NVIDIA API)로 보내 글자로 읽어요. 글자를 맞히는 데 쓰도록 레슨 단어, 내 단어장, 그 마디 근처 가사 단어도 함께 보내요. 필기는 악보에 그대로 남고, 읽은 글자는 확인하고 저장할 때만 디렉션이 돼요. 이 기기에서 켤까요?';
+ async function writeAsk(){
+  if(writeStore.get(WRITE_OK_KEY)==='1')return true;
+  if(!await VZ.confirm('펜으로 쓰고 읽기',WRITE_ASK,{ok:'켜기'}))return false;
+  writeStore.set(WRITE_OK_KEY,'1');return true;
+ }
+ async function writeSetMode(mode){
+  if(mode==='ink'&&!await writeAsk()){mode='box';say('글자 칸으로 쓸게요. 보낸 것은 없어요.');}
+  writeStore.set(WRITE_MODE_KEY,mode);writeReset();syncQuick();if(tool==='write'){writeHint();writeWarm();}
+ }
+ function writeHint(){say(writeMode()==='ink'?'악보에 펜으로 디렉션을 쓰세요. 펜을 멈추면 읽어서 보여 줘요.':'디렉션을 쓸 마디를 누르세요.'+(writeIPad()?' 칸에 애플펜슬로 쓰면 글자로 바뀌어요.':''));}
+ /** The song's lyrics are read once ahead (app/ink-vision.js keeps them), so the first reading does not wait for them. */
+ function writeWarm(){if(writeMode()==='ink'&&writeStore.get(WRITE_OK_KEY)==='1')window.VzipInkVision?.prepare({songId,score,measures:{from:'',to:''}}).catch(()=>{});}
+ function writeReset(){clearTimeout(writeTimer);writeTimer=0;writeAbort?.abort();writeAbort=null;writeGroup=null;writeTap=null;writeBox?.remove();writeBox=null;}
+ function writeCancel(){const ink=writeBox?._kind==='ink';writeReset();say(ink?'디렉션은 저장하지 않았어요. 필기는 그대로예요.':'디렉션은 저장하지 않았어요.');}
+ /** The printed measure(s) under a point of the page shown (page fractions), as the 지적 form takes them. */
+ function writeMeasureAt(p){
+  const hits=measures?.measuresIn?.({x:Math.max(0,p[0]-.002),y:Math.max(0,p[1]-.002),w:.004,h:.004})||[];
+  const n=hits.flatMap(h=>[parseInt(h.number,10),parseInt(h.last??h.number,10)]).filter(Number.isFinite);
+  return n.length?{from:Math.min(...n),to:Math.max(...n)}:{from:'',to:''};
+ }
+ /** Where strokes are on the screen: {x (middle), top, bottom}. */
+ function writeAnchor(rows){
+  const b=Ink.bounds(rows,aspect),r=svg.getBoundingClientRect();
+  return {x:r.left+(b.x+b.w/2)*r.width,top:r.top+b.y*r.height,bottom:r.top+(b.y+b.h)*r.height};
+ }
+ function writeMeasures(box,at){
+  if(box._measTyped)return;
+  box.elements.from.value=at.from===''?'':String(at.from);box.elements.to.value=at.to===''||at.to===at.from?'':String(at.to);
+ }
+ function writeStatus(text,warn=false){const n=writeBox?.querySelector('[data-ink-write-status]');if(!n)return;n.textContent=text;n.classList.toggle('is-warn',!!warn);}
+ /** The box (one at a time) below the anchor, or above it when there is no room below. */
+ function writeOpenBox({at,anchor,kind}){
+  if(writeBox&&writeBox._kind===kind){writeMeasures(writeBox,at);return writeBox;}
+  writeBox?.remove();writeBox=null; // the strokes being read (writeGroup) stay
+  const SP=VZ.scorePoints,PM=window.VzipScorePointsModel,lessons=SP.lessonChoices(songId),esc=VZ.esc,ink=kind==='ink';
+  const box=document.createElement('form');box.className='score-ink-write';box.dataset.inkWriteBox=kind;box.noValidate=true;
+  box.setAttribute('role','dialog');box.setAttribute('aria-label','디렉션 쓰기');box._kind=kind;
+  box.innerHTML='<div class="score-ink-write-head"><label class="score-ink-write-measure"><span>마디</span><input name="from" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="시작 마디"></label><span aria-hidden="true">–</span>'+
+   '<label class="score-ink-write-measure"><input name="to" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="끝" aria-label="끝 마디 (한 마디면 비워 두기)"></label>'+
+   '<button type="button" class="score-ink-write-x" data-ink-write-cancel aria-label="닫기"><i class="ph ph-x" aria-hidden="true"></i></button></div>'+
+   (ink?'<p class="score-ink-write-status" data-ink-write-status aria-live="polite"></p>':'')+
+   '<textarea name="text" rows="'+(ink?2:3)+'" maxlength="'+PM.TEXT_MAX+'" aria-label="디렉션" placeholder="'+(ink?'읽은 글자가 여기에 나와요':writeIPad()?'애플펜슬로 여기에 쓰면 글자로 바뀌어요':'디렉션을 적어 주세요')+'"></textarea>'+
+   (ink?'<div class="score-ink-write-alts" data-ink-write-alts hidden></div>':'')+
+   '<label class="score-ink-write-lesson"><span>레슨</span><select name="lessonId"><option value="">선택 안 함</option>'+lessons.options.map(o=>'<option value="'+esc(o.id)+'"'+(o.id===lessons.selected?' selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select></label>'+
+   '<p class="score-ink-write-note">'+(ink?'글씨 그림만 Gemini·NVIDIA API로 보내 읽어요 · 필기는 악보에 남아요':'저장하면 이 자리에 글자 메모도 붙어요'+(writeIPad()?' · 손글씨는 iPad에서 글자로 바뀌어 보내는 것이 없어요':''))+'</p>'+
+   '<p class="score-ink-write-error" role="alert" data-ink-write-error></p>'+
+   '<div class="score-ink-write-buttons"><button type="button" data-ink-write-cancel>취소</button><button type="submit" data-ink-write-save>저장</button></div>';
+  el.append(box);writeBox=box;writeMeasures(box,at);
+  box.elements.text.addEventListener('input',()=>{box._typed=true;});
+  for(const n of [box.elements.from,box.elements.to])n.addEventListener('input',()=>{box._measTyped=true;});
+  box.querySelectorAll('[data-ink-write-cancel]').forEach(b=>b.onclick=writeCancel);
+  box.onsubmit=event=>{event.preventDefault();writeSave(box);};
+  const vv=window.visualViewport,vw=vv?.width||innerWidth,vh=vv?.height||innerHeight,ox=vv?.offsetLeft||0,oy=vv?.offsetTop||0,w=box.offsetWidth,h=box.offsetHeight,gap=14;
+  box.style.left=Math.round(Math.max(ox+8,Math.min(ox+vw-w-8,anchor.x-w/2)))+'px';
+  box.style.top=Math.round(anchor.bottom+gap+h<=oy+vh-8?anchor.bottom+gap:Math.max(oy+8,anchor.top-gap-h))+'px';
+  return box;
+ }
+ function writeSave(box){
+  const f=box.elements,error=box.querySelector('[data-ink-write-error]');let row;
+  try{row=VZ.scorePoints.quickAdd(songId,{from:f.from.value,to:f.to.value,text:f.text.value,lessonId:f.lessonId.value||null,scoreId:score.id});}
+  catch(e){error.textContent=e.message;return;}
+  // The words the person corrected in what was read go into 내 단어장 (app/ink-vision.js), on this 저장 only.
+  if(box._kind==='ink'&&typeof box._recognized==='string')try{window.VzipInkVision?.learn(box._recognized,row.text);}catch{}
+  const tap=box._tap;writeReset();
+  if(tap)writeMemo(tap,row.text);
+ }
+ /** 글자 칸: the saved words as a 글자 메모 at the place tapped (one undo step of the score, like any memo). */
+ function writeMemo(tap,text){
+  try{
+   if(closed||binding?.pdfHash!==tap.bound||pageNo!==tap.page)throw Error('악보 쪽이 바뀌었어요.');
+   current();
+   const r4=v=>Math.round(v*1e4)/1e4,pad=Ink.NOTE_PAD,font=Ink.NOTE_FONT,len=[...text].length;
+   const w=Math.min(.4,Math.max(Ink.NOTE_SMALLEST,len*font+2*pad+.01)),lines=Math.max(1,Math.ceil(len*font/(w-2*pad))),h=Math.min(.5,((lines+.4)*font*Ink.NOTE_LINE+2*pad)/aspect);
+   const x=r4(Math.max(0,Math.min(1-w,tap.p[0]))),y=r4(Math.max(0,Math.min(1-h,tap.p[1]))),id=VZ.uid();
+   const row={version:1,id,...binding,page:pageNo,tool:'note',color:profiles.memo?.color||Ink.NOTE_COLORS?.[0]||'#fbe88c',rect:[x,y,r4(Math.min(w,1-x)),r4(Math.min(h,1-y))],mode:'text',text:text.slice(0,Ink.NOTE_TEXT_MAX),note:id,createdAt:Date.now()};
+   apply({add:[row],remove:[]});paint();
+  }catch(e){say('디렉션은 저장했고 글자 메모는 붙이지 못했어요. '+e.message,true);}
+ }
+ /** 글자 칸: a tap on the score. A box with words in it stays (they are not thrown away by a stray tap). */
+ function writeTapOpen(t){
+  if(!VZ.scorePoints?.quickAdd||!window.VzipScorePointsModel){say('디렉션을 저장할 수 없어요.',true);return;}
+  if(writeBox?.elements.text.value.trim()){writeBox.classList.remove('is-nudge');void writeBox.offsetWidth;writeBox.classList.add('is-nudge');say('쓰던 디렉션을 먼저 저장하거나 취소해 주세요.',true);return;}
+  writeReset();
+  let at={from:'',to:''};try{at=writeMeasureAt(t.p);}catch{}
+  const box=writeOpenBox({at,anchor:{x:t.x,top:t.y,bottom:t.y},kind:'box'});box._tap={p:t.p,page:t.page,bound:binding.pdfHash};
+  if(at.from==='')say('마디를 찾지 못했어요. 마디 번호를 적어 주세요.');
+  // A finger or the mouse puts the cursor in the box; with Apple Pencil the person just writes on the field (Scribble).
+  if(t.type!=='pen')(at.from===''?box.elements.from:box.elements.text).focus({preventScroll:true});
+ }
+ /** 펜으로 쓰고 읽기: a stroke was saved; the reading waits until the pen rests. */
+ function writeInked(s){
+  if(writeMode()!=='ink')return;
+  if(!writeGroup||writeGroup.page!==pageNo||writeGroup.bound!==binding.pdfHash)writeGroup={page:pageNo,bound:binding.pdfHash,ids:[]};
+  writeGroup.ids.push(s.id);clearTimeout(writeTimer);writeTimer=setTimeout(writeRead,WRITE_REST);
+ }
+ async function writeRead(){
+  writeTimer=0;const g=writeGroup;
+  if(!g||closed||tool!=='write'||active)return;
+  if(g.page!==pageNo||binding?.pdfHash!==g.bound){writeReset();return;}
+  if(!VZ.scorePoints?.quickAdd||!window.VzipScorePointsModel){say('디렉션을 저장할 수 없어요.',true);return;}
+  let rows=[];try{current();rows=store.list(binding,g.page).filter(r=>g.ids.includes(r.id));}catch{rows=[];}
+  if(!rows.length){writeReset();return;}
+  const at=pointMeasures(rows,g.page),box=writeOpenBox({at,anchor:writeAnchor(rows),kind:'ink'}),H=window.VzipInkVision,n=g.ids.length;
+  if(!H){writeStatus('이 기기에서는 읽을 수 없어요. 직접 적어 주세요.',true);return;}
+  if(!await writeAsk()){writeStatus('보내지 않았어요. 직접 적어 주세요.',true);return;}
+  if(writeBox!==box||writeGroup!==g||g.ids.length!==n)return;
+  writeAbort?.abort();const ctl=new AbortController();writeAbort=ctl;
+  writeStatus('읽는 중…');box.querySelector('[data-ink-write-alts]').hidden=true;
+  try{
+   const parts=H.pieces(rows,aspect),prep=await H.prepare({songId,score,measures:at});
+   if(ctl.signal.aborted)return;
+   const r=await H.recognize(parts,{hints:prep.hints,signal:ctl.signal});
+   if(ctl.signal.aborted||writeBox!==box||writeGroup!==g||g.ids.length!==n)return;
+   const text=String(r.text||'').replace(/\s+/g,' ').trim();box._recognized=text;
+   if(!box._typed)box.elements.text.value=text.slice(0,window.VzipScorePointsModel.TEXT_MAX);
+   const alts=(r.alternatives||[]).map(a=>String(a||'').replace(/\s+/g,' ').trim()).filter(a=>a&&a!==text).slice(0,3),host=box.querySelector('[data-ink-write-alts]');
+   host.replaceChildren(...alts.map(a=>{const b=document.createElement('button');b.type='button';b.textContent=a;b.onclick=()=>{box.elements.text.value=a.slice(0,window.VzipScorePointsModel.TEXT_MAX);box._typed=true;};return b;}));host.hidden=!alts.length;
+   writeStatus(!text?'읽지 못했어요. 직접 적어 주세요.':r.confidence==='low'?'확실하지 않아요. 확인해 주세요.':'읽었어요. 확인하고 저장해 주세요.',!text||r.confidence==='low');
+  }catch(e){if(e?.name!=='AbortError'&&!ctl.signal.aborted)writeStatus('읽지 못했어요: '+e.message,true);}
+  finally{if(writeAbort===ctl)writeAbort=null;}
+ }
  /** Waits (up to 5 s) while the page is being drawn, or the score is still opening. */
  async function settle(){for(let i=0;(busy||!ready)&&!closed&&i<100;i++)await new Promise(r=>setTimeout(r,50));}
  /* 악보 표기 → 지적. A selected mark is never sent anywhere: it is named after its preset (a text symbol with its letters)
@@ -1201,6 +1342,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    // Fold the color/width row once writing has started (after the stroke, so the page never moves under the pen).
    if(s.tool==='pen'||s.tool==='highlighter')quickFolded=true;
    apply({add:[s],remove:[]});
+   if(tool==='write'&&!pending&&s.tool==='pen')writeInked(s);
    if(!pending)try{profiles=prefs.write(s.tool,{},{recent:true});syncSettings();}catch{say('필기는 이 기기에 저장됨 · 최근 색상 설정은 저장하지 못했어요.');}
   }
  }
@@ -1761,7 +1903,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   VZ.scoreInkBeforeOutside=outside;
   // Quick samples sit below the whole toolbar, independent of fullscreen toolbar layout.
   const toolbar=el.querySelector('.score-ink-bar');
-  toolbar.after(el.querySelector('[data-ink-quick]'),el.querySelector('[data-ink-full-actions]'),el.querySelector('[data-ink-vision-tools]'));
+  toolbar.after(el.querySelector('[data-ink-quick]'),el.querySelector('[data-ink-write-modes]'),el.querySelector('[data-ink-full-actions]'),el.querySelector('[data-ink-vision-tools]'));
   // 선택 영역 설명 보기 floats at the top of the score (a zero-height sticky row inside the stage): as a row above the
   // score it appeared after a box selection and vanished on the next touch, shifting the page 50px mid-drag.
   el.querySelector('[data-ink-stage]').prepend(el.querySelector('[data-ink-explain-action]'));
@@ -1775,7 +1917,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   // a memo or a selection in hand, or handwriting saved in the last 3 s), whether a held pointer is free (it cannot
   // draw: 이동, or a finger with 펜만 필기), and a page drawn into another canvas.
   try{measures=window.VzipScoreMeasuresUI?.mount({el,box,canvas,stage,score,songId,owner,storage:viewStorage,audio:()=>audioBar,
-   writing:()=>!!(active||memoEdit||memo?.drag||selection?.drag||markerDrag||visionDrag||touchEraser||pending)||Date.now()-inkAt<3000,
+   writing:()=>!!(active||writeBox||writeTimer||memoEdit||memo?.drag||selection?.drag||markerDrag||visionDrag||touchEraser||pending)||Date.now()-inkAt<3000,
    canHold:event=>ready&&!busy&&!performance&&!exportBusy&&!active&&!selection?.drag&&!memo?.drag&&event.isPrimary!==false&&(tool==='pan'||profiles.penOnly&&event.pointerType==='touch'),
    draw:async(n,target,width)=>{if(closed||!doc)throw Error('closed');const page=await doc.getPage(n),natural=page.getViewport({scale:1}),ratio=natural.height/natural.width,viewport=page.getViewport({scale:width/natural.width*Math.min(devicePixelRatio||1,2,Math.sqrt(4000000/(width*width*ratio)))});
     target.width=Math.max(1,Math.floor(viewport.width));target.height=Math.max(1,Math.floor(viewport.height));await page.render({canvasContext:target.getContext('2d'),viewport}).promise;return ratio;},pages:()=>doc?.numPages||0,page:()=>pageNo,aspect:()=>aspect,
@@ -1794,7 +1936,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   el.querySelector('[data-ink-first]').disabled=true;el.querySelector('[data-ink-last]').disabled=true;
   const back=el.parentNode;
   back.addEventListener('click',event=>{if(event.target===back||event.target.closest('[data-close]')){event.preventDefault();event.stopImmediatePropagation();closeEditor();}},true);
-  back.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(el.dataset.inkMoreOpen==='true')setMoreOpen(false);else if(!el.querySelector('section[data-ink-settings]').hidden)settingsOpen(false);else if(memoEdit)memoEditEnd();else if(memo){memoClear();paint();}else if(selection){selectionEnd(false);clearSelection();paint();}else if(performance)performanceMode(false);else if(full)fullscreen(false);else closeEditor();}},true);
+  back.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();if(el.dataset.inkMoreOpen==='true')setMoreOpen(false);else if(!el.querySelector('section[data-ink-settings]').hidden)settingsOpen(false);else if(writeBox)writeCancel();else if(memoEdit)memoEditEnd();else if(memo){memoClear();paint();}else if(selection){selectionEnd(false);clearSelection();paint();}else if(performance)performanceMode(false);else if(full)fullscreen(false);else closeEditor();}},true);
   done.onclick=()=>{if(pending)apply(pending.action,pending.kind);else closeEditor();};
   el.querySelector('[data-ink-other-scores]').onclick=openOtherScores;
   const settingsButton=el.querySelector('button[data-ink-settings]');
@@ -1936,12 +2078,15 @@ VZ.openScoreInk=(songId,scoreId)=>{
    el.querySelectorAll('[data-ink-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));paint();syncQuick();
    if(tool==='select')say('필기를 누르거나 사각형으로 둘러 선택하세요.');
    if(tool==='note')say('메모를 붙일 곳을 눌러 주세요.');
+   clearTimeout(writeTimer);writeTimer=0;if(!writeBox?.elements.text.value.trim())writeReset();
+   if(tool==='write'){if(writeMode()==='ink'&&writeStore.get(WRITE_OK_KEY)!=='1')writeSetMode('ink');else{writeHint();writeWarm();}}
   });
   el.querySelector('[data-ink-marker-mode]').onclick=()=>{
    if(tool==='notation')el.querySelector('[data-ink-tool="pan"]').click();
    markerPalette(el.querySelector('[data-ink-marker-palette]').hidden);
   };
   el.querySelector('[data-ink-marker-add]').onclick=()=>markerSheet(null);
+  el.querySelectorAll('[data-ink-write-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.inkWriteMode!==writeMode()||b.dataset.inkWriteMode==='ink'&&writeStore.get(WRITE_OK_KEY)!=='1')writeSetMode(b.dataset.inkWriteMode);});
   el.querySelector('[data-ink-pages-open]').onclick=()=>el.querySelector('[data-ink-page]').click();
   el.querySelector('[data-ink-writing]').onclick=()=>writingMode(!writing);
   el.querySelector('[data-ink-fold]').onclick=()=>{if(!writing)writingMode(true);else{rowFolded=!rowFolded;syncQuick();}};
@@ -2028,7 +2173,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   svg.addEventListener('touchstart',event=>{
    // With the drawing tools: Apple Pencil always, a finger when it writes (no 펜만 필기). Pointer events still follow.
    // 메모·선택 keep the default, so a tap can still open the memo text field with its keyboard.
-   if(!ready||performance||!['pen','highlighter','eraser','marker','pan'].includes(tool))return;
+   if(!ready||performance||!['pen','highlighter','eraser','marker','pan','write'].includes(tool))return;
    const pencil=[...event.changedTouches].some(t=>t.touchType==='stylus');
    if(event.cancelable&&(pencil||event.touches.length===1&&tool!=='pan'&&!profiles.penOnly))event.preventDefault();
   },{passive:false});
@@ -2065,6 +2210,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    if(event.pointerType==='touch'&&tool!=='notation')touchInkStart={pointer:event.pointerId,x:event.clientX,y:event.clientY,time:Date.now()};
    try{
     current();event.preventDefault();const p=coords(event);
+    if(tool==='write'){clearTimeout(writeTimer);writeTimer=0;if(writeMode()==='box'){writeTap={pointer:event.pointerId,x:event.clientX,y:event.clientY,type:event.pointerType,p,page:pageNo};try{svg.setPointerCapture?.(event.pointerId);}catch{}return;}}
     if(tool==='select'||tool==='note'){
      // A stroke selection under the pointer keeps the press (move/resize it); otherwise a memo there takes it.
      const b=tool==='select'&&selection?.rows.length?Ink.bounds(selection.rows,aspect):null;
@@ -2084,11 +2230,11 @@ VZ.openScoreInk=(songId,scoreId)=>{
      touchEraser={pointer:event.pointerId,point:p,hits:new Map()};eraserView=p;eraseAlong(p,p);eraserCursor();
      try{svg.setPointerCapture?.(event.pointerId);}catch{}return;
     }
-    const config=profiles[tool],host=Ink.noteAt(pageMemos,p);
+    const inkTool=tool==='write'?'pen':tool,config=profiles[inkTool],host=Ink.noteAt(pageMemos,p);
     // A stroke that starts on a memo belongs to it: it moves and is deleted with the memo. Joined by curves (smooth);
     // with Apple Pencil the pen's width follows the pressure (finger and mouse keep one width).
-    const stroke={version:1,id:VZ.uid(),...binding,page:pageNo,tool,color:config.color,opacity:config.opacity,
-     width:config.width,points:[p],...(host?{note:Ink.noteKey(host)}:{}),smooth:true,...(tool==='pen'&&event.pointerType==='pen'?{pressure:true}:{}),createdAt:Date.now()};
+    const stroke={version:1,id:VZ.uid(),...binding,page:pageNo,tool:inkTool,color:config.color,opacity:config.opacity,
+     width:config.width,points:[p],...(host?{note:Ink.noteKey(host)}:{}),smooth:true,...(inkTool==='pen'&&event.pointerType==='pen'?{pressure:true}:{}),createdAt:Date.now()};
     active={pointer:event.pointerId,stroke};try{svg.setPointerCapture?.(event.pointerId);}catch{}schedule();
    }catch(e){say(e.message,true);}
   };
@@ -2126,6 +2272,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    if(fingerHold?.pointer===event.pointerId)holdClear();
    if(heldPointer===event.pointerId){if(event.type!=='lostpointercapture'){heldPointer=null;swallowClick=Date.now()+450;}return;}
    if(visionDrag?.pointer===event.pointerId){visionEnd(coords(event),event.type==='pointerup');return;}
+   if(writeTap?.pointer===event.pointerId){const t=writeTap;writeTap=null;if(event.type==='pointerup'&&Math.hypot(event.clientX-t.x,event.clientY-t.y)<14)writeTapOpen(t);return;}
    if(touchInkStart?.pointer===event.pointerId)touchInkStart=null;
    if(touchEraser?.pointer===event.pointerId){
     const hits=[...touchEraser.hits.values()];touchEraser=null;eraserView=null;

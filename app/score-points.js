@@ -15,7 +15,8 @@
  *   window.VzipScorePoints.viewer(ctx) → {menu(actions), add(measure), at(measure), edit(id), list(), mark(m), destroy()}
  *   (지적 수정 from the score: the press-and-hold menu of a measure lists its points; ⋯ › 레슨 지적 고치기 opens the list.)
  *   VZ.scorePoints = {card(host, songId), lessonEntry(main, lesson), manage(songId), editor(songId, preset), start(songId), begin(songId), addMany(rows),
- *     fromMark(songId, {text, measures, fromMark, scoreId})} */
+ *     fromMark(songId, {text, measures, fromMark, scoreId}), lessonChoices(songId), quickAdd(songId, {from, to, text, lessonId, scoreId})}
+ *   (the last two: 글자로 쓰기 on the score, app/score-ink.js) */
 (() => {
 'use strict';
 const VZ = window.VZ, P = window.VzipScorePointsModel, Ink = window.VzipScoreInk;
@@ -86,6 +87,25 @@ function fromMark(songId, {text, measures, fromMark: mark, scoreId} = {}) {
   if (!addMany([row])) return '';
   undoToast('지적으로 넣었어요', () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast('지적에서 뺐어요. 악보의 표기는 그대로예요.'); } });
   return 'added';
+}
+/** 글자로 쓰기 (app/score-ink.js): the lessons a new 디렉션 of the song can say it comes from, and the one chosen at
+ * first — the lesson on now, else the song's latest, as in 지적 추가. → {options:[{id, label}], selected} */
+function lessonChoices(songId) {
+  const latest = P.latestLesson(VZ.db.lessons, songId, VZ.today()), now = VZ.lessonDay?.lessonNow?.(songId) || null;
+  const selected = now?.id || latest?.id || '', options = lessonsOf(songId).map(l => ({id:l.id, label:VZ.dateLabel(l.date) + ' 레슨'}));
+  if (selected && !options.some(o => o.id === selected)) options.unshift({id:selected, label:lessonName(selected) || '지난 레슨'});
+  return {options, selected};
+}
+/** 글자로 쓰기: one new 디렉션 from the small box on the score, on its 저장 (nothing before). 되돌리기 in the toast
+ * removes it again. → the row; throws with the reason when it cannot be saved. */
+function quickAdd(songId, {from, to, text, lessonId, scoreId} = {}) {
+  const row = P.point({songId, measures:{from, to}, text, lessonId:lessonId || null, tag:null, ...(scoreId ? {scoreId} : {})}, {uid:VZ.uid()});
+  if (!put(row)) throw Error('저장하지 못했어요. 다시 시도해 주세요.');
+  announce();
+  const PW = window.VzipPointWord, noun = PW ? PW.of('을/를') : '디렉션을';
+  undoToast(noun + ' 넣었어요', () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast((PW ? PW.of('을/를') : '디렉션을') + ' 뺐어요.'); } });
+  VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 디렉션이에요? — as after 지적 추가 (레슨 중: a quiet mark instead)
+  return row;
 }
 /** New points made together (필기를 지적으로 가져오기, app/score-ink-points-bulk.js): one change, one announce. rows: P.point(). */
 const addMany = list => { if (!list.length || !list.every(P.isPoint)) return false; const ok = VZ.change(d => { if (!Array.isArray(d.scoreAnnotations)) d.scoreAnnotations = []; for (const row of list) { const i = d.scoreAnnotations.findIndex(r => r?.id === row.id); if (i >= 0) d.scoreAnnotations[i] = row; else d.scoreAnnotations.push(row); } }, {silent:true}); if (ok) announce(); return ok; };
@@ -491,5 +511,5 @@ function viewer(ctx) {
   };
 }
 window.VzipScorePoints = {viewer};
-VZ.scorePoints = {card, lessonEntry, manage, editor, start, begin, addMany, fromMark};
+VZ.scorePoints = {card, lessonEntry, manage, editor, start, begin, addMany, fromMark, lessonChoices, quickAdd};
 })();

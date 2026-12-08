@@ -80,5 +80,6 @@ window.addEventListener('vzip:data-changed',()=>setTimeout(check,0));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});
 window.addEventListener('hashchange',()=>{if(shown&&/^#\/record/.test(location.hash))hide();});
 setTimeout(check,1500);
-V.recordHandoff={send,offer,check,HANDOFF_MINUTES,deviceId,deviceName};
+// offered(): whether this device offers 휴대폰으로 녹음 (not a phone) — the score viewer's audio bar asks (app/score-audio.js).
+V.recordHandoff={send,offer,check,offered:()=>!isPhone(),HANDOFF_MINUTES,deviceId,deviceName};
 })();

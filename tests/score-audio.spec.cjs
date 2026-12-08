@@ -12,7 +12,7 @@ const wav = seconds => {
   return 'data:audio/wav;base64,' + b.toString('base64');
 };
 
-async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url = ''} = {}) {
+async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url = '', handoff} = {}) {
   await page.goto('about:blank');
   await page.setContent('<main class="score-ink-editor" style="position:relative;display:flex;flex-direction:column;width:358px;height:600px"><div class="score-ink-stage" id="stage" style="flex:1">score</div></main>');
   await page.evaluate(({tracks, canRecord, wav}) => {
@@ -24,7 +24,7 @@ async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url =
     // Stand-in for the shared player (M.player): an <audio> with load/play/pause/seek/destroy.
     const player = (host, item) => {
       host.innerHTML = '<div class="player"><button type="button" class="player-btn" data-play aria-label="재생">▶</button></div>';
-      const el = new Audio(); let ready = null; window.__lastSrc = () => el.src;
+      const el = new Audio(); let ready = null; window.__lastSrc = () => el.src; window.__audio = el;
       const api = {el, item,
         load:() => ready ||= (item.blob ? Promise.resolve(URL.createObjectURL(item.blob)) : window.VzipR2.url(item.r2Key)).then(u => { el.src = u; }),
         play:() => api.load().then(() => { window.__log.push('play:' + item.id); return el.play(); }),
@@ -53,6 +53,8 @@ async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url =
       }
     };
   }, {tracks, canRecord, wav:url || wav(mrSeconds)});
+  // 폰으로 녹음 (app/record-handoff.js): offered on an iPad or a computer, not on a phone; the send is logged.
+  if (handoff !== undefined) await page.evaluate(on => { window.VZ.recordHandoff = {offered:() => on, send:async id => { window.__log.push('handoff:' + id); }}; }, handoff);
   await page.addStyleTag({path:path.join(__dirname, '..', 'app', 'score-ink.css')});
   await page.addScriptTag({path:path.join(__dirname, '..', 'app', 'score-audio.js')});
   await page.evaluate(() => { window.__bar = window.VzipScoreAudio.mount(document.getElementById('stage'), {songId:'s1'}); });
@@ -400,4 +402,31 @@ test('the MR start that iPhone needs inside the tap never answers: after 10 s th
   await button(bar, '재생').click();
   await expect(bar.getByRole('group', {name:'MR 재생 중'})).toBeVisible();
   expect(await log(page)).toContain('el-play muted:false');
+});
+
+test('폰으로 녹음: one more button in the row on an iPad, none on a phone; it sends the song to the phone', async ({page}) => {
+  let bar = await open(page, {tracks:[FILE], handoff:true});
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음', '폰으로 녹음']);
+  for (const b of await bar.getByRole('button').all()) expect(Math.round((await b.boundingBox()).height)).toBeGreaterThanOrEqual(44);
+  expect(await bar.locator('.score-audio-row').evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await button(bar, '폰으로 녹음').click();
+  await expect.poll(() => log(page)).toContain('handoff:s1');
+  expect((await log(page)).filter(x => x.startsWith('capture'))).toEqual([]); // nothing records here
+  bar = await open(page, {tracks:[FILE], handoff:false});
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+});
+
+test('■ then 재생 starts the MR from the beginning, not where it stopped; ⏸ then 계속 goes on from there', async ({page}) => {
+  const bar = await open(page, {tracks:[FILE], mrSeconds:6});
+  const time = () => page.evaluate(() => window.__audio.currentTime);
+  await button(bar, '재생').click();
+  await expect.poll(time).toBeGreaterThan(.6);
+  await button(bar, '일시정지').click(); const at = await time();
+  await button(bar, '계속').click();
+  await expect.poll(time).toBeGreaterThan(at);   // 계속: on from the pause
+  await button(bar, '정지').click(); await expect(button(bar, '재생')).toBeVisible();
+  expect(await time()).toBeLessThan(.05);         // ■ puts it back to the start
+  await button(bar, '재생').click();
+  await expect(bar).toHaveClass(/is-live/);
+  expect(await time()).toBeLessThan(.5);
 });
