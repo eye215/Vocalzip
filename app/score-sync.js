@@ -29,8 +29,56 @@ const TAP_GAP = .08, HOLD_MS = 550, HOLD_MOVE = 10, SLOW = .75, BACK = 2, MARK_R
 const seconds = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '초';
 /* 자동으로 맞추기 (app/score-autosync-model.js in app/score-autosync-worker.js): the MR is heard on this device and the
  * measures are found in it; the result is only shown in 확인 until 저장. */
-const AUTO_WORKER = 'app/score-autosync-worker.js?v=mrauto1-20261207', AUTO_MAX_BYTES = 120 * 1024 * 1024, AUTO_MAX_SECONDS = 15 * 60;
-const AUTO_HINT = ' ‘맞추기’에서 자동으로 맞출 수도 있어요.', AUTO_BAD = '이 MR은 악보와 잘 맞지 않아요. 직접 찍어 주세요.', AUTO_SHORT = 'MR에서 들리는 음악이 너무 짧아요. 직접 찍어 주세요.';
+const AUTO_WORKER = 'app/score-autosync-worker.js?v=mrfix1-20261208', AUTO_MAX_BYTES = 120 * 1024 * 1024, AUTO_MAX_SECONDS = 15 * 60;
+const AUTO_HINT = ' ‘맞추기’에서 자동으로 맞출 수도 있어요.', AUTO_BAD = '이 MR은 악보와 잘 맞지 않아요. 직접 찍어 주세요.', AUTO_SHORT = 'MR에서 들리는 음악이 너무 짧아요. 직접 찍어 주세요.',
+  AUTO_MELODY = '악보에 반주(피아노)나 코드 기호가 없어서 MR과 자동으로 맞추기 어려워요. 직접 찍어 주세요.';
+
+/** The score as the MR plays it, for app/score-autosync-model.js: the accompaniment only (a voice + piano score: the
+ * piano, both staves; the sung part is left out, an MR has no voice), repeats unfolded. → {tl, info} (info: the parts
+ * used and left out, by name, for 자세히). seq: VzipScoreMeasures.sequence of the layout. */
+function autoScore(xml, seq) {
+  const N = window.VzipScoreNotes, R = window.VzipScoreRange, doc = new DOMParser().parseFromString(xml, 'application/xml');
+  let pick = null; try { pick = AS.scoreParts(doc, {range:R, notes:N}); } catch { pick = null; }
+  if (!pick?.parts.length) throw Error('악보에서 음표를 찾지 못했어요.');
+  const order = AS.playOrder(seq, AS.form(doc)), tl = AS.timeline({parts:pick.parts, seq, order});
+  if (tl.steps.length < 2 || !tl.notes.length) throw Error('악보에서 음표를 찾지 못했어요.');
+  const name = id => pick.names?.[id] || id;
+  return {tl, info:{used:pick.used.map(name), voice:pick.voice.map(name), lead:pick.lead, chords:pick.chords}};
+}
+/** The MR as mono samples (all channels averaged) at a low rate, decoded by the browser (mp3, m4a/AAC, wav… at any
+ * rate: decodeAudioData resamples to the context's rate). Says plainly when the file cannot be read or holds no sound,
+ * which is not "does not match". → {samples, sampleRate, from:{rate, channels, seconds}} */
+async function decodeMono(bytes, {maxSeconds = 15 * 60} = {}) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx) throw Object.assign(Error('이 브라우저는 MR 파일을 읽지 못해요.'), {code:'decode'});
+  let ctx = null; for (const rate of [11025, 22050, 44100]) { try { ctx = new Ctx(1, rate, rate); break; } catch {} }
+  if (!ctx) throw Object.assign(Error('이 브라우저는 MR 파일을 읽지 못해요.'), {code:'decode'});
+  let buf;
+  try { buf = await new Promise((resolve, reject) => { const p = ctx.decodeAudioData(bytes, resolve, reject); if (p?.then) p.then(resolve, reject); }); }
+  catch (e) { throw Object.assign(Error('MR 파일을 이 기기에서 읽지 못했어요' + (e?.name ? ' (' + e.name + ')' : '') + '.'), {code:'decode'}); }
+  if (!buf?.length || !buf.numberOfChannels) throw Object.assign(Error('MR 파일을 이 기기에서 읽지 못했어요.'), {code:'decode'});
+  const n = Math.min(buf.length, Math.floor(maxSeconds * buf.sampleRate)), mono = new Float32Array(n);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+  let peak = 0; for (let i = 0; i < n; i += 7) { const v = Math.abs(mono[i]); if (v > peak) peak = v; }
+  const from = {rate:buf.sampleRate, channels:buf.numberOfChannels, seconds:Math.round(buf.duration * 10) / 10, peak:Math.round(peak * 1000) / 1000};
+  if (!(peak > 1e-4)) throw Object.assign(Error('MR 파일을 읽었지만 소리가 들어 있지 않아요.'), {code:'silent', from});
+  return {samples:mono, sampleRate:buf.sampleRate, from};
+}
+/** The MR file as the person knows it (자세히 after a file that could not be read). */
+const fileText = (t, size) => [t?.type || (String(t?.fileName || '').match(/\.(\w+)$/)?.[1] || '').toLowerCase(), size ? (size / 1048576).toFixed(1) + 'MB' : ''].filter(Boolean).join(' · ').replace(/^/, t || size ? 'MR 파일 ' : '').trim();
+/** 자세히: the numbers behind a result, in plain words (no audio, nothing personal). */
+function autoDetail(result, info, from) {
+  const out = [];
+  if (result?.stats?.score != null) out.push('맞춤 점수 ' + result.stats.score.toFixed(2));
+  if (Number.isFinite(result?.key)) out.push('키 ' + (result.key > 0 ? '+' : result.key < 0 ? '−' : '') + Math.abs(result.key));
+  if (result?.scale > 0) out.push('템포 ' + (1 / result.scale).toFixed(2) + '×');
+  if (Number.isFinite(result?.low) && result.verdict !== 'bad') out.push('자신 없는 마디 ' + result.low + '개');
+  if (result?.stats) out.push('키 대비 ' + result.stats.keyContrast.toFixed(2) + ' · 박 일정 ' + Math.round(result.stats.steady * 100) + '% · 우연 대비 ' + result.stats.goodness.toFixed(2));
+  if (Number.isFinite(result?.start)) out.push('MR ' + VZ.clock(result.start) + '–' + VZ.clock(result.end || 0));
+  if (info) out.push(info.lead ? '멜로디 악보' + (info.chords ? ' · 코드 기호 사용' : ' · 코드 기호 없음') : '맞춘 파트 ' + (info.used.join(', ') || '—') + (info.voice.length ? ' (노래 ' + info.voice.join(', ') + ' 뺌)' : ''));
+  if (from) out.push('MR 파일 ' + (from.rate / 1000).toFixed(1) + 'kHz · ' + from.channels + '채널 · ' + VZ.clock(from.seconds));
+  return out.join(' · ');
+}
 
 function attach(c) {
   const {v} = c, {score, songId, owner, storage, stage} = v;
@@ -55,7 +103,7 @@ function attach(c) {
   /** The MR the viewer plays: the bar's choice when that is a file, else the song's first MR file. */
   const track = () => { const t = audio()?.track?.(); return S.fileTrack(t) ? t : files()[0] || null; };
   /** 자동으로 맞추기 needs the converted MusicXML (its notes) and an MR file. */
-  const autoOk = () => { try { return !!AS && !!window.VzipScoreNotes && !!c.xml?.() && files().length > 0; } catch { return false; } };
+  const autoOk = () => { try { return !!AS && !!window.VzipScoreNotes && !!window.VzipScoreRange && !!c.xml?.() && files().length > 0; } catch { return false; } };
 
   /** Reads the saved sync for the MR in use again when the conversion, the MR choice or the saved data changed. */
   function refresh() {
@@ -632,27 +680,6 @@ function attach(c) {
       if (ord >= 0 && seq[ord].page !== pageNo) { pageNo = seq[ord].page; drawPage(); } else { paintBoxes(); reveal(); }
     }
     // --- 자동으로 맞추기 ---
-    /** The score as played (every note of every part, repeats unfolded) for app/score-autosync-model.js. */
-    function autoTimeline(xml) {
-      const N = window.VzipScoreNotes, doc = new DOMParser().parseFromString(xml, 'application/xml');
-      const ids = [...doc.getElementsByTagName('score-part')].map(p => p.getAttribute('id') || '');
-      const parts = ids.map(id => { try { return N.extract(doc, id, {mode:'all'}); } catch { return null; } }).filter(p => p && p.events.length);
-      if (!parts.length) throw Error('악보에서 음표를 찾지 못했어요.');
-      const order = AS.playOrder(seq, AS.form(doc)), tl = AS.timeline({parts, seq, order});
-      if (tl.steps.length < 2 || !tl.notes.length) throw Error('악보에서 음표를 찾지 못했어요.');
-      return tl;
-    }
-    /** The MR as mono samples at a low rate (enough for the pitch classes), decoded by the browser. */
-    async function decodeMono(bytes) {
-      const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      if (!Ctx) throw Error('이 브라우저는 MR을 읽지 못해요.');
-      let ctx = null; for (const rate of [11025, 22050, 44100]) { try { ctx = new Ctx(1, rate, rate); break; } catch {} }
-      if (!ctx) throw Error('이 브라우저는 MR을 읽지 못해요.');
-      const buf = await new Promise((resolve, reject) => { const p = ctx.decodeAudioData(bytes, resolve, reject); if (p?.then) p.then(resolve, reject); });
-      const n = Math.min(buf.length, Math.floor(AUTO_MAX_SECONDS * buf.sampleRate)), mono = new Float32Array(n);
-      for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
-      return {samples:mono, sampleRate:buf.sampleRate};
-    }
     const aborted = () => new DOMException('그만했어요', 'AbortError');
     /** Features and alignment in a Worker (in this thread only when a Worker cannot start). */
     function inWorker(mine, pcm, tl, onProgress) {
@@ -679,36 +706,42 @@ function attach(c) {
       autoNote = null; paintControls(); paintAuto();
       const stage = (text, p) => { if (job !== mine) return; mine.stage = text; if (p != null) mine.p = Math.max(mine.p, p); paintAuto(); };
       try {
-        const tl = autoTimeline(c.xml());
+        const {tl, info} = autoScore(c.xml(), seq);
+        mine.info = info;
         const L = window.VzipAudioFile;
         const bytes = await L.read({source:L.recordingSource(VZ.media, item(from)), signal:mine.ctl.signal, maxBytes:AUTO_MAX_BYTES, onProgress:p => stage('MR 불러오는 중…', p == null ? null : p * .08)});
         if (job !== mine) return;
+        mine.size = bytes?.byteLength || 0;
         stage('MR 듣는 중…', .08);
-        const pcm = await decodeMono(bytes);
+        const pcm = await decodeMono(bytes, {maxSeconds:AUTO_MAX_SECONDS});
+        mine.from = pcm.from;
         if (job !== mine) return;
         stage('MR 듣는 중…', .12);
         const result = await inWorker(mine, pcm, tl, p => stage('MR 듣는 중…', .12 + p * .88));
         if (job !== mine || shut || t !== from) return;
-        job = null; applyAuto(result);
+        job = null; applyAuto(result, autoDetail(result, mine.info, mine.from));
       } catch (e) {
         if (job !== mine) return;
         job = null;
-        if (e?.name !== 'AbortError') autoNote = {kind:'error', text:'자동으로 맞추지 못했어요. ' + (e?.message ? e.message + ' ' : '') + '직접 찍어 주세요.'};
+        if (e?.name !== 'AbortError') autoNote = {kind:e?.code === 'decode' || e?.code === 'silent' ? 'file' : 'error', text:'자동으로 맞추지 못했어요. ' + (e?.message ? e.message + ' ' : '') + '직접 찍어 주세요.',
+          detail:[autoDetail(null, mine.info, mine.from || e?.from), fileText(from, mine.size)].filter(Boolean).join(' · ')};
         paintControls(); paintAuto();
       }
     }
     /** A usable result goes into 확인 (nothing is saved); a bad one is said plainly and the taps stay as they were. */
-    function applyAuto(result) {
+    function applyAuto(result, detail = '') {
       if (!result || result.verdict === 'bad' || !(result.anchors?.length >= 2) || S.check(result.anchors, seq.length)) {
-        autoNote = {kind:'bad', text:result?.why === 'short' ? AUTO_SHORT : AUTO_BAD}; auto = null;
+        autoNote = {kind:'bad', text:result?.why === 'short' ? AUTO_SHORT : result?.why === 'melody' ? AUTO_MELODY : AUTO_BAD, detail}; auto = null;
         paintControls(); paintGuide(); paintBoxes(); return;
       }
       const worst = new Map();
       result.anchors.forEach((a, i) => worst.set(a.m, Math.min(worst.get(a.m) ?? 1, Number(result.sure?.[i]) || 0)));
-      auto = {result, low:new Set([...worst].filter(([, v]) => v < AS.SURE).map(([m]) => m))};
+      auto = {result, detail, low:new Set([...worst].filter(([, v]) => v < AS.SURE).map(([m]) => m))};
       anchors = result.anchors.map(a => ({t:a.t, m:a.m})); offset = 0; autoNote = null;
       mode = 'tap'; setMode('check');
     }
+    /** 자세히: a small grey line that opens to the numbers (to tell from a screenshot why). */
+    const more = text => text ? '<details class="score-sync-auto-more" data-sync-auto-detail><summary>자세히</summary><span>' + esc(text) + '</span></details>' : '';
     function paintAuto() {
       const box = q('autobox');
       if (!box) return;
@@ -720,9 +753,9 @@ function attach(c) {
       let html = '';
       if (job) html = '<div class="score-sync-auto-run" role="status" data-sync-auto-run><i class="ph ph-waveform" aria-hidden="true"></i><span class="score-sync-auto-stage" data-sync-auto-stage>' + esc(job.stage) + ' ' + Math.round(job.p * 100) + '%</span>' +
         '<span class="score-sync-auto-bar" aria-hidden="true"><i style="width:' + Math.round(job.p * 100) + '%"></i></span><button type="button" data-sync-auto-cancel>그만하기</button></div>';
-      else if (autoNote) html = '<p class="score-sync-auto-note" data-sync-auto-note data-kind="' + autoNote.kind + '"><i class="ph ph-info" aria-hidden="true"></i><span>' + esc(autoNote.text) + '</span></p>';
-      else if (auto && mode === 'check') html = '<p class="score-sync-auto-done" data-sync-auto-done data-low="' + auto.low.size + '"><i class="ph ph-waveform" aria-hidden="true"></i><span>' +
-        (auto.low.size ? '<strong class="score-sync-warn">확인이 필요해요.</strong> 자동으로 맞췄어요. 회색 점선 마디 ' + auto.low.size + '곳은 자신이 없어요.' : '<strong>자동으로 맞췄어요.</strong> 들어 보고 맞으면 저장해 주세요.') + '</span></p>';
+      else if (autoNote) html = '<div class="score-sync-auto-note" data-sync-auto-note data-kind="' + autoNote.kind + '"><i class="ph ph-info" aria-hidden="true"></i><div><p>' + esc(autoNote.text) + '</p>' + more(autoNote.detail) + '</div></div>';
+      else if (auto && mode === 'check') html = '<div class="score-sync-auto-done" data-sync-auto-done data-low="' + auto.low.size + '"><i class="ph ph-waveform" aria-hidden="true"></i><span>' +
+        (auto.low.size ? '<strong class="score-sync-warn">확인이 필요해요.</strong> 자동으로 맞췄어요. 회색 점선 마디 ' + auto.low.size + '곳은 자신이 없어요.' : auto.result.verdict === 'check' ? '<strong class="score-sync-warn">확인이 필요해요.</strong> 자동으로 맞췄지만 자신이 없어요. 들어 보고 맞으면 저장해 주세요.' : '<strong>자동으로 맞췄어요.</strong> 들어 보고 맞으면 저장해 주세요.') + '</span>' + more(auto.detail) + '</div>';
       if (!job && mode === 'tap' && autoOk()) html += '<button type="button" class="score-sync-auto-go" data-sync-auto><i class="ph ph-waveform" aria-hidden="true"></i><span><strong>자동으로 맞추기</strong><small>MR을 듣고 마디를 찾아요. 이 기기 안에서만 해요.</small></span></button>';
       box.innerHTML = html; box.hidden = !html;
       const go = box.querySelector('[data-sync-auto]'); if (go) go.onclick = () => runAuto();
@@ -826,5 +859,5 @@ function attach(c) {
       syncButton?.remove(); followButton?.remove(); }
   };
 }
-window.VzipScoreSync = {attach};
+window.VzipScoreSync = {attach, autoScore, decodeMono, autoDetail};
 })();

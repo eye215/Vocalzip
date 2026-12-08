@@ -42,6 +42,10 @@ function applyRate(el, rate) {
   try { el.mozPreservesPitch = true; } catch {}
   try { el.defaultPlaybackRate = rate; el.playbackRate = rate; } catch {}
 }
+/** Getting a take ready: the MR (unlock, load) and the microphone question each have a time limit. */
+const PREP_MR_MS = 10000, PREP_MIC_MS = 20000;
+const MR_STUCK = 'MR을 불러오지 못했어요. 다시 눌러 주세요.', MIC_STUCK = '마이크를 열지 못했어요. Safari 주소창의 aA › 웹사이트 설정에서 마이크를 허용해 주세요.';
+const PREPARING = '녹음을 준비하는 중이에요. 취소하면 들을 수 있어요.';
 /** Largest MR fetched whole ahead of the tap (ordinary MR files are 3–15 MB). */
 const AHEAD_MAX = 30 * 1024 * 1024;
 /** Seeks once the file knows its length (iPhone Safari drops a time set before that). */
@@ -116,7 +120,8 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     if (!el.src || !el.paused) return Promise.resolve();
     el.muted = true;
     let p; try { p = el.play(); } catch { p = null; }
-    const done = () => { try { el.pause(); el.currentTime = 0; } catch {} el.muted = false; };
+    // Only while it is still this muted start (a late answer after 취소 must not stop a 재생 begun since).
+    const done = () => { if (!el.muted) return; try { el.pause(); el.currentTime = 0; } catch {} el.muted = false; };
     return p?.then ? p.then(done, done) : (done(), Promise.resolve());
   }
   /** The MR did not start although play was asked (blocked by the browser, or the file cannot be played). */
@@ -177,7 +182,8 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
       const says = p ? [p.need ? '' : p.start?.label, p.cuts && !p.need ? '컷 건너뛰기 ' + (p.cuts.on ? '켜짐' : '꺼짐') : ''].filter(Boolean).join(', ') : '';
       opts = p && (p.start || p.cuts) ? '<button type="button" class="score-audio-btn score-audio-opts" data-score-audio-opts aria-haspopup="dialog" aria-label="재생 옵션' + (says ? ': ' + esc(says) : '') + '" title="재생 옵션"' + (p.need ? ' data-need' : '') + ' data-lit="' + lit + '">' +
         '<i class="ph ph-sliders-horizontal" aria-hidden="true"></i>' + (!p.need && p.start?.short ? '<span>' + esc(p.start.short) + '</span>' : '') + '</button>' : '';
-      html = select + '<div class="score-audio-row' + (opts ? ' has-opts' : '') + '">' +
+      if (s.prep) html = '<div class="score-audio-row">' + pill('play', 'play', '재생', ' disabled') + pill('prep-cancel', 'x', '취소') + '</div>';
+      else html = select + '<div class="score-audio-row' + (opts ? ' has-opts' : '') + '">' +
         // No MR for the song: 재생 has nothing to play, so its place takes the person to the song's MR upload (owner,
         // 2026-12-03: "악보화면에서 mr 없으면 mr 업로드 하는 쪽으로"). 녹음 works as before.
         (list.length ? pill('play', t?.kind === 'youtube' ? 'youtube-logo' : 'play', '재생', t && !s.busy ? '' : ' disabled') : pill('mr-add', 'upload-simple', 'MR 올리기', VZ.song(songId) && !s.busy ? '' : ' disabled')) +
@@ -204,6 +210,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     // The song's 레퍼런스 tab with its MR 추가 sheet open (app/views-main.js &add=mr). Leaving closes the viewer the usual
     // way (unsaved handwriting asks first; a take not saved yet is kept, see destroy).
     on('mr-add', () => { const to = '#/song/' + encodeURIComponent(songId) + '?tab=ar&add=mr'; if (VZ.nav) VZ.nav(to); else location.hash = to; });
+    on('prep-cancel', cancelPrep);
     on('rec', () => startRecording(false));
     on('mrrec', () => startRecording(true));
     on('pause', pause);
@@ -227,8 +234,29 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   /** While a take runs with the MR: what it needs to know, and which cut stretches are being jumped over. */
   function liveHint() { if (s.mode === 'mrrec') hint('이어폰을 끼면 MR이 녹음에 섞이지 않아요.' + (Math.abs(s.rate - 1) > 1e-9 ? ' 녹음할 때는 1배속이에요.' : '') + (s.run.length ? ' ' + cutNote(s.run) + '.' : '')); }
   function hint(text, error = false) { const h = bar.querySelector('[data-score-audio-hint]'); if (h) { h.textContent = text; h.dataset.error = String(error); } }
+  /** Puts the bar back after getting a take ready went wrong or was cancelled: no take, MR stopped and audible. */
+  function unprepare(prep) {
+    if (!prep || prep.dead) return;
+    prep.dead = true;
+    if (s.prep === prep) s.prep = null;
+    try { prep.capture?.cancel?.(); } catch {} // a microphone opened for this take that will not run
+    s.busy = false; s.capture?.cancel?.(); s.capture = null;
+    const el = s.mr?.el; try { s.mr?.pause?.(); if (el) el.muted = false; } catch {}
+    audioSession('auto');
+    if (s.mode !== 'review') s.mode = 'idle';
+  }
+  /** [취소] while getting ready. */
+  function cancelPrep() {
+    const prep = s.prep;
+    if (!prep) return;
+    unprepare(prep);
+    prep.stop(Object.assign(Error('녹음 준비를 취소했어요.'), {code:'cancelled'}));
+    if (!s.closed) { paint(); hint('녹음 준비를 취소했어요.'); }
+  }
   function fail(e) {
     if (s.closed) return;
+    if (e?.code === 'cancelled') return;
+    if (s.prep) unprepare(s.prep);
     s.busy = false; s.capture?.cancel?.(); s.capture = null; s.mr?.pause?.(); endLoop(); audioSession('auto');
     if (s.mode !== 'review') s.mode = 'idle';
     paint(); hint(e?.message || '실행하지 못했어요.', true);
@@ -270,19 +298,44 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     try { state = (await navigator.permissions?.query?.({name:'microphone'}))?.state || ''; } catch {}
     if (state !== 'granted') await leave();
   }
-  /** at: the MR second to start from (● 이 지적 녹음, app/lesson-day.js: one measure before the point), over the 시작점. */
+  /** at: the MR second to start from (● 이 지적 녹음, app/lesson-day.js: one measure before the point), over the 시작점.
+   * Only ever called from a tap on 녹음, 재생+녹음 or ● 이 디렉션 녹음. Every step before the take starts has a time
+   * limit and [취소] (bug of 2026-12-08: a microphone question never answered in a Safari tab left the bar "준비하는 중"
+   * for good, and every play button said "녹음을 끝낸 뒤에"): on a limit, an error or 취소 everything is put back. */
   async function startRecording(withMr, at = null) {
     if (s.mode !== 'idle' || s.busy) return;
     const t = withMr ? track() : null;
     if (withMr && (!t || t.kind === 'youtube')) throw Error('재생+녹음은 업로드한 MR 파일로만 할 수 있어요.');
+    let stopNow = null;
+    const prep = s.prep = {withMr, dead:false, stopped:new Promise((_, no) => { stopNow = no; })};
+    prep.stopped.catch(() => {});
+    prep.stop = e => stopNow(e);
     s.busy = true; paint(); hint(withMr ? 'MR과 마이크를 준비하는 중…' : '마이크를 준비하는 중…');
-    // iOS Safari needs play-and-record before the microphone opens, or MR playback and capture fight over the route.
-    audioSession('play-and-record');
-    const mr = withMr ? mrPlayer(t) : null;
-    const go = mr ? unlock(mr) : null;   // inside the tap, before anything is awaited
-    if (mr) { await go; await mr.load(); applyRate(mr.el, 1); } // 재생+녹음 is always 1×
-    await micFront();
-    const capture = await M.capture({onTick:() => tick()});
+    /** One step of getting ready: done, or its time limit, or 취소 — whichever comes first. */
+    const step = (p, ms, message) => { let id = 0; const late = new Promise((_, no) => { id = setTimeout(() => no(Object.assign(Error(message), {code:'timeout'})), ms); });
+      return Promise.race([Promise.resolve(p), late, prep.stopped]).finally(() => clearTimeout(id)); };
+    let capture = null, asked = null, mr = null;
+    const ask = () => { asked = M.capture({onTick:() => tick()}); asked.then(c => { prep.capture = c; if (prep.dead) c?.cancel?.(); }, () => {}); return asked; };
+    try {
+      // iOS Safari needs play-and-record before the microphone opens, or MR playback and capture fight over the route.
+      audioSession('play-and-record');
+      mr = withMr ? mrPlayer(t) : null;
+      const go = mr ? unlock(mr) : null;   // inside the tap, before anything is awaited
+      // The microphone is asked inside the tap too (a Safari tab asks every visit); in the browser's own fullscreen
+      // the viewer leaves it first (micFront), so that question is asked after.
+      if (!document.fullscreenElement) ask();
+      if (mr) { await step(go, PREP_MR_MS, MR_STUCK); await step(mr.load(), PREP_MR_MS, MR_STUCK); applyRate(mr.el, 1); } // 재생+녹음 is always 1×
+      if (!asked) { await step(micFront(), PREP_MIC_MS, MIC_STUCK); ask(); }
+      capture = await step(asked, PREP_MIC_MS, MIC_STUCK);
+    } catch (e) {
+      if (s.prep !== prep) throw e;   // put back already (취소)
+      // Said in the bar too (● 이 디렉션 녹음 in app/lesson-day.js only shows a toast).
+      unprepare(prep);
+      if (!s.closed) { paint(); hint(e?.message || '녹음을 시작하지 못했어요.', true); }
+      throw e;
+    }
+    if (s.prep !== prep || prep.dead) { capture?.cancel?.(); return; }
+    s.prep = null;
     if (s.closed) { capture.cancel(); return; }
     const start = mr ? (Number.isFinite(at) ? {time:Math.max(0, at), marked:at > 0} : startNow()) : null;
     s.capture = capture; s.withMr = t ? {id:t.id, title:t.title || 'MR'} : null; s.busy = false;
@@ -362,6 +415,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     if (id && id !== s.trackId && tracks().some(x => x.id === id)) { s.trackId = id; s.mr?.destroy?.(); s.mr = null; s.mrFor = ''; bar.querySelector('[data-score-audio-frame]')?.remove(); }
     const t = track();
     if (!t || t.kind === 'youtube') throw Error('업로드한 MR 파일로만 할 수 있어요.');
+    if (s.prep) throw Error(PREPARING);
     if (taking()) throw Error('녹음을 끝낸 뒤에 들을 수 있어요.');
     return t;
   }
@@ -437,6 +491,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     /** ● 이 지적 녹음 (app/lesson-day.js), called inside the tap: 재생+녹음 with the file MR from `time` (seconds), or —
      * time null, or no file MR — 녹음 alone. A playing MR or loop stops first; a take in progress refuses. */
     recordFrom(time, id) {
+      if (s.prep) return Promise.reject(Error('녹음을 준비하는 중이에요. 취소한 뒤에 다시 눌러 주세요.'));
       if (taking()) return Promise.reject(Error('지금 녹음을 끝낸 뒤에 다시 눌러 주세요.'));
       if (s.mode !== 'idle') { s.mr?.pause?.(); endLoop(); s.mode = 'idle'; }
       let file = false;
@@ -476,6 +531,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     async destroy() {
       if (s.closed) return;
       s.closed = true;
+      if (s.prep) { const prep = s.prep; unprepare(prep); prep.stop(Object.assign(Error('녹음 준비를 취소했어요.'), {code:'cancelled'})); }
       clearInterval(s.timer); clearInterval(s.watch); ticks.clear(); changes.clear(); endLoop();
       window.removeEventListener('vzip:data-changed', onData);
       const capture = s.capture, take = s.take;
