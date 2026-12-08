@@ -17,7 +17,9 @@
  *                        of(pointId, lessonId) · todos(lessonId) · word(row) — read only, from app/lesson-day-model.js.
  *   score viewer         [디렉션 n] in the sheet head (더보기 in fullscreen) → this song's 디렉션 (this lesson's first) with [● 이 디렉션 녹음] (the MR
  *                        starts one measure before it when the MR is matched to the measures, app/score-sync.js; else
- *                        녹음 alone), [▶ 듣기], [악보에서 보기]; [레슨 정리] while a lesson of this song is happening (중).
+ *                        녹음 alone), [녹음 올리기] (owner 2026-12-08 "녹음된거 올릴수도 잇게": 이 디렉션에 녹음 붙이기 —
+ *                        a recording in the app or a file, app/issue-takes.js addSheet), [▶ 듣기], [악보에서 보기];
+ *                        [레슨 정리] while a lesson of this song is happening (중).
  *   디렉션별 녹음         the saved take is attached to the point's group (made on that tap when it has none) as 전 in a
  *                        lesson-day context (its lesson's day, or from 레슨 정리), else 후 — always said, one tap to change.
  *   같은 디렉션?          after a point is added: "지난번이랑 같은 디렉션이에요?" (same song + overlapping measures, then alike
@@ -215,8 +217,8 @@ function inkGuide(c, tries = 0) {
   VZ.toast('더보기의 ‘' + name + '’를 눌러요. 보내기 전에 한 번 물어봐요.');
 }
 const takeBits = (db, p) => { const g = groupOf(db, p); return g ? IM.takeCounts(db, g) : {before:0, after:0}; };
-/** One 지적 row (the panel and 레슨 정리). opts: {rec label, see (악보에서 보기), meta}. */
-function pointRow(db, p, {recLabel = '● 녹음', see = false, meta = '', week = null, weekMark = null} = {}) {
+/** One 지적 row (the panel and 레슨 정리). opts: {rec label, up (녹음 올리기), see (악보에서 보기), meta}. */
+function pointRow(db, p, {recLabel = '● 녹음', up = false, see = false, meta = '', week = null, weekMark = null} = {}) {
   const t = takeBits(db, p), mark = sameMark(db, p);
   const row = week ? D.weekOf(db, p.id, week.id) : weekMark ? D.weekOf(db, p.id, weekMark.id) : null, on = !!row && row.status !== 'done';
   if (weekMark && on) meta = [meta, '이번 주'].filter(Boolean).join(' · ');
@@ -225,6 +227,7 @@ function pointRow(db, p, {recLabel = '● 녹음', see = false, meta = '', week 
     '<small class="ld-pt-meta">' + esc([meta, t.before ? '전 녹음 ' + t.before : '', t.after ? '후 녹음 ' + t.after : ''].filter(Boolean).join(' · ')) + '</small>' +
     (mark ? '<button type="button" class="ld-same" data-ld-same="' + esc(p.id) + '">같은 ' + esc(N) + '?</button>' : '') + '</div>' +
     '<div class="ld-pt-acts"><button type="button" class="ld-rec" data-ld-rec="' + esc(p.id) + '"><span aria-hidden="true">●</span> ' + esc(recLabel.replace(/^● /, '')) + '</button>' +
+    (up ? '<button type="button" class="ld-act ld-up" data-ld-up="' + esc(p.id) + '">녹음 올리기</button>' : '') +
     (t.before + t.after ? '<button type="button" class="ld-act" data-ld-play="' + esc(p.id) + '" aria-expanded="false">▶ 듣기</button>' : '') +
     (see && p.measures ? '<button type="button" class="ld-act" data-ld-see="' + esc(p.id) + '">악보에서 보기</button>' : '') +
     (week ? weekButton(p, on, row) : '') + '</div><div class="ld-player" data-ld-player hidden></div></li>';
@@ -264,7 +267,7 @@ async function panel(c, {lessonId = '', fromWrap = false} = {}) {
     const db = VZ.db, all = songPoints(c.songId);
     const mine = lesson ? all.filter(p => p.lessonId === lesson.id).sort(D.byMeasure) : [];
     const rest = all.filter(p => !mine.includes(p)).sort((a, b) => IM.occDate(db, b, dayOf).localeCompare(IM.occDate(db, a, dayOf)) || D.byMeasure(a, b));
-    const row = p => pointRow(db, p, {recLabel:'● 이 ' + N + ' 녹음', see:!!c.reveal, weekMark:lesson, meta:p.lessonId ? md(lessonById(p.lessonId)?.date || '') + ' 레슨' : md(IM.occDate(db, p, dayOf))});
+    const row = p => pointRow(db, p, {recLabel:'● 이 ' + N + ' 녹음', up:!!VZ.issueTakes?.addSheet, see:!!c.reveal, weekMark:lesson, meta:p.lessonId ? md(lessonById(p.lessonId)?.date || '') + ' 레슨' : md(IM.occDate(db, p, dayOf))});
     return '<div class="ld-panel" data-ld-panel><button type="button" class="btn secondary block" data-ld-panel-add>+ ' + esc(N) + '</button>' +
       (mine.length ? '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '</h3><ol class="ld-pts" data-ld-mine>' + mine.map(row).join('') + '</ol>' : '') +
       (rest.length ? '<h3 class="ld-h3">' + (mine.length ? '이 곡의 다른 ' + esc(N) : '이 곡 ' + esc(N)) + '</h3><ol class="ld-pts" data-ld-rest>' + rest.map(row).join('') + '</ol>' : '') +
@@ -276,7 +279,7 @@ async function panel(c, {lessonId = '', fromWrap = false} = {}) {
     const redraw = () => { const host = el.querySelector('[data-ld-panel]'); if (host) { host.outerHTML = body(); } };
     el.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
-      const d = b.dataset, p = IM.point(VZ.db, d.ldRec || d.ldSee || d.ldPlay || d.ldEdit || d.ldSame || '');
+      const d = b.dataset, p = IM.point(VZ.db, d.ldRec || d.ldUp || d.ldSee || d.ldPlay || d.ldEdit || d.ldSame || '');
       if (d.ldPanelAdd != null) { close(); VZ.scorePoints?.editor(c.songId, {scoreId:c.scoreId}); return; }
       if (!p) return;
       if (d.ldRec) {
@@ -290,6 +293,10 @@ async function panel(c, {lessonId = '', fromWrap = false} = {}) {
         close();
         Promise.resolve(go).catch(err => { armed = null; VZ.toast(err?.message || '녹음을 시작하지 못했어요.', 'error'); });
         VZ.toast(time != null ? VZ.clock(time) + '부터 MR과 함께 녹음해요 · ' + measureText(p.measures) : '녹음해요 · 저장하면 이 ' + N + '에 붙어요');
+      } else if (d.ldUp) {
+        // 녹음 올리기: 이 디렉션에 녹음 붙이기 over the panel (which stays and shows the new 전·후 count); silent, so the
+        // song screen under the score is not redrawn. Nothing is written before 가져오기 / 붙이기.
+        VZ.issueTakes?.addSheet({target:groupOf(VZ.db, p) || p.id, songId:p.songId || c.songId, silent:true});
       } else if (d.ldSee) {
         close();
         setTimeout(() => { if (!c.reveal?.(p.measures.from, p.measures.to)) VZ.toast('이 악보는 마디 위치를 아직 몰라요. 악보를 변환하면 보여 줄 수 있어요.'); }, 60);

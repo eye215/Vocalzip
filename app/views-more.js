@@ -7,7 +7,9 @@ const VZ = window.VZ, M = VZ.media, esc = VZ.esc;
 
 /* ---------- 가져오기 ---------- */
 let importRunning = false;
-VZ.importSheet = ({songId = '', files:initialFiles = null} = {}) => {
+/* onSaved(items): called once, after an import run that saved files and left none failed; the sheet closes first
+ * (app/issue-takes.js: 이 디렉션에 녹음 붙이기 → 파일에서 가져오기 hands the saved recording to its 전·후 sheet). */
+VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null} = {}) => {
   if (importRunning) { VZ.toast('이미 파일을 가져오는 중이에요.', 'error'); return; }
   const signed = !!window.vzipCloudSignedIn?.();
   VZ.sheet({title:'파일 가져오기', body:'<div data-step1><label class="btn block" style="cursor:pointer"><i class="ph ph-image"></i>사진 보관함<input type="file" multiple accept="video/*" class="sr-only" data-file></label><label class="btn ghost block" style="cursor:pointer;margin-top:8px"><i class="ph ph-video-camera"></i>비디오 촬영<input type="file" accept="video/*" capture="environment" class="sr-only" data-file></label><label class="btn ghost block" style="cursor:pointer;margin-top:8px"><i class="ph ph-folder-open"></i>파일 선택<input type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4,.m4v,.webm,.ogg,.flac" class="sr-only" data-file></label><p class="small muted">여러 파일을 한 번에 고를 수 있어요. 파일당 최대 1GB · 원본 음질 그대로 저장해요. 영상 파일은 음성만 추출해 음원으로 저장해요.' + (signed ? '' : '<br>로그인하지 않으면 25MB 이하 파일만 이 기기에 저장돼요.') + '</p></div><div data-step2 hidden></div>',
@@ -109,7 +111,9 @@ VZ.importSheet = ({songId = '', files:initialFiles = null} = {}) => {
           if (done) M.invalidate();
           if (!bad && done) VZ.toast(savedItems.some(x => x.pendingUpload) ? done + '개 파일을 이 기기에 저장했어요. 클라우드 업로드는 위쪽 표시줄에서 확인할 수 있어요.' : done + '개 파일을 전체 녹음에 저장했어요.');
         }
+        if (onSaved && !handed && savedItems.length && !rows.some(r => ['failed', 'cancelled'].includes(r.state))) { handed = true; close(); onSaved(savedItems.slice()); }
       };
+      let handed = false;
       wrap.querySelector('[data-start]').onclick = () => run(rows.filter(r => r.state === 'ready'));
       wrap.querySelector('[data-cancel]').onclick = () => { if (importRunning) abort.abort(); else close(); };
       if (initialFiles?.length) el.querySelector('[data-file]').onchange({target:{files:initialFiles, value:''}});

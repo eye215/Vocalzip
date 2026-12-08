@@ -82,3 +82,6 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 .iss-same-pick summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--accent,#7a32f5);cursor:pointer}
 /* The lesson screen's 디렉션 chip carries the longer "같은 디렉션 n번 받았어요": let it shrink to its ellipsis at 320px. */
 .iss-point{grid-template-columns:minmax(0,1fr)}
+/* The score panel's row: ● 이 디렉션 녹음 (main) · 녹음 올리기 · 악보에서 보기 (owner 2026-12-08), one size, 44px targets;
+ * on a phone the row wraps to two lines. */
+.ld-panel .ld-pt-acts>button{min-height:44px;flex:1 1 auto}

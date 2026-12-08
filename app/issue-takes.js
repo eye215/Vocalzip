@@ -4,6 +4,9 @@
  *   레슨 화면 녹음 rows      labels (전 · 고음에서 턱 힘) and 바꾸기 / 지적에 붙이기 → the attach sheet
  *   recorder (lesson/issue) after 저장했어요, the attach sheet once (나중에 할게요 writes nothing)
  *   #/issue/<id>            the 전·후 녹음 card: rows with ▶ (inline), 이 구간 녹음, 녹음 붙이기, 전 ↔ 후 비교 듣기
+ *   이 디렉션에 녹음 붙이기   (owner 2026-12-08 "녹음된거 올릴수도 잇게") the 녹음 붙이기 of that card and [녹음 올리기] in the
+ *                           score viewer's 디렉션 panel (app/lesson-day.js): 앱에 있는 녹음에서 고르기 (pickSheet) or 파일에서
+ *                           가져오기 (the existing one-file import, VZ.importSheet), then the same attach sheet
  *   #/issue/<id>/compare    one player, 전 / 후 toggles at the same relative position, 반복 · 속도, the reference value
  *                           from SAVED analysis only (never analysed here, nothing sent anywhere), 내 귀로는?
  * Every row is read and written through app/issue-model.js (VzipIssueModel: the one file touching `discoveries`). Opening
@@ -29,6 +32,15 @@ const alive = (media, id) => !(VZ.db.deleted?.media || []).includes(id) && media
 const fromLesson = (t, m) => !!lessonOf(t.lessonId) || (!!m && M.occasion(m) === 'lesson');
 const sayAttached = role => '‘' + IM.roleName(role) + '’ 녹음으로 붙였어요.';
 
+/** The 디렉션 a take goes on: its group (followed through merges), or a point not grouped yet — that point's one-point
+ * group is made only on 붙이기 (attachSheet). */
+function targetOf(db, id) {
+  if (!String(id || '').startsWith('point:')) return id ? IM.resolve(db, id) : '';
+  const p = IM.point(db, id);
+  return p?.issueId && IM.issue(db, p.issueId) ? IM.resolve(db, p.issueId) : p ? p.id : '';
+}
+const pointSub = p => { const l = lessonOf(p.lessonId); return l ? md(l.date) + ' 레슨에서 받은 ' + N : '한 번 받았어요'; };
+
 // ---------- 붙이기 sheet: "이 녹음은 어떤 지적이에요?" ----------
 /** The problems offered, in order: this lesson's (its points' problems, then its points not grouped yet), the songs'
  * other open problems, then every other open problem (folded). [{value, title, sub, group}] */
@@ -36,11 +48,12 @@ function choices({lessonId = '', songIds = [], first = []} = {}) {
   const db = VZ.db, seen = new Set(), out = [];
   const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · ' + (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 받았어요' : '한 번 받았어요') + (c.before || c.after ? ' · 전 ' + c.before + ' · 후 ' + c.after : ''); };
   const add = (id, group) => { const top = IM.resolve(db, id); if (!IM.issue(db, top) || seen.has(top)) return; seen.add(top); out.push({value:top, title:IM.issue(db, top).title, sub:line(top), group}); };
-  first.forEach(id => add(id, 'lesson'));
+  // A 디렉션 not grouped yet (from 이 디렉션에 녹음 붙이기) is offered as itself.
+  first.forEach(id => { const p = String(id).startsWith('point:') && IM.point(db, id); if (!p) { add(id, 'lesson'); return; } if (!seen.has(p.id)) { seen.add(p.id); out.push({value:p.id, title:p.text, sub:pointSub(p), group:'lesson'}); } });
   if (lessonId) {
     const pts = IM.lessonPoints(db, lessonId);
     pts.forEach(p => { if (p.issueId && IM.issue(db, p.issueId)) add(p.issueId, 'lesson'); });
-    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId))).forEach(p => out.push({value:p.id, title:p.text, sub:'이 레슨에서 받은 ' + N, group:'lesson'}));
+    pts.filter(p => !(p.issueId && IM.issue(db, p.issueId)) && !seen.has(p.id)).forEach(p => out.push({value:p.id, title:p.text, sub:'이 레슨에서 받은 ' + N, group:'lesson'}));
   }
   for (const sid of songIds) IM.ofSong(db, sid, {today:VZ.today(), dayOf:VZ.dayOfMs}).filter(x => x.status !== 'stable').forEach(x => add(x.issueId, 'song'));
   IM.tops(db).filter(r => IM.current(db, r.id).status !== 'stable').forEach(r => add(r.id, 'other'));
@@ -49,18 +62,19 @@ function choices({lessonId = '', songIds = [], first = []} = {}) {
 /**
  * attachSheet({media, lessonId, issueId, role, take, silent, onDone})
  *   media: the recording item; lessonId: the lesson it was made in (its problems first); issueId / role: chosen already
- *   (이 구간 녹음 → 후); take: an existing take row (바꾸기: adds 떼기; another problem moves the label); silent: no redraw
- *   (over the recorder). The person picks 전 or 후 here unless `role` was given.
+ *   (이 구간 녹음 → 후; issueId may be a point not grouped yet); take: an existing take row (바꾸기: adds 떼기; another
+ *   problem moves the label); silent: no redraw (over the recorder or the score); intro: one line above the recording
+ *   (where it came from). The person picks 전 or 후 here unless `role` was given.
  * Where the role IS chosen by the app (owner 2026-12-06, "바꿀 수 있어요"): only a 지적별 녹음 started from the lesson-day
  * flow (app/lesson-day.js: ● 이 지적 녹음 in the score viewer, ● 녹음 in 레슨 정리 → #/record?…&role=before). There the
  * take gets 전 in a lesson-day context (the lesson's day, or from 레슨 정리) and 후 otherwise (VzipLessonDay.takeRole), and
  * the toast always says which ("'전' 녹음으로 붙였어요 · 바꾸기") with a one-tap change. Everywhere else it still asks.
  */
-function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = null, silent = false, onDone} = {}) {
+function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = null, silent = false, intro = '', onDone} = {}) {
   if (!m) return null;
   const db = VZ.db, lesson = lessonOf(lessonId);
   const songIds = [...new Set([m.songId, ...(lesson ? VZ.lessonSongIds(lesson) : [])].filter(id => id && VZ.song(id)))];
-  const current = take ? IM.resolve(db, take.issueId) : issueId ? IM.resolve(db, issueId) : '';
+  const current = take ? IM.resolve(db, take.issueId) : issueId ? targetOf(db, issueId) : '';
   const list = choices({lessonId, songIds, first:current ? [current] : []});
   const chosenRole = take?.role || role;
   const radio = c => '<label class="ba-issue"><input type="radio" name="ba-issue" value="' + esc(c.value) + '"' + (c.value === current ? ' checked' : '') + '><span class="ba-dot" aria-hidden="true"></span><span class="ba-issue-text"><strong>' + esc(c.title) + '</strong><small>' + esc(c.sub) + '</small></span></label>';
@@ -69,7 +83,7 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
   const meta = [hm(m.created), m.durationSeconds ? VZ.clock(m.durationSeconds) : ''].filter(Boolean).join(' · ') || M.label(m);
   let player = null;
   return VZ.sheet({title:'이 녹음은 어떤 ' + PW.of('이에요/예요') + '?', confirmClose:false, onClose:() => player?.destroy(),
-    body:'<div class="ba-sheet" data-ba-attach="' + esc(m.id) + '"><p class="ba-sheet-rec"><span>' + esc(meta) + '</span><button type="button" class="ba-listen" data-ba-listen aria-expanded="false"><i class="ph-fill ph-play" aria-hidden="true"></i>듣기</button></p><div class="ba-sheet-player" data-ba-sheet-player hidden></div>' +
+    body:'<div class="ba-sheet" data-ba-attach="' + esc(m.id) + '">' + (intro ? '<p class="ba-sheet-from" data-ba-intro>' + esc(intro) + '</p>' : '') + '<p class="ba-sheet-rec"><span>' + esc(meta) + '</span><button type="button" class="ba-listen" data-ba-listen aria-expanded="false"><i class="ph-fill ph-play" aria-hidden="true"></i>듣기</button></p><div class="ba-sheet-player" data-ba-sheet-player hidden></div>' +
       '<div class="ba-issues" role="radiogroup" aria-label="어느 ' + N + '의 녹음인가요">' + group('lesson', lesson && list.some(c => c.group === 'lesson' && c.value !== current) ? '이 레슨에서 들은 ' + N : '') + group('song', list.some(c => c.group === 'lesson') ? '이 곡의 다른 ' + N : '') +
       (others.length ? '<details class="ba-others"' + (others.some(c => c.value === current) ? ' open' : '') + '><summary>다른 ' + N + ' ' + others.length + '개</summary>' + others.map(radio).join('') + '</details>' : '') +
       '<button type="button" class="ba-issue ba-new" data-ba-new><span class="ba-dot dashed" aria-hidden="true"></span><span class="ba-issue-text"><strong>+ 새 ' + N + ' 적기</strong></span></button></div>' +
@@ -108,7 +122,7 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
       // + 새 지적 적기: the 지적 추가 sheet of 레슨 정리 (then 같은 지적? or a one-point group), then back here with it chosen.
       q('[data-ba-new]').onclick = () => {
         const r = pickedRole(); close();
-        L().pointSheet({lesson, silent, onDone:id => attachSheet({media:m, lessonId, issueId:id, role:r || role, take, silent, onDone})});
+        L().pointSheet({lesson, silent, onDone:id => attachSheet({media:m, lessonId, issueId:id, role:r || role, take, silent, intro, onDone})});
       };
       q('[data-ba-detach]')?.addEventListener('click', async () => {
         if (!await VZ.confirm('표시 떼기', '표시만 떼요. 녹음은 그대로예요.', {ok:'떼기'})) return;
@@ -176,7 +190,7 @@ async function card(host, issueId) {
     (list.length ? '<div data-ba-rows>' + (VZ.loadingRows?.(Math.min(list.length, 3)) || '') + '</div>' : '<p class="small muted" data-ba-empty>아직 붙인 녹음이 없어요. ' + N + ' 받기 전과 고친 뒤 녹음을 붙이면 나란히 들어 볼 수 있어요.</p>') +
     '<div class="ba-card-btns"><a class="btn" href="#/record?' + (song ? 'song=' + encodeURIComponent(song) + '&' : '') + 'issue=' + encodeURIComponent(issueId) + '" data-ba-record><i class="ph-fill ph-microphone" aria-hidden="true"></i>이 구간 녹음</a><button type="button" class="btn secondary" data-ba-pick>녹음 붙이기</button></div>' +
     (c.before && c.after ? '<a class="btn ghost block ba-compare-link" href="' + issueHash(issueId) + '/compare" data-ba-compare>전 ↔ 후 비교 듣기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '') + '</section>';
-  host.querySelector('[data-ba-pick]').onclick = () => pickSheet(issueId, song);
+  host.querySelector('[data-ba-pick]').onclick = () => addSheet({target:issueId, songId:song});
   if (!list.length) return;
   const media = await mediaList();
   const rows = host.querySelector('[data-ba-rows]'); if (!rows?.isConnected) return;
@@ -210,8 +224,9 @@ async function card(host, issueId) {
     }
   };
 }
-/** 녹음 붙이기: this song's recordings, newest first (every recording when the problem has no song). */
-async function pickSheet(issueId, songId) {
+/** 녹음 붙이기: this song's recordings, newest first (every recording when the problem has no song). issueId: a group or
+ * a point not grouped yet; silent: the attach sheet does not redraw the screen under it (the score viewer). */
+async function pickSheet(issueId, songId, {silent = false} = {}) {
   const media = await mediaList(), on = new Map(IM.takesOf(VZ.db, issueId).map(t => [t.mediaId, t.role]));
   const ordered = media.filter(m => !songId || m.songId === songId).sort((a, b) => (M.dateOf(b) || '').localeCompare(M.dateOf(a) || '') || (Number(b.created) || 0) - (Number(a.created) || 0)).slice(0, 80);
   VZ.sheet({title:'녹음 붙이기', confirmClose:false, body:(songId ? '<p class="small muted">' + esc(VZ.songTitle(songId)) + ' 녹음이에요. 최근 것부터 보여요.</p>' : '<p class="small muted">최근 녹음부터 보여요.</p>') +
@@ -220,8 +235,49 @@ async function pickSheet(issueId, songId) {
     onMount:(el, close) => el.querySelectorAll('[data-ba-pick-media]').forEach(b => b.onclick = () => {
       const m = ordered.find(x => x.id === b.dataset.baPickMedia); close();
       const take = IM.takesOf(VZ.db, issueId).find(t => t.mediaId === m.id) || null;
-      attachSheet({media:m, issueId, take, lessonId:M.owner?.(m)?.lesson?.id || ''});
+      attachSheet({media:m, issueId, take, lessonId:M.owner?.(m)?.lesson?.id || '', silent});
     })});
+}
+
+// ---------- 이 디렉션에 녹음 붙이기: 앱에 있는 녹음 / 파일에서 가져오기 ----------
+/** The phone's picker: audio and video (a video keeps only its sound, as every import does). */
+const FILE_ACCEPT = 'audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.mov,.mp4';
+const DATE_FROM = {metadata:'파일 속 날짜', filename:'파일 이름의 날짜', 'file-modified':'파일 수정일', manual:'직접 고른 날짜'};
+/**
+ * addSheet({target, songId, silent}) — "이 디렉션에 녹음 붙이기", two ways to the same attach sheet, pre-filled with
+ * this 디렉션 (target: its group or a point not grouped yet):
+ *   앱에 있는 녹음에서 고르기 → pickSheet (this song's recordings first, newest first) → attachSheet
+ *   파일에서 가져오기 → the phone's file picker → VZ.importSheet (app/views-more.js, the existing one-file import: this
+ *     song set, the date from the file's own date or its name — never the upload time, a WAV kept lossless, a video
+ *     turned into its sound, the 25-second minimum, nothing saved before 가져오기) → attachSheet
+ * Opening, choosing and closing write nothing. Only 가져오기 saves the recording (a normal recording of this song) and
+ * only 붙이기 writes the label; a cancelled or failed import attaches nothing. The recording is never moved or changed.
+ */
+function addSheet({target, songId = '', silent = false} = {}) {
+  const db = VZ.db, id = targetOf(db, target);
+  const p = String(id).startsWith('point:') ? IM.point(db, id) : null, title = p ? p.text : IM.issue(db, id)?.title || '';
+  if (!id || !title) { VZ.toast(PW.of('을/를') + ' 찾을 수 없어요.', 'error'); return null; }
+  const song = songId && VZ.song(songId) ? songId : '', songName = song ? VZ.songTitle(song) : '';
+  const choice = (icon, head, sub) => '<i class="ph ph-' + icon + ' ba-choice-icon" aria-hidden="true"></i><span class="ba-choice-text"><strong>' + esc(head) + '</strong><small>' + esc(sub) + '</small></span><i class="ph ph-caret-right ba-choice-chev" aria-hidden="true"></i>';
+  return VZ.sheet({title:'이 ' + N + '에 녹음 붙이기', confirmClose:false,
+    body:'<div class="ba-add" data-ba-add="' + esc(id) + '"><p class="ba-add-for"><strong>‘' + esc(title) + '’</strong>' + (songName ? '<small>' + esc(songName) + '</small>' : '') + '</p>' +
+      '<button type="button" class="ba-choice" data-ba-add-app>' + choice('waveform', '앱에 있는 녹음에서 고르기', songName ? '이 곡 녹음, 최근 것부터' : '최근 녹음부터') + '</button>' +
+      '<label class="ba-choice" data-ba-add-file-row>' + choice('folder-open', '파일에서 가져오기', '음성 메모·파일 앱·사진의 영상') + '<input type="file" accept="' + FILE_ACCEPT + '" class="sr-only" data-ba-add-file aria-label="파일에서 가져오기"></label>' +
+      '<p class="ba-note">가져온 파일은 ' + (songName ? '이 곡의 ' : '') + '녹음으로 저장돼요. 날짜는 파일 속 날짜나 파일 이름에서 가져오고, 영상은 소리만 저장해요. 그다음 전·후를 골라 붙여요.</p></div>',
+    onMount(el, close) {
+      el.querySelector('[data-ba-add-app]').onclick = () => { close(); pickSheet(id, song, {silent}); };
+      const input = el.querySelector('[data-ba-add-file]');
+      input.onchange = () => { const file = input.files?.[0]; input.value = ''; if (!file) return; close(); fromFile(file, {id, song, silent}); };
+    }});
+}
+/** The picked file through the existing import sheet; its saved recording goes to the attach sheet for this 디렉션. */
+function fromFile(file, {id, song = '', silent = false}) {
+  if (!VZ.importSheet) { VZ.toast('가져오기를 열 수 없어요. 새로고침해 주세요.', 'error'); return; }
+  VZ.importSheet({songId:song, files:[file], onSaved:items => {
+    const m = items[0]; if (!m?.id) return;
+    const intro = '가져온 녹음 · ' + [VZ.dateLabel(M.dateOf(m)), DATE_FROM[m.dateSource] ? '(' + DATE_FROM[m.dateSource] + ')' : ''].filter(Boolean).join(' ');
+    attachSheet({media:m, issueId:targetOf(VZ.db, id) || id, silent, intro});
+  }});
 }
 
 // ---------- #/issue/<id>/compare ----------
@@ -321,6 +377,6 @@ async function compareMount(main, r) {
   });
 }
 
-VZ.issueTakes = {attachSheet, lessonRecs, recorded, card, pickSheet, compareView, compareMount, leave:() => { stopCmp(); stopCard(); }};
+VZ.issueTakes = {attachSheet, lessonRecs, recorded, card, pickSheet, addSheet, compareView, compareMount, leave:() => { stopCmp(); stopCard(); }};
 window.addEventListener('hashchange', () => { stopCmp(); stopCard(); });
 })();
