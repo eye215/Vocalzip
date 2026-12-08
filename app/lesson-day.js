@@ -288,7 +288,7 @@ async function panel(c, {lessonId = '', fromWrap = false} = {}) {
         armed = {pointId:p.id, songId:c.songId, fromWrap, at:Date.now()};
         const go = a.recordFrom(time);
         close();
-        Promise.resolve(go).catch(err => { armed = null; VZ.toast(err?.message || '녹음을 시작하지 못했어요.', 'error'); });
+        Promise.resolve(go).catch(err => { armed = null; if (err?.code !== 'cancelled') VZ.toast(err?.message || '녹음을 시작하지 못했어요.', 'error'); });
         VZ.toast(time != null ? VZ.clock(time) + '부터 MR과 함께 녹음해요 · ' + measureText(p.measures) : '녹음해요 · 저장하면 이 ' + N + '에 붙어요');
       } else if (d.ldSee) {
         close();

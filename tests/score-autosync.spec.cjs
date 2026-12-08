@@ -149,6 +149,8 @@ test('자동으로 맞추기 fills 확인 (nothing written), 저장 writes one m
  await expect(sheet.locator('[data-sync-auto-done]')).toBeVisible({timeout:60000});
  await expect(sheet.locator('[data-sync-mode=check]')).toHaveAttribute('aria-pressed','true');
  await expect(sheet.locator('[data-sync-count]')).toHaveText('찍은 곳 '+IN.order.length);
+ await sheet.locator('[data-sync-auto-done] [data-sync-auto-detail] summary').click();
+ await expect(sheet.locator('[data-sync-auto-done] [data-sync-auto-detail]')).toContainText(/맞춤 점수 (0\.\d\d|1\.00) · 키 0 · 템포 0\.(8|9)\d× · 자신 없는 마디 \d+개/);
  await expect(sheet.locator('[data-sync-save]')).toBeEnabled();
  // Nothing is written before 저장.
  expect(await stored(page)).toBe(before);
@@ -200,11 +202,72 @@ test('a different song: the plain message, the manual path stays, nothing saved'
  await setup(page,{tracks:[WRONG]});const dialog=await open(page);const sheet=await openSync(page,dialog);
  const before=await stored(page);
  await sheet.locator('[data-sync-auto]').click();
- await expect(sheet.locator('[data-sync-auto-note]')).toHaveText('이 MR은 악보와 잘 맞지 않아요. 직접 찍어 주세요.',{timeout:60000});
+ await expect(sheet.locator('[data-sync-auto-note] p')).toHaveText('이 MR은 악보와 잘 맞지 않아요. 직접 찍어 주세요.',{timeout:60000});
+ // 자세히: closed, small and grey; open, the numbers that say why (the score part used, the voice left out).
+ const more=sheet.locator('[data-sync-auto-note] [data-sync-auto-detail]');
+ await expect(more.locator('summary')).toHaveText('자세히');await expect(more).not.toHaveAttribute('open','');
+ await more.locator('summary').click();
+ await expect(more).toContainText(/맞춤 점수 0\.\d\d · 키 [+−]?\d+ · 템포 \d\.\d\d×/);
+ await expect(more).toContainText('맞춘 파트 Piano (노래 Voice 뺌)');
+ await expect(more).toContainText(/MR 파일 \d+\.\dkHz · 1채널/);
+ expect(await more.evaluate(e=>getComputedStyle(e).color)).toBe('rgb(102, 112, 133)');
  await expect(sheet.locator('[data-sync-mode=tap]')).toHaveAttribute('aria-pressed','true');
  await expect(sheet.locator('[data-sync-count]')).toHaveText('찍은 곳 0');
  await expect(sheet.locator('[data-sync-save]')).toBeDisabled();
  await expect(sheet.locator('[data-sync-tap]')).toBeEnabled();
  expect(await stored(page)).toBe(before);
  expect((await songRecord(page)).scores[0].mrSync).toBeUndefined();
+});
+
+test('an MR file the device cannot read says so (not "does not match"), and nothing is saved',async({page,browserName})=>{
+ test.skip(browserName==='webkit','decodes the MR in Chromium');
+ test.setTimeout(60000);
+ await setup(page,{bytes:{'mr-1':Buffer.from('ID3 this is not audio at all '.repeat(400))}});const dialog=await open(page);const sheet=await openSync(page,dialog);
+ const before=await stored(page);
+ await sheet.locator('[data-sync-auto]').click();
+ const note=sheet.locator('[data-sync-auto-note]');
+ await expect(note).toHaveAttribute('data-kind','file',{timeout:60000});
+ await expect(note.locator('p')).toHaveText(/^자동으로 맞추지 못했어요\. MR 파일을 이 기기에서 읽지 못했어요( \(\w+\))?\. 직접 찍어 주세요\.$/);
+ await note.locator('summary').click();await expect(note.locator('[data-sync-auto-detail]')).toContainText('MR 파일 audio/wav · 0.0MB');
+ await expect(note).not.toContainText('잘 맞지 않아요');
+ expect(await stored(page)).toBe(before);
+});
+
+test('MR files as phones have them: mp3 44.1 kHz stereo and m4a (AAC) 48 kHz stereo decode to sound at the low rate',async({page,browserName},info)=>{
+ test.skip(browserName==='webkit'||info.project.name!=='chromium-desktop','decoding is checked once, in Chromium');
+ const {execFileSync}=require('node:child_process');
+ let ff=true;try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'});}catch{ff=false;}
+ test.skip(!ff,'needs ffmpeg to write the files');
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'vz-mr-')),src=path.join(dir,'mr.wav');
+ // 10 s of the invented song at 44.1 kHz, the left and right channels a little different (as a mix is).
+ const tone=F.render(IN.timeline,{rate:44100});const n=44100*10,L=tone.samples.subarray(0,n);
+ const b=Buffer.alloc(44+n*4);b.write('RIFF',0);b.writeUInt32LE(36+n*4,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(2,22);b.writeUInt32LE(44100,24);b.writeUInt32LE(44100*4,28);b.writeUInt16LE(4,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*4,40);
+ for(let i=0;i<n;i++){b.writeInt16LE(Math.round(Math.max(-1,Math.min(1,L[i]*.9))*32767),44+i*4);b.writeInt16LE(Math.round(Math.max(-1,Math.min(1,(L[i]*.7+(i>0?L[i-1]*.2:0))))*32767),46+i*4);}
+ fs.writeFileSync(src,b);
+ const files={mp3:['-ar','44100','-ac','2','-c:a','libmp3lame','-b:a','128k'],m4a:['-ar','48000','-ac','2','-c:a','aac','-b:a','128k']};
+ await page.goto('/');await page.waitForFunction(()=>!!window.VzipScoreSync?.decodeMono,null,{timeout:20000});
+ const results={};
+ for(const [ext,args] of Object.entries(files)){
+  const out=path.join(dir,'mr.'+ext);
+  try{execFileSync('ffmpeg',['-y','-loglevel','error','-i',src,...args,out]);}catch{results[ext]='no encoder';continue;}
+  const base64=fs.readFileSync(out).toString('base64');
+  results[ext]=await page.evaluate(async b64=>{
+   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer;
+   try{const r=await window.VzipScoreSync.decodeMono(bytes);let e=0;for(const v of r.samples)e+=v*v;
+    const f=window.VzipScoreAutoSync.features(r.samples,r.sampleRate);let music=0;for(let j=0;j<f.n;j++)if(!f.silent[j])music++;
+    return {rate:r.sampleRate,seconds:r.samples.length/r.sampleRate,rms:Math.sqrt(e/r.samples.length),from:r.from,music:music/f.fps};}
+   catch(err){return {error:err.message,code:err.code};}
+  },base64);
+ }
+ fs.rmSync(dir,{recursive:true,force:true});
+ console.log('decode '+JSON.stringify(results));
+ for(const [ext,r] of Object.entries(results)){
+  if(r==='no encoder'||r.code==='decode'&&ext==='m4a'){continue;} // this Chromium build may have no AAC decoder (iPhone Safari has)
+  expect(r.error,ext).toBeUndefined();
+  expect(r.rate,ext).toBeLessThanOrEqual(22050);                  // brought down to the low rate by the browser
+  expect(r.from.channels,ext).toBe(2);expect(r.from.rate,ext).toBe(r.rate);
+  expect(Math.abs(r.seconds-10),ext).toBeLessThan(.2);           // not cut, not stretched by the resampling
+  expect(r.rms,ext).toBeGreaterThan(.02);expect(r.music,ext).toBeGreaterThan(8); // sound, not silence
+ }
+ expect(typeof results.mp3==='object'&&!results.mp3.error).toBe(true);
 });

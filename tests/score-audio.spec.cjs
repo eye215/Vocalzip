@@ -335,3 +335,69 @@ test('in the browser fullscreen, 녹음 leaves it before the microphone opens un
     expect(steps, state).toEqual(state === 'granted' ? ['capture-open:play-and-record'] : ['leave-fullscreen', 'capture-open:play-and-record']);
   }
 });
+
+// Getting a take ready never hangs (owner's iPhone, 2026-12-08: after ● 이 디렉션 녹음 the bar stayed on "MR과 마이크를
+// 준비하는 중…" with 재생 grey, and every play button said "녹음을 끝낸 뒤에 들을 수 있어요."). Each step has a time
+// limit and [취소]; afterwards the bar is as before and 재생 works.
+const hangMic = page => page.evaluate(() => { window.VZ.media.capture = () => { window.__log.push('capture-asked'); return new Promise(() => {}); }; });
+test('a microphone question that is never answered: after 20 s the bar is back, says why, and 재생 works', async ({page}) => {
+  const bar = await open(page, {tracks:[FILE], mrSeconds:6});
+  await expect.poll(() => log(page)).toContain('sign:' + FILE.r2Key);
+  await page.clock.install();
+  await hangMic(page);
+  await button(bar, '재생+녹음').click();
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('MR과 마이크를 준비하는 중…');
+  await expect(bar.getByRole('button')).toHaveText(['재생', '취소']);
+  await expect(button(bar, '재생')).toBeDisabled();
+  for (const b of await bar.getByRole('button').all()) expect(Math.round((await b.boundingBox()).height)).toBeGreaterThanOrEqual(44);
+  // While only getting ready, a play elsewhere (여기서 재생, 구간 반복) says that, not "녹음을 끝낸 뒤에".
+  expect(await page.evaluate(() => window.__bar.playFrom(1).then(() => 'played', e => e.message))).toBe('녹음을 준비하는 중이에요. 취소하면 들을 수 있어요.');
+  expect(await page.evaluate(() => window.__bar.recordFrom(1).then(() => 'ok', e => e.message))).toBe('녹음을 준비하는 중이에요. 취소한 뒤에 다시 눌러 주세요.');
+  await page.clock.runFor(19000);
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('MR과 마이크를 준비하는 중…');
+  await page.clock.runFor(1500);
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('마이크를 열지 못했어요. Safari 주소창의 aA › 웹사이트 설정에서 마이크를 허용해 주세요.');
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveAttribute('data-error', 'true');
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+  expect(await page.evaluate(() => [navigator.audioSession.type, window.__bar.busy(), window.__bar.mode()])).toEqual(['auto', false, 'idle']);
+  await button(bar, '재생').click();
+  await expect(bar.getByRole('group', {name:'MR 재생 중'})).toBeVisible();
+  expect(await log(page)).not.toContain('capture-start');
+});
+test('[취소] while getting ready puts everything back at once, and a late microphone is closed again', async ({page}) => {
+  const bar = await open(page, {tracks:[FILE], mrSeconds:6});
+  await expect.poll(() => log(page)).toContain('sign:' + FILE.r2Key);
+  await page.evaluate(() => { window.VZ.media.capture = () => new Promise(r => { window.__answer = () => r({start(){ window.__log.push('late-start'); }, cancel(){ window.__log.push('late-cancel'); }, seconds:() => 0}); }); });
+  await button(bar, '녹음').click();
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('마이크를 준비하는 중…');
+  await button(bar, '취소').click();
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('녹음 준비를 취소했어요.');
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveAttribute('data-error', 'false');
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+  expect(await page.evaluate(() => [navigator.audioSession.type, window.__bar.busy()])).toEqual(['auto', false]);
+  // The question is answered after all: that microphone is closed, nothing records.
+  await page.evaluate(() => window.__answer());
+  await expect.poll(() => log(page)).toContain('late-cancel');
+  expect(await log(page)).not.toContain('late-start');
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+  await button(bar, '재생').click();
+  await expect(bar.getByRole('group', {name:'MR 재생 중'})).toBeVisible();
+});
+test('the MR start that iPhone needs inside the tap never answers: after 10 s the bar is back and says so', async ({page}) => {
+  const bar = await open(page, {tracks:[FILE], mrSeconds:6});
+  await expect.poll(() => log(page)).toContain('sign:' + FILE.r2Key);
+  await page.clock.install();
+  await page.evaluate(() => { const real = HTMLMediaElement.prototype.play; window.__realPlay = real; HTMLMediaElement.prototype.play = function () { return this.muted ? new Promise(() => {}) : real.call(this); }; });
+  await button(bar, '재생+녹음').click();
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('MR과 마이크를 준비하는 중…');
+  await page.clock.runFor(10500);
+  await expect(bar.locator('[data-score-audio-hint]')).toHaveText('MR을 불러오지 못했어요. 다시 눌러 주세요.');
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+  // The microphone asked in the same tap was closed again; the MR is not left muted.
+  await expect.poll(() => log(page)).toContain('capture-cancel');
+  expect(await log(page)).not.toContain('capture-start');
+  await page.evaluate(() => { HTMLMediaElement.prototype.play = function () { window.__log.push('el-play muted:' + this.muted); return window.__realPlay.call(this); }; });
+  await button(bar, '재생').click();
+  await expect(bar.getByRole('group', {name:'MR 재생 중'})).toBeVisible();
+  expect(await log(page)).toContain('el-play muted:false');
+});
