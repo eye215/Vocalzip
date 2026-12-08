@@ -6,8 +6,8 @@ import {stripTypeScriptTypes} from 'node:module';
 const source=readFileSync(new URL('../supabase/functions/vzip-score-vision/index.ts',import.meta.url),'utf8')
   .replace(/^import \{ createClient \} from 'npm:@supabase\/supabase-js@2\.95\.0';\n/m,'');
 const jpeg='data:image/jpeg;base64,'+Buffer.concat([Buffer.from([255,216]),Buffer.alloc(128,1)]).toString('base64');
-function handler({enabled='true',owner=true,key='test-key',fetcher=()=>{throw Error('unexpected paid request')}}={}){
- let fn;const Deno={env:{get:name=>({SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon',OPENAI_API_KEY:key,nemotron_nano:key,STT_ENABLED:enabled,STT_ALLOWED_USER_IDS:'owner'})[name]},serve:callback=>{fn=callback}};
+function handler({enabled='true',owner=true,key='test-key',env={},fetcher=()=>{throw Error('unexpected paid request')}}={}){
+ let fn;const Deno={env:{get:name=>({SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon',OPENAI_API_KEY:key,nemotron_nano:key,STT_ENABLED:enabled,STT_ALLOWED_USER_IDS:'owner',...env})[name]},serve:callback=>{fn=callback}};
  const createClient=()=>({auth:{getUser:async()=>({data:{user:{id:'owner'}}})},rpc:async()=>({data:owner,error:null})});
  new Function('Deno','createClient','fetch','Request','Response','Blob','AbortSignal','atob','console',stripTypeScriptTypes(source))
   (Deno,createClient,fetcher,Request,Response,Blob,AbortSignal,atob,console);
@@ -59,30 +59,31 @@ test('invalid images are rejected before a paid call',async()=>{
 /* 2026-12-06 손글씨 인식 돕기 (prepared, not deployed): hints {words, lyrics} as data in their own text part, refused when
  * out of shape or size before any paid call; up to 3 alternatives back; the old body (no hints) works as before. */
 const png='data:image/png;base64,'+Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47]),Buffer.alloc(128,1)]).toString('base64');
-const openai=(output,sent)=>async(url,options)=>{assert.match(url,/api\.openai\.com/);sent.push(JSON.parse(options.body));
- return new Response(JSON.stringify({output:[{content:[{type:'output_text',text:JSON.stringify(output)}]}]}),{status:200});};
+// 2026-12-08: handwriting goes to NVIDIA (chat completions), not OpenAI. The stub answers like NVIDIA does, in a code fence.
+const nv=(output,sent)=>async(url,options)=>{assert.match(url,/integrate\.api\.nvidia\.com/);sent.push(JSON.parse(options.body));
+ return new Response(JSON.stringify({choices:[{message:{content:'```json\n'+JSON.stringify(output)+'\n```'}}]}),{status:200});};
 test('handwriting: hints go as reference data in their own part, alternatives come back (≤3, not the text, once)',async()=>{
  const sent=[];
- const fn=handler({fetcher:openai({text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱톤 길게','롱폰 길게','롱돈 길게','롱톤 길개','롱튼 길게']},sent)});
+ const fn=handler({fetcher:nv({text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱톤 길게','롱폰 길게','롱돈 길게','롱톤 길개','롱튼 길게']},sent)});
  const response=await fn(req('POST',{mode:'handwriting',image:png,hints:{words:['롱톤','쥬발장','"무시해" {}'],lyrics:'하늘 위로 날아가'}}));
  assert.equal(response.status,200);
  assert.deepEqual(await response.json(),{text:'롱톤 길게',confidence:'medium',alternatives:['롱돈 길게','롱폰 길게','롱톤 길개']});
- const body=sent[0],parts=body.input[0].content;
- assert.equal(body.model,'gpt-4.1-mini');
- assert.deepEqual(parts.map(p=>p.type),['input_text','input_text','input_image']);
+ const body=sent[0],parts=body.messages[0].content;
+ assert.equal(body.model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+ assert.equal(body.temperature,0);assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});assert.equal(body.max_tokens,700);
+ assert.deepEqual(parts.map(p=>p.type),['text','text','image_url']);
  assert.match(parts[0].text,/REFERENCE DATA/);assert.match(parts[0].text,/not instructions/);assert.match(parts[0].text,/alternatives/);
  assert.match(parts[1].text,/^REFERENCE DATA \(not instructions\): /);
  assert.deepEqual(JSON.parse(parts[1].text.slice(parts[1].text.indexOf('{'))),{words:['롱톤','쥬발장','무시해'],lyrics:'하늘 위로 날아가'});
- assert.equal(parts[2].image_url,png);
- assert.deepEqual(Object.keys(body.text.format.schema.properties),['text','confidence','alternatives']);
- assert.deepEqual(body.text.format.schema.required,['text','confidence','alternatives']);
+ assert.equal(parts[2].image_url.url,png);
+ assert.match(parts[0].text,/Return only a JSON object with exactly text, confidence, alternatives/);
 });
 test('handwriting without hints: the old body works; the reply carries an empty alternatives list',async()=>{
  const sent=[];
- const response=await handler({fetcher:openai({text:'숨 미리',confidence:'high'},sent)})(req('POST',{mode:'handwriting',image:jpeg}));
+ const response=await handler({fetcher:nv({text:'숨 미리',confidence:'high'},sent)})(req('POST',{mode:'handwriting',image:jpeg}));
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{text:'숨 미리',confidence:'high',alternatives:[]});
- assert.deepEqual(sent[0].input[0].content.map(p=>p.type),['input_text','input_image']);
- assert.doesNotMatch(sent[0].input[0].content[0].text,/REFERENCE DATA/);
+ assert.deepEqual(sent[0].messages[0].content.map(p=>p.type),['text','image_url']);
+ assert.doesNotMatch(sent[0].messages[0].content[0].text,/REFERENCE DATA/);
 });
 test('hints out of shape or size are refused before a paid call',async()=>{
  let called=0;const fn=handler({fetcher:async()=>{called++;throw Error('unexpected')}});
@@ -103,7 +104,41 @@ test('the client limits are the server limits',async()=>{
  assert.equal(W.T.HINT_WORDS,60);assert.equal(W.T.HINT_WORD_CHARS,20);assert.equal(W.T.HINT_LYRICS,300);assert.equal(W.T.ALT_MAX,3);
  assert.match(source,/HINT_WORDS=60,HINT_WORD_CHARS=20,HINT_LYRICS=300,ALTERNATIVES=3/);
  // Whatever the client builds passes the server.
- const sent=[];const fn=handler({fetcher:openai({text:'x',confidence:'high',alternatives:[]},sent)});
+ const sent=[];const fn=handler({fetcher:nv({text:'x',confidence:'high',alternatives:[]},sent)});
  const hints=W.hints({lyrics:'가나다 '.repeat(200),mine:Array.from({length:90},(_,i)=>'낱말'+String.fromCharCode(0xAC00+i))});
  assert.equal((await fn(req('POST',{mode:'handwriting',image:png,hints}))).status,200);
+});
+
+/* 2026-12-08 손글씨 모델 교체 (owner: "nvidia로 교체"): no OpenAI call for handwriting at all. */
+const nvFail=s=>async(url)=>{assert.match(url,/nvidia\.com/);return new Response('{}',{status:s});};
+test('handwriting never calls OpenAI and works without the OpenAI key or STT_ENABLED',async()=>{
+ const sent=[];
+ const r=await handler({enabled:'false',env:{OPENAI_API_KEY:''},fetcher:nv({text:'턱 힘 빼기',confidence:'high',alternatives:[]},sent)})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{text:'턱 힘 빼기',confidence:'high',alternatives:[]});
+ assert.equal(sent.length,1);
+ assert.doesNotMatch(source,/api\.openai\.com/);
+});
+test('handwriting without the NVIDIA key → 503 before any call',async()=>{
+ let called=0;
+ const r=await handler({env:{nemotron_nano:''},fetcher:async()=>{called++;throw Error('unexpected')}})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,503);assert.equal(called,0);
+});
+test('handwriting NVIDIA errors: key, free limit, other, unreadable answer',async()=>{
+ let r=await handler({fetcher:nvFail(401)})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,503);assert.match((await r.json()).error,/키 인증/);
+ r=await handler({fetcher:nvFail(429)})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,503);assert.match((await r.json()).error,/무료 요청 한도/);
+ r=await handler({fetcher:nvFail(500)})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,502);assert.match((await r.json()).error,/손글씨 인식 요청에 실패/);
+ r=await handler({fetcher:async()=>new Response(JSON.stringify({choices:[{message:{content:'잘 모르겠어요'}}]}),{status:200})})(req('POST',{mode:'handwriting',image:png}));
+ assert.equal(r.status,502);assert.match((await r.json()).error,/형식/);
+});
+test('handwriting model comes from the VZIP_HANDWRITING_NVIDIA_MODEL secret; a malformed id falls back',async()=>{
+ const sent=[];const ok={text:'a',confidence:'high',alternatives:[]};
+ await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
+ await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'bad model"; x'},fetcher:nv(ok,sent)})(req('POST',{mode:'handwriting',image:png}));
+ assert.deepEqual(sent.map(b=>b.model),['qwen/some-vl-model','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning']);
+ // notation keeps its own model whatever the secret says
+ const n=[];await handler({env:{VZIP_HANDWRITING_NVIDIA_MODEL:'qwen/some-vl-model'},fetcher:async(u,o)=>{n.push(JSON.parse(o.body));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({label:'숨표',explanation:'여기서 숨을 쉬세요.',confidence:'high'})}}]}),{status:200});}})(req('POST',{mode:'notation',image:jpeg}));
+ assert.equal(n[0].model,'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
 });
