@@ -10,8 +10,10 @@
  *                        디렉션 offered (one tap each), 악보 필기 가져오기 · AI로 같은 디렉션 찾기. Each 디렉션 has a one-tap
  *                        "이번 주" (owner 2026-12-06 "화면에서는 숙제 지적 문제 합치자": on screen they are one thing; the data
  *                        stays: an active `assignments` row linked to the lesson, with pointId — on: add or reactivate it, off:
- *                        asked, then the row goes as the existing delete does) and + 할 일 디렉션 (a row without pointId,
- *                        하는 중 ↔ 몸에 붙음); "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" when VZ.lessonRecMatches
+ *                        asked, then the row goes as the existing delete does; a 디렉션 written for the latest lesson is in
+ *                        already, owner 2026-12-08, app/direction-homework-model.js) with [지켰어요 n/3] (3 taps finish it;
+ *                        no other homework check), "또 나옴 · n번째" when the same 디렉션 came in other lessons, and + 할 일
+ *                        디렉션 (a row without pointId, [했어요 n/3]); "이 레슨 시간에 녹음한 게 n개 있어요 · 연결" when VZ.lessonRecMatches
  *                        exists (opens the 녹음 연결 sheet; nothing links without its 연결 저장); then 레슨비 (what completing deducts · 정산 열기) and [레슨 완료]
  *                        (VZ.resolveLesson: the existing billing question — the ONLY place a deduction can start).
  *   VZ.directionWeek     for other screens (the lesson tab's 이번 주): rows(lessonId) · isOn(pointId, lessonId) ·
@@ -36,6 +38,7 @@ const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + p
 /** The particle after a quoted word: ‘숨 미리’를. */
 const particle = (word, pair) => PW.josa ? PW.josa(word, pair).slice(String(word).length) : pair.split('/')[1];
 const L = () => VZ.lessonIssues;
+const HW = () => VZ.homework; // app/direction-homework.js: 지켰어요 n/3, 또 나옴
 const zone = () => window.VzipLocalDay?.zone?.() || '';
 const clockNow = () => D.clock(Date.now(), zone());
 const dayOf = ms => VZ.dayOfMs(ms);
@@ -230,22 +233,27 @@ function pointRow(db, p, {recLabel = '● 녹음', up = '', see = false, meta = 
   return '<li class="ld-pt" data-ld-pt="' + esc(p.id) + '"><div class="ld-pt-main">' + (p.measures ? '<span class="ld-pt-m">' + esc(measureText(p.measures)) + '</span>' : '') +
     '<button type="button" class="ld-pt-text" data-ld-edit="' + esc(p.id) + '">' + esc(p.text) + '</button>' +
     '<small class="ld-pt-meta">' + esc([meta, t.before ? '전 녹음 ' + t.before : '', t.after ? '후 녹음 ' + t.after : '', t.example ? '예시 ' + t.example : ''].filter(Boolean).join(' · ')) + '</small>' +
-    (mark ? '<button type="button" class="ld-same" data-ld-same="' + esc(p.id) + '">같은 ' + esc(N) + '?</button>' : '') + '</div>' +
+    (mark ? '<button type="button" class="ld-same" data-ld-same="' + esc(p.id) + '">같은 ' + esc(N) + '일 수 있어요 · 확인</button>' : '') +
+    // 또 나옴 (owner 2026-12-08 "레슨에서 이거 또 지적으로 나왔는지도 표기"; app/direction-homework.js).
+    (HW() ? '<span class="hw-agains">' + HW().repeatHtml(HW().repeatOf(p), {lessonId:p.lessonId || ''}) + '</span>' : '') + '</div>' +
     '<div class="ld-pt-acts"><button type="button" class="ld-rec" data-ld-rec="' + esc(p.id) + '"><span aria-hidden="true">●</span> ' + esc(recLabel.replace(/^● /, '')) + '</button>' +
     (up ? upButton(p, up === 'icon') : '') +
     (t.before + t.after + t.example ? '<button type="button" class="ld-act" data-ld-play="' + esc(p.id) + '" aria-expanded="false">▶ 듣기</button>' : '') +
     (see && p.measures ? '<button type="button" class="ld-act" data-ld-see="' + esc(p.id) + '">악보에서 보기</button>' : '') +
-    (week ? weekButton(p, on, row) : '') + '</div><div class="ld-player" data-ld-player hidden></div></li>';
+    (week ? weekButton(p, on, row) : row && HW() ? HW().keepButton(row) : '') + '</div><div class="ld-player" data-ld-player hidden></div></li>';
 }
-/** "이번 주": one tap (app/lesson-day-model.js weekPlan). Off asks first; a row that is 몸에 붙음 says so in green. */
-const weekButton = (p, on, row) => '<button type="button" class="ld-week" data-ld-week="' + esc(p.id) + '" aria-pressed="' + on + '">' + (on ? '<span aria-hidden="true">✓</span> ' : '') + '이번 주</button>' +
-  (row && !on ? '<span class="ld-state ok" data-ld-week-done>✓ 몸에 붙음</span>' : '');
-/** A 할 일 디렉션 (an assignments row of the lesson without pointId): 하는 중 ↔ 몸에 붙음, one tap, as the 할 일 list does. */
+/** "이번 주": one tap (app/lesson-day-model.js weekPlan) puts it in or (asking first) takes it out. A 디렉션 written for the
+ * latest lesson is in already (app/direction-homework-model.js). While it is in: [지켰어요 n/3] — 3 taps finish it
+ * ("숙제 체크 버튼은 따로 없어요", owner 2026-12-08); once finished: ✓ 숙제 끝 (이번 주 again starts a new count). */
+const weekButton = (p, on, row) => (row && !on && HW() ? HW().keepButton(row) : '') +
+  '<button type="button" class="ld-week" data-ld-week="' + esc(p.id) + '" aria-pressed="' + on + '">' + (on ? '<span aria-hidden="true">✓</span> ' : '') + '이번 주</button>' +
+  (on && HW() ? HW().keepButton(row) : '');
+/** A 할 일 디렉션 (an assignments row of the lesson without pointId): [했어요 n/3] — 3 taps finish it. */
 const todoRow = t => {
-  const done = t.status === 'done', song = t.songId ? VZ.songTitle(t.songId) : '';
+  const song = t.songId ? VZ.songTitle(t.songId) : '';
   return '<li class="ld-pt ld-todo" data-ld-todo="' + esc(t.id) + '"><div class="ld-pt-main"><span class="ld-pt-m">할 일</span>' +
     '<button type="button" class="ld-pt-text" data-ld-todo-edit="' + esc(t.id) + '">' + esc(t.title) + '</button>' + (song ? '<small class="ld-pt-meta">' + esc(song) + '</small>' : '') + '</div>' +
-    '<div class="ld-pt-acts"><button type="button" class="ld-state' + (done ? ' ok' : '') + '" data-ld-todo-done="' + esc(t.id) + '" aria-pressed="' + done + '" aria-label="' + esc(t.title + ' · ' + D.taskWord(t) + (done ? ' · 하는 중으로 바꾸기' : ' · 몸에 붙음으로 바꾸기')) + '">' + (done ? '✓ ' : '') + esc(D.taskWord(t)) + '</button></div></li>';
+    '<div class="ld-pt-acts">' + (HW() ? HW().keepButton(t) : '') + '</div></li>';
 };
 /** ▶ 듣기: the latest take of the 지적's group, inline. */
 let player = null;
@@ -400,7 +408,7 @@ function attachHome(host) {
 }
 
 // ---------- 이번 주 · 할 일 디렉션 (assignments, as the existing 할 일 code writes them) ----------
-/** One tap on "이번 주": add the row (title, song, this lesson, today → the next lesson, pointId), or make a 몸에 붙음 row
+/** One tap on "이번 주": add the row (title, song, this lesson, today → the next lesson, pointId), or make a finished row
  * active again, or — after asking — take it off (the row goes, as the existing delete does; practice records stay). */
 async function weekTap(l, p) {
   const plan = D.weekPlan(VZ.db, p.id, l.id);
@@ -411,17 +419,10 @@ async function weekTap(l, p) {
   }
   const ok = VZ.change(d => {
     d.assignments ||= [];
-    if (plan.action === 'reactivate') { const t = d.assignments.find(x => x.id === plan.id); if (!t) return; t.status = 'active'; delete t.doneAt; }
+    if (plan.action === 'reactivate') { const t = d.assignments.find(x => x.id === plan.id); if (!t) return; if (window.VzipDirectionHomework) window.VzipDirectionHomework.again(d, t.id); else { t.status = 'active'; delete t.doneAt; } /* a new count; old taps stay */ }
     else VZ.addTask(d, {title:p.text, songId:p.songId || '', lessonId:l.id, startDate:VZ.today(), dueDate:VZ.taskDefaultDue?.() || '', pointId:p.id});
   });
   if (ok) VZ.toast('이번 주에 넣었어요 · 오늘의 연습에 들어가요');
-}
-/** 하는 중 ↔ 몸에 붙음 of a 할 일 디렉션 (the same change as the 할 일 list's check). */
-function todoDone(id) {
-  const t = (VZ.db.assignments || []).find(x => x.id === id); if (!t) return;
-  const done = t.status !== 'done';
-  if (VZ.change(d => { const x = (d.assignments || []).find(a => a.id === id); if (!x) return; x.status = done ? 'done' : 'active'; if (done) x.doneAt = Date.now(); else delete x.doneAt; }))
-    VZ.toast(done ? '몸에 붙음으로 바꿨어요.' : '다시 하는 중으로 바꿨어요.');
 }
 /** + 할 일 디렉션 (and editing one): words, and a song of the lesson when it has several. 지우기 asks first. */
 function todoSheet(l, t = null) {
@@ -478,7 +479,7 @@ function wrapView(r) {
       (pts.length || todos.length || others.length ? '<ol class="ld-pts" data-ld-points>' + pts.map(p => pointRow(db, p, {meta:meta(p), week:open ? l : null, up:upOn})).join('') +
         others.map(p => pointRow(db, p, {meta:[md(lessonById(p.lessonId)?.date || ''), meta(p)].filter(Boolean).join(' · '), week:open ? l : null, up:upOn})).join('') + todos.map(todoRow).join('') + '</ol>' :
         '<p class="small muted" data-ld-empty>아직 이 레슨에 적은 ' + esc(PW.of('이/가')) + ' 없어요.</p>') +
-      '<p class="small muted ld-week-note" data-ld-week-count="' + week + '">' + (week ? '<span class="ld-tick" aria-hidden="true">✓</span> 이번 주 ' + week + '개 · 오늘의 연습에 들어가요' : '‘이번 주’를 누른 ' + esc(PW.of('은/는')) + ' 오늘의 연습에 들어가요') + '</p>' +
+      '<p class="small muted ld-week-note" data-ld-week-count="' + week + '">' + (week ? '<span class="ld-tick" aria-hidden="true">✓</span> 이번 주 ' + week + '개 · 오늘의 연습에 들어가요 · 3번 지키면 끝나요' : (window.VzipDirectionHomework?.isLatest(db, l, VZ.today()) ? '새로 적은 ' + esc(PW.of('은/는')) + ' 이번 주에 들어가요 · 3번 지키면 끝나요' : '‘이번 주’를 누른 ' + esc(PW.of('은/는')) + ' 오늘의 연습에 들어가요')) + '</p>' +
       (offers.length ? '<div class="ld-offer" data-ld-offers><p class="small"><strong>이날 악보에 적은 ' + esc(N) + ' ' + offers.length + '개</strong> · 이 레슨 ' + esc(PW.of('으로/로')) + ' 넣을까요? 누른 것만 옮겨요.</p><ul>' +
         offers.map(p => '<li><span>' + esc((p.measures ? measureText(p.measures) + ' · ' : '') + p.text) + '</span><button type="button" class="btn sm secondary" data-ld-offer="' + esc(p.id) + '">이 레슨 ' + esc(PW.of('으로/로')) + '</button></li>').join('') + '</ul></div>' : '') +
       '<p class="ld-recs" data-ld-recs hidden></p>' +
@@ -506,7 +507,6 @@ async function wrapMount(main, r) {
     else if (d.ldAiGo != null) aiSame(l.id, host.querySelector('[data-ld-ai-status]'));
     else if (d.ldTodoNew != null) todoSheet(l);
     else if (d.ldTodoEdit) { const t = D.todoRows(db, l.id).find(x => x.id === d.ldTodoEdit); if (t) todoSheet(l, t); }
-    else if (d.ldTodoDone) todoDone(d.ldTodoDone);
     else if (d.ldSegs != null) VZ.takeSegments?.findSheet({lesson:lessonById(l.id) || l});
     else if (d.ldComplete != null) { b.disabled = true; try { await VZ.resolveLesson?.(l.id, 'done'); } finally { if (b.isConnected) b.disabled = false; } }
     else if (!p) return;

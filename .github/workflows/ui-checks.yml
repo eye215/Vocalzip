@@ -51,7 +51,7 @@ jobs:
       - name: Node tests that no workflow ran before
         id: node_more
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test tests/ar-compare.test.cjs tests/goal-routines-sync.test.cjs tests/growth-audit-p1.test.cjs tests/lesson-ai-model.test.cjs tests/local-day-labels.test.cjs tests/lyrics-memo-model.test.cjs tests/metronome.test.cjs tests/practice-coach-edge.test.mjs tests/practice-recommendations.test.cjs tests/practice-review-model.test.cjs tests/practice-room-model.test.cjs tests/processing-cost.test.cjs tests/processing-retry.test.cjs tests/score-align.test.cjs tests/score-vision-edge.test.mjs tests/server-analysis.test.cjs tests/voice-check-model.test.cjs tests/weekly-summary.test.cjs
+        run: node --test tests/direction-homework-model.test.cjs tests/lesson-day-model.test.cjs tests/ar-compare.test.cjs tests/goal-routines-sync.test.cjs tests/growth-audit-p1.test.cjs tests/lesson-ai-model.test.cjs tests/local-day-labels.test.cjs tests/lyrics-memo-model.test.cjs tests/metronome.test.cjs tests/practice-coach-edge.test.mjs tests/practice-recommendations.test.cjs tests/practice-review-model.test.cjs tests/practice-room-model.test.cjs tests/processing-cost.test.cjs tests/processing-retry.test.cjs tests/score-align.test.cjs tests/score-vision-edge.test.mjs tests/server-analysis.test.cjs tests/voice-check-model.test.cjs tests/weekly-summary.test.cjs
       - name: Settings (chromium-mobile, one at a time)
         id: settings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

@@ -84,7 +84,7 @@ function fromMark(songId, {text, measures, fromMark: mark, scoreId} = {}) {
     row = P.point({songId, text, measures, fromMark:mark, ...(scoreId ? {scoreId} : {}), ...(latest ? {lessonId:latest.id} : {})}, {uid:VZ.uid()});
   } catch (e) { VZ.toast('지적으로 넣지 못했어요: ' + e.message, 'error'); return ''; }
   if (!addMany([row])) return '';
-  undoToast('지적으로 넣었어요', () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast('지적에서 뺐어요. 악보의 표기는 그대로예요.'); } });
+  undoToast('지적으로 넣었어요' + (VZ.homework?.said() || ''), () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast('지적에서 뺐어요. 악보의 표기는 그대로예요.'); } });
   return 'added';
 }
 /** New points made together (필기를 지적으로 가져오기, app/score-ink-points-bulk.js): one change, one announce. rows: P.point(). */
@@ -149,7 +149,7 @@ function editor(songId, preset = {}, onDone) {
         else row = P.point({...raw, ...(preset.scoreId ? {scoreId:preset.scoreId} : {}), ...(preset.fromMark ? {fromMark:preset.fromMark} : {})}, {uid:VZ.uid()});
       } catch (err) { error.textContent = err.message; return; }
       if (!put(row)) return;
-      done(old ? '지적을 고쳤어요.' : '지적을 추가했어요.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
+      done(old ? '지적을 고쳤어요.' : '지적을 추가했어요' + (VZ.homework?.said() || '') + '.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
       if (!old) VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 디렉션이에요? (not during the lesson: a quiet mark instead)
     };
     const change = (patch, message) => { const cur = pointById(old.id); if (!cur) { error.textContent = '다른 기기에서 지운 지적이에요.'; return; } let row; try { row = P.edit(cur, patch); } catch (err) { error.textContent = err.message; return; } if (put(row)) done(message); };
@@ -405,7 +405,8 @@ function save() {
   catch (e) { VZ.toast(e.message, 'error'); return; }
   if (!put(row)) return;
   lastSaved = {id:row.id, songId:row.songId, at:row.at, recorded:live.recorded, recordingId:row.recordingId || ''};
-  close(); VZ.toast('체크를 저장했어요.'); announce();
+  const hw = VZ.homework?.said() || ''; // a 'kept' 디렉션 with homework this week: one tap of [지켰어요] (app/direction-homework-model.js)
+  close(); VZ.toast('체크를 저장했어요' + hw + '.'); announce();
 }
 function close() {
   if (!live) return;

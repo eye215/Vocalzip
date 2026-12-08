@@ -19,7 +19,7 @@
  *   weekOf(data, pointId, lid)  that 디렉션's row for the lesson (any status), or null · isWeek(...) it and active
  *   weekPlan(data, pointId, lid) what one tap on "이번 주" does: {action:'add'} · {action:'reactivate', id} · {action:'remove', id}
  *   todoRows(data, lessonId)    the lesson's 할 일 디렉션 (rows without pointId, any status)
- *   taskWord(t)                 하는 중 (active) · 몸에 붙음 (done)
+ *   taskWord(t)                 하는 중 (active) · 숙제 끝 (done: 3 taps of [지켰어요], app/direction-homework-model.js)
  *   takeRole({...})             the role a 지적별 녹음 gets: 'before' (전) when recorded in a lesson-day context, else 'after'
  *   inLesson(media, lesson, …)  recordings whose time falls inside the lesson time and that the lesson does not list yet */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipLessonDay = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
@@ -132,7 +132,7 @@ function weekPlan(data, pointId, lessonId) {
   return !t ? {action:'add'} : isDone(t) ? {action:'reactivate', id:t.id} : {action:'remove', id:t.id};
 }
 const todoRows = (data, lessonId) => liveTasks(data).filter(t => !t.pointId && linked(t, lessonId));
-const taskWord = t => isDone(t) ? '몸에 붙음' : '하는 중';
+const taskWord = t => isDone(t) ? '숙제 끝' : '하는 중';
 /** Points made on the score on the lesson's day for its songs that belong to no lesson or to another one: offered (one
  * tap) to be this lesson's. dayOf(ms) → 'YYYY-MM-DD' in the person's zone. */
 function offerPoints(data, lesson, {dayOf} = {}) {

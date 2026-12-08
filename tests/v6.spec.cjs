@@ -1125,7 +1125,7 @@ test('Lesson delete keeps homework and practice history; legacy page still reads
   page.__errors = page.__errors.filter(e => !/supabase|tus/i.test(e));
 });
 
-test('Homework: add with song, complete from home, practice log records it separately', async ({page}) => {
+test('Homework: add with song, finish from home by [했어요] ×3, practice log records it separately', async ({page}) => {
   await boot(page);
   await page.goto('/#/homework');
   await page.locator('[data-add-task]').click();
@@ -1148,10 +1148,12 @@ test('Homework: add with song, complete from home, practice log records it separ
   const task = d.assignments.find(a => a.title === 'On My Own 브릿지 10번');
   expect(task).toMatchObject({status:'active', songId:'s2'});
   expect(d.practices.at(-1)).toMatchObject({minutes:15, songId:'s2', practiceMode:'song', rating:4, completed:[task.id], date:day(0)});
-  // Complete from home checklist.
-  await page.getByRole('checkbox', {name:'On My Own 브릿지 10번 완료'}).click();
+  // The practice log never finishes it; [했어요] three times does (owner 2026-12-08: no separate homework check box).
+  await expect(page.getByRole('checkbox', {name:'On My Own 브릿지 10번 완료'})).toHaveCount(0);
+  const keep = page.locator('[data-hw-keep="' + task.id + '"]').first();
+  for (const n of [1, 2, 3]) { await keep.click(); if (n < 3) await expect(keep).toHaveText('했어요 ' + n + '/3'); }
+  await expect.poll(async () => (await data(page)).assignments.find(a => a.id === task.id).status).toBe('done');
   d = await data(page);
-  expect(d.assignments.find(a => a.id === task.id).status).toBe('done');
   expect(d.assignments.find(a => a.id === task.id).doneAt).toBeGreaterThan(0);
   await page.goto('/#/homework');
   await page.getByRole('button', {name:/몸에 붙음 1/}).click(); // 완료 is 몸에 붙음 in the 디렉션 list (2026-12-06)

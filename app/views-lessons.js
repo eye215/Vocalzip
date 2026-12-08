@@ -19,18 +19,10 @@ VZ.taskRow = t => {
   const lesson = VZ.taskLessons(t).map(id => VZ.db.lessons.find(l => l.id === id)).filter(Boolean)[0];
   const tally = VZ.taskTally(t), practiced = tally.sessions;
   const period = VZ.taskPeriod(t), late = VZ.taskOverdue(t);
-  return '<div class="item ' + (done ? 'done' : '') + '"><button type="button" class="check" role="checkbox" aria-checked="' + done + '" data-task-check="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 완료"><i class="ph' + (done ? '-fill ph-check-circle' : ' ph-circle') + '"></i></button><button type="button" class="item-main" data-task="' + esc(t.id) + '" style="border:0;background:none;text-align:left;padding:0;min-height:44px"><span class="item-title" style="display:block">' + esc(t.title) + '</span><span class="item-sub" style="display:flex;align-items:center;gap:6px"><span class="ellipsis" style="min-width:0">' + esc([period ? '기간 ' + period : '', VZ.taskSongId(t) ? VZ.songName(VZ.taskSongId(t)) : '', t.source==='ai-candidate'?'AI 후보에서 직접 추가':'', !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && VZ.taskLessons(t).length ? VZ.MISSING.lesson : '', practiced ? tally.reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '연결 없음') + '</span>' + (late ? '<span class="badge warn" style="flex:none">기간 지남</span>' : '') + '</span></button>' + (done ? '' : '<button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + t.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + t.id)) + '" aria-label="' + esc(t.title) + ' 따라 하기">따라 하기</a>') + '</div>';
+  // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): [지켰어요 n/3] / [했어요 n/3] (app/direction-homework.js) at the end.
+  return '<div class="item ' + (done ? 'done' : '') + '"><button type="button" class="item-main" data-task="' + esc(t.id) + '" style="border:0;background:none;text-align:left;padding:0;min-height:44px"><span class="item-title" style="display:block">' + esc(t.title) + '</span><span class="item-sub" style="display:flex;align-items:center;gap:6px"><span class="ellipsis" style="min-width:0">' + esc([period ? '기간 ' + period : '', VZ.taskSongId(t) ? VZ.songName(VZ.taskSongId(t)) : '', t.source==='ai-candidate'?'AI 후보에서 직접 추가':'', !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && VZ.taskLessons(t).length ? VZ.MISSING.lesson : '', practiced ? tally.reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '연결 없음') + '</span>' + (late ? '<span class="badge warn" style="flex:none">기간 지남</span>' : '') + '</span></button>' + (VZ.homework ? VZ.homework.keepButton(t) : '') + (done ? '' : '<button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(t.id) + '" aria-label="' + esc(t.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + t.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + t.id)) + '" aria-label="' + esc(t.title) + ' 따라 하기">따라 하기</a>') + '</div>';
 };
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-task-check]');
-  if (c) {
-    const id = c.dataset.taskCheck;
-    const t = VZ.db.assignments.find(x => x.id === id); if (!t) return;
-    const done = t.status !== 'done';
-    if (VZ.change(d => { const x = d.assignments.find(a => a.id === id); x.status = done ? 'done' : 'active'; if (done) x.doneAt = Date.now(); else delete x.doneAt; }))
-      VZ.toast(done ? '숙제를 완료했어요.' : '숙제를 다시 진행 중으로 바꿨어요.');
-    return;
-  }
   // 숙제 › 연습 기록: the practice sheet with this homework's song and "했어요" filled in (1.0 점검).
   const log = e.target.closest('[data-task-log]');
   if (log) { VZ.practiceSheet({homeworkId:log.dataset.taskLog}); return; }
@@ -60,11 +52,15 @@ VZ.taskSheet = ({task, songId = '', lessonId = '', title = '', pointId = ''} = {
     '<div class="two"><label class="field"><span>시작일</span><input type="date" name="startDate" value="' + esc(t ? t.startDate || '' : VZ.today()) + '"></label><label class="field"><span>마감일</span><input type="date" name="dueDate" value="' + esc(t ? t.dueDate || '' : defaultDue(lessonId)) + '"></label></div>' +
     '<p class="small muted" style="margin:-6px 4px 14px">기간 안에 연습을 기록할 때마다 이 숙제를 했는지 물어봐요.</p>' +
     '<label class="field"><span>연결 레슨</span><select name="lesson"><option value="">연결 안 함</option>' + lessons.map(l => '<option value="' + esc(l.id) + '"' + (l.id === linked ? ' selected' : '') + '>' + esc(VZ.dateLabel(l.date) + ' ' + (VZ.timeRange(l) || '') + ' · ' + VZ.statusLabel[VZ.lessonStatus(l)]) + '</option>').join('') + '</select></label>' +
-    (t ? '<label class="item" style="padding:0 0 14px"><input type="checkbox" name="done"' + (t.status === 'done' ? ' checked' : '') + ' style="width:22px;height:22px;accent-color:var(--ok)"><span class="item-main">숙제 완료</span></label>' : '') +
+    // 몇 번 지키면 끝나는지 (app/direction-homework-model.js); the homework finishes only by its [지켰어요] taps.
+    '<div class="field hw-target"><label for="task-target">몇 번 하면 끝낼까요</label><select id="task-target" name="target">' + Array.from({length:10}, (_, i) => i + 1).map(n => '<option value="' + n + '"' + (n === (window.VzipDirectionHomework?.targetOf(t) || 3) ? ' selected' : '') + '>' + n + '번</option>').join('') + '</select>' +
+      (t && VZ.homework ? VZ.homework.keepButton(t) : '') + (t?.status === 'done' ? '<button type="button" class="btn ghost sm" data-task-again>다시 하기</button>' : '') + '</div>' +
     (practices.length ? '<h2 class="sec" style="margin-top:4px">한 기록 <span class="small muted">연습 ' + practices.length + '번 · ' + VZ.taskTally(t).reps + '회</span></h2><div class="list" style="margin-bottom:14px">' + practices.map(p => '<button type="button" class="item" data-practice="' + esc(p.id) + '"><span class="avatar" style="background:var(--ok-soft);color:var(--ok);font-size:13px;font-weight:750">' + window.VzipPracticeTime.homeworkRepetitions(p, t.id) + '회</span><span class="item-main"><span class="item-title">' + esc(VZ.dateLabel(p.date)) + '</span><span class="item-sub">' + esc(p.assignmentNotes?.[t.id] || '메모 없음') + '</span></span><i class="ph ph-caret-right chev"></i></button>').join('') + '</div>' : '') + '</form>',
     foot:'<div class="btn-row">' + (t ? '<button type="button" class="btn danger" data-del>삭제</button>' : '') + '<button type="submit" form="task-form" class="btn" style="flex:2">저장</button></div>',
     onMount:(el, close) => {
       const form = el.querySelector('form');
+      // 다시 하기: a finished homework counts again from now (its old taps stay).
+      el.querySelector('[data-task-again]')?.addEventListener('click', () => { if (VZ.change(d => { window.VzipDirectionHomework?.again(d, t.id); })) { close(); VZ.toast('다시 하는 중으로 바꿨어요.'); } });
       el.parentNode.querySelector('[data-del]')?.addEventListener('click', async () => {
         if (!await VZ.confirm('숙제 삭제', '이 숙제를 삭제할까요? 연습 기록은 그대로 남아요.', {ok:'삭제', danger:true})) return;
         if (VZ.change(d => { d.assignments = d.assignments.filter(a => a.id !== t.id); })) { close(); VZ.toast('숙제를 삭제했어요.'); }
@@ -82,8 +78,8 @@ VZ.taskSheet = ({task, songId = '', lessonId = '', title = '', pointId = ''} = {
             // Keep carried-over lesson links; only change the primary one.
             const ids = VZ.taskLessons(x).filter(id => id !== VZ.taskLessons(t)[0]);
             x.lessonIds = lid ? [lid, ...ids.filter(id => id !== lid)] : ids; x.lessonId = x.lessonIds[0] || '';
-            const done = form.done?.checked; if (done && x.status !== 'done') x.doneAt = Date.now(); if (!done) delete x.doneAt; x.status = done ? 'done' : 'active';
-          } else VZ.addTask(d, {title, songId:sid, lessonId:lid, startDate, dueDate, pointId});
+            window.VzipDirectionHomework?.setTarget(d, x.id, Number(form.target?.value || 3));
+          } else { const x = VZ.addTask(d, {title, songId:sid, lessonId:lid, startDate, dueDate, pointId}); window.VzipDirectionHomework?.setTarget(d, x.id, Number(form.target?.value || 3)); }
         });
         if (ok) { close(); VZ.toast(t ? '숙제를 저장했어요.' : '숙제를 추가했어요.'); }
       };
@@ -101,7 +97,7 @@ VZ.route('homework', {title:'디렉션', back:true, tab:'lesson',
   const list = hwTab === 'active' ? active : done;
   return '<div class="seg lesson-tabs" style="margin-bottom:12px"><button type="button" data-hw="active" aria-pressed="' + (hwTab === 'active') + '">진행 중 ' + active.length + '</button><button type="button" data-hw="done" aria-pressed="' + (hwTab === 'done') + '">완료 ' + done.length + '</button></div>' +
     (list.length ? '<div class="list">' + list.map(VZ.taskRow).join('') + '</div>' : VZ.empty('check-square', hwTab === 'active' ? '진행 중인 숙제가 없어요.' : '완료한 숙제가 없어요.', hwTab === 'active' ? '<button type="button" class="btn sm" data-add-task2>숙제 추가</button>' : '')) +
-    '<p class="small muted" style="margin:12px 4px">숙제 기간 안에 연습을 기록하면 숙제를 했는지, 몇 번 했고 어땠는지 물어봐요. 숙제를 다 끝내면 체크해 주세요.</p>';
+    '<p class="small muted" style="margin:12px 4px">숙제 기간 안에 연습을 기록하면 숙제를 했는지, 몇 번 했고 어땠는지 물어봐요. [지켰어요]를 3번 누르면 숙제가 끝나요. 녹음은 세지 않아요.</p>';
 }, mount(main) {
   const add = () => VZ.lessonDirections ? VZ.taskSheet({lessonId:VZ.lessonDirections.lessonId()}) : VZ.taskSheet();
   document.querySelector('[data-add-task]').onclick = add;

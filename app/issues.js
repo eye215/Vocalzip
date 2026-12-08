@@ -72,7 +72,8 @@ function pointRow(p, i, all) {
       : '<button type="button" class="iss-chip iss-chip-ask" data-iss-group="' + esc(p.id) + '"><i class="ph ph-stack-plus" aria-hidden="true"></i><span>' + (sug.length ? '비슷한 ' + N + ' ' + sug.length + '개 · 묶기' : '같은 ' + N + ' 묶기') + '</span></button>' +
         // A 지적 that needs a group for this (its first 해결책) gets a one-point group on the tap, silently.
         '<button type="button" class="iss-chip" data-iss-sol-point="' + esc(p.id) + '"><i class="ph ph-plus" aria-hidden="true"></i><span>해결책</span></button>') +
-    (hw.length ? hw.map(t => '<button type="button" class="iss-chip" data-task="' + esc(t.id) + '"><i class="ph ph-check-square" aria-hidden="true"></i><span>숙제' + (t.status === 'done' ? ' 완료' : '') + '</span></button>').join('')
+    // Its homework: [지켰어요 n/3] (3 taps finish it; no check box, owner 2026-12-08), else 숙제로.
+    (hw.length ? hw.map(t => VZ.homework ? VZ.homework.keepButton(t) : '<button type="button" class="iss-chip" data-task="' + esc(t.id) + '"><i class="ph ph-check-square" aria-hidden="true"></i><span>숙제' + (t.status === 'done' ? ' 끝' : '') + '</span></button>').join('')
       : '<button type="button" class="iss-chip" data-iss-homework="' + esc(p.id) + '"><i class="ph ph-plus" aria-hidden="true"></i><span>숙제로</span></button>') +
     '<span class="iss-move"><button type="button" class="icon-btn" data-iss-move="-1" data-point="' + esc(p.id) + '" aria-label="위로"' + (i ? '' : ' disabled') + '><i class="ph ph-caret-up"></i></button>' +
     '<button type="button" class="icon-btn" data-iss-move="1" data-point="' + esc(p.id) + '" aria-label="아래로"' + (i < all.length - 1 ? '' : ' disabled') + '><i class="ph ph-caret-down"></i></button></span></div></li>';
@@ -416,7 +417,9 @@ function detail(r) {
     '<div class="iss-chips"><button type="button" class="iss-status-btn" data-iss-status aria-label="상태 ' + esc(IM.statusName(cur.status)) + ', 바꾸기">' + statusChip(cur.status) + '<i class="ph ph-caret-down" aria-hidden="true"></i></button>' +
     (row.skillKeys || []).map(k => '<span class="badge">' + esc(IM.SKILLS.find(s => s[0] === k)?.[1] || k) + '</span>').join('') + songIds.map(s => '<a class="badge accent" href="#/song/' + encodeURIComponent(s) + '">' + esc(VZ.songTitle(s)) + '</a>').join('') + '</div>' +
     '<p class="iss-numbers" data-iss-numbers><strong>' + heard(st.count) + '</strong> · 해결책 ' + sols.length + '가지' + (st.first ? ' · 처음 ' + esc(md(st.first)) + ' · 최근 ' + esc(md(st.last)) : '') + ' · 시도 ' + trials + '회</p>' +
-    (st.silent ? '<p class="small muted" data-iss-silent>최근 ' + st.silent + '번 레슨에서 언급 없음</p>' : '') + '</div>' +
+    (st.silent ? '<p class="small muted" data-iss-silent>최근 ' + st.silent + '번 레슨에서 언급 없음</p>' : '') +
+    // 또 나옴 (owner 2026-12-08): the lessons it was given in, and "숙제 끝낸 뒤 또 나옴" (app/direction-homework.js).
+    (VZ.homework ? (r => r ? '<p class="hw-agains" data-iss-again>' + r + '</p>' : '')(VZ.homework.repeatHtml(VZ.homework.repeatOfGroup(id))) : '') + '</div>' +
     (ask.length ? '<div class="card iss-ask" data-iss-relapse role="status"><p>이 ' + PW.of('은/는') + ' ‘' + esc(IM.statusName(cur.status)) + '’였는데 새 ' + PW.of('이/가') + ' 묶였어요. 재발일까요?</p><div class="btn-row"><button type="button" class="btn sm" data-iss-relapse-yes>재발로 기록</button><button type="button" class="btn sm ghost" data-iss-relapse-no>아니요</button></div></div>' : '') +
     '<div data-ba-card="' + esc(id) + '"></div>' +
     '<h3 class="iss-h3">레슨별 심각도 ' + SELF + '</h3><div class="card iss-sev-card">' + (st.line.length ? sevSvg(st.line) + (st.line.length < 2 ? '<p class="small muted">레슨이 더 쌓이면 흐름이 보여요.</p>' : '') : '<p class="small muted">심각도를 매긴 ' + PW.of('이/가') + ' 아직 없어요. 레슨 정리에서 점을 눌러 매겨요.</p>') +
@@ -425,7 +428,7 @@ function detail(r) {
     (sols.length ? '<ul class="iss-sols card">' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : VZ.empty('lightbulb', '아직 해결책이 없어요.', '<button type="button" class="btn sm" data-iss-add-sol="' + esc(id) + '">해결책 추가</button>')) +
     '<h3 class="iss-h3">레슨별 변화</h3><div class="card iss-timeline">' + timeline(db, id, st) + '</div>' +
     '<h3 class="iss-h3">연결</h3><div class="card iss-links">' +
-    (hw.length ? '<p class="small muted">숙제 · 녹음만으로 완료되지 않아요. 끝냈으면 직접 체크해 주세요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted">이 ' + PW.of('으로/로') + ' 만든 숙제가 없어요.</p>') +
+    (hw.length ? '<p class="small muted">숙제 · [지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted">이 ' + PW.of('으로/로') + ' 만든 숙제가 없어요.</p>') +
     (takes.length ? '<p class="small muted">시도 녹음</p><div class="iss-media-row">' + takes.map(mediaChip).join('') + '</div>' : '') +
     (songIds.length ? '<p class="small muted">녹음으로 잰 값(측정)은 곡 분석에서 따로 봐요.</p><div class="iss-media-row">' + songIds.map(s => '<a class="iss-media" href="#/growth-song/' + encodeURIComponent(s) + '" data-iss-analysis><i class="ph ph-chart-line-up" aria-hidden="true"></i>' + esc(VZ.songTitle(s)) + ' 곡 분석 <span class="badge">측정</span></a>').join('') + '</div>' : '') + '</div>' +
     (merged.length ? '<h3 class="iss-h3">합친 ' + N + '</h3><div class="list">' + merged.map(m => '<div class="item"><span class="item-main"><span class="item-title">' + esc(m.title) + '</span></span><button type="button" class="btn sm ghost" data-iss-unmerge="' + esc(m.id) + '">되돌리기</button></div>').join('') + '</div>' : '') +

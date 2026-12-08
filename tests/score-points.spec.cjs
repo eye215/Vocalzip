@@ -127,7 +127,7 @@ test('지적: add, edit, 이제 됐어요 and delete from the song page; the car
  await expect(sheet.locator('[data-pts-error]')).toHaveText('끝 마디는 시작 마디와 같거나 뒤여야 해요.');
  await fillPoint(sheet,{from:12,to:'',text:'여기서 숨 미리',tag:'호흡'});
  await targets(sheet);expect(await noOverflow(page)).toBe(true);
- await sheet.getByRole('button',{name:'저장'}).click();await expect(page.locator('.toast')).toHaveText('지적을 추가했어요.');
+ await sheet.getByRole('button',{name:'저장'}).click();await expect(page.locator('.toast')).toHaveText('지적을 추가했어요 · 이번 주 숙제로 넣었어요.');
  let [p]=await rows(page,'score-point');
  expect(p).toMatchObject({kind:'score-point',songId:'s1',measures:{from:12,to:12},text:'여기서 숨 미리',lessonId:'l-new',tag:'breath'});expect(p.id).toMatch(/^point:/);expect(p.updatedAt).toBeGreaterThan(0);
  await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('지적 1개 · 아직 체크 전');
@@ -239,7 +239,7 @@ test('points and runs follow the account: added on one device, edited on the oth
  // The phone adds one and checks a run; the iPad gets both.
  await card(phone).locator('[data-pts-manage]').click();await manageSheet(phone).getByRole('button',{name:'지적 추가'}).click();
  const sheet=editorSheet(phone,'지적 추가');await fillPoint(sheet,{from:7,text:'턱 내리기'});await sheet.getByRole('button',{name:'저장'}).click();
- await expect(phone.locator('.toast')).toHaveText('지적을 추가했어요.');
+ await expect(phone.locator('.toast')).toHaveText('지적을 추가했어요 · 이번 주 숙제로 넣었어요.');
  await manageSheet(phone).getByRole('button',{name:'부르면서 체크'}).click();
  await run(phone).locator('[data-pts-item]').first().getByRole('button',{name:'지켰어요'}).click();
  await run(phone).getByRole('button',{name:'끝내기'}).click();await run(phone).getByRole('button',{name:'저장',exact:true}).click();
