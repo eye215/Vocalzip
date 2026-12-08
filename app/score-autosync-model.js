@@ -5,7 +5,8 @@
  * The method (a standard one for audio-to-score alignment):
  *  1. The MR → a chroma vector (12 pitch classes) and an onset strength 20 times a second (FFT of a Hann window on the
  *     MR brought down to about 11 kHz; chroma from 60–2100 Hz, onsets from the rise of the log spectrum).
- *  2. The score → the same per small time step, from every note of every part (score-notes-model mode 'all'), in the
+ *  2. The score → the same per small time step, from the parts the MR plays (scoreParts: a voice + piano score uses
+ *     the piano, both staves, never the sung part; a lead sheet its chord symbols, the melody only lightly), in the
  *     order the music is played: repeats, 1st/2nd endings, D.C./D.S. al Fine/Coda are unfolded (unfold). Each note
  *     also lights its fifth and third a little, as real instruments do through their overtones. The written tempo is only
  *     a first guess; the MR's own length gives a second one.
@@ -17,8 +18,11 @@
  *  5. Every measure gets the MR time where the path crosses its start, in the same anchor form the manual taps make
  *     ({t, m}, m = the measure box's place in VzipScoreMeasures.sequence), a confidence (how well the music matched
  *     there and whether its length fits its neighbours), and the whole an overall verdict:
- *     'good' · 'check' (some measures need a look) · 'bad' (this MR does not follow this score: offer nothing).
- *     'bad' compares the match with the same score in a shuffled measure order: a different song matches both alike.
+ *     'good' · 'check' (some measures need a look) · 'bad' (clearly another piece: offer nothing).
+ *     The verdict rests on a 맞춤 점수 (stats.score) of three checks that a song repeating the same chords cannot fool:
+ *     key contrast frame by frame (the score fits the MR in the key found clearly better than in any other key), a
+ *     steady pace (measures as long as their neighbours) and the match against chance. Until 2026-12-08 it compared
+ *     with the measures shuffled, which a pop song's repeated chords match almost as well: real MRs were all 'bad'.
  *
  *   form(doc) · unfold(marks) · playOrder(seq, marks) · timeline({parts, seq, order}) · features(samples, rate)
  *   align(audio, timeline, {onProgress}) → {verdict, why, anchors, sure, confidence, key, scale, start, end, stats}
@@ -27,7 +31,7 @@
 'use strict';
 const VERSION = 1;
 const FPS = 20, ONSET_FPS = 100, SNAP = .25, COARSE = 2, TARGET_RATE = 11025, FMIN = 60, FMAX = 2100, BAND = 3; // seconds each side of the coarse path
-const ONSET_WEIGHT = .25, ONE_SILENT = .55, SURE = .5, MIN_MUSIC = 4;
+const ONSET_WEIGHT = .25, ONE_SILENT = .55, SURE = .5, MIN_MUSIC = 4, BAD_BELOW = .4, GOOD_FROM = .75;
 const local = el => String(el?.localName || el?.tagName || '').replace(/^.*:/, '');
 const kids = (el, name) => el ? [...el.children].filter(c => !name || local(c) === name) : [];
 const first = (el, name) => kids(el, name)[0] || null;
@@ -129,6 +133,96 @@ function playOrder(seq, marks) {
   return out;
 }
 
+/* ---------- which parts an MR plays ---------- */
+// An MR is the accompaniment: the sung part is not in it. In a voice + piano score (the usual case) only the piano
+// (both staves) is matched; a lead sheet (one sung part) uses its chord symbols, with the melody only lightly.
+const MELODY_WEIGHT = .3;
+/** Parts as app/score-range-model.js lists them (type, lyrics, staves, notes) → {voice:[ids], used:[ids], lead}.
+ * The voice: the parts the sung-part guess picks (every vocal-looking part); when it is unsure, the part with lyrics,
+ * else, in a score of one keyboard part and one single line, that line. Never a piano or a chord part. */
+function roles(list, guess = null) {
+  const withNotes = (list || []).filter(p => p && p.notes > 0);
+  if (!withNotes.length) return {voice:[], used:[], lead:false};
+  const keys = p => p.type === 'piano' || p.type === 'chords';
+  let voice = withNotes.filter(p => p.type === 'vocal').map(p => p.id);
+  if (!voice.length && guess && withNotes.some(p => p.id === guess && !keys(p))) voice = [guess];
+  if (!voice.length) { const sung = withNotes.filter(p => p.lyrics > 0 && !keys(p)).sort((a, b) => b.lyrics - a.lyrics); if (sung.length) voice = [sung[0].id]; }
+  if (!voice.length) { const lines = withNotes.filter(p => !keys(p) && p.type !== 'instrument'); if (lines.length === 1 && withNotes.some(keys)) voice = [lines[0].id]; }
+  const used = withNotes.filter(p => !voice.includes(p.id)).map(p => p.id);
+  if (!used.length) return {voice, used:voice.slice(0, 1), lead:true};
+  return {voice, used, lead:false};
+}
+const KINDS = {major:[0, 4, 7], minor:[0, 3, 7], augmented:[0, 4, 8], diminished:[0, 3, 6], dominant:[0, 4, 7, 10], 'major-seventh':[0, 4, 7, 11],
+  'minor-seventh':[0, 3, 7, 10], 'diminished-seventh':[0, 3, 6, 9], 'augmented-seventh':[0, 4, 8, 10], 'half-diminished':[0, 3, 6, 10], 'major-minor':[0, 3, 7, 11],
+  'major-sixth':[0, 4, 7, 9], 'minor-sixth':[0, 3, 7, 9], 'dominant-ninth':[0, 4, 7, 10, 2], 'major-ninth':[0, 4, 7, 11, 2], 'minor-ninth':[0, 3, 7, 10, 2],
+  'dominant-11th':[0, 4, 7, 10, 5], 'dominant-13th':[0, 4, 7, 10, 9], 'suspended-second':[0, 2, 7], 'suspended-fourth':[0, 5, 7], power:[0, 7], pedal:[0]};
+const PC = {C:0, D:2, E:4, F:5, G:7, A:9, B:11};
+/** Chord symbols (<harmony>) of one part as events on the beat line of `measures` (score-notes-model extract of the same
+ * part): each chord lasts to the next one, split at every bar line. [{midi, start, dur}] (root low, chord tones above). */
+function harmonyEvents(doc, partId, measures) {
+  const root = doc?.documentElement || doc;
+  let els = [];
+  if (local(root) === 'score-partwise') els = kids(kids(root, 'part').find(p => (p.getAttribute('id') || '') === partId), 'measure');
+  else for (const m of kids(root, 'measure')) { const p = kids(m, 'part').find(x => (x.getAttribute('id') || '') === partId); if (p) els.push(p); }
+  const chords = [];
+  let divisions = 1;
+  els.forEach((el, mi) => {
+    const m = measures?.[mi];
+    if (!m) return;
+    let pos = 0, prev = 0;
+    for (const node of kids(el)) {
+      const name = local(node);
+      if (name === 'attributes') { const d = Number(text(node, 'divisions')); if (d > 0) divisions = d; }
+      else if (name === 'backup') pos = Math.max(0, pos - (Number(text(node, 'duration')) || 0));
+      else if (name === 'forward') pos += Number(text(node, 'duration')) || 0;
+      else if (name === 'note') { if (!first(node, 'grace')) { if (first(node, 'chord')) pos = prev; else { prev = pos; pos += Number(text(node, 'duration')) || 0; } } }
+      else if (name === 'harmony') {
+        const r = first(node, 'root'), step = PC[text(r, 'root-step').toUpperCase()];
+        if (step == null) continue;
+        const pc = (((step + Math.round(Number(text(r, 'root-alter')) || 0)) % 12) + 12) % 12;
+        const kind = text(node, 'kind').toLowerCase();
+        if (kind === 'none') continue;
+        const tones = KINDS[kind] || (/^minor/.test(kind) ? KINDS.minor : /^dim/.test(kind) ? KINDS.diminished : /^sus/.test(kind) ? KINDS['suspended-fourth'] : KINDS.major);
+        const b = first(node, 'bass'), bs = b ? PC[text(b, 'bass-step').toUpperCase()] : null;
+        const bass = bs == null ? pc : (((bs + Math.round(Number(text(b, 'bass-alter')) || 0)) % 12) + 12) % 12;
+        const at = m.start + Math.max(0, pos + (Number(text(node, 'offset')) || 0)) / divisions;
+        chords.push({at:Math.min(at, m.start + m.beats - .01), midis:[36 + bass, ...tones.map(i => 48 + pc + i)]});
+      }
+    }
+  });
+  const last = measures?.length ? measures.at(-1).start + measures.at(-1).beats : 0, out = [];
+  chords.sort((a, b) => a.at - b.at).forEach((c, i) => {
+    const end = i + 1 < chords.length ? chords[i + 1].at : last;
+    // One event per bar it sounds in (the timeline places notes by the bar they start in).
+    for (const m of measures) {
+      const a = Math.max(c.at, m.start), b = Math.min(end, m.start + m.beats);
+      if (b - a > .01) for (const midi of c.midis) out.push({midi, start:a, dur:b - a});
+    }
+  });
+  return out;
+}
+/** The parts to match an MR with, from a parsed MusicXML document: {parts:[extract + weight], voice, used, lead, chords
+ * (chord symbols read)}. range / notes: app/score-range-model.js and app/score-notes-model.js (window or require). */
+function scoreParts(doc, {range, notes}) {
+  const list = range.parts(doc);
+  let guess = null; try { guess = range.choose(list).pick; } catch {}
+  const r = roles(list, guess);
+  const parts = [];
+  let chords = 0;
+  for (const id of r.used) {
+    let p = null; try { p = notes.extract(doc, id, {mode:'all'}); } catch { p = null; }
+    if (!p) continue;
+    if (r.lead) {
+      const h = harmonyEvents(doc, id, p.measures);
+      chords = h.length;
+      if (h.length) { parts.push({...p, weight:MELODY_WEIGHT}); parts.push({...p, events:h, weight:1}); continue; }
+    }
+    if (p.events.length) parts.push(r.lead ? {...p, weight:1, melodyOnly:true} : {...p, weight:1});
+  }
+  const names = Object.fromEntries((list || []).map(p => [p.id, p.name || p.id]));
+  return {parts, voice:r.voice, used:r.used, lead:r.lead, chords, names};
+}
+
 /* ---------- the score in seconds ---------- */
 function timeAt(tempo, beat) {
   const list = tempo?.length ? tempo : [{at:0, bpm:100}];
@@ -159,9 +253,10 @@ function timeline({parts = [], seq = [], order} = {}) {
   }
   const byBox = Array.from({length:count}, () => []);
   for (const p of parts) for (const e of p?.events || []) {
+    const w = Number.isFinite(p?.weight) ? p.weight : 1;
     let lo = 0, hi = count - 1, m = -1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (beatStart[mid] <= e.start + 1e-9) { m = mid; lo = mid + 1; } else hi = mid - 1; }
-    if (m >= 0 && e.start < beatEnd[m] - 1e-9) byBox[m].push(e);
+    if (m >= 0 && e.start < beatEnd[m] - 1e-9) byBox[m].push(w === 1 ? e : {...e, w});
   }
   const steps = [], notes = [];
   let t = 0;
@@ -171,13 +266,13 @@ function timeline({parts = [], seq = [], order} = {}) {
     let n = 0;
     for (const e of byBox[m]) {
       const on = timeAt(tempo, e.start) - s0, off = Math.min(len, timeAt(tempo, e.start + e.dur) - s0);
-      if (off > on) { notes.push({t:t + on, d:off - on, midi:e.midi}); n++; }
+      if (off > on) { notes.push(e.w == null ? {t:t + on, d:off - on, midi:e.midi} : {t:t + on, d:off - on, midi:e.midi, w:e.w}); n++; }
     }
     steps.push({m, t0:t, t1:t + len, notes:n});
     t += len;
   }
   notes.sort((a, b) => a.t - b.t);
-  return {steps, notes, length:t, tempoDefault:!main?.tempo?.length};
+  return {steps, notes, length:t, tempoDefault:!main?.tempo?.length, melodyOnly:parts.length > 0 && parts.every(p => p?.melodyOnly)};
 }
 
 /* ---------- the MR in frames ---------- */
@@ -284,20 +379,20 @@ const OVERTONES = [[0, 1], [7, .35], [4, .15]];
 /** The timeline as frames at `fps`, stretched by `scale` (MR seconds per written second), transposed by `key`. */
 function scoreFrames(tl, {fps = FPS, scale = 1, key = 0, order = null} = {}) {
   const steps = order ? order.map(i => tl.steps[i]) : tl.steps;
-  // A shuffled order (the "another song" check) moves whole measures with their notes.
+  // `order`: the measures in another order, each with its notes (kept for experiments; the app does not use it).
   const notes = order ? [] : tl.notes;
-  if (order) { let t = 0; for (const s of steps) { for (const nt of tl.notes) if (nt.t >= s.t0 && nt.t < s.t1) notes.push({t:t + nt.t - s.t0, d:Math.min(nt.d, s.t1 - nt.t), midi:nt.midi}); t += s.t1 - s.t0; } }
+  if (order) { let t = 0; for (const s of steps) { for (const nt of tl.notes) if (nt.t >= s.t0 && nt.t < s.t1) notes.push({t:t + nt.t - s.t0, d:Math.min(nt.d, s.t1 - nt.t), midi:nt.midi, w:nt.w}); t += s.t1 - s.t0; } }
   const length = order ? steps.reduce((a, s) => a + s.t1 - s.t0, 0) : tl.length;
   const n = Math.max(1, Math.ceil(length * scale * fps)), chroma = new Float32Array(n * 12), onset = new Float32Array(n), silent = new Uint8Array(n);
   for (const nt of notes) {
     const a = Math.floor(nt.t * scale * fps), b = Math.max(a + 1, Math.ceil((nt.t + nt.d) * scale * fps));
-    const pc = (((nt.midi + key) % 12) + 12) % 12;
+    const pc = (((nt.midi + key) % 12) + 12) % 12, nw = nt.w ?? 1;
     for (let j = Math.max(0, a); j < Math.min(n, b); j++) {
       // A note is strongest as it starts and settles to about half (a piano or a plucked chord does).
       const age = (j - a) / (scale * fps), w = .5 + .5 * Math.exp(-age / .8);
-      for (const [d, k] of OVERTONES) chroma[j * 12 + (pc + d) % 12] += w * k;
+      for (const [d, k] of OVERTONES) chroma[j * 12 + (pc + d) % 12] += w * k * nw;
     }
-    if (a >= 0 && a < n) { onset[a] = 1; if (a + 1 < n) onset[a + 1] = Math.max(onset[a + 1], .5); if (a > 0) onset[a - 1] = Math.max(onset[a - 1], .3); }
+    if (a >= 0 && a < n && nw >= .5) { onset[a] = 1; if (a + 1 < n) onset[a + 1] = Math.max(onset[a + 1], .5); if (a > 0) onset[a - 1] = Math.max(onset[a - 1], .3); }
   }
   for (let j = 0; j < n; j++) {
     const o = j * 12; let s = 0; for (let p = 0; p < 12; p++) s += chroma[o + p] * chroma[o + p];
@@ -421,14 +516,6 @@ function align(audio, tl, {onProgress = () => {}, keys = 4, onsets = true} = {})
   // The coarse path's own slope is a better tempo than the guess it started from (the fine band follows it).
   const span = best.end - best.start;
   const scale = span > 2 ? clamp(best.scale * (span + 1) / best.S.n, .3, 3.5) : best.scale, warp = best.scale / scale;
-  // The same score in a shuffled measure order, matched the same way: another song matches both about alike.
-  let shuffled = null;
-  if (steps.length >= 4) {
-    const order = steps.map((_, i) => i), r = rng(steps.length * 7919 + 17);
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    const S = pool(scoreFrames(tl, {fps, scale, key, order}), F);
-    shuffled = S.n <= A.n * 2 - 1 ? dtw(costFn(S, A), S.n, A.n)?.cost ?? null : null;
-  }
   onProgress(.65);
   // Fine: 20 frames a second, only near the coarse path.
   const S = scoreFrames(tl, {fps, scale, key}), R = Math.round(BAND * fps), half = (F - 1) / 2;
@@ -457,30 +544,52 @@ function align(audio, tl, {onProgress = () => {}, keys = 4, onsets = true} = {})
     anchors.push({t:Math.round(t * 100) / 100, m:s.m});
   });
   for (let k = 0; k < steps.length; k++) durs.push((k + 1 < steps.length ? anchors[k + 1].t : timeOf(steps[k].t1)) - anchors[k].t);
+  // Key contrast, frame by frame along the path: how much better the score fits the MR in the key found than in the
+  // best other key. Repeated chords cannot fake it (every frame is compared with itself transposed), and a different
+  // song does not get it (its chords fit other keys about as well).
+  const contrast = (a, b) => {
+    let sum = 0, cnt = 0;
+    for (let i = Math.max(0, a); i < Math.min(b, S.n); i++) {
+      const j = Math.round(fine.path[i]);
+      if (!Number.isFinite(j) || S.silent[i] || audio.silent[j]) continue;
+      const so = i * 12, ao = j * 12; let base = 0, other = -1;
+      for (let r = 0; r < 12; r++) { let x = 0; for (let p = 0; p < 12; p++) x += S.chroma[so + p] * audio.chroma[ao + (p + r) % 12]; if (r) { if (x > other) other = x; } else base = x; }
+      sum += base - other; cnt++;
+    }
+    return cnt ? sum / cnt : null;
+  };
+  const frameOf = sec => Math.floor(sec * scale * fps);
+  const contrasts = steps.map(st => contrast(frameOf(st.t0), Math.max(frameOf(st.t0) + 1, frameOf(st.t1))));
+  const keyContrast = contrast(0, S.n) ?? 0;
+  // A steady pace: the share of measures as long as their neighbours say (a wrong song makes the path lurch).
+  const expected = k => { const q = []; for (let x = Math.max(0, k - 4); x <= Math.min(steps.length - 1, k + 4); x++) if (x !== k) q.push(durs[x] / ((steps[x].t1 - steps[x].t0) * scale)); q.sort((x, y) => x - y); return q.length ? q[q.length >> 1] : 1; };
+  const fits = steps.map((st, k) => durs[k] / ((st.t1 - st.t0) * scale * expected(k)));
+  const steady = fits.filter(f => f > .75 && f < 1.33).length / fits.length;
+  const goodness = 1 - fine.cost / (chance || 1);
+  // 맞춤 점수 (0–1): key contrast, steadiness and the match against chance, each scaled to where a right MR lands.
+  const plausible = (clamp((keyContrast + .02) / .08, 0, 1) + clamp((steady - .55) / .35, 0, 1) + clamp((goodness - .22) / .18, 0, 1)) / 3;
   steps.forEach((s, k) => {
-    // How well this measure matched along the path.
-    const a = Math.floor(s.t0 * scale * fps), b = Math.max(a + 1, Math.floor(s.t1 * scale * fps));
+    // How well this measure matched along the path: its own key contrast and its match against chance.
+    const a = frameOf(s.t0), b = Math.max(a + 1, frameOf(s.t1));
     let sum = 0, n = 0; for (let i = a; i < Math.min(b, S.n); i++) { if (Number.isFinite(fine.path[i])) { sum += cost(i, Math.round(fine.path[i])); n++; } }
-    const good = 1 - (n ? sum / n : chance) / (chance || 1);
-    let c = clamp((good - .2) / .35, 0, 1);
+    const good = 1 - (n ? sum / n : chance) / (chance || 1), lk = contrasts[k];
+    let c = lk == null ? clamp((good - .1) / .3, 0, 1) * .7 : .6 * clamp((lk + .01) / .06, 0, 1) + .4 * clamp((good - .1) / .3, 0, 1);
     // Its length against the measures around it (same pace expected).
-    const ratios = []; for (let q = Math.max(0, k - 4); q <= Math.min(steps.length - 1, k + 4); q++) if (q !== k) ratios.push(durs[q] / ((steps[q].t1 - steps[q].t0) * scale));
-    ratios.sort((x, y) => x - y);
-    const pace = ratios.length ? ratios[ratios.length >> 1] : 1, fit = durs[k] / ((s.t1 - s.t0) * scale * pace);
-    if (!(fit > .6 && fit < 1.65)) c *= .4;
+    if (!(fits[k] > .6 && fits[k] < 1.65)) c *= .4;
     if (!s.notes) c = Math.min(c, .45); // a bar of rests: nothing to hear, its place comes from its neighbours
     sure.push(round2(c));
   });
-  const goodness = 1 - fine.cost / (chance || 1), ratio = shuffled ? best.cost / shuffled : 0;
-  const confidence = round2(sure.reduce((a, b) => a + b, 0) / sure.length);
+  const confidence = round2(sure.reduce((a, b) => a + b, 0) / sure.length * clamp(plausible / .75, 0, 1));
   const low = sure.filter(c => c < SURE).length;
+  // 'bad' only for what is clearly another piece (the person checks every result by ear before saving anyway);
+  // plausible but unsure is 'check' with the unsure measures marked.
   let verdict = 'good', why = '';
-  if (goodness < .33 || ratio > .85 || ratio > .75 && goodness < .45) { verdict = 'bad'; why = 'match'; }
-  else if (low > 0 || goodness < .45) { verdict = 'check'; why = 'some'; }
+  if (plausible < BAD_BELOW) { verdict = 'bad'; why = tl.melodyOnly ? 'melody' : 'match'; }
+  else if (plausible < GOOD_FROM || low > 0) { verdict = 'check'; why = plausible < GOOD_FROM ? 'unsure' : 'some'; }
   onProgress(1);
+  const stats = {score:round2(plausible), keyContrast:round2(keyContrast), steady:round2(steady), goodness:round2(goodness), cost:round2(fine.cost), chance:round2(chance), coarse:round2(best.cost), coverage:round2((fine.end - fine.start) / fps / Math.max(1, music))};
   return {version:VERSION, verdict, why, anchors:verdict === 'bad' ? [] : anchors, sure:verdict === 'bad' ? [] : sure, confidence:verdict === 'bad' ? 0 : confidence, low,
-    key:key > 6 ? key - 12 : key, scale:round2(scale), start:round2(fine.start / fps), end:round2(fine.end / fps), music:round2(music),
-    stats:{goodness:round2(goodness), ratio:round2(ratio), cost:round2(fine.cost), chance:round2(chance), coarse:round2(best.cost), shuffled:shuffled == null ? null : round2(shuffled)}, ms:Date.now() - t0};
+    key:key > 6 ? key - 12 : key, scale:round2(scale), start:round2(fine.start / fps), end:round2(fine.end / fps), music:round2(music), stats, ms:Date.now() - t0};
 }
 /** Features and alignment in one go (what the worker runs). */
 function run(samples, sampleRate, tl, {onProgress = () => {}} = {}) {
@@ -493,5 +602,5 @@ function run(samples, sampleRate, tl, {onProgress = () => {}} = {}) {
 /** What is stored with a saved automatic result (old code ignores it): {v, confidence}. */
 const stamp = result => ({v:VERSION, confidence:clamp(Math.round((Number(result?.confidence) || 0) * 100) / 100, 0, 1)});
 
-return {VERSION, FPS, SURE, form, unfold, playOrder, timeline, features, scoreFrames, dtw, align, run, stamp, timeAt};
+return {VERSION, FPS, SURE, form, unfold, playOrder, roles, harmonyEvents, scoreParts, timeline, features, scoreFrames, dtw, align, run, stamp, timeAt};
 });

@@ -133,6 +133,17 @@ body .sheet-page .score-sync-sheet .sheet-foot{padding:8px 12px calc(10px + env(
 .score-sync-auto-note>i,.score-sync-auto-done>i{flex:none;font-size:18px;color:#667085}
 .score-sync-auto-done{background:#f3ecff}.score-sync-auto-done>i{color:#7a32f5}
 .score-sync-auto-done strong{font-weight:700;color:#7a32f5}.score-sync-auto-done strong.score-sync-warn{color:#b26a00}
+.score-sync-auto-note>div{flex:1;min-width:0}.score-sync-auto-note p{margin:0}
+.score-sync-auto-done>span{flex:1;min-width:0}
+.score-sync-auto-done{flex-wrap:wrap}
+/* 자세히: the numbers behind a result, small and grey (to tell from a screenshot why). */
+.score-sync-auto-more{flex-basis:100%;margin:2px 0 0;color:#667085;font-size:11px;line-height:15px}
+.score-sync-auto-done .score-sync-auto-more{padding-left:26px}
+.score-sync-auto-more summary{display:inline-flex;align-items:center;min-height:28px;color:#667085;font-size:12px;font-weight:600;cursor:pointer;list-style:none}
+.score-sync-auto-more summary::-webkit-details-marker{display:none}
+.score-sync-auto-more summary::after{content:'›';margin-left:4px;transition:transform .15s}
+.score-sync-auto-more[open] summary::after{transform:rotate(90deg)}
+.score-sync-auto-more span{display:block;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .score-sync-box[data-sure=low]{fill:rgba(152,162,179,.18);stroke:#98a2b3;stroke-width:1.5px;stroke-dasharray:5 4}
 .score-sync-box[data-sure=low][data-state=now]{fill:rgba(122,50,245,.3);stroke:#7a32f5;stroke-width:2.5px;stroke-dasharray:5 4}
 @keyframes score-sync-pulse{50%{opacity:.4}}
