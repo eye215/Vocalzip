@@ -1,5 +1,6 @@
 // Student home: fixture-only browser QA; no live Supabase, media, or account writes.
 const {test, expect} = require('@playwright/test');
+const {stableLayout} = require('./helpers/stable-layout.cjs');
 require('./legacy-session-mode.cjs')(test,{approvedHome:true});
 const KEY = 'vocal-zip_mvp_v1';
 const NOW = '2026-11-04T12:00:00.000Z';
@@ -1218,8 +1219,8 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
   // The D-day is never the part that is cut.
   for(const d of await cards.locator('.vz-up-dday').all()){const box=await d.boundingBox(),card=await d.locator('xpath=ancestor::button[1]').boundingBox();expect(box.x+box.width).toBeLessThanOrEqual(card.x+card.width-8);}
   for(const t of await page.locator('.vz-up-card,.vz-sec-link,.vz-pick-random,.vz-recent-pill').all()){const b=await t.boundingBox();expect(b.height).toBeGreaterThanOrEqual(44);expect(b.width).toBeGreaterThanOrEqual(44);}
-  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  const end=await page.locator('.vz-recent').boundingBox(),fab=await page.getByRole('button',{name:'녹음 시작',exact:true}).boundingBox();expect(end.y+end.height+12).toBeLessThanOrEqual(fab.y);
+  const {end,fab}=await stableLayout(page.locator('.vz-student-home'),{end:'.vz-recent',fab:'.vz-floating-record'},{bottom:true});
+  expect(end.bottom+12).toBeLessThanOrEqual(fab.top);
   await page.evaluate(()=>scrollTo(0,0));
  }
  // No songs for today: 다가오는 일 is the last block and still clears the button; one card alone spans the row.
@@ -1228,8 +1229,8 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
  for(const width of widths){
   await page.setViewportSize({width,height:844});await noOverflow(page);
   const section=await page.locator('[data-home-upcoming]').boundingBox(),one=await cards.first().boundingBox();expect(Math.abs(one.width-section.width)).toBeLessThanOrEqual(1);
-  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  const end=await page.locator('[data-home-upcoming]').boundingBox(),fab=await page.getByRole('button',{name:'녹음 시작',exact:true}).boundingBox();expect(end.y+end.height+12).toBeLessThanOrEqual(fab.y);
+  const {end,fab}=await stableLayout(page.locator('.vz-student-home'),{end:'[data-home-upcoming]',fab:'.vz-floating-record'},{bottom:true});
+  expect(end.bottom+12).toBeLessThanOrEqual(fab.top);
  }
  // Neither: the whole section leaves.
  await page.evaluate(()=>VZ.change(d=>{d.performances=[];}));
