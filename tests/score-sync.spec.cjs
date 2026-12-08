@@ -6,6 +6,8 @@
  * WebKit: every test that plays the MR is skipped there (PLAYS) — Linux WebKit in CI cannot be relied on to play and
  * seek a WAV served this way; the tests that only look at menus and messages run everywhere. */
 const {test,expect}=require('@playwright/test');
+/** 폰으로 녹음 (app/record-handoff.js) joins the score's audio bar on a tablet or a computer, not on a phone. */
+const phoneRec=async dialog=>await dialog.page().evaluate(()=>!!window.VZ.recordHandoff?.offered?.())?['폰으로 녹음']:[];
 require('./legacy-session-mode.cjs')(test);
 const {boot,fakeR2,R2,KEY:STORE,wav}=require('./helpers/r2-fixture.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -391,7 +393,7 @@ test('표시한 마디: ▶ loops the MR over the row’s measures with a lead-i
  await expect(rate).toHaveText('0.75×');await expect(rate).toHaveAttribute('data-on','true');expect((await mr(page)).rate).toBe(.75);
  // 멈춤: the bar is back as it was, at normal speed.
  await stop.click();
- await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음']);
+ await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음',...await phoneRec(dialog)]);
  expect(await mr(page)).toMatchObject({paused:true,rate:1});await expect(nowBox(dialog)).toHaveCount(0);
  // Recording works as before, and a loop cannot start over a take.
  await bar(dialog).getByRole('button',{name:'녹음',exact:true}).click();
@@ -404,7 +406,7 @@ test('표시한 마디: ▶ loops the MR over the row’s measures with a lead-i
  await expect(bar(dialog).getByRole('button',{name:'저장',exact:true})).toBeVisible({timeout:10000});
  await bar(dialog).getByRole('button',{name:'버리기',exact:true}).click();
  await page.getByRole('dialog',{name:'녹음 버리기'}).getByRole('button',{name:'버리기',exact:true}).click();
- await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음']);
+ await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음',...await phoneRec(dialog)]);
 });
 
 test('마디 위치 보기 on: pressing and holding a measure box offers 여기서 재생 and 이 마디 반복',async({page,browserName})=>{

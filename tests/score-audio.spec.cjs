@@ -24,7 +24,7 @@ async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url =
     // Stand-in for the shared player (M.player): an <audio> with load/play/pause/seek/destroy.
     const player = (host, item) => {
       host.innerHTML = '<div class="player"><button type="button" class="player-btn" data-play aria-label="재생">▶</button></div>';
-      const el = new Audio(); let ready = null; window.__lastSrc = () => el.src;
+      const el = new Audio(); let ready = null; window.__lastSrc = () => el.src; window.__audio = el;
       const api = {el, item,
         load:() => ready ||= (item.blob ? Promise.resolve(URL.createObjectURL(item.blob)) : window.VzipR2.url(item.r2Key)).then(u => { el.src = u; }),
         play:() => api.load().then(() => { window.__log.push('play:' + item.id); return el.play(); }),
@@ -414,4 +414,19 @@ test('폰으로 녹음: one more button in the row on an iPad, none on a phone; 
   expect((await log(page)).filter(x => x.startsWith('capture'))).toEqual([]); // nothing records here
   bar = await open(page, {tracks:[FILE], handoff:false});
   await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
+});
+
+test('■ then 재생 starts the MR from the beginning, not where it stopped; ⏸ then 계속 goes on from there', async ({page}) => {
+  const bar = await open(page, {tracks:[FILE], mrSeconds:6});
+  const time = () => page.evaluate(() => window.__audio.currentTime);
+  await button(bar, '재생').click();
+  await expect.poll(time).toBeGreaterThan(.6);
+  await button(bar, '일시정지').click(); const at = await time();
+  await button(bar, '계속').click();
+  await expect.poll(time).toBeGreaterThan(at);   // 계속: on from the pause
+  await button(bar, '정지').click(); await expect(button(bar, '재생')).toBeVisible();
+  expect(await time()).toBeLessThan(.05);         // ■ puts it back to the start
+  await button(bar, '재생').click();
+  await expect(bar).toHaveClass(/is-live/);
+  expect(await time()).toBeLessThan(.5);
 });

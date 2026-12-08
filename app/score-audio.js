@@ -282,7 +282,9 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     if (!t || s.mode !== 'idle') return;
     audioSession('playback');
     const mr = mrPlayer(t), start = from === undefined ? startNow() : null;
-    if (start) seekTo(mr, start.time);
+    // 재생 starts at the 시작점, else at the beginning — never where the last ■ left it (owner 2026-12-08: "중지 누르면
+    // 처음부터"). 여기서 재생 (from) has put the MR at its place already.
+    if (from === undefined) seekTo(mr, start?.time || 0);
     mr.el.addEventListener('ended', () => { if (s.mode === 'mr' || s.mode === 'paused' && s.was === 'mr') { s.mode = 'idle'; paint(); } }, {once:true});
     s.mode = 'mr'; s.from = from !== undefined ? from : start?.marked ? start.time : null; arm(); paint();
     applyRate(mr.el, s.rate);
@@ -378,7 +380,7 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
   async function stop() {
     const capture = s.capture;
     s.mr?.pause?.(); endLoop();
-    if (!capture) { applyRate(s.mr?.el, 1); s.mode = 'idle'; paint(); return; }
+    if (!capture) { applyRate(s.mr?.el, 1); if (s.mr) seekTo(s.mr, 0); s.mode = 'idle'; paint(); return; }
     s.capture = null; s.busy = true; s.mode = 'idle'; paint();
     const withMr = takeMr(), res = await capture.stop();
     audioSession('auto');

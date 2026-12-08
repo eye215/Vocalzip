@@ -7,6 +7,8 @@
  * WebKit: every test that plays the MR is skipped there (PLAYS), as in tests/score-sync.spec.cjs; the tests that only
  * look at menus, the list, the editor and messages run everywhere. */
 const {test,expect}=require('@playwright/test');
+/** 폰으로 녹음 (app/record-handoff.js) joins the score's audio bar on a tablet or a computer, not on a phone. */
+const phoneRec=async dialog=>await dialog.page().evaluate(()=>!!window.VZ.recordHandoff?.offered?.())?['폰으로 녹음']:[];
 require('./legacy-session-mode.cjs')(test);
 const {boot,fakeR2,R2,KEY:STORE,wav}=require('./helpers/r2-fixture.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -187,7 +189,7 @@ test('시작점: 재생 옵션 in the play bar offers 처음부터 / 시작점 N
  const size=await opts(dialog).boundingBox(),row=await bar(dialog).locator('.score-audio-row').boundingBox();
  expect(size.height).toBeGreaterThanOrEqual(44);expect(size.width).toBeGreaterThanOrEqual(44);expect(size.y).toBeGreaterThanOrEqual(row.y-.5);expect(size.y+size.height).toBeLessThanOrEqual(row.y+row.height+.5);
  expect((await bar(dialog).boundingBox()).height).toBeLessThanOrEqual(60);
- await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음','']);
+ await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음','',...await phoneRec(dialog)]);
  // The list: 처음부터, then the 시작점 of the page in view, then the others by page and measure.
  await opts(dialog).click();
  await expect(starts(page)).toHaveText(['처음부터','시작점 3마디에서1쪽','시작점 10마디에서2쪽']);
@@ -474,7 +476,7 @@ test('a score without such marks, or with only marks that have no function, keep
  const OLD=bracket(1,95,186,205,186),OLDCUT=cover(1,225,88,255),PLAIN=ring(1,180,112,{mark:'m-plain'}),BREATH=stroke(1,'pen',[[60,70],[64,76],[68,70]],{mark:'breath',width:.006});
  await setup(page,{sync:EVEN,rows:[OLD,OLDCUT,PLAIN,BREATH]});const dialog=await open(page);
  await page.waitForTimeout(600);
- await expect(opts(dialog)).toHaveCount(0);await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음']);
+ await expect(opts(dialog)).toHaveCount(0);await expect(bar(dialog).getByRole('button')).toHaveText(['재생','녹음','재생+녹음',...await phoneRec(dialog)]);
  expect((await bar(dialog).boundingBox()).height).toBeLessThanOrEqual(60);
  for(const [x,y] of [[150,186],[240,88],[180,112]]){await tap(page,dialog,x,y);await page.waitForTimeout(150);}
  await expect(page.locator('.sheet-menu')).toHaveCount(0);
