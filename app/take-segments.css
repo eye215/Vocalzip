@@ -1,0 +1,73 @@
+/* 디렉션별 구간 (app/take-segments.js): 녹음에서 구간 찾기 (대표 녹음 고르기), 디렉션별 구간 rows, 직접 정하기, the attach
+ * sheet's 구간 line and the section under a take. App tokens only; every control is a 44px target; Korean wraps by word.
+ * Marks: 잘 맞아요 = accent (purple), 직접 정함 / 구간을 직접 정해 주세요 = grey, the warning colour only for 확인이 필요해요. */
+.ts-pick,.ts-rows{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.ts-lead{margin:0;color:var(--ink-2);font-size:14px;word-break:keep-all}
+.ts-song{margin:0}
+.ts-songs{display:flex;flex-wrap:wrap;gap:6px}
+.ts-songs .chip{min-height:44px}
+.ts-recs{display:grid;gap:8px;min-width:0}
+.ts-rec{position:relative;display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:6px 6px 6px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);cursor:pointer}
+.ts-rec input{position:absolute;opacity:0;pointer-events:none}
+.ts-rec:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.ts-rec:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.ts-dot{flex:none;width:22px;height:22px;border:2px solid var(--line);border-radius:99px;background:var(--surface)}
+.ts-rec input:checked+.ts-dot{border:7px solid var(--accent)}
+.ts-rec-text{display:grid;gap:2px;flex:1;min-width:0}
+.ts-rec-text strong{font-size:15px;font-weight:650;word-break:keep-all;overflow-wrap:anywhere}
+.ts-rec-text small{color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums}
+.ts-listen{flex:none;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-size:18px;cursor:pointer}
+.ts-rec-player,.ts-player,.ts-part-player{min-width:0}
+
+.ts-from{display:grid;gap:2px;margin:0}
+.ts-from small{color:var(--ink-2);font-size:12px}
+.ts-progress{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:8px 10px;border-radius:12px;background:var(--surface-2);font-size:14px;font-variant-numeric:tabular-nums}
+.ts-progress [data-ts-stage]{flex:1 1 140px}
+.ts-bar{order:3;flex:1 0 100%;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.ts-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.ts-progress .btn{min-height:44px}
+.ts-error{margin:0;color:var(--ink-2);font-size:13px}
+.ts-list{display:grid;gap:8px;margin:0;padding:0;list-style:none;min-width:0}
+.ts-row{display:flex;align-items:flex-start;gap:6px;min-width:0;padding:8px 10px 8px 4px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.ts-tick{flex:none;display:grid;place-items:center;width:44px;height:44px;cursor:pointer}
+.ts-tick input{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.ts-tick input:disabled{opacity:.35}
+.ts-main{display:grid;gap:4px;flex:1;min-width:0;padding-top:4px}
+.ts-title{font-size:15px;font-weight:650;word-break:keep-all;overflow-wrap:anywhere}
+.ts-meta{color:var(--ink-2);font-size:12px;word-break:keep-all}
+.ts-sec{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;font-size:14px;font-variant-numeric:tabular-nums}
+.ts-time{font-weight:650;word-break:keep-all}
+.ts-mark{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.ts-mark i{width:8px;height:8px;border-radius:99px;background:currentColor}
+.ts-mark.good{background:var(--accent-soft);color:var(--accent)}
+.ts-mark.check{background:var(--warn-soft);color:var(--warn)}
+.ts-mark.hand,.ts-mark.need{background:var(--surface-2);color:var(--ink-2)}
+.ts-acts{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.ts-act{display:inline-flex;align-items:center;gap:4px;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer;word-break:keep-all}
+.ts-act small{color:var(--ink-2);font-weight:600}
+.ts-old{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.ts-old input{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.ts-old small{color:var(--ink-2)}
+.ts-note{margin:0;word-break:keep-all}
+
+/* 직접 정하기 */
+.ts-edit{display:grid;gap:8px;min-width:0;padding:10px;border-radius:12px;background:var(--surface-2)}
+.ts-edit p{margin:0;word-break:keep-all}
+.ts-edit-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.ts-edit-name{flex:1 1 90px;font-size:14px;font-variant-numeric:tabular-nums}
+.ts-edit-name b{margin-left:4px}
+.ts-nudge,.ts-here{min-height:44px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ts-here{color:var(--accent)}
+.ts-edit-btns{display:flex;flex-wrap:wrap;gap:6px}
+.ts-edit-btns .btn{min-height:44px;flex:1 1 auto}
+.ts-edit-say:empty{display:none}
+
+/* the attach sheet's 구간 line */
+.ts-line{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
+.ts-line legend{margin-bottom:8px;font-size:14px;font-weight:700;color:var(--ink)}
+.ts-line .ts-seg{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ts-line-body{display:grid;gap:6px;min-width:0}
+.ts-missed{margin:0;word-break:keep-all}
+/* a take's section under its row */
+.ba-take-sec{color:var(--accent);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;word-break:keep-all}
+.ld-segs small{display:block;font-weight:500}

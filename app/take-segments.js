@@ -1,0 +1,455 @@
+/* 레슨 녹음에서 디렉션마다 그 구간 찾아 ‘전’으로 붙이기 (owner 2026-12-08: "레슨 곡녹음한거중에도 대표 선택해가지고
+ * 어떤구간 지적한거 before로 자동으로 못들어가나 녹음?", "아니 구간별로 붙여야지 녹음도"). VZ.takeSegments.
+ *   findSheet({lesson})     레슨 정리 → "녹음에서 구간 찾아 전으로": the lesson's song recordings (VZ.lessonRecMatches and
+ *                           the recordings linked to the lesson, by song) → the person picks ONE 대표 → one sheet with
+ *                           every 디렉션 of that song from that lesson (earlier open ones behind a switch, off), each with
+ *                           the section found in the 대표 recording, ▶ 들어 보기, a confidence mark, [다른 곳] and
+ *                           [직접 정하기] → [전으로 붙이기 (n)] writes the ticked rows as 전 takes with their sections.
+ *   line(host, {...})       the attach sheet's "구간" line (app/issue-takes.js attachSheet): 전체 or a section, found the
+ *                           same way when the 디렉션 has measures and the score is converted, else set by hand.
+ *   play(host, item, sec)   a player that plays only the section (from start to end, then stops — or loops).
+ * The search (app/take-segment-model.js) runs in app/take-segment-worker.js on this device: the recording is read and
+ * decoded here, nothing is uploaded or sent anywhere. Finding writes nothing ("AI 매칭 결과는 사용자 확인 후 확정한다":
+ * the same for this automatic search); only [전으로 붙이기] / 붙이기 writes, through app/issue-model.js, inside VZ.change.
+ * The recording itself is never cut, copied, re-encoded, moved or deleted: a take only remembers start / end seconds. */
+(() => {
+'use strict';
+const VZ = window.VZ, IM = window.VzipIssueModel, TM = window.VzipTakeSegmentModel;
+if (!VZ || !IM || !TM || !VZ.media) return;
+const esc = VZ.esc, M = VZ.media;
+const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0], josa:(w, p) => w + p.split('/')[0]}, N = PW.NOUN;
+const WORKER = 'app/take-segment-worker.js?v=segs1-20261208';
+/** A clip shorter than this is attached whole by default; a longer one to a 디렉션 with measures gets a section. */
+const SHORT = 40, MAX_SECONDS = 45 * 60, MAX_BYTES = 300 * 1024 * 1024, NUDGE = 1;
+const L = () => VZ.lessonIssues;
+const save = (fn, message, opts) => L()?.save ? L().save(fn, message, opts) : (VZ.change(fn) ? true : null);
+const clock = TM.clock;
+const fine = s => { const v = Math.max(0, Number(s) || 0), m = Math.floor(v / 60), r = v - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
+const measureText = m => m ? (m.from === m.to ? String(m.from) : m.from + '–' + m.to) : '';
+const hm = ms => { const d = new Date(Number(ms)); return Number(ms) > 0 ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
+const lessonById = id => id ? (VZ.db.lessons || []).find(l => l && l.id === id) || null : null;
+const groupOf = (db, p) => p?.issueId && IM.issue(db, p.issueId) ? IM.resolve(db, p.issueId) : '';
+const alive = m => m && !(VZ.db.deleted?.media || []).includes(m.id);
+const lengthOf = m => Number(m?.durationSeconds) > 0 ? Number(m.durationSeconds) : null;
+const secText = s => s ? clock(s.start) + '–' + clock(s.end) : '';
+
+// ---------- playing a section ----------
+/** M.player for `item`, kept to `sec` ({start, end}) when given: it starts at start and stops at end (or, with
+ * setLoop(true), goes back to start). Without a section it is the plain player (the whole recording). */
+function play(host, item, sec = null, {loop = false} = {}) {
+  const p = M.player(host, item, {});
+  const s = sec && Number.isFinite(sec.start) && Number.isFinite(sec.end) && sec.end > sec.start ? {start:sec.start, end:sec.end} : null;
+  p.section = s; p.loopSection = !!loop;
+  p.setLoop = v => { p.loopSection = !!v; if (!s) p.el.loop = !!v; };
+  if (!s) { p.el.loop = !!loop; return p; }
+  const el = p.el;
+  el.loop = false;
+  const toStart = () => { try { el.currentTime = s.start; } catch {} };
+  if (el.readyState >= 1) toStart(); else el.addEventListener('loadedmetadata', () => { if (el.currentTime < s.start - .05 || el.currentTime > s.end) toStart(); }, {once:true});
+  let timer = 0;
+  const watch = () => {
+    if (el.currentTime < s.end - .02) return;
+    if (p.loopSection) { toStart(); return; }
+    el.pause(); clearInterval(timer); timer = 0;
+  };
+  el.addEventListener('play', () => { if (el.currentTime < s.start - .3 || el.currentTime >= s.end - .05) toStart(); clearInterval(timer); timer = setInterval(watch, 30); });
+  el.addEventListener('pause', () => { clearInterval(timer); timer = 0; });
+  el.addEventListener('timeupdate', watch);
+  const destroy = p.destroy; p.destroy = () => { clearInterval(timer); destroy(); };
+  return p;
+}
+
+// ---------- the converted score of a song ----------
+const kept = new Map();
+/** The converted MusicXML of one score (as app/score-measures.js reads it), or null when it is not converted. */
+async function conversion(score) {
+  const R2 = window.VzipR2, R = window.VzipScoreRange;
+  if (!R2?.omr || !R2.enabled?.() || !R?.unzip) return null;
+  const job = await R2.omr.status(score.id);
+  if (!job || job.status !== 'done' || !job.resultKey) return null;
+  const stamp = [job.id, job.finished, job.resultKey, job.resultSize].join(':'), old = kept.get(score.id);
+  if (old?.stamp === stamp) return old.xml;
+  const res = await fetch(await R2.url(job.resultKey), {cache:'no-store'});
+  if (!res.ok) throw Error('변환된 악보를 받지 못했어요 (' + res.status + ').');
+  const xml = await R.unzip(await res.arrayBuffer());
+  kept.set(score.id, {stamp, xml});
+  for (const id of [...kept.keys()].slice(0, Math.max(0, kept.size - 4))) kept.delete(id);
+  return xml;
+}
+const scoreCache = new Map();
+/** The song's converted score, ready for the search: {seq, acc, all} (timelines: the accompaniment; with the sung part)
+ * or {why:'score'} (no score / not converted) / {why:'read'} (could not be read). */
+async function scoreFor(songId) {
+  const scores = (VZ.song(songId)?.scores || []).filter(s => s && !s.deleted && s.r2Key);
+  if (!scores.length) return {why:'score'};
+  const AS = window.VzipScoreAutoSync, MM = window.VzipScoreMeasures, NN = window.VzipScoreNotes, R = window.VzipScoreRange;
+  if (!AS || !MM || !NN || !R) return {why:'score'};
+  for (const score of scores) {
+    let xml = null; try { xml = await api.conversion(score); } catch { xml = null; }
+    if (!xml) continue;
+    const key = score.id + ':' + xml.length;
+    if (scoreCache.has(key)) return scoreCache.get(key);
+    try {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml'), seq = MM.sequence(MM.read(xml));
+      const pick = AS.scoreParts(doc, {range:R, notes:NN});
+      if (!seq.length || !pick?.parts.length) continue;
+      const order = AS.playOrder(seq, AS.form(doc));
+      const acc = AS.timeline({parts:pick.parts, seq, order});
+      // With the sung part too: a voice + piano lesson recording has both (a lead sheet: its melody at full weight).
+      let all = null;
+      if (pick.lead) all = AS.timeline({parts:pick.parts.map(p => ({...p, weight:1})), seq, order});
+      else if (pick.voice.length) {
+        const voice = pick.voice.map(id => { try { return NN.extract(doc, id, {mode:'all'}); } catch { return null; } }).filter(p => p?.events?.length);
+        if (voice.length) all = AS.timeline({parts:[...pick.parts, ...voice], seq, order});
+      }
+      const out = {seq, acc, all, scoreId:score.id};
+      scoreCache.set(key, out); return out;
+    } catch { continue; }
+  }
+  return {why:'score'};
+}
+/** The search item of one 디렉션: {id, variants} or {id, why:'measures'|'score'|'notfound'}. */
+function itemFor(sc, p) {
+  if (!p?.measures) return {id:p?.id, why:'measures'};
+  if (!sc?.seq) return {id:p.id, why:'score'};
+  const P = window.VzipScorePointsModel, ordOf = P?.ordOf || ((seq, n, after = 0) => seq.findIndex((x, i) => i >= after && Number(x.number) === n));
+  const from = ordOf(sc.seq, p.measures.from); if (from < 0) return {id:p.id, why:'notfound'};
+  let to = ordOf(sc.seq, p.measures.to, from); if (to < 0) to = from;
+  const variants = [TM.excerpt(sc.acc, {from, to}), sc.all ? TM.excerpt(sc.all, {from, to}) : null].filter(Boolean);
+  return variants.length ? {id:p.id, variants} : {id:p.id, why:'notfound'};
+}
+
+// ---------- hearing the recording (this device only) ----------
+const aborted = () => new DOMException('그만했어요', 'AbortError');
+/** The recording as mono samples at a low rate (8 kHz is enough for the pitch classes; 30 minutes ≈ 58 MB). */
+async function decode(item, {signal, onProgress = () => {}} = {}) {
+  const F = window.VzipAudioFile;
+  if (!F) throw Error('녹음을 읽을 수 없어요. 새로고침해 주세요.');
+  const bytes = await F.read({source:F.recordingSource(M, item), signal, maxBytes:MAX_BYTES, onProgress:p => onProgress(p == null ? null : p)});
+  if (signal?.aborted) throw aborted();
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!Ctx) throw Error('이 브라우저는 녹음을 읽지 못해요.');
+  let ctx = null; for (const rate of [8000, 11025, 22050, 44100]) { try { ctx = new Ctx(1, rate, rate); break; } catch {} }
+  if (!ctx) throw Error('이 브라우저는 녹음을 읽지 못해요.');
+  let buf;
+  try { buf = await new Promise((resolve, reject) => { const q = ctx.decodeAudioData(bytes, resolve, reject); if (q?.then) q.then(resolve, reject); }); }
+  catch { throw Error('녹음을 이 기기에서 읽지 못했어요.'); }
+  if (signal?.aborted) throw aborted();
+  const n = Math.min(buf.length, Math.floor(MAX_SECONDS * buf.sampleRate)), mono = new Float32Array(n);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+  return {samples:mono, sampleRate:buf.sampleRate};
+}
+/** The search in a Worker (in this thread only when a Worker cannot start). */
+function inWorker(pcm, items, {signal, onProgress = () => {}} = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(aborted()); return; }
+    let w = null; try { w = new Worker(WORKER); } catch { w = null; }
+    if (!w) { setTimeout(() => { if (signal?.aborted) { reject(aborted()); return; } try { resolve(TM.run(pcm.samples, pcm.sampleRate, items, {onProgress})); } catch (e) { reject(e); } }, 30); return; }
+    const end = () => { signal?.removeEventListener('abort', stop); w.terminate(); }, stop = () => { end(); reject(aborted()); };
+    signal?.addEventListener('abort', stop, {once:true});
+    w.onmessage = e => { const d = e.data || {}; if (d.progress != null) { onProgress(d.progress); return; } end(); if (d.error) reject(Error(d.error)); else resolve(d.result); };
+    w.onerror = e => { end(); reject(Error(e?.message || '구간을 찾다가 멈췄어요.')); };
+    w.postMessage({samples:pcm.samples, sampleRate:pcm.sampleRate, items}, [pcm.samples.buffer]);
+  });
+}
+/**
+ * find(item, points, {signal, onProgress}) → Map(pointId → {status:'good'|'check'|'none'|'hand', candidates, why})
+ *   why (no automatic section): 'measures' (the 디렉션 has none) · 'score' (no converted score) · 'notfound' (the score
+ *   lacks the measure). onProgress(text, 0–1). Nothing is written.
+ */
+async function find(item, points, {signal, onProgress = () => {}} = {}) {
+  const out = new Map(), bySong = new Map();
+  for (const p of points) { const k = p.songId || item.songId || ''; if (!bySong.has(k)) bySong.set(k, []); bySong.get(k).push(p); }
+  const items = [];
+  for (const [songId, list] of bySong) {
+    const sc = songId ? await scoreFor(songId) : {why:'score'};
+    if (signal?.aborted) throw aborted();
+    for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
+  }
+  if (!items.length) return out;
+  onProgress('녹음 불러오는 중…', 0);
+  const pcm = await decode(item, {signal, onProgress:p => onProgress('녹음 불러오는 중…', p == null ? null : p * .15)});
+  onProgress('녹음 듣는 중…', .15);
+  const res = await api.run(pcm, items, {signal, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
+  for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:''});
+  return out;
+}
+
+// ---------- 직접 정하기: listen, 시작 / 끝 here, ±1 s ----------
+/** An editor in `host`: the whole recording with its position, 시작·끝 with [지금 위치] and −1초 / +1초, ▶ 구간 듣기,
+ * [이 구간으로] → onDone({start, end}). Writes nothing. */
+function handEditor(host, item, sec, {onDone, onCancel} = {}) {
+  const len = lengthOf(item) || Math.max(10, (sec?.end || 0) + 5);
+  let s = {start:sec ? sec.start : 0, end:sec ? sec.end : Math.min(len, 10)}, whole = null, part = null;
+  host.innerHTML = '<div class="ts-edit" data-ts-editor><p class="small muted">녹음을 들으며 시작과 끝에서 ‘지금 위치’를 눌러요. ±1초로 조금씩 옮길 수 있어요.</p><div class="ts-edit-player" data-ts-whole></div>' +
+    ['start', 'end'].map(k => '<div class="ts-edit-row" data-ts-edge="' + k + '"><span class="ts-edit-name">' + (k === 'start' ? '시작' : '끝') + ' <b data-ts-at="' + k + '"></b></span>' +
+      '<button type="button" class="ts-nudge" data-ts-nudge="' + k + ':-1" aria-label="' + (k === 'start' ? '시작' : '끝') + ' 1초 앞으로">−1초</button><button type="button" class="ts-here" data-ts-here="' + k + '">지금 위치</button><button type="button" class="ts-nudge" data-ts-nudge="' + k + ':1" aria-label="' + (k === 'start' ? '시작' : '끝') + ' 1초 뒤로">+1초</button></div>').join('') +
+    '<div class="ts-part-player" data-ts-part hidden></div><p class="small ts-edit-say" role="status" data-ts-edit-say></p>' +
+    '<div class="ts-edit-btns"><button type="button" class="btn secondary" data-ts-edit-play>▶ 구간 듣기</button><button type="button" class="btn" data-ts-edit-ok>이 구간으로</button><button type="button" class="btn ghost" data-ts-edit-cancel>취소</button></div></div>';
+  const say = t => { host.querySelector('[data-ts-edit-say]').textContent = t; };
+  const paint = () => { host.querySelector('[data-ts-at=start]').textContent = fine(s.start); host.querySelector('[data-ts-at=end]').textContent = fine(s.end); };
+  whole = M.player(host.querySelector('[data-ts-whole]'), item, {});
+  const seekWhole = () => { try { whole.el.currentTime = s.start; } catch {} };
+  if (whole.el.readyState >= 1) seekWhole(); else whole.el.addEventListener('loadedmetadata', seekWhole, {once:true});
+  const stopPart = () => { part?.destroy(); part = null; const b = host.querySelector('[data-ts-part]'); b.hidden = true; b.innerHTML = ''; };
+  const fix = () => { s.start = Math.max(0, Math.round(s.start * 10) / 10); s.end = Math.min(len, Math.round(s.end * 10) / 10); paint(); };
+  host.querySelector('[data-ts-editor]').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.tsHere) { const t = whole.el.currentTime || 0; s[d.tsHere] = t; if (s.end <= s.start) { if (d.tsHere === 'start') s.end = Math.min(len, s.start + 5); else s.start = Math.max(0, s.end - 5); } fix(); say(''); stopPart(); }
+    else if (d.tsNudge) { const [k, by] = d.tsNudge.split(':'); s[k] += Number(by) * NUDGE; if (s.end - s.start < .5) s[k] -= Number(by) * NUDGE; fix(); stopPart(); }
+    else if (d.tsEditPlay != null) { whole.pause(); stopPart(); const box = host.querySelector('[data-ts-part]'); box.hidden = false; part = play(box, item, s); part.play(); }
+    else if (d.tsEditOk != null) { if (!(s.end - s.start >= .5)) { say('끝이 시작보다 뒤여야 해요.'); return; } stopPart(); whole.destroy(); onDone?.({start:s.start, end:s.end}); }
+    else if (d.tsEditCancel != null) { stopPart(); whole.destroy(); onCancel?.(); }
+  });
+  paint();
+  return {destroy() { stopPart(); whole?.destroy(); }};
+}
+
+// ---------- the confidence mark ----------
+const MARK = {good:['good', '잘 맞아요'], check:['check', '확인이 필요해요'], none:['check', '확인이 필요해요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
+const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
+
+// ---------- 레슨 정리: 녹음에서 구간 찾아 전으로 ----------
+/** The lesson's song recordings: suggested by time (VZ.lessonRecMatches) and linked to the lesson, alive, by song.
+ * → [{songId, recs:[item]}] for the lesson's songs (a recording without a song goes under each of them). */
+async function lessonRecordings(l) {
+  const media = await M.list().catch(() => M.cached());
+  const ids = new Set((l.recordings || []).map(r => r?.id).filter(Boolean));
+  try { const f = await VZ.lessonRecMatches?.(l); for (const x of f?.inTime || []) ids.add(x.id); } catch {}
+  const recs = media.filter(m => ids.has(m.id) && alive(m)).sort((a, b) => (Number(a.created) || 0) - (Number(b.created) || 0));
+  const songs = VZ.lessonSongIds(l).filter(id => VZ.song(id));
+  return songs.map(songId => ({songId, recs:recs.filter(m => m.songId === songId || !m.songId)})).filter(g => g.recs.length);
+}
+/** The 디렉션 of a song in a lesson (measure order), and the song's earlier open ones (not 안정화). */
+function pointsFor(l, songId) {
+  const db = VZ.db, D = window.VzipLessonDay, by = D?.byMeasure || ((a, b) => (a.measures?.from ?? 1e6) - (b.measures?.from ?? 1e6));
+  const mine = IM.lessonPoints(db, l.id).filter(p => !p.retired && p.songId === songId).sort(by);
+  const earlier = IM.occurrences(db).filter(p => !p.retired && p.songId === songId && p.lessonId !== l.id && !mine.includes(p) && (() => { const g = groupOf(db, p); return !g || IM.current(db, g).status !== 'stable'; })())
+    .sort(by);
+  return {mine, earlier};
+}
+/** Step 1: which song and which recording is the 대표. Opening and closing write nothing. */
+async function findSheet({lesson:l0} = {}) {
+  const l = lessonById(l0?.id) || l0; if (!l) return null;
+  const groups = await lessonRecordings(l);
+  if (!groups.length) { VZ.toast('이 레슨 시간에 녹음한 곡 녹음이 없어요.'); return null; }
+  let songId = groups.find(g => pointsFor(l, g.songId).mine.length)?.songId || groups[0].songId, chosen = '';
+  let player = null;
+  const body = () => {
+    const g = groups.find(x => x.songId === songId);
+    if (g.recs.length === 1) chosen = g.recs[0].id; else if (!g.recs.some(m => m.id === chosen)) chosen = '';
+    const n = pointsFor(l, songId).mine.length;
+    return '<div class="ts-pick" data-ts-pick><p class="ts-lead">대표 녹음 하나를 고르면, 이 레슨 ' + esc(N) + '마다 그 녹음에서 해당 구간을 찾아요. 녹음 파일은 그대로예요.</p>' +
+      (groups.length > 1 ? '<div class="ts-songs" role="group" aria-label="곡">' + groups.map(x => '<button type="button" class="chip" data-ts-song="' + esc(x.songId) + '" aria-pressed="' + (x.songId === songId) + '">' + esc(VZ.songTitle(x.songId)) + '</button>').join('') + '</div>' : '<p class="ts-song"><strong>' + esc(VZ.songTitle(songId)) + '</strong></p>') +
+      '<p class="small muted" data-ts-count="' + n + '">이 레슨에서 이 곡 ' + esc(N) + ' ' + n + '개</p>' +
+      '<div class="ts-recs" role="radiogroup" aria-label="대표 녹음">' + g.recs.map(m => '<label class="ts-rec"><input type="radio" name="ts-rec" value="' + esc(m.id) + '"' + (m.id === chosen ? ' checked' : '') + '><span class="ts-dot" aria-hidden="true"></span><span class="ts-rec-text"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([hm(m.created), lengthOf(m) ? VZ.clock(lengthOf(m)) : '', m.songId ? '' : '곡 미정'].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<button type="button" class="ts-listen" data-ts-listen="' + esc(m.id) + '" aria-label="' + esc(M.label(m) + ' 듣기') + '"><i class="ph-fill ph-play" aria-hidden="true"></i></button></label><div class="ts-rec-player" data-ts-rec-player="' + esc(m.id) + '" hidden></div>').join('') + '</div></div>';
+  };
+  return VZ.sheet({title:'녹음에서 구간 찾기', confirmClose:false, onClose:() => player?.destroy(),
+    body:body(), foot:'<button type="button" class="btn block" data-ts-go disabled>구간 찾기</button>',
+    onMount(el, close) {
+      const foot = el.parentNode.querySelector('.sheet-foot') || el, go = foot.querySelector('[data-ts-go]');
+      const sync = () => { go.disabled = !chosen || !pointsFor(l, songId).mine.length; };
+      el.addEventListener('change', e => { if (e.target.name === 'ts-rec') { chosen = e.target.value; sync(); } });
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.tsSong) { songId = b.dataset.tsSong; player?.destroy(); player = null; el.querySelector('[data-ts-pick]').outerHTML = body(); sync(); }
+        else if (b.dataset.tsListen) {
+          e.preventDefault();
+          const box = el.querySelector('[data-ts-rec-player="' + CSS.escape(b.dataset.tsListen) + '"]'), open = !box.hidden;
+          player?.destroy(); player = null; el.querySelectorAll('[data-ts-rec-player]').forEach(x => { x.hidden = true; x.innerHTML = ''; });
+          if (open) return;
+          const m = groups.flatMap(x => x.recs).find(x => x.id === b.dataset.tsListen); if (!m) return;
+          box.hidden = false; player = M.player(box, m, {}); player.play();
+        }
+      });
+      go.onclick = () => {
+        const m = groups.flatMap(x => x.recs).find(x => x.id === chosen); if (!m) return;
+        close(); rowsSheet({lesson:l, songId, item:m});
+      };
+      sync();
+    }});
+}
+/** Step 2: every 디렉션 with its section; nothing written before [전으로 붙이기 (n)]. */
+function rowsSheet({lesson:l, songId, item:m}) {
+  const {mine, earlier} = pointsFor(l, songId);
+  const ctl = new AbortController();
+  const st = {old:false, busy:true, stage:'녹음 불러오는 중…', p:0, rows:new Map(), error:''};
+  const has = p => { const g = groupOf(VZ.db, p); return g ? IM.takeCounts(VZ.db, g).before : 0; };
+  const pairRole = p => { const g = groupOf(VZ.db, p); return g ? IM.takesOf(VZ.db, g).find(t => t.mediaId === m.id)?.role || '' : ''; };
+  for (const p of [...mine, ...earlier]) st.rows.set(p.id, {p, status:'wait', candidates:[], idx:0, sec:null, tick:false, by:'', why:''});
+  let player = null, editor = null, host = null, foot = null;
+  const len = lengthOf(m);
+  const rowOf = id => st.rows.get(id);
+  const shown = () => [...mine, ...(st.old ? earlier : [])].map(p => rowOf(p.id));
+  const ticked = () => shown().filter(r => r.tick && r.sec);
+  const rowHtml = r => {
+    const p = r.p, c = r.candidates[r.idx], before = has(p), role = pairRole(p);
+    const meta = [p.measures ? measureText(p.measures) + '마디' : '마디 없음', before ? '전 ' + before + '개 있어요' : '', role && role !== 'before' ? '이 녹음이 ‘' + IM.roleName(role) + '’로 붙어 있어요' : ''].filter(Boolean).join(' · ');
+    const mark = r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.good ? 'good' : 'check') : 'need';
+    const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : !r.sec ? (r.why === 'measures' ? '마디가 없어 자동으로 못 찾아요' : r.why === 'score' ? '악보가 변환되지 않아 자동으로 못 찾아요' : r.why === 'notfound' ? '악보에 이 마디가 없어요' : '녹음에서 찾지 못했어요') : '';
+    return '<li class="ts-row" data-ts-row="' + esc(p.id) + '" data-ts-state="' + esc(mark || 'wait') + '">' +
+      '<label class="ts-tick"><input type="checkbox" data-ts-tick="' + esc(p.id) + '"' + (r.tick ? ' checked' : '') + (r.sec ? '' : ' disabled') + ' aria-label="' + esc(p.text + ' 전으로 붙이기') + '"></label>' +
+      '<div class="ts-main"><strong class="ts-title">' + esc(p.text) + '</strong><small class="ts-meta">' + esc(meta) + '</small>' +
+      '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(r.sec ? secText(r.sec) : why) + '</span>' + (mark ? markHtml(mark) : '') + '</p>' +
+      '<div class="ts-acts">' + (r.sec ? '<button type="button" class="ts-act" data-ts-play="' + esc(p.id) + '" aria-expanded="false">▶ 들어 보기</button>' : '') +
+        (r.candidates.length > 1 ? '<button type="button" class="ts-act" data-ts-next="' + esc(p.id) + '">다른 곳 <small>' + (r.idx + 1) + '/' + r.candidates.length + '</small></button>' : '') +
+        (st.busy && r.status === 'wait' ? '' : '<button type="button" class="ts-act" data-ts-hand="' + esc(p.id) + '">직접 정하기</button>') + '</div>' +
+      '<div class="ts-player" data-ts-player="' + esc(p.id) + '" hidden></div><div class="ts-editor" data-ts-edit="' + esc(p.id) + '" hidden></div></div></li>';
+  };
+  const bodyHtml = () => '<div class="ts-rows" data-ts-rows>' +
+    '<p class="ts-from"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([VZ.songTitle(songId), hm(m.created), len ? VZ.clock(len) : ''].filter(Boolean).join(' · ')) + '</small></p>' +
+    '<div class="ts-progress" data-ts-progress' + (st.busy ? '' : ' hidden') + ' role="status"><span data-ts-stage>' + esc(st.stage) + ' ' + Math.round(st.p * 100) + '%</span><span class="ts-bar"><i style="width:' + Math.round(st.p * 100) + '%"></i></span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></div>' +
+    (st.error ? '<p class="ts-error" role="alert" data-ts-error>' + esc(st.error) + '</p>' : '') +
+    '<ol class="ts-list" data-ts-list>' + shown().map(rowHtml).join('') + '</ol>' +
+    (earlier.length ? '<label class="ts-old"><input type="checkbox" data-ts-old' + (st.old ? ' checked' : '') + '><span>지난 레슨의 이 곡 ' + esc(N) + '도 보기 <small>' + earlier.length + '개</small></span></label>' : '') +
+    '<p class="small muted ts-note">찾은 구간은 자동으로 찾은 거예요. 들어 보고 맞는 것만 체크해 주세요. 체크한 ' + esc(N) + '에 이 녹음의 그 구간이 ‘전’으로 붙어요. 원래 있던 전·후 녹음과 메모는 그대로예요.</p></div>';
+  const paintFoot = () => { const b = foot?.querySelector('[data-ts-attach]'); if (!b) return; const n = ticked().length; b.textContent = '전으로 붙이기 (' + n + ')'; b.disabled = !n || st.busy; };
+  const paint = () => { if (!host?.isConnected) return; stopPlay(); editor?.destroy(); editor = null; host.querySelector('[data-ts-rows]').outerHTML = bodyHtml(); paintFoot(); };
+  const paintProgress = () => { const box = host?.querySelector('[data-ts-progress]'); if (!box) return; box.querySelector('[data-ts-stage]').textContent = st.stage + ' ' + Math.round(st.p * 100) + '%'; box.querySelector('.ts-bar i').style.width = Math.round(st.p * 100) + '%'; };
+  const stopPlay = () => { player?.destroy(); player = null; host?.querySelectorAll('[data-ts-player]').forEach(x => { x.hidden = true; x.innerHTML = ''; }); host?.querySelectorAll('[data-ts-play]').forEach(x => x.setAttribute('aria-expanded', 'false')); };
+  const apply = found => {
+    for (const r of st.rows.values()) {
+      const f = found.get(r.p.id);
+      if (!f) { r.status = 'none'; continue; }
+      r.status = f.status; r.why = f.why || ''; r.candidates = f.candidates || []; r.idx = 0;
+      const c = r.candidates[0]; r.sec = c ? {start:c.start, end:c.end} : null; r.by = c ? 'auto' : '';
+      // Ticked only when it is sure and the 디렉션 has no 전 yet (and this recording is not on it as 후 / 예시).
+      r.tick = !!c?.good && !has(r.p) && !pairRole(r.p);
+    }
+  };
+  (async () => {
+    try {
+      const found = await find(m, [...mine, ...earlier], {signal:ctl.signal, onProgress:(text, p) => { st.stage = text; if (p != null) st.p = Math.max(st.p, p); paintProgress(); }});
+      if (ctl.signal.aborted) return;
+      apply(found);
+    } catch (e) {
+      if (e?.name === 'AbortError') { if (!host?.isConnected) return; }
+      else st.error = '구간을 찾지 못했어요. ' + (e?.message || '') + ' 직접 정할 수는 있어요.';
+      for (const r of st.rows.values()) if (r.status === 'wait') { r.status = 'none'; r.why = r.why || ''; }
+    }
+    st.busy = false; paint();
+  })();
+  return VZ.sheet({title:'디렉션별 구간', confirmClose:false, onClose:() => { ctl.abort(); stopPlay(); editor?.destroy(); },
+    body:bodyHtml(), foot:'<button type="button" class="btn block" data-ts-attach disabled>전으로 붙이기 (0)</button>',
+    onMount(el, close) {
+      host = el; foot = el.parentNode.querySelector('.sheet-foot') || el;
+      el.classList.add('ts-sheet');
+      el.addEventListener('change', e => {
+        const t = e.target;
+        if (t.dataset.tsTick) { const r = rowOf(t.dataset.tsTick); if (r) r.tick = t.checked; paintFoot(); }
+        else if (t.dataset.tsOld != null) { st.old = t.checked; paint(); }
+      });
+      el.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+        const d = b.dataset;
+        if (d.tsStop != null) { ctl.abort(); st.busy = false; for (const r of st.rows.values()) if (r.status === 'wait') r.status = 'none'; st.error = '그만했어요. 직접 정할 수는 있어요.'; paint(); return; }
+        const id = d.tsPlay || d.tsNext || d.tsHand, r = id ? rowOf(id) : null; if (!r) return;
+        if (d.tsPlay) {
+          const box = el.querySelector('[data-ts-player="' + CSS.escape(id) + '"]'), open = !box.hidden;
+          stopPlay(); if (open) return;
+          box.hidden = false; b.setAttribute('aria-expanded', 'true'); player = play(box, m, r.sec); player.play();
+        } else if (d.tsNext) {
+          r.idx = (r.idx + 1) % r.candidates.length; const c = r.candidates[r.idx];
+          r.sec = {start:c.start, end:c.end}; r.by = 'auto';
+          const li = el.querySelector('[data-ts-row="' + CSS.escape(id) + '"]'); stopPlay(); li.outerHTML = rowHtml(r); paintFoot();
+        } else if (d.tsHand) {
+          stopPlay(); editor?.destroy();
+          const box = el.querySelector('[data-ts-edit="' + CSS.escape(id) + '"]'); box.hidden = false;
+          editor = handEditor(box, m, r.sec, {
+            onDone:sec => { editor = null; r.sec = sec; r.by = 'hand'; r.tick = true; const li = el.querySelector('[data-ts-row="' + CSS.escape(id) + '"]'); li.outerHTML = rowHtml(r); paintFoot(); },
+            onCancel:() => { editor = null; box.hidden = true; box.innerHTML = ''; }});
+          box.scrollIntoView?.({block:'nearest'});
+        }
+      });
+      foot.querySelector('[data-ts-attach]').onclick = () => {
+        const list = ticked(); if (!list.length || st.busy) return;
+        const date = M.dateOf(m) || l.date || VZ.today(), now = Date.now();
+        const ok = save(d => {
+          for (const r of list) {
+            const gid = IM.issueFor(d, r.p.id, {now, uid:VZ.uid()});
+            IM.attachTake(d, {issueId:gid, mediaId:m.id, role:'before', date, lessonId:l.id, duration:len,
+              segment:{start:r.sec.start, end:r.sec.end, measures:measureText(r.p.measures), segBy:r.by === 'hand' ? 'hand' : 'auto'}}, {now});
+          }
+        }, '‘전’으로 ' + list.length + '개 붙였어요. 녹음은 그대로예요.');
+        if (ok) close();
+      };
+      paintFoot();
+    }});
+}
+
+// ---------- the attach sheet's 구간 line ----------
+/**
+ * line(host, {media, target:() => {pointIds, songId}, take}) → {segment()} — in app/issue-takes.js attachSheet.
+ *   전체 / 구간. 구간 is the default for a recording of SHORT seconds or more when the chosen 디렉션 has measures; it is
+ *   found the same way (the score converted) or set by hand. segment(): undefined (no change: the line was not used
+ *   and the take had nothing), null (전체) or {start, end, measures, segBy}. Nothing is written here.
+ */
+function line(host, {media:m, target, take = null} = {}) {
+  if (!host || !m) return {segment:() => undefined};
+  const len = lengthOf(m), had = take ? IM.section(take) : null;
+  let mode = had ? 'part' : 'whole', sec = had ? {start:had.start, end:had.end} : null, by = had?.segBy || '', cands = [], idx = 0, ctl = null, player = null, editor = null, forKey = '', status = '', touched = false, missed = '';
+  const tgt = () => target?.() || {points:[]};
+  const pointOf = () => tgt().points.find(p => p?.measures) || tgt().points[0] || null;
+  const html = () => {
+    const p = pointOf(), canAuto = !!p?.measures;
+    return '<fieldset class="ts-line" data-ts-line><legend>구간</legend><div class="ba-seg ts-seg"><label class="ba-seg-item"><input type="radio" name="ts-mode" value="whole"' + (mode === 'whole' ? ' checked' : '') + '><span>전체' + (len ? ' · ' + esc(VZ.clock(len)) : '') + '</span></label>' +
+      '<label class="ba-seg-item"><input type="radio" name="ts-mode" value="part"' + (mode === 'part' ? ' checked' : '') + '><span>구간만</span></label></div>' +
+      (mode === 'whole' && missed ? '<p class="small muted ts-missed" data-ts-missed>' + (missed === 'score' ? '악보가 변환되지 않아 구간을 자동으로 못 찾았어요.' : missed === 'measures' ? '마디가 없어 구간을 자동으로 못 찾았어요.' : '구간을 자동으로 못 찾았어요.') + ' 필요하면 ‘구간만’에서 직접 정해 주세요.</p>' : '') +
+      (mode === 'part' ? '<div class="ts-line-body" data-ts-line-body>' +
+        (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :
+          '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(sec ? secText(sec) + (p?.measures ? ' · ' + measureText(p.measures) + '마디' : '') : canAuto && status !== 'hand' ? (status === 'none' ? '녹음에서 찾지 못했어요' : '아직 정하지 않았어요') : '구간을 직접 정해 주세요') + '</span>' +
+          (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
+          '<div class="ts-acts">' + (sec ? '<button type="button" class="ts-act" data-ts-play aria-expanded="false">▶ 들어 보기</button>' : '') + (cands.length > 1 ? '<button type="button" class="ts-act" data-ts-next>다른 곳 <small>' + (idx + 1) + '/' + cands.length + '</small></button>' : '') +
+          (canAuto && !cands.length ? '<button type="button" class="ts-act" data-ts-find>구간 찾기</button>' : '') + '<button type="button" class="ts-act" data-ts-hand>직접 정하기</button></div>') +
+        '<div class="ts-player" data-ts-player hidden></div><div class="ts-editor" data-ts-edit hidden></div></div>' : '') + '</fieldset>';
+  };
+  const paint = () => { player?.destroy(); player = null; editor?.destroy(); editor = null; host.innerHTML = html(); };
+  const search = async () => {
+    const p = pointOf(); if (!p?.measures) { paint(); return; }
+    ctl?.abort(); const mine = ctl = new AbortController(); paint();
+    let found = null; try { found = (await find(m, [{...p, songId:p.songId || tgt().songId || m.songId || ''}], {signal:mine.signal, onProgress:(t, x) => { const s = host.querySelector('[data-ts-stage]'); if (s && ctl === mine) s.textContent = t + (x != null ? ' ' + Math.round(x * 100) + '%' : ''); }})).get(p.id); } catch { found = null; }
+    if (ctl !== mine) return;
+    ctl = null;
+    cands = found?.candidates || []; idx = 0; status = found?.status || 'none';
+    if (cands[0]) { sec = {start:cands[0].start, end:cands[0].end}; by = 'auto'; }
+    // Nothing found and the person has not chosen: back to 전체 (as before 구간), saying so; 구간만 → 직접 정하기 stays.
+    else if (!touched) { sec = null; mode = 'whole'; missed = found?.why || 'none'; }
+    paint();
+  };
+  /** The chosen 디렉션 changed: a found section belongs to the old one. */
+  const retarget = () => {
+    const p = pointOf(), key = (p?.id || '') + ':' + (p?.measures ? measureText(p.measures) : '');
+    if (key === forKey) return; forKey = key;
+    if (!touched && !had) { mode = len >= SHORT && p?.measures ? 'part' : 'whole'; sec = null; cands = []; by = ''; status = ''; missed = ''; }
+    paint();
+    if (mode === 'part' && !sec && p?.measures) search();
+  };
+  host.addEventListener('change', e => { if (e.target.name === 'ts-mode') { mode = e.target.value; touched = true; paint(); if (mode === 'part' && !sec && !cands.length && pointOf()?.measures) search(); } });
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !host.contains(b)) return;
+    const d = b.dataset;
+    if (d.tsStop != null) { ctl?.abort(); ctl = null; status = 'none'; paint(); }
+    else if (d.tsFind != null) search();
+    else if (d.tsPlay != null) { const box = host.querySelector('[data-ts-player]'), open = !box.hidden; player?.destroy(); player = null; box.hidden = true; box.innerHTML = ''; b.setAttribute('aria-expanded', 'false'); if (open) return; box.hidden = false; b.setAttribute('aria-expanded', 'true'); player = play(box, m, sec); player.play(); }
+    else if (d.tsNext != null) { idx = (idx + 1) % cands.length; sec = {start:cands[idx].start, end:cands[idx].end}; by = 'auto'; touched = true; paint(); }
+    else if (d.tsHand != null) { player?.destroy(); player = null; const box = host.querySelector('[data-ts-edit]'); box.hidden = false; editor = handEditor(box, m, sec, {onDone:s => { editor = null; sec = s; by = 'hand'; touched = true; paint(); }, onCancel:() => { editor = null; box.hidden = true; box.innerHTML = ''; }}); }
+  });
+  retarget();
+  return {
+    retarget,
+    destroy() { ctl?.abort(); ctl = null; player?.destroy(); editor?.destroy(); },
+    /** undefined: leave as it is · null: the whole recording · {start, end, measures?, segBy}. */
+    segment() {
+      if (mode === 'whole') return had || touched ? null : undefined;
+      if (!sec) return false; // 구간만 without a section yet
+      const p = pointOf();
+      return {start:sec.start, end:sec.end, ...(p?.measures ? {measures:measureText(p.measures)} : {}), segBy:by === 'hand' ? 'hand' : 'auto'};
+    }};
+}
+/** Run the worker over decoded samples (a seam the tests may replace). */
+const run = (pcm, items, {signal, onProgress} = {}) => inWorker(pcm, items, {signal, onProgress});
+const api = {findSheet, rowsSheet, line, play, find, scoreFor, itemFor, conversion, run, lessonRecordings, SHORT};
+VZ.takeSegments = api;
+})();
