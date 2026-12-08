@@ -41,7 +41,8 @@ async function noOldWords(page) {
   expect(text).not.toMatch(/문제|챌린지/);
 }
 /** On the screens of this work (레슨 정리, the home lesson card, the viewer panel) 숙제 is a 디렉션 too (owner 2026-12-06). */
-const noHomeworkWord = async locator => expect(await locator.evaluate(e => e.innerText || e.textContent)).not.toMatch(/숙제|지적|문제|챌린지/);
+// Owner 2026-12-08 brought 숙제 back for the finish ("[지켰어요] 3번이면 숙제 완료", "숙제 끝낸 뒤 또 나옴"): only that word is allowed.
+const noHomeworkWord = async locator => expect((await locator.evaluate(e => e.innerText || e.textContent)).replace(/숙제 끝/g, '')).not.toMatch(/숙제|지적|문제|챌린지/);
 /** 레슨비 정산 stand-ins: a ledger with one pass, "completing deducts 1회", and counters for every way a deduction starts
  * (VZ.billingAutoSync after a completion, VZ.billingLessonAction from the lesson card). */
 const fakeBilling = page => page.evaluate(() => {
@@ -150,7 +151,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await expect(wrap(page).locator('[data-ld-points] .ld-pt-text')).toHaveText(['소리가 얇아져요', '숨을 미리 마시기']);
   await expect(wrap(page).locator('[data-ld-points] [data-ld-rec]')).toHaveCount(2);
   // 13마디 overlaps the old 12–14마디 디렉션: a quiet mark, no question.
-  await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션?');
+  await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
   await expect(row(page, 'point:a').locator('[data-ld-same]')).toHaveCount(0);
   await expect(page.locator('[data-ld-bill]')).toHaveText('레슨 완료를 누르면 레슨비 정산에서 레슨권 1회가 차감돼요.');
   await expect(page.locator('[data-ld-complete-note]')).toHaveText('완료로 기록할 때 레슨권 1회 차감을 먼저 물어봐요.');
@@ -172,6 +173,10 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   const added = d.scoreAnnotations.find(p => p.text === '고음에서 턱이 또 들려요');
   expect(added).toMatchObject({lessonId:'LD', songId:'s1', measures:{from:12, to:12}});
   expect(added).not.toHaveProperty('issueId');
+  // Owner 2026-12-08: a 디렉션 written for the latest lesson is this week's homework at once (0/3), in the same write.
+  expect(d.assignments.filter(t => t.pointId === added.id)).toEqual([expect.objectContaining({lessonId:'LD', status:'active', auto:true})]);
+  await expect(row(page, added.id).locator('[data-ld-week]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, added.id).locator('[data-hw-keep]')).toHaveText('지켰어요 0/3');
   await expect(row(page, added.id).locator('[data-ld-same]')).toBeVisible();
   // Resolved later, by a tap: the mark opens the question; 같아요 links to the old one.
   await row(page, 'point:b').locator('[data-ld-same]').click();
@@ -183,7 +188,9 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await expect.poll(async () => (await db(page)).scoreAnnotations.find(p => p.id === 'point:b').issueId).toBe('issue:G1');
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveCount(0);
   // "이번 주" at any time, one tap: exactly one assignments row, linked to the point and the lesson (the data as before).
-  const tasks = async () => (await db(page)).assignments || [];
+  // (The 디렉션 added above has its own row already; the rows below are point:a's and the 할 일 디렉션's.)
+  const autoRow = (await db(page)).assignments.find(t => t.pointId === added.id);
+  const tasks = async () => ((await db(page)).assignments || []).filter(t => t.id !== autoRow.id);
   const week = () => row(page, 'point:a').locator('[data-ld-week]');
   expect(await tasks()).toEqual([]);
   await week().click();
@@ -191,8 +198,8 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   let t = await tasks();
   expect(t).toHaveLength(1);
   expect(t[0]).toMatchObject({title:'숨을 미리 마시기', pointId:'point:a', lessonId:'LD', lessonIds:['LD'], songId:'s1', status:'active', startDate:'2026-12-05'});
-  expect(await page.evaluate(() => [VZ.directionWeek.isOn('point:a', 'LD'), VZ.directionWeek.isOn('point:b', 'LD'), VZ.directionWeek.rows('LD').length])).toEqual([true, false, 1]);
-  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '1');
+  expect(await page.evaluate(() => [VZ.directionWeek.isOn('point:a', 'LD'), VZ.directionWeek.isOn('point:b', 'LD'), VZ.directionWeek.rows('LD').length])).toEqual([true, false, 2]) // with the auto row of the 디렉션 added above;
+  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '2');
   // Off asks first; 취소 changes nothing; 빼기 takes the row off as the existing delete does (a tombstone).
   await week().click();
   let ask = sheet(page, '이번 주에서 빼기');
@@ -203,14 +210,14 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await sheet(page, '이번 주에서 빼기').getByRole('button', {name:'빼기'}).click();
   await expect(week()).toHaveAttribute('aria-pressed', 'false');
   d = await db(page);
-  expect(d.assignments).toEqual([]);
+  expect(d.assignments.filter(x => x.pointId === 'point:a')).toEqual([]);
   expect(d.deleted.assignments).toContain(t[0].id);
-  // On again: one new row. Marked 몸에 붙음 elsewhere (the 할 일 list's check), it shows green and one tap makes the SAME row active.
+  // On again: one new row. Finished ([지켰어요] ×3), it shows ✓ 숙제 끝 in green and one tap on 이번 주 makes the SAME row active.
   await week().click();
   t = await tasks();
   expect(t).toHaveLength(1);
-  await page.evaluate(id => VZ.change(d => { const x = d.assignments.find(a => a.id === id); x.status = 'done'; x.doneAt = Date.now(); }), t[0].id);
-  await expect(row(page, 'point:a').locator('[data-ld-week-done]')).toHaveText('✓ 몸에 붙음');
+  for (const n of [1, 2, 3]) await row(page, 'point:a').locator('[data-hw-keep]').click();
+  await expect(row(page, 'point:a').locator('[data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
   await expect(week()).toHaveAttribute('aria-pressed', 'false');
   await week().click();
   await expect(week()).toHaveAttribute('aria-pressed', 'true');
@@ -218,7 +225,9 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   expect(again).toHaveLength(1);
   expect(again[0]).toMatchObject({id:t[0].id, status:'active'});
   expect(again[0]).not.toHaveProperty('doneAt');
-  // + 할 일 디렉션: a row of its own (no pointId), 하는 중 ↔ 몸에 붙음 in one tap.
+  await expect(row(page, 'point:a').locator('[data-hw-keep]')).toHaveText('지켰어요 0/3'); // a new count; the old taps stay in the row
+  expect(again[0].kept).toHaveLength(3);
+  // + 할 일 디렉션: a row of its own (no pointId), [했어요 n/3]; 3 taps finish it, 되돌리기 takes the last one back.
   await wrap(page).locator('[data-ld-todo-new]').click();
   const todo = sheet(page, '+ 할 일 디렉션');
   await noHomeworkWord(todo);
@@ -230,16 +239,16 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   expect(t).toHaveLength(2);
   const own = t.find(x => !x.pointId);
   expect(own).toMatchObject({title:'후렴 숨 위치 표시하기', songId:'s2', lessonId:'LD', status:'active'});
-  const todoState = wrap(page).locator('[data-ld-todo="' + own.id + '"] [data-ld-todo-done]');
-  await expect(todoState).toHaveText('하는 중');
-  await todoState.click();
-  await expect(todoState).toHaveText('✓ 몸에 붙음');
-  await expect(todoState).toHaveClass(/\bok\b/);
-  expect((await tasks()).find(x => x.id === own.id)).toMatchObject({status:'done'});
-  await todoState.click();
-  await expect(todoState).toHaveText('하는 중');
+  const todoRow = wrap(page).locator('[data-ld-todo="' + own.id + '"]');
+  await expect(todoRow.locator('[data-ld-todo-done]')).toHaveCount(0);
+  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 0/3');
+  for (const n of [1, 2, 3]) await todoRow.locator('[data-hw-keep]').click();
+  await expect(todoRow.locator('[data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
+  expect((await tasks()).find(x => x.id === own.id)).toMatchObject({status:'done', doneBy:'kept'});
+  await page.locator('.hw-toast [data-hw-undo]').click();
+  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 2/3');
   expect(await tasks()).toHaveLength(2);
-  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '2');
+  await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '3');
   await noHomeworkWord(wrap(page));
   await row(page, 'point:b').scrollIntoViewIfNeeded();
   await shot(page, 'lesson-wrap-this-week');
@@ -404,7 +413,7 @@ async function viewerDay(page, time) {
 }
 const keep = page => page.evaluate(() => JSON.stringify(['lessons', 'issues', 'discoveries', 'scoreAnnotations'].map(k => VZ.db[k] || [])));
 
-test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take goes on as 전 with 바꾸기', async ({page}) => {
+test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take joins the 디렉션\'s 녹음 기록 with 바꾸기', async ({page}) => {
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-05', '20:30'));
   const before = await keep(page);
@@ -441,24 +450,31 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await bar.getByRole('button', {name:'정지', exact:true}).click();
   await bar.getByRole('button', {name:'저장', exact:true}).click();
   const toast = page.locator('.ld-toast');
-  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘전’ 녹음으로 붙였어요');
-  await expect(toast).toHaveAttribute('data-ld-role-toast', 'before');
-  await shot(page, 'role-toast');
+  await expect(toast.locator('[data-ld-take-words]')).toHaveText('‘숨을 미리 마시기’에 붙였어요');
+  await expect(toast).toHaveAttribute('data-ld-take-toast', /^take:/);
+  await expect(toast).not.toContainText(/‘전’|‘후’/);
+  await shot(page, 'take-toast');
   const take = async () => { const d = await db(page); return (d.discoveries || []).filter(r => r.kind === 'take'); };
   let takes = await take();
   expect(takes).toHaveLength(1);
   const d1 = await db(page), group = d1.issues.find(g => g.id === takes[0].issueId);
   expect(group).toMatchObject({kind:'issue', title:'숨을 미리 마시기'}); // the one-디렉션 group, made on this save
   expect(d1.scoreAnnotations.find(p => p.id === 'point:a').issueId).toBe(group.id);
-  expect(takes[0]).toMatchObject({role:'before', date:'2026-12-05'});
+  expect(takes[0]).toMatchObject({role:'take', date:'2026-12-05', lessonId:'LD'});
   const media = await page.evaluate(async () => (await VZ.media.list()).map(m => ({id:m.id, songId:m.songId, withMr:m.withMr})));
   expect(media.find(m => m.id === takes[0].mediaId)).toMatchObject({songId:'s1', withMr:{id:'mr-1', from:5}});
-  // 바꾸기: one tap, the same take becomes 후; the recording itself is untouched.
+  // 바꾸기: the attach sheet for this take (the 디렉션 chosen); marked 예시 here, the same take; the recording untouched.
   await toast.getByRole('button', {name:'바꾸기'}).click();
-  await expect(toast.locator('[data-ld-role-words]')).toHaveText('‘후’ 녹음으로 바꿨어요');
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await expect(s.locator('label.ba-issue', {hasText:'숨을 미리 마시기'}).locator('input')).toBeChecked();
+  await expect(s.locator('[name=ba-role]')).toHaveCount(0);
+  await s.locator('[name=ba-example]').check();
+  await s.locator('[data-ba-go]').click();
+  await expect(s).toHaveCount(0);
+  const id0 = takes[0].id;
   takes = await take();
   expect(takes).toHaveLength(1);
-  expect(takes[0]).toMatchObject({role:'after', mediaId:media.find(m => m.id === takes[0].mediaId).id});
+  expect(takes[0]).toMatchObject({id:id0, role:'example', mediaId:media.find(m => m.id === takes[0].mediaId).id});
   // In fullscreen the head hides: the same two are in 더보기. 레슨 정리 leaves the score for the wrap screen.
   await dialog.locator('[data-ink-more]').click();
   const more = dialog.locator('.score-ink-actions');
@@ -466,10 +482,10 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await more.locator('button[data-ld-wrap="LD"]').click();
   await expect(wrap(page)).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('후 녹음 1');
+  await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('예시 1');
 });
 
-test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson goes on as 후', async ({page}) => {
+test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson joins the 녹음 기록 without a lesson', async ({page}) => {
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-08', '11:00'));
   await page.goto('/#/song/s1'); await page.getByRole('tab', {name:'악보', exact:true}).click();
@@ -485,10 +501,11 @@ test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 with
   const bar = dialog.locator('[data-score-audio]');
   await bar.getByRole('button', {name:'정지', exact:true}).click();
   await bar.getByRole('button', {name:'저장', exact:true}).click();
-  await expect(page.locator('.ld-toast [data-ld-role-words]')).toHaveText('‘후’ 녹음으로 붙였어요');
+  await expect(page.locator('.ld-toast [data-ld-take-words]')).toHaveText('‘고음에서 턱이 들림’에 붙였어요');
   const takes = (await db(page)).discoveries.filter(r => r.kind === 'take');
   expect(takes).toHaveLength(1);
-  expect(takes[0]).toMatchObject({role:'after', date:'2026-12-08'});
+  expect(takes[0]).toMatchObject({role:'take', date:'2026-12-08'});
+  expect(takes[0]).not.toHaveProperty('lessonId');
 });
 
 test('레슨 정리 suggests recordings made in the lesson time only through VZ.lessonRecMatches; the tap opens the 녹음 연결 sheet (else the lesson screen) and links nothing itself', async ({page}) => {

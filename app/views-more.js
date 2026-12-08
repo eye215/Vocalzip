@@ -8,7 +8,7 @@ const VZ = window.VZ, M = VZ.media, esc = VZ.esc;
 /* ---------- 가져오기 ---------- */
 let importRunning = false;
 /* onSaved(items): called once, after an import run that saved files and left none failed; the sheet closes first
- * (app/issue-takes.js: 이 디렉션에 녹음 붙이기 → 파일에서 가져오기 hands the saved recording to its 전·후 sheet). */
+ * (app/issue-takes.js: 이 디렉션에 녹음 붙이기 → 파일에서 가져오기 hands the saved recording to its attach sheet). */
 // minSeconds: the shortest file taken (25 s for ordinary imports; a 디렉션's 녹음 올리기 takes short clips such as a
 // teacher's demonstration, so it passes 1).
 VZ.importSheet = ({songId = '', files:initialFiles = null, onSaved = null, minSeconds = 25} = {}) => {

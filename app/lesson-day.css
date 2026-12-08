@@ -69,7 +69,7 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 .ld-flash{outline:3px solid var(--accent,#7a32f5);outline-offset:2px;border-radius:10px}
 /* role toast with 바꾸기 */
 .toast.ld-toast{display:flex;align-items:center;gap:12px}
-.toast.ld-toast [data-ld-role-words]{white-space:nowrap}
+.toast.ld-toast [data-ld-take-words]{min-width:0;word-break:keep-all}
 .toast.ld-toast button{border:0;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-weight:800;border-radius:10px;min-height:40px;padding:0 12px;white-space:nowrap}
 @media (prefers-color-scheme:dark){.ld-chip{background:#1f1b2b;color:#e9e3ff}.ld-rec{background:#2a2140;border-color:#40305f;color:#c9b2ff}}
 /* 지난번이랑 같은 디렉션이에요? (app/issues.js sameSheet) and 예전 디렉션이랑 같아요 in the 디렉션 sheet: greys and the accent */

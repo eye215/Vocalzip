@@ -59,7 +59,7 @@ function withTasks() {
     {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 숙제', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
   return d;
 }
-test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에 붙음 · 전체, the 이번 주 count in the summary, a 할 일 row toggled as the 숙제 check did', async ({page}) => {
+test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에 붙음 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
   await boot(page, withTasks(), {hash:'#/songs'});
   await page.goto('/#/lesson-home');
   const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');
@@ -68,28 +68,36 @@ test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에
   await expect(rows).toHaveCount(2);
   await expect(page.locator('[data-lt-direction="issue:I1"] [data-lt-week]')).toHaveText('이번 주');
   await expect(page.locator('[data-lt-task="t1"] [data-lt-week]')).toHaveText('이번 주');
-  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveText('하는 중');
+  // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): a 할 일 row shows [했어요 0/3] (old row: no taps, target 3).
+  await expect(page.locator('[data-lt-task="t1"] [data-hw-keep]')).toHaveText('했어요 0/3');
+  await expect(page.locator('[data-lt-task-check]')).toHaveCount(0);
   // The summary: 이번 주 디렉션 (I1 tried on 11-30, t1 not yet), no 숙제 count.
   await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 1/2 해 봤어요');
   await expect(page.locator('[data-lesson-home]')).not.toContainText('숙제');
   await shot(page, 'lesson-tab-directions');
   const before = JSON.parse(await stored(page)), t1 = before.assignments.find(t => t.id === 't1');
-  // 하는 중 → 몸에 붙음: status and doneAt, as the 숙제 check writes them; it leaves 이번 주 (an active row) and shows green.
-  await page.locator('[data-lt-task-check="t1"]').click();
+  // [했어요] three times → 몸에 붙음 (status 'done', doneAt, doneBy 'kept', the three taps in kept); it leaves 이번 주 and shows green.
+  const keep = () => page.locator('[data-lt-task="t1"] [data-hw-keep]');
+  for (const n of [1, 2]) { await keep().click(); await expect(keep()).toHaveText('했어요 ' + n + '/3'); }
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  await keep().click();
   await expect(seg).toHaveText(['이번 주 1', '하는 중 2', '몸에 붙음 2', '전체 4']);
   const after = JSON.parse(await stored(page)), t1b = after.assignments.find(t => t.id === 't1');
-  expect(t1b.status).toBe('done'); expect(t1b.doneAt).toBeGreaterThan(0);
-  const {status, doneAt, updatedAt, ...rest} = t1b, {status:s0, updatedAt:u0, ...rest0} = t1;
-  expect(rest).toEqual(rest0);                                                                   // every other field kept
+  expect(t1b).toMatchObject({status:'done', doneBy:'kept'}); expect(t1b.doneAt).toBeGreaterThan(0); expect(t1b.kept).toHaveLength(3);
+  const {status, doneAt, doneBy, kept, updatedAt, ...rest} = t1b, {status:s0, updatedAt:u0, ...rest0} = t1;
+  expect(rest).toEqual(rest0);                                                                   // every other field kept (keepMe too)
   for (const k of ['issues', 'scoreAnnotations', 'discoveries', 'lessons']) expect(after[k]).toEqual(before[k]);
   expect(after.assignments.filter(t => t.id !== 't1')).toEqual(before.assignments.filter(t => t.id !== 't1'));
-  await page.locator('[data-lt-seg="stable"]').click();
-  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveText('몸에 붙음');
-  const success = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = 'var(--vz-color-success)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
-  await expect(page.locator('[data-lt-task="t1"] .lt-st')).toHaveCSS('color', success);          // green, like the other done marks
-  await page.locator('[data-lt-task-check="t1"]').click();                                       // and back
+  // 되돌리기 takes that last tap back; then the row shows in 몸에 붙음 when finished again.
+  await page.locator('.hw-toast [data-hw-undo]').click();
   await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
-  expect(JSON.parse(await stored(page)).assignments.find(t => t.id === 't1').doneAt).toBeUndefined();
+  const undone = JSON.parse(await stored(page)).assignments.find(t => t.id === 't1');
+  expect(undone).toMatchObject({status:'active'}); expect(undone.doneAt).toBeUndefined(); expect(undone.kept).toHaveLength(2);
+  await keep().click();
+  await page.locator('[data-lt-seg="stable"]').click();
+  await expect(page.locator('[data-lt-task="t1"] [data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
+  const success = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = 'var(--vz-color-success)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
+  await expect(page.locator('[data-lt-task="t1"] [data-hw-done]')).toHaveCSS('color', success);   // green, like the other done marks
   expect(page.__errors).toEqual([]);
 });
 

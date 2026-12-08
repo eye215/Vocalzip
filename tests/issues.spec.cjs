@@ -266,7 +266,7 @@ test('숙제로: the sheet starts with the point, the homework keeps pointId and
   const s = sheet(page, '숙제 추가');
   await expect(s.locator('textarea[name=title]')).toHaveValue('고음 턱 들림');
   await page.locator('button[form=task-form]').click();
-  await expect(point(page, 'point:p4').locator('[data-task]')).toHaveText('숙제');
+  await expect(point(page, 'point:p4').locator('[data-hw-keep]')).toHaveText('지켰어요 0/3'); // no check box: 3 taps finish it (owner 2026-12-08)
   let task = (await db(page)).assignments.find(t => t.pointId === 'point:p4');
   expect(task).toMatchObject({title:'고음 턱 들림', status:'active', lessonId:'L4'});
   await to(page, '#/issue/issue:I1');

@@ -34,7 +34,7 @@
 'use strict';
 const VERSION = 1;
 const FPS = 10, POOL = 4, TARGET_RATE = 11025, FMIN = 60, FMAX = 2100;
-const SKIP = .4, ONE_SILENT = .55, KEYS = 4, SCALES = [.8, 1.3], COARSE_PICKS = 8, BAND = 3, MAX = 3, PAD = .5;
+const SKIP = .4, ONE_SILENT = .55, KEYS = 4, SCALES = [.8, 1.3], COARSE_PICKS = 8, BAND = 3, MAX = 5, PAD = .5;
 const GOOD = .75, CHECK = .35, KEY_COST = .08;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = v => Math.round(v * 100) / 100;
@@ -324,8 +324,11 @@ function pick(rec, item, {configs, outs}, {coarse, turned, key:main}) {
   // Windows that overlap after refining: the more confident one stays.
   const kept = [];
   for (const f of found.sort((x, y) => y.confidence - x.confidence)) if (!kept.some(k => f.coreStart < k.coreEnd && f.coreEnd > k.coreStart)) kept.push(f);
+  // Up to MAX (5, so a phrase sung many times can still give a 후 after the 전): the good ones by time, then the ones
+  // worth a listen; a window below CHECK is offered only when nothing better was found.
   const goods = kept.filter(f => f.good).sort((x, y) => x.coreStart - y.coreStart), rest = kept.filter(f => !f.good);
-  const candidates = [...goods, ...rest].slice(0, MAX), top = candidates[0];
+  const worth = rest.filter(f => f.confidence >= CHECK);
+  const candidates = [...goods, ...(goods.length || worth.length ? worth : rest)].slice(0, MAX), top = candidates[0];
   return {id:item.id, candidates, status:top?.good ? 'good' : top && top.confidence >= CHECK ? 'check' : 'none'};
 }
 /** Frames a..b of the recording, turned by `key`. */

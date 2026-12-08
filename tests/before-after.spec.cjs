@@ -1,8 +1,9 @@
-// 레슨 지적 전·후 녹음 (app/issue-takes.js, app/issue-model.js kind 'take'): labels on a lesson's recordings, the attach
-// sheet (전 / 후 always chosen by the person), the offer after a lesson recording (나중에 할게요 writes nothing), the
-// 전·후 녹음 card on 문제 상세, the compare screen (same relative position on 전 ↔ 후, the reference value only from saved
-// results, 내 귀로는? → the take and, with a solution, a trial), deleting a problem (takes go, recordings stay) and a gone
-// recording. Invented data: silent WAV files made here, the issues fixture's fake lessons. No live account or network.
+// 디렉션의 녹음 기록 (app/issue-takes.js, app/issue-model.js kind 'take'; owner 2026-12-08 "전후개념 없애자": no 전·후,
+// one list by time, 예시 apart): labels on a lesson's recordings, the attach sheet (the 디렉션, and 예시로 표시 if wanted),
+// the offer after a lesson recording (나중에 할게요 writes nothing), the 녹음 기록 card on 디렉션 상세, the compare screen
+// (any two, A = the oldest and B = the newest first; the same relative position on A ↔ B; the reference value only from
+// saved results; no verdict), deleting a 디렉션 (labels go, recordings stay), a gone recording, and an old 전 / 후 row
+// shown as an ordinary list item. Invented data: silent WAV files made here, the issues fixture's fake lessons.
 const {test, expect} = require('@playwright/test');
 require('./legacy-session-mode.cjs')(test, {approvedHome:true});
 const {IM, at, rich, boot} = require('./helpers/issues-fixture.cjs');
@@ -21,14 +22,17 @@ const REC = [
   {id:'rec-a', name:'레슨 녹음 19:15', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:15'), recordedDate:'2026-11-28', durationSeconds:20},
   {id:'rec-c', name:'레슨 녹음 19:34', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:34'), recordedDate:'2026-11-28', durationSeconds:6},
   {id:'rec-p', name:'This Is the Moment 12.3', source:'practice', songId:'s1', created:ms('2026-12-03', '21:00'), recordedDate:'2026-12-03', durationSeconds:15}];
-/** rich() (issues fixture) + L4's three lesson clips; with takes: rec-b 전, rec-a 후 of I1 (the problem of L4's p4). */
-function data({withTakes = false, analysis = null} = {}) {
+/** rich() (issues fixture) + L4's three lesson clips; with takes: rec-b and rec-a on I1 (the problem of L4's p4) —
+ * rec-b as an OLD '전' row the way the app before 2026-12-08 wrote it (kept as it is, shown as an ordinary list item),
+ * rec-a as a new 'take'. */
+function data({withTakes = false} = {}) {
   const d = rich();
   d.lessons.find(l => l.id === 'L4').recordings = [{id:'rec-b', note:''}, {id:'rec-a', note:''}, {id:'rec-c', note:''}];
   if (withTakes) {
     let r = 0; const rand = () => (r += .21) % 1;
-    IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'before', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 100, rand});
-    IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'after', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 200, rand});
+    const old = IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-b', role:'take', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 100, rand});
+    old.role = 'before';
+    IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-a', role:'take', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 200, rand});
   }
   return d;
 }
@@ -61,7 +65,7 @@ async function targets(locator, min = 44) {
   }
 }
 
-test('lesson screen: attach a clip as 전, change it to 후, detach — the recording stays in IndexedDB and in the list', async ({page}) => {
+test('lesson screen: attach a clip to a 디렉션, mark it 예시, detach — the recording stays in IndexedDB and in the list', async ({page}) => {
   await open(page, data(), '#/lesson/L4');
   await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('디렉션에 붙이기');
   const before = planner(await db(page));
@@ -69,34 +73,44 @@ test('lesson screen: attach a clip as 전, change it to 후, detach — the reco
   const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s).toBeVisible();
   expect(planner(await db(page))).toBe(before); // opening the sheet writes nothing
-  // This lesson's problem first, then its point not grouped yet, then + 새 지적 적기; nothing guessed for 전 / 후.
+  // This lesson's 디렉션 first, then its point not grouped yet, then + 새 디렉션 적기; no 전 / 후 to choose.
   await expect(s.locator('.ba-issue-text strong').first()).toHaveText('고음에서 턱이 들림');
   await expect(s.locator('.ba-issue')).toContainText(['고음에서 턱이 들림', '숨이 부족해 프레이즈 끝이 흔들림']);
   await expect(s.locator('[data-ba-new]')).toContainText('+ 새 디렉션 적기');
-  await expect(s.locator('[name=ba-role]:checked')).toHaveCount(0);
-  await expect(s.locator('.ba-seg-item')).toHaveText(['전 · 디렉션 받기 전', '후 · 고친 뒤', '예시 · 시범·본보기']); // 예시: tests/direction-take-upload.spec.cjs
-  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 전·후·예시인지 표시만 붙여요.');
+  await expect(s.locator('[name=ba-role]')).toHaveCount(0);
+  await expect(s).not.toContainText(/전·후|디렉션 받기 전|고친 뒤/);
+  await expect(s.locator('[name=ba-example]')).not.toBeChecked();
+  await expect(s.locator('[data-ba-example]')).toBeHidden();
+  await expect(s.locator('.ba-note')).toContainText('녹음 파일은 그대로예요. 어느 디렉션의 녹음인지 표시만 붙여요.');
+  await s.locator('[data-ba-go]').click();
+  await expect(page.locator('.toast').last()).toContainText('어느 디렉션인지 골라 주세요');
+  expect(takes(await db(page))).toHaveLength(0);
   await s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).click();
   await s.locator('[data-ba-go]').click();
-  await expect(page.locator('.toast').last()).toContainText('전인지 후인지 예시인지 골라 주세요');
-  expect(takes(await db(page))).toHaveLength(0);
-  await s.locator('.ba-seg-item.before').click();
-  await s.locator('[data-ba-go]').click();
   await expect(s).toHaveCount(0);
+  await expect(page.locator('.toast').last()).toContainText('‘고음에서 턱이 들림’에 붙였어요.');
   let d = await db(page), t = takes(d);
   expect(t).toHaveLength(1);
-  expect(t[0]).toMatchObject({kind:'take', issueId:'issue:I1', mediaId:'rec-c', role:'before', date:'2026-11-28', lessonId:'L4'});
+  expect(t[0]).toMatchObject({kind:'take', issueId:'issue:I1', mediaId:'rec-c', role:'take', date:'2026-11-28', lessonId:'L4'});
   expect(t[0].id).toMatch(/^take:issue:I1:/);
-  await expect(recRow(page, 'rec-c').locator('.ba-tag')).toHaveText(/전\s*고음에서 턱이 들림/);
+  await expect(recRow(page, 'rec-c').locator('.ba-tag')).toHaveText(/^\s*고음에서 턱이 들림\s*$/);
   await expect(recRow(page, 'rec-c').locator('[data-ba-rec-go]')).toHaveText('바꾸기');
-  // 바꾸기: the same pair, now 후 — one row, its id kept.
+  // 바꾸기: the same pair, now 예시 — one row, its id kept.
   await recRow(page, 'rec-c').locator('[data-ba-rec-go]').click();
-  await expect(s.locator('[name=ba-role][value=before]')).toBeChecked();
-  await s.locator('.ba-seg-item.after').click();
+  await expect(s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).locator('input')).toBeChecked();
+  await s.locator('[name=ba-example]').check();
+  await expect(s.locator('[data-ba-example]')).toBeVisible();
   await s.locator('[data-ba-go]').click();
-  await expect(recRow(page, 'rec-c').locator('.ba-tag')).toHaveText(/후\s*고음에서 턱이 들림/);
+  await expect(recRow(page, 'rec-c').locator('.ba-tag')).toHaveText(/예시\s*고음에서 턱이 들림/);
   d = await db(page);
-  expect(takes(d).map(x => [x.id, x.role])).toEqual([[t[0].id, 'after']]);
+  expect(takes(d).map(x => [x.id, x.role])).toEqual([[t[0].id, 'example']]);
+  // …and back to an ordinary recording.
+  await recRow(page, 'rec-c').locator('.ba-tag').click();
+  await expect(s.locator('[name=ba-example]')).toBeChecked();
+  await s.locator('[name=ba-example]').uncheck();
+  await s.locator('[data-ba-go]').click();
+  await expect(s).toHaveCount(0);
+  expect(takes(await db(page)).map(x => [x.id, x.role])).toEqual([[t[0].id, 'take']]);
   // 떼기 asks first, then only the label goes.
   await recRow(page, 'rec-c').locator('.ba-tag').click();
   await s.locator('[data-ba-detach]').click();
@@ -131,7 +145,8 @@ test('after a lesson recording: the sheet is offered once; 나중에 할게요 w
   const before = planner(await db(page));
   await recordAndSave(page, '/#/record?lesson=L4&song=s1');
   await expect(s).toBeVisible();
-  await expect(s.locator('[name=ba-role]:checked')).toHaveCount(0);
+  await expect(s.locator('[name=ba-role]')).toHaveCount(0);
+  await expect(s.locator('[name=ba-example]')).not.toBeChecked();
   await s.locator('[data-ba-later]').click();
   await expect(s).toHaveCount(0);
   expect(planner(await db(page))).toBe(before);
@@ -144,14 +159,13 @@ test('after a lesson recording: the sheet is offered once; 나중에 할게요 w
   const card = page.locator('[data-review] .card');
   await card.locator('[data-ba-after]').click();
   await s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).click();
-  await s.locator('.ba-seg-item.after').click();
   await s.locator('[data-ba-go]').click();
   await expect(s).toHaveCount(0);
   await expect(card).toContainText('저장했어요');
   await expect(card.locator('[data-ba-after]')).toHaveCount(0);
   const t = takes(await db(page));
-  expect(t.map(x => [x.issueId, x.mediaId, x.role, x.lessonId, x.date])).toEqual([['issue:I1', saved.id, 'after', 'L4', saved.recordedDate]]);
-  // A recording made outside a lesson or a 지적: no offer.
+  expect(t.map(x => [x.issueId, x.mediaId, x.role, x.lessonId, x.date])).toEqual([['issue:I1', saved.id, 'take', 'L4', saved.recordedDate]]);
+  // A recording made outside a lesson or a 디렉션: no offer.
   await recordAndSave(page, '/#/record?song=s1');
   await page.waitForTimeout(500);
   await expect(s).toHaveCount(0);
@@ -169,8 +183,8 @@ test('a lesson without problems: no sheet pops up, the card offers 디렉션에 
   await page.locator('[data-review] [data-ba-after]').click();
   await expect(s.locator('[data-ba-new]')).toBeVisible();
   // + 새 디렉션 적기 reuses 디렉션 추가; with no similar 디렉션 before, it gets its one-point group silently (lesson-day
-  // work, owner 2026-12-06) and comes back with it chosen.
-  await s.locator('.ba-seg-item.before').click();
+  // work, owner 2026-12-06) and comes back with it chosen (and 예시로 표시 as it was left).
+  await s.locator('[name=ba-example]').check();
   await s.locator('[data-ba-new]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('모음이 좁아져요');
@@ -178,21 +192,25 @@ test('a lesson without problems: no sheet pops up, the card offers 디렉션에 
   await expect(sheet(page, '같은 디렉션 묶기')).toHaveCount(0);
   await expect(s).toBeVisible();
   await expect(s.locator('label.ba-issue', {hasText:'모음이 좁아져요'}).locator('input')).toBeChecked();
-  await expect(s.locator('[name=ba-role][value=before]')).toBeChecked();
+  await expect(s.locator('[name=ba-example]')).toBeChecked();
+  await s.locator('[name=ba-example]').uncheck();
   await s.locator('[data-ba-go]').click();
   const dd = await db(page), issue = dd.issues.find(r => r.kind === 'issue' && r.title === '모음이 좁아져요');
   expect(dd.scoreAnnotations.find(p => p.text === '모음이 좁아져요').lessonId).toBe('L6');
-  expect(takes(dd).map(x => [x.issueId, x.role, x.lessonId])).toEqual([[issue.id, 'before', 'L6']]);
+  expect(takes(dd).map(x => [x.issueId, x.role, x.lessonId])).toEqual([[issue.id, 'take', 'L6']]);
   await expect(page.locator('[data-review] .card')).toContainText('저장했어요');
 });
 
-test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 attaches as 후 in one tap, 녹음 붙이기 lists the song newest first', async ({page}) => {
+test('issue screen: the 녹음 기록 card lists by time (an old 전 row as an ordinary item), ▶ inline, 이 구간 녹음 in one tap, 녹음 올리기 lists the song newest first', async ({page}) => {
   await open(page, data({withTakes:true}), '#/issue/' + encodeURIComponent('issue:I1'));
   const card = page.locator('[data-ba-takes]');
   const before = planner(await db(page));
-  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 디렉션 받기 전', '11/28 레슨 · 고친 뒤']);
-  await expect(card.locator('.ba-take-main small').first()).toContainText('레슨 중 녹음 · 0:10');
-  await expect(card.locator('[data-ba-compare]')).toBeVisible();
+  await expect(card.locator('h3')).toHaveText('녹음 기록');
+  await expect(card).not.toContainText(/전·후|디렉션 받기 전|고친 뒤/);
+  await expect(card.locator('[data-ba-list] .ba-take-main strong')).toHaveText([/^11\/28 \d\d:12 · 레슨$/, /^11\/28 \d\d:15 · 레슨$/]);
+  await expect(card.locator('.ba-take-main small').first()).toContainText('레슨 녹음 19:12 · 0:10');
+  await expect(card.locator('[data-ba-examples]')).toHaveCount(0);
+  await expect(card.locator('[data-ba-compare]')).toHaveText(/두 개 비교 듣기/);
   await card.locator('[data-ba-play]').first().click();
   await expect(card.locator('[data-ba-take-player]').first().locator('.player')).toBeVisible();
   await card.locator('[data-ba-play]').first().click();
@@ -200,112 +218,118 @@ test('issue screen: the 전·후 녹음 card, ▶ inline, 이 구간 녹음 atta
   expect(planner(await db(page))).toBe(before);
   await targets(card.locator('button,a'));
   await noOverflow(page);
-  // 녹음 붙이기: 이 디렉션에 녹음 붙이기 (앱에 있는 녹음 / 파일, tests/direction-take-upload.spec.cjs) → s1's recordings
+  // 녹음 올리기: 이 디렉션에 녹음 붙이기 (앱에 있는 녹음 / 파일, tests/direction-take-upload.spec.cjs) → s1's recordings
   // newest first, the attached ones marked.
   await card.locator('[data-ba-pick]').click();
   await sheet(page, '이 디렉션에 녹음 붙이기').locator('[data-ba-add-app]').click();
   const pick = sheet(page, '녹음 붙이기');
   await expect(pick.locator('[data-ba-pick-media]')).toHaveCount(4);
   expect(await pick.locator('[data-ba-pick-media]').evaluateAll(b => b.map(x => x.dataset.baPickMedia))).toEqual(['rec-p', 'rec-c', 'rec-a', 'rec-b']);
-  await expect(pick.locator('[data-ba-pick-media="rec-b"]')).toContainText('전 붙음');
+  await expect(pick.locator('[data-ba-pick-media="rec-b"] .badge')).toHaveText('붙음');
   await pick.locator('[data-ba-pick-media="rec-p"]').click();
   const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).locator('input')).toBeChecked();
-  await s.locator('.ba-seg-item.after').click();
   await s.locator('[data-ba-go]').click();
-  await expect(card.locator('.ba-take-main strong')).toHaveText(['11/28 레슨 · 디렉션 받기 전', '11/28 레슨 · 고친 뒤', '12/3 연습 · 고친 뒤']);
-  // 이 구간 녹음: the recorder for this problem's song; on save the sheet has the problem and 후 chosen: one tap.
+  await expect(card.locator('[data-ba-list] .ba-take-main strong')).toHaveText([/^11\/28 \d\d:12 · 레슨$/, /^11\/28 \d\d:15 · 레슨$/, /^12\/\d \d\d:00 · 연습$/]);
+  // The old row is kept as it was: role 'before', not rewritten.
+  expect(takes(await db(page)).map(x => [x.mediaId, x.role])).toEqual([['rec-b', 'before'], ['rec-a', 'take'], ['rec-p', 'take']]);
+  // 이 구간 녹음: the recorder for this 디렉션's song; on save the sheet has the 디렉션 chosen: one tap.
   await expect(card.locator('[data-ba-record]')).toHaveAttribute('href', '#/record?song=s1&issue=' + encodeURIComponent('issue:I1'));
   await recordAndSave(page, '/#/record?song=s1&issue=' + encodeURIComponent('issue:I1'));
   await expect(s).toBeVisible();
   await expect(s.locator('label.ba-issue', {hasText:'고음에서 턱이 들림'}).locator('input')).toBeChecked();
-  await expect(s.locator('[name=ba-role][value=after]')).toBeChecked();
+  await expect(s.locator('[name=ba-example]')).not.toBeChecked();
   await s.locator('[data-ba-go]').click();
   const saved = await newest(page), t = takes(await db(page)).find(x => x.mediaId === saved.id);
-  expect(t).toMatchObject({issueId:'issue:I1', role:'after', date:saved.recordedDate});
+  expect(t).toMatchObject({issueId:'issue:I1', role:'take', date:saved.recordedDate});
   expect(t).not.toHaveProperty('lessonId');
   await page.locator('[data-review] [data-ba-back]').click();
   await expect(page).toHaveURL(/#\/issue\/issue%3AI1$/);
   await expect(card.locator('.ba-take')).toHaveCount(4);
 });
 
-test('compare: 전 ↔ 후 keeps the same relative position; 반복 and 속도; no saved results → 재지 못했어요 and nothing analysed', async ({page}) => {
+test('compare: A = the oldest, B = the newest; A ↔ B keeps the same relative position; 반복 and 속도; no saved results → 재지 못했어요 and nothing analysed', async ({page}) => {
   await open(page, data({withTakes:true}), '#/issue/' + encodeURIComponent('issue:I1') + '/compare');
   const screen = page.locator('[data-ba-compare-screen]');
-  await expect(screen.locator('[data-ba-side="after"]')).toHaveAttribute('aria-pressed', 'true');
+  const before = planner(await db(page));
+  await expect(screen.locator('[data-ba-side]')).toHaveCount(2);
+  await expect(screen.locator('[data-ba-side="b"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(screen.locator('[data-ba-side-when="a"]')).toHaveText(/^11\/28 \d\d:12 · 레슨$/); // the time tells two takes of one lesson apart
+  await expect(screen.locator('[data-ba-side-when="b"]')).toHaveText(/^11\/28 \d\d:15 · 레슨$/);
+  await expect(screen).not.toContainText(/전·후|내 귀로는|좋아졌어요/);
+  await expect(screen.locator('[data-ba-verdict]')).toHaveCount(0);
   const player = () => page.evaluate(() => { const p = document.querySelector('[data-ba-player]').baPlayer; return p && {id:p.item.id, t:p.el.currentTime, ready:p.el.readyState, loop:p.el.loop, rate:p.el.playbackRate}; });
   await expect.poll(async () => (await player())?.ready).toBeGreaterThanOrEqual(1);
   expect((await player()).id).toBe('rec-a');
   // rec-a (20 s) at 15 s → rec-b (10 s) at 7.5 s, and back.
   await page.evaluate(() => { document.querySelector('[data-ba-player]').baPlayer.seek(15); });
-  await screen.locator('[data-ba-side="before"]').click();
-  await expect(screen.locator('[data-ba-side="before"]')).toHaveAttribute('aria-pressed', 'true');
+  await screen.locator('[data-ba-side="a"]').click();
+  await expect(screen.locator('[data-ba-side="a"]')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => { const p = await player(); return p.id === 'rec-b' && p.ready >= 1 ? Math.round(p.t * 10) / 10 : -1; }).toBe(7.5);
   await page.evaluate(() => { document.querySelector('[data-ba-player]').baPlayer.seek(2.5); });
-  await screen.locator('[data-ba-side="after"]').click();
+  await screen.locator('[data-ba-side="b"]').click();
   await expect.poll(async () => { const p = await player(); return p.id === 'rec-a' && p.ready >= 1 ? Math.round(p.t * 10) / 10 : -1; }).toBe(5);
   await screen.locator('[data-ba-loop]').click();
   await screen.locator('[data-ba-rate]').click();
   expect(await player()).toMatchObject({loop:true, rate:.75});
-  await screen.locator('[data-ba-side="before"]').click();
+  await screen.locator('[data-ba-side="a"]').click();
   await expect.poll(async () => (await player()).id).toBe('rec-b');
   expect(await player()).toMatchObject({loop:true, rate:.75});
   await expect(screen.locator('[data-ba-ref-none]')).toContainText('재지 못했어요');
   await expect(screen.locator('[data-ba-ref-none]')).toContainText('두 녹음 모두 아직 분석하지 않았어요');
-  await expect(screen.locator('[data-ba-analyze]')).toHaveText(['전 녹음 분석하기', '후 녹음 분석하기']);
+  await expect(screen.locator('[data-ba-analyze]')).toHaveText(['A 녹음 분석하기', 'B 녹음 분석하기']);
   await expect(screen.locator('[data-ba-ref-badge]')).toHaveText('참고값');
   expect(await page.evaluate(async () => (await window.vzipReadMedia()).filter(m => m.analysis).length)).toBe(0);
+  expect(planner(await db(page))).toBe(before);
   await targets(screen.locator('button,a,select'));
   await noOverflow(page);
 });
 
-test('compare: saved results give the reference value; 내 귀로는? saves the 후 take, a chosen solution gets a trial, status stays', async ({page}) => {
+test('compare: saved results give the reference value; picking another recording for A or B changes it; nothing is written', async ({page}) => {
   const an = cents => ({v:2, at:1, seconds:10, metrics:{voicedSeconds:12, intonation:{meanAbsCents:cents, within20:60, notes:12}, phrases:{}}, confidence:{pitchConfidence:.9}, scope:{kind:'whole-recording'}});
-  await open(page, data({withTakes:true}), '#/issue/' + encodeURIComponent('issue:I1') + '/compare', {analysis:{'rec-b':an(24), 'rec-a':an(11)}});
+  const d = data({withTakes:true});
+  IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-p', role:'take', date:'2026-12-03'}, {now:at('2026-12-03')});
+  d.discoveries.forEach(r => { r.updatedAt ??= r.created; });
+  await open(page, d, '#/issue/' + encodeURIComponent('issue:I1') + '/compare', {analysis:{'rec-b':an(24), 'rec-a':an(11), 'rec-p':an(30)}});
   const screen = page.locator('[data-ba-compare-screen]');
+  const before = planner(await db(page));
+  // A = rec-b (the oldest), B = rec-p (the newest).
+  await expect(screen.locator('[data-ba-choose="b"] option')).toHaveCount(3);
+  await expect(screen.locator('[data-ba-side-when="b"]')).toHaveText(/^12\/3 \d\d:00 · 연습$/);
   await expect(screen.locator('[data-ba-ref-ok]')).toContainText('±24');
+  await expect(screen.locator('[data-ba-ref-ok]')).toContainText('±30');
+  await expect(screen.locator('.ba-ref-line')).toHaveText('음정 평균 오차(cent) · 늘었어요');
+  const takeA = takes(await db(page)).find(t => t.mediaId === 'rec-a').id;
+  await screen.locator('[data-ba-choose="b"]').selectOption(takeA);
   await expect(screen.locator('[data-ba-ref-ok]')).toContainText('±11');
   await expect(screen.locator('.ba-ref-line')).toHaveText('음정 평균 오차(cent) · 줄었어요');
-  const status = JSON.stringify((await db(page)).issues.filter(r => r.kind === 'status'));
-  const afterId = takes(await db(page)).find(t => t.role === 'after').id;
-  await screen.locator('[data-ba-verdict="better"]').click();
-  await expect(screen.locator('[data-ba-verdict="better"]')).toHaveAttribute('aria-pressed', 'true');
-  let d = await db(page);
-  expect(d.discoveries.find(r => r.id === afterId).verdict).toBe('better');
-  expect(d.discoveries.filter(r => r.kind === 'trial')).toHaveLength(2); // the fixture's two, no new one without a solution
-  await screen.locator('[data-ba-sol]').selectOption('sol:S1');
-  await screen.locator('[data-ba-verdict="same"]').click();
-  d = await db(page);
-  expect(d.discoveries.find(r => r.id === afterId).verdict).toBe('same');
-  const trial = d.discoveries.filter(r => r.kind === 'trial' && r.mediaId === 'rec-a');
-  expect(trial.map(x => [x.target, x.result, x.songId, x.date])).toEqual([['sol:S1', 'partial', 's1', '2026-11-28']]);
-  await screen.locator('[data-ba-verdict="notyet"]').click();
-  d = await db(page);
-  expect(d.discoveries.filter(r => r.kind === 'trial' && r.mediaId === 'rec-a').map(x => x.result)).toEqual(['not-yet']);
-  expect(JSON.stringify(d.issues.filter(r => r.kind === 'status'))).toBe(status);
-  // The player kept its place (a silent save, no redraw).
+  // B is playing: choosing B again changes the player; choosing A leaves it.
+  await expect.poll(() => page.evaluate(() => document.querySelector('[data-ba-player]').baPlayer?.item.id)).toBe('rec-a');
+  expect(planner(await db(page))).toBe(before);
   await expect(screen.locator('[data-ba-player] .player')).toHaveCount(1);
 });
 
-test('deleting a problem drops its takes (said in the question), never a recording; a gone recording says so', async ({page}) => {
+test('deleting a 디렉션 drops its labels (said in the question), never a recording; a gone recording says so', async ({page}) => {
   const d = data({withTakes:true});
-  IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-gone', role:'after', date:'2026-11-30'}, {now:at('2026-11-30')});
+  IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-gone', role:'take', date:'2026-11-30'}, {now:at('2026-11-30')});
   d.discoveries.forEach(r => { r.updatedAt ??= r.created; });
   await open(page, d, '#/issue/' + encodeURIComponent('issue:I1'));
   const card = page.locator('[data-ba-takes]');
   await expect(card.locator('[data-ba-take]').last().locator('.iss-media.gone')).toHaveText('찾을 수 없는 녹음');
   await expect(card.locator('[data-ba-take]').last().locator('[data-ba-play]')).toHaveCount(0);
-  // The compare screen with the gone 후 chosen says it, the other side still plays.
+  // The compare screen: B is the newest, the gone one, and says so; A still plays; every take can be chosen.
   await to(page, '#/issue/' + encodeURIComponent('issue:I1') + '/compare');
   const screen = page.locator('[data-ba-compare-screen]');
-  await expect(screen.locator('[data-ba-choose="after"] option')).toHaveCount(2);
-  await screen.locator('[data-ba-choose="after"]').selectOption({label:'11/30 연습 · 찾을 수 없는 녹음'});
+  await expect(screen.locator('[data-ba-choose="b"] option')).toHaveCount(3);
+  await expect(screen.locator('[data-ba-choose="b"] option:checked')).toHaveText('11/30 · 연습 · 찾을 수 없는 녹음');
   await expect(screen.locator('[data-ba-player-gone]')).toContainText('찾을 수 없는 녹음');
+  await screen.locator('[data-ba-side="a"]').click();
+  await expect.poll(() => page.evaluate(() => document.querySelector('[data-ba-player]').baPlayer?.item.id)).toBe('rec-b');
   await to(page, '#/issue/' + encodeURIComponent('issue:I1'));
   await page.locator('[data-iss-edit-issue]').click();
   await page.locator('[data-iss-del-issue]').click();
   const ask = page.getByRole('dialog', {name:'디렉션 기록 삭제'});
-  await expect(ask).toContainText('전·후 표시 3개도 떼요. 녹음·레슨·곡은 그대로예요.');
+  await expect(ask).toContainText('녹음 표시 3개도 떼요. 녹음·레슨·곡은 그대로예요.');
   await ask.getByRole('button', {name:'삭제'}).click();
   await expect(page).toHaveURL(/#\/issues$/);
   const after = await db(page);
@@ -315,25 +339,42 @@ test('deleting a problem drops its takes (said in the question), never a recordi
   expect(after.lessons.find(l => l.id === 'L4').recordings).toHaveLength(3);
 });
 
-for (const width of [320, 390]) test('no overflow and 44px targets at ' + width + 'px: lesson rows, attach sheet, card, compare', async ({page}) => {
-  await page.setViewportSize({width, height:800});
-  await open(page, data({withTakes:true}), '#/lesson/L4');
+const SHOTS = process.env.TL_SHOTS || '';
+if (SHOTS) test.use({deviceScaleFactor:2, timezoneId:'Asia/Seoul'});
+for (const width of [320, 390, 430]) test('no overflow and 44px targets at ' + width + 'px: lesson rows, attach sheet, card, compare', async ({page}, info) => {
+  await page.setViewportSize({width, height:width === 390 ? 844 : 800});
+  const shot = async name => { if (SHOTS && width === 390 && info.project.name === 'chromium-mobile') await page.screenshot({path:require('path').join(SHOTS, name + '.png')}); };
+  const d = data({withTakes:true});
+  IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-p', role:'take', date:'2026-12-03', segment:{start:3.2, end:9.8, measures:'20–21', segBy:'auto'}, duration:15}, {now:at('2026-12-03')});
+  IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-c', role:'example', note:'선생님 시범', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 300});
+  d.discoveries.forEach(r => { r.updatedAt ??= r.created; });
+  await open(page, d, '#/lesson/L4');
   await expect(recRow(page, 'rec-b').locator('.ba-tag')).toBeVisible();
   await noOverflow(page);
   await targets(page.locator('[data-recs] .ba-tag, [data-recs] .ba-rec-go, [data-ba-compare-chip]'));
   await recRow(page, 'rec-c').locator('[data-ba-rec-go]').click();
   const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await expect(s).toBeVisible();
+  await expect(s.locator('[data-ba-example]')).toBeVisible();
   await noOverflow(page);
-  await targets(s.locator('.ba-issue, .ba-seg-item span, [data-ba-go], [data-ba-later], [data-ba-listen]'));
+  await targets(s.locator('.ba-issue, .ba-example-toggle, [data-ba-note-chip], [data-ba-go], [data-ba-later], [data-ba-listen]'));
+  await shot('attach-sheet');
   await page.evaluate(() => VZ.closeSheets());
   await to(page, '#/issue/' + encodeURIComponent('issue:I1'));
-  await expect(page.locator('[data-ba-take]')).toHaveCount(2);
+  await expect(page.locator('[data-ba-list] [data-ba-take]')).toHaveCount(3);
+  await expect(page.locator('[data-ba-examples] [data-ba-take]')).toHaveCount(1);
+  await expect(page.locator('[data-ba-list] [data-ba-sec]')).toHaveText('0:03–0:10 · 20–21마디');
   await noOverflow(page);
+  // (the card may still redraw once its recordings are read: scroll by query, not by a held element)
+  await page.evaluate(() => document.querySelector('[data-ba-takes]')?.scrollIntoView({block:'start'}));
+  await shot('card-list');
   await to(page, '#/issue/' + encodeURIComponent('issue:I1') + '/compare');
-  await expect(page.locator('[data-ba-verdict-card]')).toBeVisible();
+  await expect(page.locator('[data-ba-side]')).toHaveCount(2);
+  await expect(page.locator('[data-ba-verdict-card]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.querySelector('[data-ba-player]')?.baPlayer?.item.id)).toBe('rec-p');
   await noOverflow(page);
-  await targets(page.locator('[data-ba-compare-screen] button, [data-ba-compare-screen] a'));
+  await targets(page.locator('[data-ba-compare-screen] button, [data-ba-compare-screen] a, [data-ba-compare-screen] select'));
+  await shot('compare');
 });
 
 test('a rich fixture without takes: the lesson and issue screens read as before, apart from the new card and buttons; nothing written', async ({page}) => {

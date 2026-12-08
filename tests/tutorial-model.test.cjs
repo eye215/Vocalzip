@@ -162,11 +162,10 @@ test('1장 내 최근 숫자: read with the ⓘ sheet lines', () => {
   assert.deepEqual(x.range, {low:'A3', high:'E5'});
 });
 
-test('5장: the 전·후 녹음 card reads the roles and 내 귀로는 answers from the issue model', () => {
+test('5장: the 녹음 기록 card has no 전·후 and no verdict (owner 2026-12-08 "전후개념 없애자")', () => {
   const c = T.build()[4].cards.at(-1), t = textOf(c);
-  for (const [, short, long] of I.ROLES) assert.ok(t.includes(short + '(' + long + ')'), long);
-  for (const [, name] of I.VERDICTS) assert.ok(t.includes(name), name);
-  assert.deepEqual(c.art.items, [...I.ROLES.map(x => x[2]), '전 ↔ 후 비교 듣기']);
-  const iss = {...I, ROLES:[['before', '전', '듣기 전'], ['after', '후', '바꾼 뒤']]};
-  assert.ok(textOf(T.build({issue:iss})[4].cards.at(-1)).includes('후(바꾼 뒤)'));
+  assert.equal(c.title, '지적마다 녹음 기록');
+  assert.ok(t.includes('녹음한 때 순서로') && t.includes('예시'));
+  for (const w of ['전 ↔ 후', '고친 뒤', '좋아졌어요', '내 귀로']) assert.ok(!t.includes(w), w);
+  assert.deepEqual(c.art.items, ['지적에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기']);
 });

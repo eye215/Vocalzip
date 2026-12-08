@@ -47,7 +47,7 @@ test('the restart from measure 9 (no lead-in sung before it) is found and called
   assert.ok(['good', 'check'].includes(r.status), r.status);
   assert.ok(r.candidates[0].confidence >= T.CHECK);
 });
-test('a phrase sung 5 times: up to 3 windows, none overlapping, the good ones earliest first; the first is the first time', () => {
+test('a phrase sung 5 times: up to T.MAX windows, none overlapping, the good ones earliest first; the first is the first time', () => {
   const r = result('13-14'), list = r.candidates, times = truth(13, 14);
   assert.ok(list.length >= 2 && list.length <= T.MAX, 'windows: ' + list.length);
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.ok(list[i].coreEnd <= list[j].coreStart || list[j].coreEnd <= list[i].coreStart, 'no overlap');

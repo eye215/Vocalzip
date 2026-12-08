@@ -16,24 +16,26 @@
  *   시도   discoveries {kind:'trial', id:'trial:<target>:<at base36><rand4>', target, date, at,
  *            result:'works'|'partial'|'not-yet'|'no', songId?, mediaId?, note? ≤200, created} — added; only its
  *            result / note may be changed later. target = a solution id (or, later, a 발성 감각 id: same rate function).
- *   전·후  discoveries {kind:'take', id:'take:<issueId>:<at base36><rand4>', issueId, mediaId, role:'before'|'after'|'example',
- *            date, created, lessonId?, verdict?:'better'|'same'|'notyet', note? ≤80, updatedAt} — "this recording is the
- *            전 / 후 of this problem" (owner, 2026-12-06: "레슨받고 특정구간(지적?)에 녹음한거 저장할 수 잇엇으면 before after"),
- *            or its 예시 (owner 2026-12-08 "예시칸 전후에서 더하는거!": a teacher demonstration, a take that got it right,
- *            one to avoid; `note` says which, one line). 예시 is never counted as 전 or 후. Compatibility: the app before
- *            예시 keeps only rows whose role it knows (takeRows), so it neither shows, counts, changes nor deletes an
- *            'example' row; the row stays in the store untouched (whole-record merge). A label
- *            only: the recording itself is never touched, moved or deleted here. date = the RECORDING's own day (never
- *            the day it was attached). One live row per (issueId, mediaId): attaching the same pair again changes its
- *            role. A recording may be attached to several problems. Deleting a take or its problem drops the row only.
+ *   녹음   discoveries {kind:'take', id:'take:<issueId>:<at base36><rand4>', issueId, mediaId, role:'take'|'example'
+ *            (old rows: 'before'|'after'), date, created, lessonId?, verdict?:'better'|'same'|'notyet', note? ≤80,
+ *            start?, end?, measures?, segBy?, updatedAt} — "this recording (or this part of it) is a try of this problem"
+ *            (owner 2026-12-06 "레슨받고 특정구간(지적?)에 녹음한거 저장할 수 잇엇으면"). A problem's recordings are ONE list by
+ *            time (owner 2026-12-08 "전후개념 없애자"; "레슨이든 연습이든 녹음에서 마디별로 지적구간따기"): role 'take' for
+ *            every row written from now on. Rows written as 'before' / 'after' by the app before are kept exactly as
+ *            they are and shown as ordinary items of the list (the app never rewrites them on its own; their verdict
+ *            stays, but is no longer asked). 'example' (예시, owner 2026-12-08 "예시칸"): a teacher demonstration, a take
+ *            that got it right, one to avoid (`note` says which, one line); its own small group, never counted as a try.
+ *            A label only: the recording itself is never touched, moved or deleted here. date = the RECORDING's own day
+ *            (never the day it was attached). One row per (problem, recording, place) — see attachTake; one lesson
+ *            recording may give several sections to one problem, and a recording may be attached to several problems.
+ *            Deleting a take or its problem drops the row only.
  *            구간 (owner 2026-12-08 "아니 구간별로 붙여야지 녹음도"): optional start / end (seconds of the recording,
  *            0 ≤ start < end ≤ its length, rounded to 0.01), measures? (the 디렉션's measures it was found for, "20–21")
  *            and segBy? ('auto': found by app/take-segment-model.js and confirmed by the person; 'hand': set by hand).
- *            The take then plays only that part. The recording itself is never cut, copied, re-encoded or moved. One
- *            recording may carry different sections on different 디렉션; on one 디렉션 it is still one row, and a newer
- *            section replaces the older one there. Compatibility: the app before 구간 keeps these rows (takeRows only
- *            looks at kind, id, issueId, mediaId and role) and plays the whole recording; a row whose section cannot be
- *            read plays whole here too (section() → null).
+ *            The take then plays only that part. The recording itself is never cut, copied, re-encoded or moved.
+ *            Compatibility with the app before (main 816d526a): its takeRows keeps only rows whose role it knows
+ *            (before / after / example), so it neither shows, counts, changes nor deletes a 'take' row; the row stays in
+ *            the store untouched (whole-record merge). Its own before / after / example rows read the same here.
  * Homework is linked on the homework side only: assignments.pointId (the point is never touched for it).
  * Counts, dates, rates, "최근 n번 레슨에서 언급 없음" are computed when read: no copy of them is stored anywhere.
  *
@@ -67,8 +69,13 @@ const SOURCES = Object.freeze([['teacher', '선생님'], ['self', '내가 찾은
 const SKILLS = Object.freeze([['pitch-stability', '음정 안정'], ['breath-support', '호흡 지지'], ['passaggio', '파사지오'], ['low-range', '저음'], ['vibrato', '비브라토']]);
 const TAG_SKILL = Object.freeze({pitch:'pitch-stability', breath:'breath-support', path:'passaggio'});
 const TAGS = Object.freeze([['path', '소리 길'], ['pitch', '음정'], ['breath', '호흡'], ['power', '소리 크기·힘'], ['expression', '표현']]);
-/** 전·후 녹음: [key, short label, the words on the 전 / 후 choice]. */
-const ROLES = Object.freeze([['before', '전', PW.NOUN + ' 받기 전'], ['after', '후', '고친 뒤'], ['example', '예시', '시범·본보기']]);
+/** 녹음 기록 roles: [key, short label, words]. */
+// 'take' (녹음): every take written from now on (owner 2026-12-08 "전후개념 없애자": a 디렉션's recordings are one list by
+// time). 'before' / 'after': rows written before that — read and shown as ordinary list items, never rewritten by the
+// app on its own. 'example' (예시): a teacher demonstration or a model take, its own small group.
+const ROLES = Object.freeze([['take', '녹음', '녹음 기록'], ['before', '녹음', '녹음 기록'], ['after', '녹음', '녹음 기록'], ['example', '예시', '시범·본보기']]);
+/** The roles a take is WRITTEN with now. */
+const WRITE_ROLES = Object.freeze(['take', 'example']);
 /** The quick words for a 예시 take's note (one tap fills the line; free text too). */
 const EXAMPLE_NOTES = Object.freeze(['선생님 시범', '잘 된 예', '피할 예']);
 const TAKE_NOTE_MAX = 80;
@@ -315,27 +322,30 @@ function deletePlan(data, id) {
     takes:takeRows(data).filter(t => t.issueId === id).map(t => t.id)};
 }
 
-// ---------- 전·후 녹음 (takes) — read ----------
+// ---------- 녹음 기록 (takes) — read ----------
 const byDay = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || num(a.created) - num(b.created) || (a.id < b.id ? -1 : 1);
+/** The list order: the recording's day, then where in the recording (a section's start; the whole recording first),
+ * then when it was attached. */
+const byTime = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (section(a)?.start ?? -1) - (section(b)?.start ?? -1) || num(a.created) - num(b.created) || (a.id < b.id ? -1 : 1);
 const take = (data, id) => takeRows(data).find(t => t.id === id) || null;
-/** The takes a problem shows: its own and those of problems merged into it (marked `from`, as solutions are), one per
- * recording (its own row wins over a merged one's). The 전 takes first, then the 후 takes; each by the recording's
- * day, then when it was attached. A take whose problem no longer exists is not shown. */
+/** Is this take a 예시 (not one of the person's own recordings of the 디렉션)? */
+const isExample = t => t?.role === 'example';
+/** The takes a problem shows: its own and those of problems merged into it (marked `from`, as solutions are). A
+ * recording shows from one problem only (its own wins over a merged one's, else the first), with every section row it
+ * has there. The recordings first, in time order (byTime; 'before' / 'after' rows of the app before are among them),
+ * then the 예시 ones. A take whose problem no longer exists is not shown. */
 function takesOf(data, id) {
-  const ids = members(data, id), seen = new Map();
-  for (const t of takeRows(data).filter(t => ids.includes(t.issueId)).sort(byDay)) {
-    const had = seen.get(t.mediaId);
-    if (!had || (had.issueId !== id && t.issueId === id)) seen.set(t.mediaId, t);
-  }
-  const rows = [...seen.values()].map(t => ({...t, from:t.issueId === id ? '' : t.issueId}));
-  return [...rows.filter(t => t.role === 'before').sort(byDay), ...rows.filter(t => t.role === 'after').sort(byDay), ...rows.filter(t => t.role === 'example').sort(byDay)];
+  const ids = members(data, id), all = takeRows(data).filter(t => ids.includes(t.issueId)).sort(byDay), owner = new Map();
+  for (const t of all) { const had = owner.get(t.mediaId); if (!had || (had !== id && t.issueId === id)) owner.set(t.mediaId, t.issueId); }
+  const rows = all.filter(t => owner.get(t.mediaId) === t.issueId).map(t => ({...t, from:t.issueId === id ? '' : t.issueId}));
+  return [...rows.filter(t => !isExample(t)).sort(byTime), ...rows.filter(isExample).sort(byTime)];
 }
 /** Where one recording is attached: [{...take, top}] (top = the problem it shows under), by day. */
-const takesOfMedia = (data, mediaId) => { const ok = new Set(issueRows(data).map(r => r.id)); return takeRows(data).filter(t => t.mediaId === mediaId && ok.has(t.issueId)).sort(byDay).map(t => ({...t, top:resolve(data, t.issueId)})); };
-/** {before, after} of a problem's takes (merged ones included). */
-const takeCounts = (data, id) => { const t = takesOf(data, id); return {before:t.filter(x => x.role === 'before').length, after:t.filter(x => x.role === 'after').length, example:t.filter(x => x.role === 'example').length}; };
-/** "전 n · 후 n · 예시 n", the zero parts left out ('' when none). */
-const takeCountText = c => [['before', c?.before], ['after', c?.after], ['example', c?.example]].filter(([, n]) => n > 0).map(([k, n]) => roleName(k) + ' ' + n).join(' · ');
+const takesOfMedia = (data, mediaId) => { const ok = new Set(issueRows(data).map(r => r.id)); return takeRows(data).filter(t => t.mediaId === mediaId && ok.has(t.issueId)).sort(byTime).map(t => ({...t, top:resolve(data, t.issueId)})); };
+/** {takes, example}: a problem's recordings and its 예시 (merged ones included). */
+const takeCounts = (data, id) => { const t = takesOf(data, id); return {takes:t.filter(x => !isExample(x)).length, example:t.filter(isExample).length}; };
+/** "녹음 n개 · 예시 n개", the zero parts left out ('' when none). */
+const takeCountText = c => [c?.takes > 0 ? '녹음 ' + c.takes + '개' : '', c?.example > 0 ? '예시 ' + c.example + '개' : ''].filter(Boolean).join(' · ');
 const roleName = k => ROLES.find(r => r[0] === k)?.[1] || '';
 /** A take's section {start, end, measures?, segBy?} (seconds), or null: none, or one that cannot be read (the whole
  * recording plays). */
@@ -353,13 +363,13 @@ function sectionText(t) {
   return clockText(s.start) + '–' + clockText(s.end) + (s.measures ? ' · ' + s.measures + '마디' : '');
 }
 const verdictName = k => VERDICTS.find(v => v[0] === k)?.[1] || '';
-/** 녹음으로 잰 참고값 for a 전 and a 후 take, from their SAVED analysis only (nothing is analysed here, nothing sent).
+/** 녹음으로 잰 참고값 for two takes (the earlier one a, the later one b; before / after in the result are a / b), from their SAVED analysis only (nothing is analysed here, nothing sent).
  * a, b: the recordings' saved `analysis`. S: VzipSegmentAB. ok: (analysis) => trustworthy (VZ.analysisReliable).
  * Notes kept on both → S.compare over the whole takes. Otherwise both saved whole-recording 음정 평균 오차 values
  * (note-based, the same measure) when both are trustworthy and made the same way. Else {status:'none', reason}. */
 function takeReference(a, b, {S = null, ok = () => true} = {}) {
   const say = reason => ({status:'none', reason});
-  if (!a || !b) return say(!a && !b ? '두 녹음 모두 아직 분석하지 않았어요.' : (!a ? '전' : '후') + ' 녹음을 아직 분석하지 않았어요.');
+  if (!a || !b) return say(!a && !b ? '두 녹음 모두 아직 분석하지 않았어요.' : (!a ? '앞' : '뒤') + ' 녹음을 아직 분석하지 않았어요.');
   const out = (x, y, source) => { const delta = Math.round((y - x) * 10) / 10; return {status:'ok', before:x, after:y, delta, trend:Math.abs(delta) < 3 ? 'similar' : delta < 0 ? 'lower' : 'higher', source}; };
   if (S && Array.isArray(a.notes) && Array.isArray(b.notes)) {
     const end = r => Number(r.seconds) > 0 ? Number(r.seconds) + 1 : 1e6, r = S.compare(a, b, 0, end(a), 0, end(b));
@@ -635,12 +645,13 @@ function clearFocus(d, planId, issueId) {
   if (row && Array.isArray(row.issueTargets)) row.issueTargets = row.issueTargets.filter(t => t && t.issueId !== issueId);
 }
 
-// ---------- 전·후 녹음 (takes) — write ----------
+// ---------- 녹음 기록 (takes) — write ----------
 /** The id of a new take: the problem, the time in base 36 and 4 random letters (two devices never make the same). */
 const takeId = (issueId, at, rand = Math.random) => 'take:' + issueId + ':' + Number(at).toString(36) + Array.from({length:4}, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36) % 36]).join('');
-const roleIn = r => ROLE_KEYS.includes(r) ? r : fail('전인지 후인지 예시인지 골라 주세요.');
+/** The role a take is written with: 'take' or 'example'; the old 'before' / 'after' (an old screen or link) become 'take'. */
+const roleIn = r => r == null || r === '' || r === 'before' || r === 'after' ? 'take' : WRITE_ROLES.includes(r) ? r : fail('녹음인지 예시인지 골라 주세요.');
 const noteIn = n => clean(n, TAKE_NOTE_MAX);
-const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS, id) : fail('전·후 표시를 찾을 수 없어요.'); };
+const liveTake = (d, id) => { const t = take(d, id); return t ? findIn(d, TRIALS, id) : fail('붙인 녹음을 찾을 수 없어요.'); };
 const r2 = v => Math.round(v * 100) / 100;
 /** A section to write, checked: {start, end, measures?, segBy?}. duration: the recording's length when known (the end
  * may not pass it). Refuses what is not a number, out of the recording, or not longer than 0.1 s. */
@@ -660,29 +671,38 @@ function putSegment(row, seg) {
   for (const k of ['start', 'end', 'measures', 'segBy']) delete row[k];
   if (seg) Object.assign(row, seg);
 }
-/** "This recording is the 전 / 후 of this problem". date: the recording's own day. The same (issueId, mediaId) again
- * changes the role of the row that is there (no second row). Nothing about the recording is written.
+/** "This recording (or this part of it) belongs to this problem's list". date: the recording's own day. Nothing about the
+ * recording is written. role: 'take' (default) or 'example' (old 'before' / 'after' are written as 'take').
  * segment: undefined leaves a row's section as it is; null makes it the whole recording; {start, end, measures?,
- * segBy?} sets that section (checked by segmentIn, against `duration` when given) — on the row that is there, the newer
- * section replaces the older. */
+ * segBy?} sets that section (checked by segmentIn, against `duration` when given).
+ * One row per (problem, recording, place): a row of this recording on this problem that is the same place — both whole,
+ * or sections sharing more than half of the shorter one, or (segment undefined) any row of it — is updated (its role,
+ * section, note); another section of the same recording is a new row (one lesson recording may hold several tries of
+ * one 디렉션). The row that is updated keeps its old role unless `role` was given. */
 function attachTake(d, {issueId, mediaId, role, date, lessonId = '', note, segment, duration = null} = {}, {now = Date.now(), rand = Math.random} = {}) {
   if (!issue(d, issueId)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if (!validId(mediaId)) fail('녹음을 찾을 수 없어요.');
-  roleIn(role);
+  const r = roleIn(role);
   const seg = segment == null ? segment : segmentIn(segment, duration);
-  const same = takeRows(d).find(t => t.issueId === issueId && t.mediaId === mediaId);
+  const mine = takeRows(d).filter(t => t.issueId === issueId && t.mediaId === mediaId);
+  const same = seg === undefined ? mine[0] : mine.find(t => samePlace(section(t), seg));
   if (same) {
-    setTakeRole(d, same.id, role, {now});
+    if (role !== undefined && same.role !== r && !(r === 'take' && !isExample(same))) setTakeRole(d, same.id, r, {now});
     if (seg !== undefined) setTakeSegment(d, same.id, seg, {now});
     return note === undefined ? same : setTakeNote(d, same.id, note, {now});
   }
   if (!isDay(date)) fail('녹음 날짜를 확인해 주세요.');
   let id = takeId(issueId, now, rand); while (findIn(d, TRIALS, id) || gone(d, TRIALS).has(id)) id = takeId(issueId, now, rand);
-  const row = {id, kind:TAKE, issueId, mediaId, role, date, created:now, updatedAt:now};
+  const row = {id, kind:TAKE, issueId, mediaId, role:r, date, created:now, updatedAt:now};
   if (lessonId) { if (!validId(lessonId)) fail('레슨을 확인해 주세요.'); row.lessonId = lessonId; }
   if (noteIn(note)) row.note = noteIn(note);
   if (seg) putSegment(row, seg);
   ensure(d, TRIALS).push(row); return row;
+}
+/** The same place of one recording: both whole, or two sections sharing more than half of the shorter one. */
+function samePlace(a, b) {
+  if (!a || !b) return !a && !b;
+  return Math.min(a.end, b.end) - Math.max(a.start, b.start) > Math.min(a.end - a.start, b.end - b.start) / 2;
 }
 /** The take's section: {start, end, measures?, segBy?} (checked, against `duration` when given) or null (the whole
  * recording). Only those four fields change. */
@@ -699,15 +719,15 @@ function setTakeNote(d, id, note, {now = Date.now()} = {}) {
   if (v) t.note = v; else delete t.note;
   t.updatedAt = now; return t;
 }
-/** Only the role changes (every other field stays). */
+/** Only the role changes (every other field stays): 'example' ↔ 'take' (예시로 표시 / 표시 빼기). */
 function setTakeRole(d, id, role, {now = Date.now()} = {}) {
-  roleIn(role); const t = liveTake(d, id);
-  if (t.role !== role) { t.role = role; t.updatedAt = now; }
+  const r = roleIn(role), t = liveTake(d, id);
+  if (t.role !== r && !(r === 'take' && !isExample(t))) { t.role = r; t.updatedAt = now; }
   return t;
 }
 /** Takes the label off: the take row goes (a tombstone), the recording stays exactly as it is. */
 function detachTake(d, id) { liveTake(d, id); drop(d, TRIALS, [id]); }
-/** 내 귀로는? on a take: better / same / notyet; '' or null takes it away. The problem's status is never touched. */
+/** 내 귀로는? on a take (no longer offered on screen since 2026-12-08; kept for rows that have one): better / same / notyet; '' or null takes it away. The problem's status is never touched. */
 function setVerdict(d, id, verdict, {now = Date.now()} = {}) {
   const t = liveTake(d, id);
   if (verdict === '' || verdict == null) delete t.verdict;
@@ -718,7 +738,7 @@ function setVerdict(d, id, verdict, {now = Date.now()} = {}) {
 /** The trial a verdict records for a solution that was tried (better → works, same → partial, notyet → not-yet), with
  * the take's recording and day. One trial per (solution, recording): choosing again changes its result. */
 function trialFromVerdict(d, {takeId:id, solutionId, songId = ''} = {}, {now = Date.now(), rand = Math.random} = {}) {
-  const t = take(d, id); if (!t) fail('전·후 표시를 찾을 수 없어요.');
+  const t = take(d, id); if (!t) fail('붙인 녹음을 찾을 수 없어요.');
   const result = VERDICTS.find(v => v[0] === t.verdict)?.[2]; if (!result) fail('들어 본 느낌을 먼저 골라 주세요.');
   if (!solution(d, solutionId)) fail('해결책을 찾을 수 없어요.');
   const had = trialRows(d).find(x => x.target === solutionId && x.mediaId === t.mediaId);
@@ -727,7 +747,7 @@ function trialFromVerdict(d, {takeId:id, solutionId, songId = ''} = {}, {now = D
 }
 
 return {ISSUES, TRIALS, ROUTES, TITLE_MAX, TEXT_MAX, NOTE_MAX, POINT_MAX, MIN_TRIALS, SUGGEST_MIN, STATUSES, RESULTS, SOURCES, SKILLS, TAG_SKILL, TAGS, ROLES, VERDICTS,
-  takeRows, take, takesOf, takesOfMedia, takeCounts, takeCountText, roleName, verdictName, takeReference, takeId, attachTake, setTakeRole, setTakeNote, detachTake, setVerdict, trialFromVerdict,
+  WRITE_ROLES, isExample, samePlace, takeRows, take, takesOf, takesOfMedia, takeCounts, takeCountText, roleName, verdictName, takeReference, takeId, attachTake, setTakeRole, setTakeNote, detachTake, setVerdict, trialFromVerdict,
   SEG_BY, section, sectionText, segmentIn, setTakeSegment,
   EXAMPLE_NOTES, TAKE_NOTE_MAX,
   isOccurrence, occurrences, issueRows, solutionRows, statusRows, trialRows, issue, solution, point, resolve, members, tops, occDate, lessonGone, pointsOf, pastLessons,

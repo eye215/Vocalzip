@@ -1,6 +1,6 @@
 // 예시 takes (owner 2026-12-08 "예시칸 전후에서 더하는거!"; app/issue-model.js role 'example' with an optional note):
-// the role round-trips, takeCounts / takeCountText count it apart, the 전·후-only readers (compare reference, lesson
-// progress) never take it for 전 or 후, and the app before 예시 (main at c1bdb318, the base of this branch) neither
+// the role round-trips, takeCounts / takeCountText count it apart from the person's own recordings (one list by time
+// since 2026-12-08 "전후개념 없애자"; old 전 / 후 rows are part of that list), lesson progress never takes it for a try, and the app before 예시 (main at c1bdb318, the base of this branch) neither
 // crashes on, shows, counts, changes nor deletes such a row. Invented ids only: no real recording.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -12,19 +12,21 @@ function data() {
   const d = {songs:[{id:'s1', title:'가상 곡'}], lessons:[{id:'L1', date:'2026-11-28', status:'done'}], scoreAnnotations:[], issues:[], discoveries:[], assignments:[], deleted:{}};
   M.createIssue(d, {title:'고음에서 턱이 들림', songIds:['s1']}, {now:1, uid:'I1'});
   const r = rnd();
-  M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-before', role:'before', date:'2026-11-28', lessonId:'L1'}, {now:10, rand:r});
-  M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-after', role:'after', date:'2026-12-03'}, {now:20, rand:r});
+  // Two rows as the app before 2026-12-08 wrote them (전 / 후); the new app writes 'take' and keeps these as they are.
+  d.discoveries.push({id:'take:issue:I1:a0bcde', kind:'take', issueId:'issue:I1', mediaId:'rec-before', role:'before', date:'2026-11-28', created:10, updatedAt:10, lessonId:'L1'},
+    {id:'take:issue:I1:k0bcde', kind:'take', issueId:'issue:I1', mediaId:'rec-after', role:'after', date:'2026-12-03', created:20, updatedAt:20});
   M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-demo', role:'example', date:'2026-11-28', lessonId:'L1', note:'  선생님   시범 '}, {now:30, rand:r});
   return d;
 }
 
-test('예시: a third role next to 전 / 후, with a one-line note; it round-trips and changes only on a tap', () => {
-  assert.deepEqual(M.ROLES.map(r => r.slice(0, 2)), [['before', '전'], ['after', '후'], ['example', '예시']]);
+test('예시: a role apart from the recordings list, with a one-line note; it round-trips and changes only on a tap', () => {
+  assert.deepEqual(M.ROLES.map(r => r.slice(0, 2)), [['take', '녹음'], ['before', '녹음'], ['after', '녹음'], ['example', '예시']]);
+  assert.deepEqual(M.WRITE_ROLES, ['take', 'example']);
   assert.deepEqual(M.EXAMPLE_NOTES, ['선생님 시범', '잘 된 예', '피할 예']);
   const d = data(), ex = M.takeRows(d).find(t => t.mediaId === 'rec-demo');
   assert.deepEqual({...ex, id:''}, {id:'', kind:'take', issueId:'issue:I1', mediaId:'rec-demo', role:'example', date:'2026-11-28', created:30, updatedAt:30, lessonId:'L1', note:'선생님 시범'});
-  // Order: 전, 후, then 예시.
-  assert.deepEqual(M.takesOf(d, 'issue:I1').map(t => t.role), ['before', 'after', 'example']);
+  // Order: the recordings by time (the two written as before / after by the old app among them), then 예시.
+  assert.deepEqual(M.takesOf(d, 'issue:I1').map(t => t.mediaId), ['rec-before', 'rec-after', 'rec-demo']);
   // Through JSON and the account merge (whole-record, by updatedAt) the row comes back the same.
   const copy = JSON.parse(JSON.stringify(d));
   assert.deepEqual(M.takesOf(copy, 'issue:I1'), M.takesOf(d, 'issue:I1'));
@@ -35,33 +37,33 @@ test('예시: a third role next to 전 / 후, with a one-line note; it round-tri
   assert.deepEqual([ex.note, ex.role, ex.updatedAt], ['피할 예', 'example', 40]);
   M.setTakeNote(d, ex.id, 'x'.repeat(200), {now:41}); assert.equal(ex.note.length, M.TAKE_NOTE_MAX);
   M.setTakeNote(d, ex.id, '', {now:42}); assert.equal('note' in ex, false);
-  // Attaching the same pair again with a note sets role and note on that one row (no second row).
+  // Attaching the same recording again as 예시 with a note sets the note on that one row (no second row).
   const again = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-demo', role:'example', date:'2026-12-08', note:'잘 된 예'}, {now:50});
   assert.equal(again.id, ex.id); assert.equal(ex.note, '잘 된 예'); assert.equal(ex.date, '2026-11-28');
-  // Another role keeps the note (hidden, not deleted) unless one is given.
-  M.setTakeRole(d, ex.id, 'after', {now:60}); assert.equal(ex.note, '잘 된 예');
+  // 예시 off keeps the note (hidden, not deleted); on again.
+  M.setTakeRole(d, ex.id, 'take', {now:60}); assert.deepEqual([ex.role, ex.note], ['take', '잘 된 예']);
   M.setTakeRole(d, ex.id, 'example', {now:61});
   // A role nobody knows is refused in plain words.
-  assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-x', role:'demo', date:'2026-11-28'}), /전인지 후인지 예시인지/);
-  assert.throws(() => M.setTakeRole(d, ex.id, ''), /전인지 후인지 예시인지/);
-  // A note on a 전 / 후 take is kept too (the attach sheet writes one only for 예시).
-  const t = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-y', role:'before', date:'2026-11-28'}, {now:70, rand:rnd()});
+  assert.throws(() => M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-x', role:'demo', date:'2026-11-28'}), /녹음인지 예시인지/);
+  assert.throws(() => M.setTakeRole(d, ex.id, 'demo'), /녹음인지 예시인지/);
+  // A take written without a note has none.
+  const t = M.attachTake(d, {issueId:'issue:I1', mediaId:'rec-y', date:'2026-11-28'}, {now:70, rand:rnd()});
   assert.equal('note' in t, false);
 });
 
-test('takeCounts and "전 n · 후 n · 예시 n": 예시 is counted on its own, zero parts left out', () => {
+test('takeCounts and "녹음 n개 · 예시 n개": 예시 is counted on its own, zero parts left out', () => {
   const d = data();
-  assert.deepEqual(M.takeCounts(d, 'issue:I1'), {before:1, after:1, example:1});
-  assert.equal(M.takeCountText(M.takeCounts(d, 'issue:I1')), '전 1 · 후 1 · 예시 1');
-  assert.equal(M.takeCountText({before:0, after:2, example:0}), '후 2');
-  assert.equal(M.takeCountText({before:1, after:0, example:3}), '전 1 · 예시 3');
-  assert.equal(M.takeCountText({before:0, after:0, example:0}), '');
+  assert.deepEqual(M.takeCounts(d, 'issue:I1'), {takes:2, example:1});
+  assert.equal(M.takeCountText(M.takeCounts(d, 'issue:I1')), '녹음 2개 · 예시 1개');
+  assert.equal(M.takeCountText({takes:2, example:0}), '녹음 2개');
+  assert.equal(M.takeCountText({takes:0, example:3}), '예시 3개');
+  assert.equal(M.takeCountText({takes:0, example:0}), '');
   M.createIssue(d, {title:'예시만'}, {now:2, uid:'I2'});
   M.attachTake(d, {issueId:'issue:I2', mediaId:'rec-demo2', role:'example', date:'2026-11-28'}, {now:80, rand:rnd()});
-  assert.deepEqual(M.takeCounts(d, 'issue:I2'), {before:0, after:0, example:1});
+  assert.deepEqual(M.takeCounts(d, 'issue:I2'), {takes:0, example:1});
 });
 
-test('전·후-only readers never take 예시 for 전 or 후: lesson progress counts only the person\'s own takes', () => {
+test('lesson progress counts only the person\'s own takes, never a 예시', () => {
   const d = data();
   // lesson progress (app/lesson-profile-model.js): a 예시 alone is not "tried".
   const only = {songs:[], lessons:[{id:'L1', date:'2026-11-28', status:'done'}], scoreAnnotations:[], issues:[], discoveries:[], assignments:[], practices:[], deleted:{}};
@@ -70,13 +72,9 @@ test('전·후-only readers never take 예시 for 전 or 후: lesson progress co
   const last = {id:'L1', date:'2026-11-28'};
   let p = P.progress(only, {IM:M, last, today:'2026-12-05'});
   assert.deepEqual([p.directions, p.takes], [{tried:0, total:1}, 0]);
-  M.attachTake(only, {issueId:'issue:E', mediaId:'rec-mine', role:'after', date:'2026-12-03'}, {now:6, rand:rnd()});
+  M.attachTake(only, {issueId:'issue:E', mediaId:'rec-mine', date:'2026-12-03'}, {now:6, rand:rnd()});
   p = P.progress(only, {IM:M, last, today:'2026-12-05'});
   assert.deepEqual([p.directions, p.takes], [{tried:1, total:1}, 1]);
-  // The compare screen's 전 / 후 lists and the reference value read role 'before' / 'after' only.
-  const list = M.takesOf(d, 'issue:I1');
-  assert.deepEqual(list.filter(t => t.role === 'before').map(t => t.mediaId), ['rec-before']);
-  assert.deepEqual(list.filter(t => t.role === 'after').map(t => t.mediaId), ['rec-after']);
   // Deleting the 디렉션 drops its 예시 label too (the plan says so); the recording is never touched.
   assert.equal(M.deletePlan(d, 'issue:I1').takes.length, 3);
 });
@@ -117,5 +115,6 @@ test('compatibility: the app before 예시 does not crash on an example take, do
   const d2 = data();
   OLD.attachTake(d2, {issueId:'issue:I1', mediaId:'rec-demo', role:'before', date:'2026-11-28'}, {now:90, rand:rnd()});
   assert.equal(d2.discoveries.filter(t => t.kind === 'take' && t.mediaId === 'rec-demo').length, 2);
-  assert.equal(M.takesOf(d2, 'issue:I1').filter(t => t.mediaId === 'rec-demo').length, 1); // shown once in the new app
+  // The new app shows both: the old device's one in the list, the 예시 one under 예시 (nothing is hidden or lost).
+  assert.deepEqual(M.takesOf(d2, 'issue:I1').filter(t => t.mediaId === 'rec-demo').map(t => t.role), ['before', 'example']);
 });

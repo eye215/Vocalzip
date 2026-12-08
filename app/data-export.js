@@ -474,7 +474,7 @@ VZ.route('data-export', {title:'내 데이터 내보내기', back:true, tab:'kee
         const was = JSON.stringify(VZ.db);
         if (!await window.VzipDeviceStore?.saveImportCopy?.(was)) storage().setItem('vzip_before_import_' + Date.now(), was);
         const merged = window.VzipDataMerge.merge(VZ.db, data).data;
-        if (VZ.change(d => { Object.assign(d, merged); })) {
+        if (VZ.change(d => { Object.assign(d, merged); }, {homework:false})) { // rows from a backup: no new 숙제 or 지켰어요 (app/direction-homework-model.js)
           VZ.toast('백업을 합쳤어요.');
           const note = main.querySelector('[data-records-note]'); if (note) note.textContent = recordsNote();
           if (!job) { state.cat = null; load(true); } // new songs can bring new scores·MR into the file list

@@ -57,27 +57,12 @@ test('during(): the lesson for a song happening now, else today\'s, else none', 
   assert.equal(D.during(d, 's3', {now:at('2026-12-08', '20:10'), zone:SEOUL}), null);
   assert.equal(D.during(d, 's1', {now:at('2026-12-09', '20:10'), zone:SEOUL}), null);
 });
-test('take role: 전 from 레슨 정리 or on the lesson day, 후 otherwise', () => {
+test('no 전·후 (owner 2026-12-08 "전후개념 없애자"): the model has no take role; the lesson-day test stays (the lesson a take names)', () => {
   const l = L();
-  assert.equal(D.takeRole({fromWrap:true, lesson:l, day:'2026-12-20'}), 'before');
-  assert.equal(D.takeRole({lesson:l, day:'2026-12-08'}), 'before');
-  assert.equal(D.takeRole({lesson:l, day:'2026-12-09'}), 'after');
-  assert.equal(D.takeRole({}), 'after');
-});
-test('take role by context: 전 on the lesson\'s day (before, during and after it) or from 레슨 정리 on any day; 후 otherwise', () => {
-  const l = L(), d = {lessons:[l]};
-  // As app/lesson-day.js decides: the lesson whose day it is (the point's own lesson, or today's lesson of its song).
-  const roleAt = (ms, {fromWrap = false} = {}) => { const day = D.clock(ms, SEOUL).date; return D.takeRole({fromWrap, lesson:D.during(d, 's1', {now:ms, zone:SEOUL}) || l, day}); };
-  assert.equal(roleAt(at('2026-12-08', '09:00')), 'before'); // that morning, before the lesson
-  assert.equal(roleAt(at('2026-12-08', '20:30')), 'before'); // 레슨 중
-  assert.equal(roleAt(at('2026-12-08', '23:50')), 'before'); // that night, after it
-  assert.equal(roleAt(at('2026-12-07', '20:30')), 'after'); // the day before
-  assert.equal(roleAt(at('2026-12-09', '00:10')), 'after'); // the next day
-  assert.equal(roleAt(at('2026-12-12', '15:00'), {fromWrap:true}), 'before'); // ● 녹음 from 레슨 정리
-  // The day is the person's: 2026-12-08 23:30 in Seoul is still 12-08 there (14:30 UTC).
-  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T14:30:00Z'), SEOUL).date}), 'before');
-  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T14:30:00Z'), 'America/Los_Angeles').date}), 'before');
-  assert.equal(D.takeRole({lesson:l, day:D.clock(Date.parse('2026-12-08T15:30:00Z'), SEOUL).date}), 'after');
+  assert.equal(D.takeRole, undefined);
+  assert.equal(D.isLessonDay(l, '2026-12-08'), true);
+  assert.equal(D.isLessonDay(l, '2026-12-09'), false);
+  assert.equal(D.isLessonDay(null, '2026-12-08'), false);
 });
 test('during the lesson no "같은 디렉션?" question pops up: a quiet mark instead; before and after it, the question', () => {
   const d = {lessons:[L(), L({id:'L9', date:'2026-12-08', startTime:'10:00', endTime:'11:00', songIds:['s2']})]};
@@ -254,7 +239,7 @@ test('point-word: one noun, 디렉션, with the particles of a word ending in a 
   assert.equal(W.josa('포인트', '이에요/예요'), '포인트예요');
   // The issue model's messages take the same noun.
   assert.throws(() => IM.issueFor({scoreAnnotations:[]}, 'point:none', {uid:'x'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
-  assert.equal(IM.ROLES[0][2], '디렉션 받기 전');
+  assert.throws(() => IM.attachTake({issues:[], discoveries:[]}, {issueId:'issue:none', mediaId:'m', date:'2026-12-08'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
 });
 
 test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
@@ -282,7 +267,7 @@ test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active 
   assert.deepEqual(D.weekPlan(data, 'point:a', 'L1'), {action:'remove', id:'a'});
   assert.deepEqual(D.weekPlan(data, 'point:c', 'L1'), {action:'add'});
   assert.equal(D.taskWord(row('x')), '하는 중');
-  assert.equal(D.taskWord(row('x', {status:'done'})), '몸에 붙음');
+  assert.equal(D.taskWord(row('x', {status:'done'})), '숙제 끝'); // owner 2026-12-08: a homework is finished by its [지켰어요] taps; '몸에 붙음' stays the 디렉션's own status
   assert.equal(D.taskWord({title:'old row without a status'}), '하는 중');
   // 레슨 정리 counts the part as touched when any row is linked, as before; nothing above changed the data.
   assert.equal(D.wrap(data, {id:'L2'}).homework, true);
