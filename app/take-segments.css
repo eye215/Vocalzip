@@ -40,10 +40,10 @@
 .ts-sec{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;font-size:14px;font-variant-numeric:tabular-nums}
 .ts-time{font-weight:650;word-break:keep-all}
 .ts-mark{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
-.ts-mark i{width:8px;height:8px;border-radius:99px;background:currentColor}
-.ts-mark.good{background:var(--accent-soft);color:var(--accent)}
-.ts-mark.check{background:var(--warn-soft);color:var(--warn)}
-.ts-mark.hand,.ts-mark.need{background:var(--surface-2);color:var(--ink-2)}
+.ts-mark i{flex:none;width:8px;height:8px;border-radius:99px;background:currentColor}
+.ts-mark.ts-good{background:var(--accent-soft);color:var(--accent)}
+.ts-mark.ts-check{background:var(--warn-soft);color:var(--warn)}
+.ts-mark.ts-hand,.ts-mark.ts-need{background:var(--surface-2);color:var(--ink-2)}
 .ts-acts{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
 .ts-act{display:inline-flex;align-items:center;gap:4px;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer;word-break:keep-all}
 .ts-act small{color:var(--ink-2);font-weight:600}
@@ -56,7 +56,7 @@
 .ts-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;padding:10px;border-radius:12px;background:var(--surface-2)}
 .ts-edit p{margin:0;word-break:keep-all}
 .ts-edit-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.ts-edit-name{flex:1 1 90px;font-size:14px;font-variant-numeric:tabular-nums}
+.ts-edit-name{flex:1 0 100%;font-size:14px;font-variant-numeric:tabular-nums}
 .ts-edit-name b{margin-left:4px}
 .ts-nudge,.ts-here{min-height:44px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .ts-here{color:var(--accent)}

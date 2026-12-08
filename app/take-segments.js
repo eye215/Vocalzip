@@ -212,7 +212,7 @@ function handEditor(host, item, sec, {onDone, onCancel} = {}) {
 
 // ---------- the confidence mark ----------
 const MARK = {good:['good', '잘 맞아요'], check:['check', '확인이 필요해요'], none:['check', '확인이 필요해요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
-const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
+const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ts-' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
 
 // ---------- 레슨 정리: 녹음에서 구간 찾아 전으로 ----------
 /** The lesson's song recordings: suggested by time (VZ.lessonRecMatches) and linked to the lesson, alive, by song.

@@ -17,6 +17,7 @@ const F = require('./helpers/autosync-fixture.cjs');
 const L = require('./helpers/lesson-synth.cjs');
 const SHOTS = process.env.TS_SHOTS || '';
 if (SHOTS) test.use({deviceScaleFactor:2});
+test.use({timezoneId:'Asia/Seoul'}); // the times on screen as on a phone in Korea
 test.describe.configure({timeout:90000});
 
 test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
