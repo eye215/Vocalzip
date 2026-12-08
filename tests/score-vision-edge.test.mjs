@@ -254,3 +254,17 @@ test('handwriting: VZIP_HANDWRITING_GEMINI_MODEL picks the Gemini model; a malfo
  await handler({env:{Gemini_key:'g',VZIP_HANDWRITING_GEMINI_MODEL:'../evil'},fetcher:f})(req('POST',{mode:'handwriting',image:png}));
  assert.deepEqual(urls.map(u=>u.split('/models/')[1]),['gemini-3.6-flash:generateContent','gemini-3.5-flash:generateContent']);
 });
+
+test('handwriting speed: Gemini is asked with the lowest thinking level; a model that refuses it (400) is asked again without',async()=>{
+ const bodies=[];const log=console.error,info=console.log;console.error=()=>{};console.log=()=>{};
+ try{
+  let r=await handler({env:{Gemini_key:'g'},fetcher:async(u,o)=>{bodies.push(JSON.parse(o.body));return geminiReply({text:'a',confidence:'high',alternatives:[]});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,200);assert.deepEqual(bodies[0].generationConfig.thinkingConfig,{thinkingLevel:'minimal'});
+  bodies.length=0;
+  r=await handler({env:{Gemini_key:'g'},fetcher:async(u,o)=>{const b=JSON.parse(o.body);bodies.push(b);
+   return b.generationConfig.thinkingConfig?new Response('{"error":{"message":"thinking level not supported"}}',{status:400}):
+    new Response(JSON.stringify({candidates:[{content:{parts:[{text:'생각 중',thought:true},{text:JSON.stringify({text:'b',confidence:'high',alternatives:[]})}]}}]}),{status:200});}})(req('POST',{mode:'handwriting',image:png}));
+  assert.equal(r.status,200);assert.equal((await r.json()).text,'b');
+  assert.equal(bodies.length,2);assert.equal(bodies[1].generationConfig.thinkingConfig,undefined);
+ }finally{console.error=log;console.log=info;}
+});

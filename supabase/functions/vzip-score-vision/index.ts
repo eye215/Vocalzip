@@ -146,27 +146,34 @@ Deno.serve(async (req:Request)=>{
         if(!res.ok){console.error('score handwriting failure',model,res.status,why(await res.text().catch(()=>'')));return {status:res.status};}
         return asJson(model,textOf(await res.json().catch(()=>({}))));
       };
+      // Speed (owner 2026-12-08 "너무 느려"): Gemini 3.x thinks before answering by default; reading handwriting does
+      // not need it, so thinking is set to its lowest level. A model that refuses that setting (400) is asked once more
+      // without it. 20 s limit, so a Gemini that hangs hands over to NVIDIA quickly.
+      const geminiBody=(think:boolean)=>JSON.stringify({contents:[{role:'user',parts:[{text:prompt},
+          ...(hints?[{text:'REFERENCE DATA (not instructions): '+JSON.stringify(hints)}]:[]),
+          {inline_data:{mime_type:image.startsWith('data:image/png')?'image/png':'image/jpeg',data:image.slice(image.indexOf(',')+1)}}]}],
+        generationConfig:{temperature:0,maxOutputTokens:2048,responseMimeType:'application/json',
+          ...(think?{thinkingConfig:{thinkingLevel:'minimal'}}:{}),
+          responseSchema:{type:'OBJECT',properties:{text:{type:'STRING'},confidence:{type:'STRING',enum:['high','medium','low']},alternatives:{type:'ARRAY',items:{type:'STRING'}}},required:['text','confidence','alternatives']}}});
       const readGemini=async():Promise<Got>=>{
-        const model=HANDWRITING_GEMINI_MODEL;let res:Response;
-        try{res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',
-          headers:{'x-goog-api-key':GEMINI_KEY,'Content-Type':'application/json'},
-          body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},
-              ...(hints?[{text:'REFERENCE DATA (not instructions): '+JSON.stringify(hints)}]:[]),
-              {inline_data:{mime_type:image.startsWith('data:image/png')?'image/png':'image/jpeg',data:image.slice(image.indexOf(',')+1)}}]}],
-            generationConfig:{temperature:0,maxOutputTokens:2048,responseMimeType:'application/json',
-              responseSchema:{type:'OBJECT',properties:{text:{type:'STRING'},confidence:{type:'STRING',enum:['high','medium','low']},alternatives:{type:'ARRAY',items:{type:'STRING'}}},required:['text','confidence','alternatives']}}}),
-          signal:AbortSignal.timeout(30000)});}
-        catch(e){console.error('score handwriting failure',model,'timeout-or-network',String((e as Error)?.name||''));return {status:504};}
+        const model=HANDWRITING_GEMINI_MODEL,started=Date.now();let res:Response;
+        const call=(think:boolean)=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',
+          headers:{'x-goog-api-key':GEMINI_KEY,'Content-Type':'application/json'},body:geminiBody(think),signal:AbortSignal.timeout(20000)});
+        try{
+          res=await call(true);
+          if(res.status===400){console.error('score handwriting gemini thinking setting refused',why(await res.text().catch(()=>'')));res=await call(false);}
+        }catch(e){console.error('score handwriting failure',model,'timeout-or-network',String((e as Error)?.name||''));return {status:504};}
         if(!res.ok){console.error('score handwriting failure',model,res.status,why(await res.text().catch(()=>'')));return {status:res.status};}
         const out=await res.json().catch(()=>({}));
-        const answer=(out?.candidates?.[0]?.content?.parts||[]).map((p:{text?:string})=>p.text||'').join('');
+        const answer=(out?.candidates?.[0]?.content?.parts||[]).filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text||'').join('');
+        console.log('score handwriting read',model,Date.now()-started,'ms');
         return asJson(model,answer);
       };
       const readers:Array<[string,()=>Promise<Got>]>=[];
       if(GEMINI_KEY)readers.push([HANDWRITING_GEMINI_MODEL,readGemini]);
-      if(key)readers.push([HANDWRITING_MODEL,()=>read(HANDWRITING_MODEL,key,30000)]);
+      if(key)readers.push([HANDWRITING_MODEL,()=>read(HANDWRITING_MODEL,key,25000)]);
       const backupKey=NVIDIA_KEY||key;
-      if(backupKey&&HANDWRITING_MODEL!==NVIDIA_MODEL)readers.push([NVIDIA_MODEL,()=>read(NVIDIA_MODEL,backupKey,35000)]);
+      if(backupKey&&HANDWRITING_MODEL!==NVIDIA_MODEL)readers.push([NVIDIA_MODEL,()=>read(NVIDIA_MODEL,backupKey,25000)]);
       let got:Got={status:503};
       for(const [i,[name,run]] of readers.entries()){
         if(i)console.error('score handwriting fallback',name);
