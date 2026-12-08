@@ -202,7 +202,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   button('memo-delete','trash','메모 삭제')+button('memo-close','x','메모 선택 해제')+'</div>'+
   '<p class="score-ink-status" data-ink-status role="status" aria-live="polite">PDF를 준비하고 있어요.</p><a class="score-ink-original-quick" data-ink-original-quick target="_blank" rel="noopener" hidden>원본 PDF 열기</a>'+
   '<div class="score-ink-stage" data-ink-stage tabindex="0" aria-label="악보 페이지"><div class="score-ink-page" data-ink-box hidden><canvas data-ink-pdf aria-label="PDF 악보"></canvas><svg xmlns="http://www.w3.org/2000/svg" data-ink-svg role="img" aria-label="개인 필기 영역"></svg><div class="score-ink-text-layer" data-ink-text-layer></div><div class="score-ink-vision-rect" data-ink-vision-rect hidden></div></div></div>'+ 
-  '<section class="score-ink-vision-result" data-ink-vision-result aria-label="인식 결과" hidden><strong data-ink-vision-heading></strong><p data-ink-vision-explanation></p><button type="button" class="score-ink-vision-more" data-ink-vision-more aria-expanded="false" hidden>더보기</button><label data-ink-vision-text-label hidden>변환된 글자 확인·수정<textarea data-ink-vision-text rows="3" maxlength="1200"></textarea></label><p class="score-ink-vision-disclosure">선택 영역만 NVIDIA API로 전송해 인식해요. 결과는 틀릴 수 있으니 확인해 주세요.</p><div class="score-ink-vision-buttons"><button type="button" data-ink-vision-save hidden>텍스트 메모 저장</button><button type="button" data-ink-vision-replace hidden>저장 후 원래 필기 대체</button><button type="button" data-ink-vision-point hidden>레슨 지적으로 저장</button><button type="button" data-ink-vision-delete hidden>메모 삭제</button><button type="button" data-ink-vision-cancel>닫기</button></div></section>'+ 
+  '<section class="score-ink-vision-result" data-ink-vision-result aria-label="인식 결과" hidden><strong data-ink-vision-heading></strong><p data-ink-vision-explanation></p><button type="button" class="score-ink-vision-more" data-ink-vision-more aria-expanded="false" hidden>더보기</button><label data-ink-vision-text-label hidden>변환된 글자 확인·수정<textarea data-ink-vision-text rows="3" maxlength="1200"></textarea></label><p class="score-ink-vision-disclosure">선택 영역만 Gemini·NVIDIA API로 전송해 인식해요. 결과는 틀릴 수 있으니 확인해 주세요.</p><div class="score-ink-vision-buttons"><button type="button" data-ink-vision-save hidden>텍스트 메모 저장</button><button type="button" data-ink-vision-replace hidden>저장 후 원래 필기 대체</button><button type="button" data-ink-vision-point hidden>레슨 지적으로 저장</button><button type="button" data-ink-vision-delete hidden>메모 삭제</button><button type="button" data-ink-vision-cancel>닫기</button></div></section>'+ 
   '<div class="score-ink-performance-controls" data-ink-performance-controls hidden>'+button('performance-prev','caret-left','이전 페이지')+'<span data-ink-performance-page></span>'+button('performance-next','caret-right','다음 페이지')+'<button type="button" data-ink-performance-exit>편집으로 돌아가기</button></div>'+
   '<p class="score-ink-help">손가락 두 개로 좌우 스와이프해 페이지를 넘겨요. ‘펜만 필기’가 켜져 있으면 한 손가락도 사용할 수 있어요.</p></div>';
  function say(text,error=false){if(!closed){status.textContent=text;status.dataset.error=error?'true':'false';done.textContent=pending?'다시 저장':'완료';el.toggleAttribute('data-ink-save-error',!!pending);}}
@@ -912,7 +912,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   if(result.mode==='notation')requestAnimationFrame(()=>{if(panel.hidden||panel._result!==result)return;more.hidden=description.scrollHeight<=description.clientHeight+2;});
   el.querySelector('[data-ink-vision-text-label]').hidden=!isText;el.querySelector('[data-ink-vision-text]').value=result.text||'';
   el.querySelector('[data-ink-vision-save]').hidden=!isText;el.querySelector('[data-ink-vision-replace]').hidden=result.mode!=='handwriting';el.querySelector('[data-ink-vision-delete]').hidden=result.mode!=='edit';el.querySelector('[data-ink-vision-point]').hidden=result.mode!=='handwriting'||!VZ.scorePoints?.editor;
-  el.querySelector('.score-ink-vision-disclosure').textContent=result.mode==='notation'?'선택한 악보 영역만 NVIDIA AI로 보내 설명해요. 결과는 직접 확인해 주세요.':'선택한 필기만 NVIDIA API로 보내 인식해요. 결과는 직접 확인해 주세요.';
+  el.querySelector('.score-ink-vision-disclosure').textContent=result.mode==='notation'?'선택한 악보 영역만 NVIDIA AI로 보내 설명해요. 결과는 직접 확인해 주세요.':'선택한 필기만 Gemini·NVIDIA API로 보내 인식해요. 결과는 직접 확인해 주세요.';
   el.querySelector('[data-ink-vision-cancel]').textContent='닫기';
   try{window.VzipInkVision?.decorate(panel,result,{songId});}catch{} // 혹시 '롱톤'? · 내 단어장 (app/ink-vision.js)
   visionPanel(true);
@@ -949,7 +949,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    finally{visionBusy=false;}
    if(closed||pageNo!==atPage)return;
   }
-  if(mode==='handwriting'&&!await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics}):'선택한 손글씨 획만 NVIDIA API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.',{ok:'인식하기'})){if(H)say('인식을 취소했어요. 보낸 것은 없어요.');return;}
+  if(mode==='handwriting'&&!await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics}):'선택한 손글씨 획만 Gemini·NVIDIA API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.',{ok:'인식하기'})){if(H)say('인식을 취소했어요. 보낸 것은 없어요.');return;}
   visionBusy=true;visionController=new AbortController();saveState('인식 중…','pending');say('선택한 영역을 인식하고 있어요.');
   try{
    current();
@@ -1049,7 +1049,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
    if(closed)return;
   }
   // The same question as 텍스트로 변환 (recognize) before anything is sent; 취소 opens the form to write by hand.
-  const send=online&&(!H||!!parts)&&await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics,marks:marks.length>0}):'선택한 손글씨 획만 NVIDIA API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.'+(marks.length?' 악보 표기는 보내지 않아요.':''),{ok:'인식하기'});
+  const send=online&&(!H||!!parts)&&await VZ.confirm('선택 영역 인식',H?H.confirmText({pictures:parts.length,lyrics:prep.lyrics,marks:marks.length>0}):'선택한 손글씨 획만 Gemini·NVIDIA API로 보내 인식할까요? 결과는 확인 후 저장할 수 있어요.'+(marks.length?' 악보 표기는 보내지 않아요.':''),{ok:'인식하기'});
   if(closed)return;
   if(send){
    visionBusy=true;visionController=new AbortController();button.dataset.busy='';saveState('인식 중…','pending');say('선택한 손글씨를 글자로 바꾸고 있어요.');paint();
