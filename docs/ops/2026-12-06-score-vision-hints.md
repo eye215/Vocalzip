@@ -97,3 +97,12 @@ Supabase 대시보드 › Edge Functions › Secrets에 `VZIP_HANDWRITING_NVIDIA
 - **로그:** `score handwriting failure <모델> <상태> <NVIDIA가 보낸 이유 300자까지>`, 대체할 때 `score handwriting fallback <모델>`. 그림·글자는 남기지 않아요.
 - 비밀값 `Qwen3.5-397B-A17B`는 이름만 그럴 뿐 NVIDIA 계정 키라서 그대로 써요.
 - NVIDIA 모델은 예고 없이 종료될 수 있어요. 또 410이 나오면 `VZIP_HANDWRITING_NVIDIA_MODEL` 비밀값으로 다른 모델을 넣으면 돼요(그 사이에는 대체 읽기로 동작해요).
+
+## 2026-12-08 밤: Gemini가 먼저 읽어요
+
+- NVIDIA 모델의 한글 손글씨 결과가 엉터리였어요("숨참는 연습" → "# 5도계2 오5도"). 소유자: "제미나이 잇자나 넣어줫엇음 시크릿에".
+- 읽는 순서: **Google Gemini `gemini-3.5-flash`**(비밀값 `Gemini_key`, 연습 코치 함수가 이미 쓰는 키) → 실패하면 `nvidia/nemotron-3.5-super-vl-120b-a12b` → 실패하면 악보 표기 모델. 처음 성공한 답을 써요.
+- Gemini 모델은 비밀값 `VZIP_HANDWRITING_GEMINI_MODEL`로 바꿀 수 있어요(`gemini-`로 시작하는 이름만 받아요).
+- 참고 단어(레슨 단어·가사)는 "그 자리에 모든 글자가 분명히 보일 때만" 쓰라고 더 엄하게 적었어요. 그림에 없는 단어를 지어내던 문제 때문이에요.
+- 앱 확인 창 문구: "…Gemini·NVIDIA API에 보내 인식할까요?" (앱 배포가 함수 배포보다 먼저여도 돼요. 더 많이 알리는 쪽이에요.)
+- 개인정보: Gemini API **무료 등급**은 Google이 보낸 내용을 서비스 개선에 쓸 수 있어요(Google 약관). 유료 등급(결제 연결)은 쓰지 않아요. 필기 그림은 소유자 본인 것만 가고, 출시 전에는 유료 등급이나 다른 방식으로 바꿔야 해요.

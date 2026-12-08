@@ -169,7 +169,7 @@ test('handwriting and a mark together: asked first, only the handwriting is sent
  const count=await setup(page);await toSong(page);const dialog=await open(page,count);
  await boxSelect(page,dialog,[.37,.19],[.62,.235],5);
  await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();
- const ask=asked(page);await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 NVIDIA API에 보내 인식할까요?');await expect(ask).toContainText('악보 표기는 보내지 않아요.');
+ const ask=asked(page);await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 Gemini·NVIDIA API에 보내 인식할까요?');await expect(ask).toContainText('악보 표기는 보내지 않아요.');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
  // What is sent is a picture of the four handwritten strokes only.
  await page.evaluate(()=>{const real=window.vzipCloudScoreVision;window.vzipCloudScoreVision=async(mode,image)=>{if(mode){const img=new Image();img.src=image;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d');x.drawImage(img,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let purple=0;for(let i=0;i<d.length;i+=4)if(d[i+2]>150&&d[i]>80&&d[i]<160&&d[i+1]<90)purple++;window.__purple=purple;}return real(mode,image);};});

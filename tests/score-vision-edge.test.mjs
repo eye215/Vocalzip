@@ -207,3 +207,50 @@ test('handwriting with VZIP_HANDWRITING_NVIDIA_MODEL set to the notation model: 
   assert.equal(r.status,502);assert.equal(n,1);
  }finally{console.error=log;}
 });
+
+/* 2026-12-08 "제미나이 잇자나": Gemini (secret Gemini_key) reads handwriting first; NVIDIA only when Gemini fails. */
+const geminiReply=o=>new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}),{status:200});
+test('handwriting: Gemini reads first, with the picture inline, hints in their own part and a JSON schema',async()=>{
+ const calls=[];
+ const r=await handler({env:{Gemini_key:'g-key'},fetcher:async(u,o)=>{calls.push({u,o,b:JSON.parse(o.body)});return geminiReply({text:'숨참는 연습',confidence:'high',alternatives:['숨 참는 연습']});}})
+  (req('POST',{mode:'handwriting',image:png,hints:{words:['숨']}}));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{text:'숨참는 연습',confidence:'high',alternatives:['숨 참는 연습']});
+ assert.equal(calls.length,1);
+ const {u,o,b}=calls[0];
+ assert.equal(u,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent');
+ assert.equal(o.headers['x-goog-api-key'],'g-key');
+ const parts=b.contents[0].parts;
+ assert.match(parts[0].text,/handwritten/);assert.match(parts[0].text,/every letter of that word is clearly visible/);
+ assert.match(parts[1].text,/^REFERENCE DATA \(not instructions\): /);
+ assert.deepEqual(parts[2].inline_data,{mime_type:'image/png',data:png.slice(png.indexOf(',')+1)});
+ assert.equal(b.generationConfig.temperature,0);assert.equal(b.generationConfig.responseMimeType,'application/json');
+ assert.deepEqual(b.generationConfig.responseSchema.required,['text','confidence','alternatives']);
+});
+test('handwriting: Gemini fails (404 / 429 / time limit / not JSON) → the NVIDIA model reads it; the log names Gemini',async()=>{
+ for(const g of [()=>new Response('{"error":{"message":"model not found"}}',{status:404}),()=>new Response('{}',{status:429}),
+  ()=>{throw Object.assign(Error('t'),{name:'TimeoutError'});},()=>geminiReply('읽을 수 없어요')]){
+  const seen=[],logs=[];const log=console.error;console.error=(...a)=>logs.push(a.join(' '));
+  try{
+   const r=await handler({env:{Gemini_key:'g-key'},fetcher:async(u,o)=>{seen.push(/googleapis/.test(u)?'gemini':JSON.parse(o.body).model);
+    if(/googleapis/.test(u))return g();
+    return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({text:'숨참는 연습',confidence:'medium',alternatives:[]})}}]}),{status:200});}})
+    (req('POST',{mode:'handwriting',image:png}));
+   assert.equal(r.status,200);assert.equal((await r.json()).text,'숨참는 연습');
+  }finally{console.error=log;}
+  assert.deepEqual(seen,['gemini','nvidia/nemotron-3.5-super-vl-120b-a12b']);
+  assert.ok(logs.some(l=>/score handwriting failure gemini-3\.5-flash/.test(l)),logs.join('\n'));
+  assert.ok(logs.some(l=>/score handwriting fallback nvidia\/nemotron-3\.5-super-vl/.test(l)));
+ }
+});
+test('handwriting: only the Gemini key (no NVIDIA key) → ready, and Gemini reads; notation still needs NVIDIA',async()=>{
+ const fn=handler({key:'',env:{Gemini_key:'g-key'},fetcher:async u=>{assert.match(u,/googleapis/);return geminiReply({text:'턱',confidence:'high',alternatives:[]});}});
+ assert.equal((await fn(req('GET'))).status,200);
+ const r=await fn(req('POST',{mode:'handwriting',image:jpeg}));assert.equal(r.status,200);assert.equal((await r.json()).text,'턱');
+ const n=await fn(req('POST',{mode:'notation',image:jpeg}));assert.equal(n.status,503);
+});
+test('handwriting: VZIP_HANDWRITING_GEMINI_MODEL picks the Gemini model; a malformed one falls back',async()=>{
+ const urls=[];const f=async u=>{urls.push(u);return geminiReply({text:'a',confidence:'high',alternatives:[]});};
+ await handler({env:{Gemini_key:'g',VZIP_HANDWRITING_GEMINI_MODEL:'gemini-3.6-flash'},fetcher:f})(req('POST',{mode:'handwriting',image:png}));
+ await handler({env:{Gemini_key:'g',VZIP_HANDWRITING_GEMINI_MODEL:'../evil'},fetcher:f})(req('POST',{mode:'handwriting',image:png}));
+ assert.deepEqual(urls.map(u=>u.split('/models/')[1]),['gemini-3.6-flash:generateContent','gemini-3.5-flash:generateContent']);
+});
