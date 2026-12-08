@@ -531,3 +531,33 @@ body .score-ink-sheet.score-ink-compact .sheet-head [data-ink-other-scores]{flex
 .score-ink-memo-bar [data-ink-memo-paste][hidden]{display:none}
 /* 라이트화면: the score viewer opened from the dark recorder (app/score-ink.js lightTheme) reads in the light theme. */
 body.vz-record-mode>.sheet-back[data-vz-theme]{color-scheme:light;color:var(--vz-color-ink)}
+/* 디렉션 쓰기 (app/score-ink.js): the way picker under the tools, and the small box on the score */
+.score-ink-page svg[data-tool=write]{pointer-events:auto;touch-action:none;cursor:text}
+.score-ink-write-modes{display:flex;gap:6px}
+.score-ink-write-modes[hidden]{display:none}
+.score-ink-write-modes button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:0;border-radius:11px;background:transparent;font:inherit;font-size:14px;font-weight:600;color:#344054;padding:0 8px}
+.score-ink-write-modes button[aria-pressed=true]{background:#ede1ff;color:#5b21b6;outline:2px solid #7a32f5;outline-offset:-2px}
+.score-ink-write{position:fixed;z-index:60;width:min(340px,calc(100vw - 16px));box-sizing:border-box;display:grid;gap:8px;padding:12px;margin:0;background:#fff;border:1px solid var(--vz-color-line,#e8e4f0);border-radius:16px;box-shadow:0 12px 32px #23143c2e;color:#101828}
+.score-ink-write-head{display:flex;align-items:center;gap:6px}
+.score-ink-write-measure{display:flex;align-items:center;gap:6px;font-size:13px;color:#667085}
+.score-ink-write-measure input{width:64px;min-height:44px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;padding:0 8px;font:inherit;font-size:17px;text-align:center;background:#fff;color:#101828}
+.score-ink-write-x{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:transparent;font-size:20px;color:#667085}
+.score-ink-write textarea{width:100%;box-sizing:border-box;min-height:96px;margin:0;border:1px solid #d0d5dd;border-radius:12px;padding:10px;font:inherit;font-size:17px;line-height:1.4;resize:vertical;background:#fff;color:#101828}
+.score-ink-write[data-ink-write-box=ink] textarea{min-height:64px}
+.score-ink-write-status{margin:0;font-size:13px;color:#5b21b6}
+.score-ink-write-status.is-warn{color:#b54708}
+.score-ink-write-status:empty{display:none}
+.score-ink-write-alts{display:flex;flex-wrap:wrap;gap:6px}
+.score-ink-write-alts[hidden]{display:none}
+.score-ink-write-alts button{min-height:44px;padding:0 12px;border:1px solid #d6bbfb;border-radius:999px;background:#f9f5ff;color:#5b21b6;font:inherit;font-size:14px}
+.score-ink-write-lesson{display:flex;align-items:center;gap:8px;font-size:13px;color:#667085}
+.score-ink-write-lesson select{flex:1;min-width:0;min-height:44px;border:1px solid #d0d5dd;border-radius:10px;padding:0 8px;font:inherit;font-size:16px;background:#fff;color:#101828}
+.score-ink-write-note{margin:0;font-size:12px;line-height:1.4;color:#667085}
+.score-ink-write-error{margin:0;font-size:13px;color:#b42318}
+.score-ink-write-error:empty{display:none}
+.score-ink-write-buttons{display:flex;gap:8px}
+.score-ink-write-buttons button{flex:1;min-height:44px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;font:inherit;font-weight:600}
+.score-ink-write-buttons [type=submit]{background:#7a32f5;border-color:#7a32f5;color:#fff}
+.score-ink-write.is-nudge{animation:score-ink-write-nudge .32s ease}
+@keyframes score-ink-write-nudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.score-ink-write.is-nudge{animation:none;outline:3px solid #7a32f5}}
