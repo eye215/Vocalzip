@@ -1,0 +1,338 @@
+// 레슨 녹음에서 디렉션마다 그 구간 찾아 ‘전’으로 붙이기 (owner 2026-12-08: "레슨 곡녹음한거중에도 대표 선택해가지고
+// 어떤구간 지적한거 before로 자동으로 못들어가나 녹음?", "아니 구간별로 붙여야지 녹음도"; app/take-segments.js,
+// app/take-segment-model.js in app/take-segment-worker.js, app/issue-model.js start / end):
+//   레슨 정리 → [녹음에서 구간 찾아 전으로 붙이기] → pick the 대표 recording → one sheet with every 디렉션 of that song
+//   from that lesson, each with the section found in the recording (▶ plays only it), a mark (잘 맞아요 / 확인이 필요해요 /
+//   구간을 직접 정해 주세요), [다른 곳], [직접 정하기] → [전으로 붙이기 (n)] writes exactly the n ticked rows.
+//   Every cancel writes nothing; the compare view and the 디렉션 card play only a take's section; a take without one
+//   plays whole; the attach sheet's 구간 line.
+// Invented data only: the issues fixture's fake lessons; the "lesson recording" is a WAV made here from an invented
+// score (tests/helpers/lesson-synth.cjs: additive tones, nobody's voice); the score's conversion is that invented
+// MusicXML handed to VZ.takeSegments.conversion (no R2, no OMR server). The recording is really decoded and heard in the
+// browser's Worker. Fixed clock (2026-12-05). No live account, cloud or network.
+const {test, expect} = require('@playwright/test');
+require('./legacy-session-mode.cjs')(test, {approvedHome:true});
+const {IM, at, rich, boot} = require('./helpers/issues-fixture.cjs');
+const F = require('./helpers/autosync-fixture.cjs');
+const L = require('./helpers/lesson-synth.cjs');
+const SHOTS = process.env.TS_SHOTS || '';
+if (SHOTS) test.use({deviceScaleFactor:2});
+test.describe.configure({timeout:90000});
+
+test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
+const db = page => page.evaluate(() => JSON.parse(JSON.stringify(VZ.db)));
+const store = page => page.evaluate(() => localStorage.getItem('vocal-zip_mvp_v1'));
+const takes = d => (d.discoveries || []).filter(r => r.kind === 'take' && !(d.deleted?.discoveries || []).includes(r.id));
+const sheet = (page, name) => page.getByRole('dialog', {name});
+const shot = async (page, name) => { if (!SHOTS) return; await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove())); await page.screenshot({path:SHOTS + '/' + name + '.png'}); };
+const ms = (ymd, hm) => Date.parse(ymd + 'T' + hm + ':00+09:00');
+const mediaBytes = page => page.evaluate(async () => (await window.vzipReadMedia()).map(m => m.id + ':' + (m.bytes?.byteLength ?? m.blob?.size ?? 0)).sort());
+
+// The invented song (16 measures of 4/4 at 96 bpm: 2.5 s a measure) and a lesson recording of it: talk, measures 1–8,
+// talk, 3–6 again, talk. Measures 13–14 are never sung.
+const SONG = F.song({measures:16, seed:5}), XML = F.xml(SONG, {bpm:96});
+const SC = L.score({seed:5});
+const LESSON = L.lesson(SC, [{talk:3}, {from:1, to:8, pace:1.1}, {talk:5}, {from:3, to:6, pace:1.05}, {talk:3}], {rate:8000});
+const pcmWav = (samples, sr) => {
+  let peak = 0; for (const v of samples) peak = Math.max(peak, Math.abs(v));
+  const n = samples.length, b = Buffer.alloc(44 + n * 2), k = peak ? .8 / peak : 1;
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(samples[i] * k * 32767))), 44 + i * 2);
+  return b.toString('base64');
+};
+const silent = seconds => pcmWav(new Float32Array(8000 * seconds), 8000);
+const LEN = Math.round(LESSON.seconds * 100) / 100;
+const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10)};
+const REC = [
+  {id:'rec-lesson', name:'레슨 녹음 19:05', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:05'), recordedDate:'2026-11-28', durationSeconds:LEN, audio:'lesson'},
+  {id:'rec-quiet', name:'레슨 녹음 19:40', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:40'), recordedDate:'2026-11-28', durationSeconds:20, audio:'quiet'},
+  {id:'rec-old', name:'This Is the Moment 11.20', source:'practice', songId:'s1', created:ms('2026-11-20', '21:00'), recordedDate:'2026-11-20', durationSeconds:10, audio:'old'}];
+/** Where measures from–to really sound first in the recording (seconds). */
+const truth = (from, to) => [LESSON.truth[from][0].start, LESSON.truth[to][0].end];
+
+/**
+ * rich() + in L4 (11-28, s1): "2–3마디 첫 음 준비" (2–3, no group), "13–14마디 고음 열기" (13–14, never sung),
+ * "4–6마디 숨 처리" (4–6, group I3 with a 전 from rec-old) and the fixture's p4 "고음 턱 들림" (no measures, I1).
+ * Earlier open 디렉션 of s1: p1 (L1, 12–14) and p3 (L2), both in I1. s1 has a converted score; L4 links two recordings.
+ * compare: I1 gets rec-lesson as 전 with a section (10–14 s) and rec-quiet as 후 (whole).
+ */
+function data({compare = false} = {}) {
+  const d = rich();
+  const pt = (uid, text, measures) => IM.addPoint(d, {text, lessonId:'L4', songId:'s1', ...(measures ? {measures} : {})}, {now:at('2026-11-28') + 40 + uid.length, uid});
+  pt('pa', '2–3마디 첫 음 준비', {from:2, to:3});
+  pt('pb', '13–14마디 고음 열기', {from:13, to:14});
+  pt('pd', '4–6마디 숨 처리', {from:4, to:6});
+  IM.createIssue(d, {title:'4–6마디 숨 처리', songIds:['s1'], pointIds:['point:pd']}, {now:at('2026-11-28') + 60, uid:'I3'});
+  let r = 0; const rand = () => (r += .21) % 1;
+  IM.attachTake(d, {issueId:'issue:I3', mediaId:'rec-old', role:'before', date:'2026-11-20', note:''}, {now:at('2026-11-28') + 70, rand});
+  if (compare) {
+    IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-lesson', role:'before', date:'2026-11-28', lessonId:'L4', segment:{start:10, end:14, measures:'5–6', segBy:'auto'}, duration:LEN}, {now:at('2026-11-28') + 80, rand});
+    IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-quiet', role:'after', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 90, rand});
+  }
+  d.songs[0].scores = [{id:'score-s1', name:'가상 악보.pdf', r2Key:'u/ui-test-user/score-s1/original.pdf', created:at('2026-11-01')}];
+  d.lessons.find(l => l.id === 'L4').recordings = [{id:'rec-lesson'}, {id:'rec-quiet'}];
+  for (const k of ['scoreAnnotations', 'discoveries', 'issues']) for (const row of d[k]) row.updatedAt ??= row.created || 1;
+  return d;
+}
+async function open(page, hash, opts = {}) {
+  await boot(page, data(opts), {hash:'#/home'});
+  await page.evaluate(async ([recs, audio]) => {
+    const bytes = s => Uint8Array.from(atob(audio[s]), c => c.charCodeAt(0)).buffer;
+    const idb = await new Promise((ok, no) => { const q = indexedDB.open('vocalzip_media_v1', 1); q.onupgradeneeded = () => q.result.createObjectStore('recordings', {keyPath:'id'}); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    await new Promise((ok, no) => { const tx = idb.transaction('recordings', 'readwrite'); for (const {audio:a, ...m} of recs) tx.objectStore('recordings').put({...m, type:'audio/wav', bytes:bytes(a)}); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    idb.close();
+  }, [REC, AUDIO]);
+  await page.evaluate(h => { location.hash = h; }, hash);
+  await page.reload();
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!window.VZ?.takeSegments?.findSheet && !!window.VZ?.issueTakes)).toBe(true);
+  // The converted score: the invented MusicXML (what the R2 OMR result would unzip to).
+  await page.evaluate(xml => { VZ.takeSegments.conversion = async score => score.id === 'score-s1' ? xml : null; }, XML);
+}
+const rowOf = (s, id) => s.locator('[data-ts-row="point:' + id + '"]');
+const secOf = async (s, id) => { const t = await rowOf(s, id).locator('[data-ts-sec]').textContent(); return t.split('–').map(x => { const [m, sec] = x.split(':'); return Number(m) * 60 + Number(sec); }); };
+async function rowsReady(page) {
+  const s = sheet(page, '디렉션별 구간');
+  await expect(s.locator('[data-ts-progress]')).toBeHidden({timeout:60000});
+  return s;
+}
+async function pickAndFind(page) {
+  await page.locator('[data-ld-segs]').click();
+  const pick = sheet(page, '녹음에서 구간 찾기');
+  await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
+  await page.locator('[data-ts-go]').click();
+  return rowsReady(page);
+}
+/** Waits for the section player in `box` to stop by itself; → {t, paused, start, end} in seconds. */
+const played = (page, sel) => page.evaluate(async sel => {
+  const p = document.querySelector(sel)?.tsPlayer || document.querySelector(sel)?.baPlayer; if (!p) return null;
+  const t0 = performance.now(); let max = 0, min = 1e9;
+  while (performance.now() - t0 < 20000) { await new Promise(r => setTimeout(r, 50)); if (!p.el.paused) { max = Math.max(max, p.el.currentTime); min = Math.min(min, p.el.currentTime); } if (p.el.paused && max > 0) break; }
+  return {t:p.el.currentTime, paused:p.el.paused, max, min, start:p.section?.start ?? null, end:p.section?.end ?? null};
+}, sel);
+const targets = async loc => { for (const box of await loc.evaluateAll(els => els.filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return {h:r.height, w:r.width, t:(e.textContent || e.getAttribute('aria-label') || '').trim()}; }))) { expect(box.h, box.t).toBeGreaterThanOrEqual(44); expect(box.w, box.t).toBeGreaterThanOrEqual(44); } };
+const noOverflow = async page => expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)).toBeLessThanOrEqual(1);
+
+test('레슨 정리 → 대표 녹음 → 디렉션별 구간 → ▶ only the section → 다른 곳 → 직접 정하기 → untick → [전으로 붙이기 (n)] writes exactly n', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4');
+  const before = await store(page), media0 = await mediaBytes(page), d0 = await db(page);
+  await expect(page.locator('[data-ld-segs]')).toBeVisible();
+  await page.locator('[data-ld-segs]').click();
+  const pick = sheet(page, '녹음에서 구간 찾기');
+  await expect(pick.locator('label.ts-rec')).toHaveCount(2);
+  await expect(pick.locator('[data-ts-count]')).toHaveAttribute('data-ts-count', '4');
+  await expect(page.locator('[data-ts-go]')).toBeDisabled();
+  await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
+  await expect(page.locator('[data-ts-go]')).toBeEnabled();
+  await shot(page, '1-choose-representative');
+  expect(await store(page)).toBe(before);
+  await page.locator('[data-ts-go]').click();
+  const s = sheet(page, '디렉션별 구간');
+  await expect(s.locator('[data-ts-stage]')).toContainText(/녹음 (불러오는|듣는) 중… \d+%/);
+  await rowsReady(page);
+  // This lesson's 4 디렉션 of s1, in measure order (no measures last); the earlier ones only behind the switch.
+  await expect(s.locator('[data-ts-row]')).toHaveCount(4);
+  expect(await s.locator('[data-ts-row]').evaluateAll(x => x.map(e => e.dataset.tsRow))).toEqual(['point:pa', 'point:pd', 'point:pb', 'point:p4']);
+  // 2–3: found, sure, no 전 yet → ticked; within 0.5 s of where 2–3 really sound (+ the half-second pad).
+  await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good');
+  await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveText('잘 맞아요');
+  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).toBeChecked();
+  const [a0, a1] = await secOf(s, 'pa'), [t0, t1] = truth(2, 3);
+  expect(Math.abs(a0 - (t0 - .5))).toBeLessThanOrEqual(1.01); expect(Math.abs(a1 - (t1 + .5))).toBeLessThanOrEqual(1.01);
+  // 4–6: found (sung twice: 다른 곳 offered), but it already has a 전 → not ticked.
+  await expect(rowOf(s, 'pd').locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good');
+  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).not.toBeChecked();
+  await expect(rowOf(s, 'pd').locator('.ts-meta')).toContainText('전 1개 있어요');
+  // 13–14: never sung → 확인이 필요해요, not ticked. p4: no measures → 구간을 직접 정해 주세요, cannot be ticked.
+  await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).toHaveText('확인이 필요해요');
+  await expect(rowOf(s, 'pb').locator('[data-ts-tick]')).not.toBeChecked();
+  await expect(rowOf(s, 'p4').locator('[data-ts-mark]')).toHaveText('구간을 직접 정해 주세요');
+  await expect(rowOf(s, 'p4').locator('[data-ts-tick]')).toBeDisabled();
+  await expect(rowOf(s, 'p4').locator('[data-ts-sec]')).toHaveText('마디가 없어 자동으로 못 찾아요');
+  await expect(page.locator('[data-ts-attach]')).toHaveText('전으로 붙이기 (1)');
+  await shot(page, '2-rows-good-check-hand');
+  expect(await store(page)).toBe(before);
+  // The earlier ones (p1, p3 of I1, not 안정화) behind the switch, off by default.
+  await s.locator('[data-ts-old]').check();
+  await expect(s.locator('[data-ts-row]')).toHaveCount(6);
+  await s.locator('[data-ts-old]').uncheck();
+  await expect(s.locator('[data-ts-row]')).toHaveCount(4);
+  // ▶ 들어 보기 plays only the section: from its start, stops by itself near its end.
+  await rowOf(s, 'pa').locator('[data-ts-play]').click();
+  const p = await played(page, '[data-ts-player="point:pa"]');
+  expect(p.paused).toBe(true);
+  expect(p.min).toBeGreaterThanOrEqual(a0 - .15);
+  expect(p.t).toBeGreaterThanOrEqual(a1 - .35); expect(p.t).toBeLessThanOrEqual(a1 + .25);
+  // [다른 곳] on 4–6: the second time it is sung (the 3–6 run), later in the recording.
+  const first = await secOf(s, 'pd');
+  await expect(rowOf(s, 'pd').locator('[data-ts-next]')).toContainText('1/');
+  await rowOf(s, 'pd').locator('[data-ts-next]').click();
+  await expect(rowOf(s, 'pd').locator('[data-ts-next]')).toContainText('2/');
+  const second = await secOf(s, 'pd');
+  expect(second[0]).toBeGreaterThan(first[1]);
+  expect(Math.abs(second[0] - (LESSON.truth[4][1].start - .5))).toBeLessThanOrEqual(1.01);
+  await rowOf(s, 'pd').locator('[data-ts-tick]').check();
+  // [직접 정하기] on 13–14: 시작 / 끝 ±1초, then 이 구간으로 → 직접 정함, ticked.
+  await rowOf(s, 'pb').locator('[data-ts-hand]').click();
+  const ed = rowOf(s, 'pb').locator('[data-ts-editor]');
+  await expect(ed).toBeVisible();
+  const startText = await ed.locator('[data-ts-at=start]').textContent();
+  await ed.locator('[data-ts-nudge="start:1"]').click();
+  await ed.locator('[data-ts-nudge="end:1"]').click();
+  await ed.locator('[data-ts-nudge="end:1"]').click();
+  await expect(ed.locator('[data-ts-at=start]')).not.toHaveText(startText);
+  await shot(page, '3-set-by-hand');
+  await ed.locator('[data-ts-edit-ok]').click();
+  await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).toHaveText('직접 정함');
+  await expect(rowOf(s, 'pb').locator('[data-ts-tick]')).toBeChecked();
+  const hand = await secOf(s, 'pb');
+  // Untick 2–3.
+  await rowOf(s, 'pa').locator('[data-ts-tick]').uncheck();
+  await expect(page.locator('[data-ts-attach]')).toHaveText('전으로 붙이기 (2)');
+  expect(await store(page)).toBe(before);
+  await page.locator('[data-ts-attach]').click();
+  await expect(s).toHaveCount(0);
+  // Exactly 2 new rows: 전 takes of rec-lesson with their sections; everything that was there is kept.
+  const d1 = await db(page), old = new Set(takes(d0).map(t => t.id)), added = takes(d1).filter(t => !old.has(t.id));
+  expect(added).toHaveLength(2);
+  for (const t of takes(d0)) expect(takes(d1).find(x => x.id === t.id)).toEqual(t);
+  const gD = IM.resolve(d1, IM.point(d1, 'point:pd').issueId), gB = IM.resolve(d1, IM.point(d1, 'point:pb').issueId);
+  expect(gD).toBe('issue:I3');
+  const tD = added.find(t => t.issueId === gD), tB = added.find(t => t.issueId === gB);
+  expect(tD).toMatchObject({mediaId:'rec-lesson', role:'before', lessonId:'L4', measures:'4–6', segBy:'auto'});
+  expect(Math.abs(tD.start - second[0])).toBeLessThanOrEqual(.51);
+  expect(tB).toMatchObject({mediaId:'rec-lesson', role:'before', lessonId:'L4', measures:'13–14', segBy:'hand'});
+  expect(Math.abs(tB.start - hand[0])).toBeLessThanOrEqual(.51); expect(tB.end).toBeGreaterThan(tB.start);
+  expect(IM.point(d1, 'point:pa').issueId || '').toBe(''); // the unticked one: untouched
+  expect(IM.takesOf(d1, 'issue:I3').map(t => t.mediaId)).toEqual(['rec-old', 'rec-lesson']);
+  // Points, notes, lessons unchanged; the recordings themselves untouched (same ids and bytes).
+  expect(JSON.stringify(d1.lessons)).toBe(JSON.stringify(d0.lessons));
+  expect(await mediaBytes(page)).toEqual(media0);
+});
+
+test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while it listens, 직접 정하기 → 취소, closing the rows', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4');
+  const before = await store(page), media0 = await mediaBytes(page);
+  // 1. The 대표 sheet, closed.
+  await page.locator('[data-ld-segs]').click();
+  const pick = sheet(page, '녹음에서 구간 찾기');
+  await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
+  await pick.locator('[data-close]').click();
+  await expect(pick).toHaveCount(0);
+  expect(await store(page)).toBe(before);
+  // 2. 그만하기 while it listens: stops, says so, nothing ticked, nothing written; then closed. (The search is held
+  // back 4 s here so the button can be reached before it finishes; it still runs for real.)
+  await page.evaluate(() => { const run = window.__run = VZ.takeSegments.run; VZ.takeSegments.run = (pcm, items, o = {}) => new Promise((ok, no) => { o.signal?.addEventListener('abort', () => no(new DOMException('stop', 'AbortError'))); setTimeout(() => run(pcm, items, o).then(ok, no), 4000); }); });
+  await page.locator('[data-ld-segs]').click();
+  await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
+  await page.locator('[data-ts-go]').click();
+  const s = sheet(page, '디렉션별 구간');
+  await s.locator('[data-ts-stop]').click();
+  await expect(s.locator('[data-ts-error]')).toContainText('그만했어요');
+  await expect(page.locator('[data-ts-attach]')).toBeDisabled();
+  await s.locator('[data-close]').click();
+  expect(await store(page)).toBe(before);
+  await page.evaluate(() => { VZ.takeSegments.run = window.__run; });
+  // 3. Found, ticked, 직접 정하기 → 취소, then closed without 붙이기.
+  const s2 = await pickAndFind(page);
+  await expect(page.locator('[data-ts-attach]')).toHaveText('전으로 붙이기 (1)');
+  await rowOf(s2, 'pa').locator('[data-ts-hand]').click();
+  await rowOf(s2, 'pa').locator('[data-ts-edit-cancel]').click();
+  await expect(rowOf(s2, 'pa').locator('[data-ts-editor]')).toHaveCount(0);
+  await rowOf(s2, 'pa').locator('[data-ts-play]').click();
+  await s2.locator('[data-close]').click();
+  await expect(s2).toHaveCount(0);
+  expect(await store(page)).toBe(before);
+  expect(await mediaBytes(page)).toEqual(media0);
+});
+
+test('the rows sheet fits at 320 / 390 / 430 with 44px targets', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4');
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({width, height:844});
+    const s = await pickAndFind(page);
+    await rowOf(s, 'pb').locator('[data-ts-hand]').click();
+    await targets(s.locator('button:visible, label.ts-tick'));
+    await targets(page.locator('[data-ts-attach]'));
+    // Inside the screen once the sheet has slid in; nothing scrolls sideways.
+    await expect.poll(() => s.locator('[data-ts-row]').evaluateAll(x => x.filter(e => { const r = e.getBoundingClientRect(); return !(r.left >= -.5 && r.right <= innerWidth + .5 && e.scrollWidth - e.clientWidth <= 1); }).map(e => { const r = e.getBoundingClientRect(); const wide = [...e.querySelectorAll('*')].filter(c => c.getBoundingClientRect().right > r.right + .5).map(c => c.className + ':' + Math.round(c.getBoundingClientRect().right)); return e.dataset.tsRow + ' ' + Math.round(r.left) + '-' + Math.round(r.right) + ' sw' + (e.scrollWidth - e.clientWidth) + ' ' + wide.slice(0, 4).join(','); }))).toEqual([]);
+    await noOverflow(page);
+    await s.locator('[data-close]').click();
+  }
+});
+
+test('compare and the 디렉션 card: a take with a section plays only it (and 반복 loops in it); a take without one plays whole', async ({page}) => {
+  await open(page, '#/issue/' + encodeURIComponent('issue:I1'), {compare:true});
+  const card = page.locator('[data-ba-takes]');
+  const row = card.locator('.ba-take', {hasText:'디렉션 받기 전'});
+  await expect(row.locator('[data-ba-sec]')).toHaveText('0:10–0:14 · 5–6마디');
+  await expect(card.locator('.ba-take', {hasText:'고친 뒤'}).locator('[data-ba-sec]')).toHaveCount(0);
+  await shot(page, '4-direction-card-sectioned-before');
+  await page.evaluate(() => { location.hash = '#/issue/' + encodeURIComponent('issue:I1') + '/compare'; });
+  const screen = page.locator('[data-ba-compare-screen]');
+  await expect(screen.locator('[data-ba-side="after"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(screen.locator('[data-ba-side-when="before"]')).toContainText('0:10–0:14 · 5–6마디');
+  const info = () => page.evaluate(() => { const p = document.querySelector('[data-ba-player]').baPlayer; return p && {id:p.item.id, t:p.el.currentTime, ready:p.el.readyState, loop:p.el.loop, section:p.section || null, loopSection:p.loopSection}; });
+  // 후 (no section): the whole recording, as before.
+  await expect.poll(async () => (await info())?.ready).toBeGreaterThanOrEqual(1);
+  expect(await info()).toMatchObject({id:'rec-quiet', section:null, loop:false});
+  // 전 (a section): from 10 s, stops near 14 s.
+  await screen.locator('[data-ba-side="before"]').click();
+  await expect.poll(async () => (await info()).id).toBe('rec-lesson');
+  expect((await info()).section).toEqual({start:10, end:14});
+  await screen.locator('[data-ba-player] [data-play]').click();
+  await shot(page, '5-compare-playing-section');
+  const p = await played(page, '[data-ba-player]');
+  expect(p.paused).toBe(true); expect(p.min).toBeGreaterThanOrEqual(9.85); expect(p.t).toBeGreaterThanOrEqual(13.65); expect(p.t).toBeLessThanOrEqual(14.25);
+  // 반복: it goes back to 10 s instead of stopping (the element's own loop stays off: it would loop the whole file).
+  await screen.locator('[data-ba-loop]').click();
+  expect(await info()).toMatchObject({loop:false, loopSection:true});
+  await screen.locator('[data-ba-player] [data-play]').click();
+  const looped = await page.evaluate(async () => {
+    const p = document.querySelector('[data-ba-player]').baPlayer, seen = [];
+    const t0 = performance.now(); while (performance.now() - t0 < 6500) { await new Promise(r => setTimeout(r, 50)); seen.push(p.el.currentTime); }
+    const out = {playing:!p.el.paused, min:Math.min(...seen), max:Math.max(...seen), back:seen.some((t, i) => i && t < seen[i - 1] - 2)}; p.pause(); return out;
+  });
+  expect(looped.playing).toBe(true); expect(looped.back).toBe(true); expect(looped.min).toBeGreaterThanOrEqual(9.85); expect(looped.max).toBeLessThanOrEqual(14.25);
+  // Switching to 후 (whole) at the same relative place: rec-quiet plays whole with the element's loop.
+  await screen.locator('[data-ba-side="after"]').click();
+  await expect.poll(async () => (await info()).id).toBe('rec-quiet');
+  expect(await info()).toMatchObject({section:null, loop:true});
+});
+
+test('the 디렉션 card ▶ plays the section; the attach sheet’s 구간 line: a long clip gets a section (found), a short one 전체', async ({page}) => {
+  await open(page, '#/issue/' + encodeURIComponent('issue:I1'), {compare:true});
+  const card = page.locator('[data-ba-takes]');
+  await card.locator('.ba-take', {hasText:'디렉션 받기 전'}).locator('[data-ba-play]').click();
+  const p = await played(page, '[data-ba-takes] [data-ba-take-player]:not([hidden])');
+  if (p) { expect(p.start).toBe(10); expect(p.t).toBeLessThanOrEqual(14.25); expect(p.t).toBeGreaterThanOrEqual(13.65); }
+  // The attach sheet for rec-lesson (≥ 40 s) on 2–3마디 첫 음 준비: 구간만 by default, the section found, written with it.
+  const before = await store(page), d0 = await db(page);
+  await page.evaluate(() => { const m = {id:'rec-lesson', name:'레슨 녹음 19:05', source:'lesson', songId:'s1', created:0, recordedDate:'2026-11-28'}; return VZ.media.list().then(list => VZ.issueTakes.attachSheet({media:list.find(x => x.id === m.id), lessonId:'L4'})); });
+  const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await s.locator('label.ba-issue', {hasText:'2–3마디 첫 음 준비'}).click();
+  const line = s.locator('[data-ts-line]');
+  await expect(line.locator('[name=ts-mode][value=part]')).toBeChecked();
+  await expect(line.locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good', {timeout:60000});
+  const [a0, a1] = (await line.locator('[data-ts-sec]').textContent()).split(' · ')[0].split('–').map(x => { const [m, sec] = x.split(':'); return Number(m) * 60 + Number(sec); });
+  const [t0, t1] = truth(2, 3);
+  expect(Math.abs(a0 - (t0 - .5))).toBeLessThanOrEqual(1.01); expect(Math.abs(a1 - (t1 + .5))).toBeLessThanOrEqual(1.01);
+  await targets(line.locator('button:visible'));
+  expect(await store(page)).toBe(before);
+  await s.locator('[name=ba-role][value=before]').check({force:true});
+  await page.locator('[data-ba-go]').click();
+  await expect(s).toHaveCount(0);
+  const d1 = await db(page), added = takes(d1).filter(t => !takes(d0).some(x => x.id === t.id));
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({mediaId:'rec-lesson', role:'before', measures:'2–3', segBy:'auto'});
+  expect(added[0].start).toBeGreaterThanOrEqual(0); expect(added[0].end).toBeGreaterThan(added[0].start);
+  // A short clip (rec-quiet, 20 s): 전체 by default; attached without a section.
+  await page.evaluate(() => VZ.media.list().then(list => VZ.issueTakes.attachSheet({media:list.find(x => x.id === 'rec-quiet'), lessonId:'L4'})));
+  const s2 = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await s2.locator('label.ba-issue', {hasText:'4–6마디 숨 처리'}).click();
+  await expect(s2.locator('[name=ts-mode][value=whole]')).toBeChecked();
+  await s2.locator('[name=ba-role][value=after]').check({force:true});
+  await page.locator('[data-ba-go]').click();
+  const d2 = await db(page), t2 = takes(d2).find(t => t.mediaId === 'rec-quiet' && t.issueId === 'issue:I3');
+  expect(t2).toBeTruthy(); expect('start' in t2 || 'end' in t2).toBe(false);
+});

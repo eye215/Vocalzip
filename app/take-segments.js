@@ -39,7 +39,7 @@ const secText = s => s ? clock(s.start) + '–' + clock(s.end) : '';
 function play(host, item, sec = null, {loop = false} = {}) {
   const p = M.player(host, item, {});
   const s = sec && Number.isFinite(sec.start) && Number.isFinite(sec.end) && sec.end > sec.start ? {start:sec.start, end:sec.end} : null;
-  p.section = s; p.loopSection = !!loop;
+  p.section = s; p.loopSection = !!loop; host.tsPlayer = p;
   p.setLoop = v => { p.loopSection = !!v; if (!s) p.el.loop = !!v; };
   if (!s) { p.el.loop = !!loop; return p; }
   const el = p.el;
@@ -90,8 +90,12 @@ async function scoreFor(songId) {
     const key = score.id + ':' + xml.length;
     if (scoreCache.has(key)) return scoreCache.get(key);
     try {
-      const doc = new DOMParser().parseFromString(xml, 'application/xml'), seq = MM.sequence(MM.read(xml));
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
       const pick = AS.scoreParts(doc, {range:R, notes:NN});
+      // The measures as the score viewer numbers them (the conversion's printed layout); a conversion without one: the
+      // measures of its first part in written order (the same numbers, from the file).
+      let seq = []; try { seq = MM.sequence(MM.read(xml)); } catch { seq = []; }
+      if (!seq.length && pick?.parts[0]?.measures?.length) seq = pick.parts[0].measures.map((m, i) => ({ord:i, index:i, number:m.no, beats:m.beats > 0 ? m.beats : 4, page:1, system:0, first:i === 0}));
       if (!seq.length || !pick?.parts.length) continue;
       const order = AS.playOrder(seq, AS.form(doc));
       const acc = AS.timeline({parts:pick.parts, seq, order});
