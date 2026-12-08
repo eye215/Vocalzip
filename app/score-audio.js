@@ -188,7 +188,9 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
         // 2026-12-03: "악보화면에서 mr 없으면 mr 업로드 하는 쪽으로"). 녹음 works as before.
         (list.length ? pill('play', t?.kind === 'youtube' ? 'youtube-logo' : 'play', '재생', t && !s.busy ? '' : ' disabled') : pill('mr-add', 'upload-simple', 'MR 올리기', VZ.song(songId) && !s.busy ? '' : ' disabled')) +
         pill('rec', 'microphone', '녹음', canRecord && !s.busy ? '' : ' disabled') +
-        pill('mrrec', 'microphone-stage', '재생+녹음', canRecord && file && !s.busy ? '' : ' disabled') + opts + '</div>';
+        pill('mrrec', 'microphone-stage', '재생+녹음', canRecord && file && !s.busy ? '' : ' disabled') + opts +
+        // 폰으로 녹음 (owner 2026-12-08: the score on the iPad, the take on the phone): app/record-handoff.js, not on a phone.
+        (VZ.recordHandoff?.offered?.() && VZ.song(songId) ? pill('handoff', 'device-mobile', '폰으로 녹음', s.busy ? ' disabled' : '') : '') + '</div>';
     }
     const frame = s.mode === 'idle' ? bar.querySelector('[data-score-audio-frame]') : null;
     bar.innerHTML = html + '<p class="score-audio-hint" data-score-audio-hint role="status"></p>';
@@ -213,6 +215,8 @@ function mount(anchor, {songId, scoreTitle = ''} = {}) {
     on('prep-cancel', cancelPrep);
     on('rec', () => startRecording(false));
     on('mrrec', () => startRecording(true));
+    // Its sheet is drawn outside the viewer: the browser's own fullscreen is left first (as for the microphone question).
+    on('handoff', async () => { if (document.fullscreenElement) await VZ.scoreInkBeforeOutside?.(); await VZ.recordHandoff?.send(songId); });
     on('pause', pause);
     on('resume', resume);
     on('stop', stop);

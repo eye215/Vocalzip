@@ -12,7 +12,7 @@ const wav = seconds => {
   return 'data:audio/wav;base64,' + b.toString('base64');
 };
 
-async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url = ''} = {}) {
+async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url = '', handoff} = {}) {
   await page.goto('about:blank');
   await page.setContent('<main class="score-ink-editor" style="position:relative;display:flex;flex-direction:column;width:358px;height:600px"><div class="score-ink-stage" id="stage" style="flex:1">score</div></main>');
   await page.evaluate(({tracks, canRecord, wav}) => {
@@ -53,6 +53,8 @@ async function open(page, {tracks = [], canRecord = true, mrSeconds = 0.4, url =
       }
     };
   }, {tracks, canRecord, wav:url || wav(mrSeconds)});
+  // 폰으로 녹음 (app/record-handoff.js): offered on an iPad or a computer, not on a phone; the send is logged.
+  if (handoff !== undefined) await page.evaluate(on => { window.VZ.recordHandoff = {offered:() => on, send:async id => { window.__log.push('handoff:' + id); }}; }, handoff);
   await page.addStyleTag({path:path.join(__dirname, '..', 'app', 'score-ink.css')});
   await page.addScriptTag({path:path.join(__dirname, '..', 'app', 'score-audio.js')});
   await page.evaluate(() => { window.__bar = window.VzipScoreAudio.mount(document.getElementById('stage'), {songId:'s1'}); });
@@ -400,4 +402,16 @@ test('the MR start that iPhone needs inside the tap never answers: after 10 s th
   await button(bar, '재생').click();
   await expect(bar.getByRole('group', {name:'MR 재생 중'})).toBeVisible();
   expect(await log(page)).toContain('el-play muted:false');
+});
+
+test('폰으로 녹음: one more button in the row on an iPad, none on a phone; it sends the song to the phone', async ({page}) => {
+  let bar = await open(page, {tracks:[FILE], handoff:true});
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음', '폰으로 녹음']);
+  for (const b of await bar.getByRole('button').all()) expect(Math.round((await b.boundingBox()).height)).toBeGreaterThanOrEqual(44);
+  expect(await bar.locator('.score-audio-row').evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await button(bar, '폰으로 녹음').click();
+  await expect.poll(() => log(page)).toContain('handoff:s1');
+  expect((await log(page)).filter(x => x.startsWith('capture'))).toEqual([]); // nothing records here
+  bar = await open(page, {tracks:[FILE], handoff:false});
+  await expect(bar.getByRole('button')).toHaveText(['재생', '녹음', '재생+녹음']);
 });
