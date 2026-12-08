@@ -100,12 +100,19 @@ function stampedText(before, after) {
 let lastParts = null;
 const quotaError = error => error?.name === 'QuotaExceededError' || error?.code === 22 || /quota|exceeded/i.test(error?.message || '');
 const write = stored => { if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1'); localStorage.setItem(KEY, stored); };
-VZ.change = (mutate, {silent} = {}) => {
+VZ.change = (mutate, {silent, homework = true} = {}) => {
   if(accountFrozen)return false;
   let before = null, stored;
   try {
     before = snapshot(db);
+    // 디렉션 = 숙제 (app/direction-homework-model.js): which 디렉션 / 체크 rows exist before, so a new 디렉션 gets its
+    // homework in this same change (and an undo that removes it takes that untouched homework too). {homework:false}: a
+    // merge of rows made elsewhere (a backup) — those are not new 디렉션 or 체크 of this moment, so nothing is added.
+    const H = homework ? window.VzipDirectionHomework : null; let hw = null;
+    try { hw = H?.pre ? H.pre(db) : null; } catch { hw = null; }
     mutate(db);
+    VZ.homeworkLast = null;
+    if (hw) try { VZ.homeworkLast = H.post(db, hw, {today:VZ.today(), now:Date.now(), uid:VZ.uid, due:VZ.taskDefaultDue?.() || ''}); } catch (error) { console.warn(error); }
     window.VzipArchive?.reconcile(db);
     stored = stampedText(before, db);
     write(stored);

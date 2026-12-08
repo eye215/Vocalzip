@@ -267,7 +267,7 @@ test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active 
   assert.deepEqual(D.weekPlan(data, 'point:a', 'L1'), {action:'remove', id:'a'});
   assert.deepEqual(D.weekPlan(data, 'point:c', 'L1'), {action:'add'});
   assert.equal(D.taskWord(row('x')), '하는 중');
-  assert.equal(D.taskWord(row('x', {status:'done'})), '몸에 붙음');
+  assert.equal(D.taskWord(row('x', {status:'done'})), '숙제 끝'); // owner 2026-12-08: a homework is finished by its [지켰어요] taps; '몸에 붙음' stays the 디렉션's own status
   assert.equal(D.taskWord({title:'old row without a status'}), '하는 중');
   // 레슨 정리 counts the part as touched when any row is linked, as before; nothing above changed the data.
   assert.equal(D.wrap(data, {id:'L2'}).homework, true);
