@@ -20,7 +20,6 @@
  *   weekPlan(data, pointId, lid) what one tap on "이번 주" does: {action:'add'} · {action:'reactivate', id} · {action:'remove', id}
  *   todoRows(data, lessonId)    the lesson's 할 일 디렉션 (rows without pointId, any status)
  *   taskWord(t)                 하는 중 (active) · 몸에 붙음 (done)
- *   takeRole({...})             the role a 지적별 녹음 gets: 'before' (전) when recorded in a lesson-day context, else 'after'
  *   inLesson(media, lesson, …)  recordings whose time falls inside the lesson time and that the lesson does not list yet */
 (function (root, factory) { const api = factory(); if (typeof module === 'object' && module.exports) module.exports = api; else root.VzipLessonDay = api; })(typeof self !== 'undefined' ? self : globalThis, () => {
 'use strict';
@@ -99,10 +98,6 @@ function sameAsk(data, point, {now = Date.now(), zone = ''} = {}) {
 }
 /** Is `ymd` a lesson-day context for this lesson (the lesson's day itself)? */
 const isLessonDay = (lesson, ymd) => !!lesson && isDay(lesson.date) && lesson.date === ymd;
-/** 지적별 녹음: 전 when recorded from 레슨 정리, or on the lesson's day (a lesson-day context); 후 otherwise. */
-function takeRole({fromWrap = false, lesson = null, day = ''} = {}) {
-  return fromWrap || isLessonDay(lesson, day) ? 'before' : 'after';
-}
 /** 레슨 정리: which parts were touched. points: the lesson has 지적 · billing: deducted already, or 확인했어요 (billingSeen)
  * · homework: an assignments row (이번 주 · 할 일 디렉션) is linked to it. */
 function wrap(data, lesson, {billingSeen = false, deducted = false} = {}) {
@@ -154,5 +149,5 @@ function inLesson(media, lesson, {zone = ''} = {}) {
 }
 /** Points in measure order (no measures last, then by when they were made). */
 const byMeasure = (a, b) => (a.measures?.from ?? 1e6) - (b.measures?.from ?? 1e6) || (a.measures?.to ?? 0) - (b.measures?.to ?? 0) || (Number(a.created) || 0) - (Number(b.created) || 0);
-return {clock, minOf, span, stateOf, card, during, onNow, sameAsk, weekRows, weekOf, isWeek, weekPlan, todoRows, taskWord, takeRole, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
+return {clock, minOf, span, stateOf, card, during, onNow, sameAsk, weekRows, weekOf, isWeek, weekPlan, todoRows, taskWord, isLessonDay, wrap, offerPoints, inLesson, byMeasure, songsOf, DEFAULT_LENGTH, AFTER_DAYS};
 });

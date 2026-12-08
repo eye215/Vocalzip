@@ -234,7 +234,7 @@ const settled = r => r.kind === 'task' ? r.status === 'done' : r.status === 'sta
  * IM: app/issue-model.js, T: app/practice-time-model.js, D: app/lesson-day-model.js. Each part is null / 0 when there is
  * nothing to count.
  * → {from, directions:{tried, total}|null, week:{tried, total}|null, practices, takes} or null without a last lesson.
- *   directions: the 디렉션 groups not yet 안정화, and how many got a trial or a 전·후 take since;
+ *   directions: the 디렉션 groups not yet 안정화, and how many got a trial or a take (a recording on it) since;
  *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many were tried since that lesson's day —
  *         a trial or 전·후 take of the group, or a practice record that did the row.
  */
@@ -242,7 +242,7 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   if (!last || !isDay(last.date)) return null;
   const from = last.date, after = d => isDay(d) && d > from && (!today || d <= today);
   let directions = null, takes = 0;
-  // A 예시 take (a teacher demonstration, owner 2026-12-08) is not the person's own try: only 전 · 후 takes count.
+  // A 예시 take (a teacher demonstration, owner 2026-12-08) is not the person's own try: only the person's own takes count.
   const mine = t => t.role !== 'example';
   const groupTried = id => IM.solutionsOf(data, id).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, id).some(t => mine(t) && after(t.date));
   if (IM) {

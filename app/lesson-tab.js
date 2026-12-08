@@ -77,7 +77,7 @@ function summary(next, last) {
   if (!p) return null;
   const parts = [];
   if (p.practices) parts.push('연습 ' + p.practices + '번');
-  if (p.takes) parts.push('전·후 녹음 ' + p.takes + '개');
+  if (p.takes) parts.push(noun() + ' 녹음 ' + p.takes + '개');
   const title = weekLine(p) || (p.directions ? noun() + ' ' + p.directions.total + '개 중 ' + p.directions.tried + '개 해 봤어요'
     : parts.length ? '지난 레슨 뒤로 한 것' : '지난 레슨 뒤로 아직 남긴 기록이 없어요');
   return {kicker:md(last.date) + ' 레슨 → ' + (next ? md(next.date) + ' 레슨' : '오늘'), title, sub:parts.join(' · '), p};

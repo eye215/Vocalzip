@@ -37,7 +37,7 @@ const mediaChip = id => {
     : '<span class="iss-media gone" data-iss-media="' + esc(id) + '">찾을 수 없는 녹음</span>';
 };
 /** Runs a write on a copy first, so a refused input says why in plain words instead of failing the save.
- * silent: no redraw (the 전·후 녹음 sheet opened over the recorder keeps its 저장했어요 card: app/issue-takes.js). */
+ * silent: no redraw (the 녹음 붙이기 sheet opened over the recorder keeps its 저장했어요 card: app/issue-takes.js). */
 function save(fn, message, {silent = false} = {}) {
   try { fn(structuredClone(VZ.db)); } catch (error) { VZ.toast(error.message, 'error'); return null; }
   let out = null;
@@ -51,8 +51,8 @@ const pointMeta = p => [p.songId ? VZ.songName(p.songId) : '', p.measures ? (p.m
   p.fromMark ? '악보 필기' : '', IM.TAGS.find(t => t[0] === p.tag)?.[1] || ''].filter(Boolean).join(' · ');
 
 // ---------- 레슨 정리 (the lesson screen) ----------
-/** 전·후·예시 녹음 of a problem on its point row: "전 n · 후 n · 예시 n" (zero parts left out, owner 2026-12-08) and 듣기
- * (the compare screen), only when it has takes. */
+/** The recordings of a problem on its point row: "녹음 n개 · 예시 n개" (zero parts left out; no 전·후 since 2026-12-08)
+ * and 듣기 (the compare screen), only when it has takes. */
 function takesChip(db, issueId) {
   const c = IM.takeCounts(db, issueId), text = IM.takeCountText(c); if (!text) return '';
   return '<a class="iss-chip ba-chip" href="' + hash(issueId) + '/compare" data-ba-compare-chip="' + esc(issueId) + '" aria-label="' + esc('녹음 듣기, ' + text) + '"><i class="ph ph-arrows-left-right" aria-hidden="true"></i><span>듣기 · ' + esc(text) + '</span></a>';
@@ -111,7 +111,7 @@ function lessonSection(host, lesson) {
 const radios = (name, items, value) => '<div class="iss-radios" role="radiogroup">' + items.map(([k, label, sub]) => '<label class="iss-radio"><input type="radio" name="' + name + '" value="' + esc(k) + '"' + (String(value) === String(k) ? ' checked' : '') + '><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>').join('') + '</div>';
 /** Lines of the lesson's feedback short enough to be a point (picking one saves typing it again: T3-06). */
 const feedbackLines = l => [...new Set([l.feedback, ...Object.values(l.songFeedback || {})].join('\n').split(/\n+|(?<=[.!?。])\s+/).map(s => s.replace(/^[-•·*\d.)\s]+/, '').trim()).filter(s => s && [...s].length <= IM.POINT_MAX))].slice(0, 12);
-/** onDone(issueId): after the new point is grouped (the 전·후 녹음 sheet goes on with that problem). */
+/** onDone(issueId): after the new point is grouped (the 녹음 붙이기 sheet goes on with that problem). */
 function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
   const l = lesson || lessonOf(p?.lessonId), songs = l ? VZ.lessonSongIds(l).filter(id => VZ.song(id)) : [], lines = !p && l ? feedbackLines(l) : [];
   VZ.sheet({title:p ? N + ' 고치기' : N + ' 추가', body:'<form id="iss-point-form"><label class="field"><span>' + N + ' <span class="req">*</span></span><textarea name="text" rows="2" maxlength="' + IM.POINT_MAX + '" required autofocus placeholder="예: 롱톤 끝에서 음이 처짐">' + esc(p?.text || '') + '</textarea></label>' +
@@ -156,7 +156,7 @@ function samePick(p, songs) {
     '<label class="iss-radio"><input type="radio" name="same" value="" checked><span>고르지 않음</span></label></div></details>';
 }
 /** After a 지적 was added: "지난번이랑 같은 지적이에요?" when IM.sameAs finds one (not during the lesson). onDone(issueId)
- * (the 전·후 녹음 sheet needs a group): the one chosen, or a one-point group made silently. Nothing else is written. */
+ * (the 녹음 붙이기 sheet needs a group): the one chosen, or a one-point group made silently. Nothing else is written. */
 function afterAdd(pointId, {lesson = null, onDone, silent = false} = {}) {
   // 레슨 중 (its lesson, or a lesson of its song, is happening): no question pops up; 레슨 정리 shows a quiet "같은 디렉션?" mark.
   const p = IM.point(VZ.db, pointId), quiet = !!p && VZ.lessonDay?.sameAsk?.(p) === 'mark';
@@ -332,7 +332,7 @@ function editIssueSheet(issueId) {
       const form = el.querySelector('form');
       el.parentNode.querySelector('[data-iss-del-issue]').onclick = async () => {
         const plan = IM.deletePlan(VZ.db, issueId);
-        if (!await VZ.confirm(N + ' 기록 삭제', '‘' + r.title + '’를 삭제할까요?\n' + N + ' ' + plan.points.length + '건은 남기고 묶음만 풀어요.\n해결책 ' + plan.solutions.length + '개, 상태 기록 ' + plan.statuses.length + '개, 시도 ' + plan.trials.length + '개는 지워져요.' + (plan.takes.length ? ' 전·후 표시 ' + plan.takes.length + '개도 떼요.' : '') + ' 녹음·레슨·곡은 그대로예요.' + (plan.unmerge.length ? '\n여기에 합친 ' + N + ' ' + plan.unmerge.length + '개는 다시 따로 보여요.' : '') + backup('\n'), {ok:'삭제', danger:true})) return;
+        if (!await VZ.confirm(N + ' 기록 삭제', '‘' + r.title + '’를 삭제할까요?\n' + N + ' ' + plan.points.length + '건은 남기고 묶음만 풀어요.\n해결책 ' + plan.solutions.length + '개, 상태 기록 ' + plan.statuses.length + '개, 시도 ' + plan.trials.length + '개는 지워져요.' + (plan.takes.length ? ' 녹음 표시 ' + plan.takes.length + '개도 떼요.' : '') + ' 녹음·레슨·곡은 그대로예요.' + (plan.unmerge.length ? '\n여기에 합친 ' + N + ' ' + plan.unmerge.length + '개는 다시 따로 보여요.' : '') + backup('\n'), {ok:'삭제', danger:true})) return;
         if (save(d => IM.removeIssue(d, issueId), N + ' 기록을 삭제했어요.')) { close(); location.replace('#/issues'); }
       };
       form.onsubmit = e => {
@@ -433,7 +433,7 @@ function detail(r) {
 }
 // #/issue/<id>/compare: 전 ↔ 후 비교 듣기 (app/issue-takes.js) — the same route, so 뒤로 and the tab rules stay as they are.
 const compare = r => r.params[1] === 'compare' && VZ.issueTakes;
-VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '전·후 비교' : '레슨 ' + N, back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'],
+VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '녹음 비교' : '레슨 ' + N, back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'],
   render:r => compare(r) ? VZ.issueTakes.compareView(r) : detail(r), mount(main, r) {
   if (compare(r)) { VZ.issueTakes.compareMount(main, r); return; }
   const id = r.params[0];
@@ -445,7 +445,7 @@ VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '전·후 비교' : '레슨 
   main.querySelector('[data-iss-split]')?.addEventListener('click', () => splitSheet(id));
   main.querySelector('[data-iss-relapse-yes]')?.addEventListener('click', () => save(d => IM.setStatus(d, id, 'relapsed', {now:Date.now()}), '재발로 기록했어요.'));
   main.querySelector('[data-iss-relapse-no]')?.addEventListener('click', () => main.querySelector('[data-iss-relapse]')?.remove());
-  VZ.issueTakes?.card(main.querySelector('[data-ba-card]'), id); // 전·후 녹음 (app/issue-takes.js)
+  VZ.issueTakes?.card(main.querySelector('[data-ba-card]'), id); // 녹음 기록 (app/issue-takes.js)
 }, leave() { VZ.issueTakes?.leave(); }});
 
 // ---------- 지적 목록 #/issues ----------
