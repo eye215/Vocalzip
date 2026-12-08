@@ -95,7 +95,7 @@ for(const [width,height] of [[820,1180],[1180,820],[390,844]])test('fullscreen a
  await dialog.getByRole('button',{name:'펜',exact:true}).click();
  await expect(row1(dialog)).toBeVisible();await expect(row2(dialog)).toBeVisible();
  expect(await names(row1(dialog).locator('button'))).toEqual(['페이지 목록','악보 표기 AI 분석','무대용 보기','선택','필기 모드','지우개','도구 줄 접기','내보내기·공유','더보기']);
- expect(await names(row2(dialog).locator('button'))).toEqual(['필기 되돌리기','필기 다시 실행','펜','색상·굵기·투명도 설정','형광펜','악보 표시','메모','이동','굵기 고르기','색상 고르기']);
+ expect(await names(row2(dialog).locator('button'))).toEqual(['필기 되돌리기','필기 다시 실행','펜','색상·굵기·투명도 설정','형광펜','악보 표시','메모','이동','굵기 고르기','색상 고르기','디렉션 쓰기']);
  await expect(dialog.getByRole('button',{name:'필기 모드',exact:true})).toHaveAttribute('aria-pressed','true');
  // Row 1 above row 2, each one line; the status bar's safe area is kept by the sheet's padding.
  const r1=await row1(dialog).boundingBox(),r2=await row2(dialog).boundingBox();
