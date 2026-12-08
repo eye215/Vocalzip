@@ -93,7 +93,7 @@ function attachSheet({media:m, lessonId = '', issueId = '', role = '', take = nu
         // 예시 (owner 2026-12-08): one optional line — a quick word or free text — kept on the take row.
         '<div class="ba-example" data-ba-example' + (chosenRole === 'example' ? '' : ' hidden') + '><div class="ba-example-chips" role="group" aria-label="예시 메모 빠른 선택">' + (IM.EXAMPLE_NOTES || []).map(w => '<button type="button" class="ba-example-chip" data-ba-note-chip="' + esc(w) + '" aria-pressed="' + (take?.note === w) + '">' + esc(w) + '</button>').join('') + '</div>' +
         '<label class="field ba-example-note"><span>한 줄 메모 (선택)</span><input type="text" name="ba-note" maxlength="' + (IM.TAKE_NOTE_MAX || 80) + '" value="' + esc(take?.note || '') + '" placeholder="예: 선생님 시범, 고음 턱 내리고"></label></div></fieldset>' +
-      '<p class="ba-note">녹음 파일은 그대로예요. 어느 ' + N + '의 전·후인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
+      '<p class="ba-note">녹음 파일은 그대로예요. 어느 ' + N + '의 전·후·예시인지 표시만 붙여요. 표시는 언제든 바꾸거나 뗄 수 있어요.</p></div>',
     foot:'<div class="ba-foot">' + (take ? '<button type="button" class="btn ghost ba-detach" data-ba-detach>떼기</button>' : '') + '<button type="button" class="btn block" data-ba-go>붙이기</button></div><button type="button" class="btn ghost block ba-later" data-ba-later>나중에 할게요</button>',
     onMount(el, close) {
       const foot = el.parentNode.querySelector('.sheet-foot') || el;
@@ -284,7 +284,7 @@ function addSheet({target, songId = '', role = '', silent = false} = {}) {
     body:'<div class="ba-add" data-ba-add="' + esc(id) + '"' + (role ? ' data-ba-add-role="' + esc(role) + '"' : '') + '><p class="ba-add-for"><strong>‘' + esc(title) + '’</strong>' + (songName ? '<small>' + esc(songName) + '</small>' : '') + '</p>' +
       '<button type="button" class="ba-choice" data-ba-add-app>' + choice('waveform', '앱에 있는 녹음에서 고르기', songName ? '이 곡 녹음, 최근 것부터' : '최근 녹음부터') + '</button>' +
       '<label class="ba-choice" data-ba-add-file-row>' + choice('folder-open', '파일에서 가져오기', '음성 메모·파일 앱·사진의 영상') + '<input type="file" accept="' + FILE_ACCEPT + '" class="sr-only" data-ba-add-file aria-label="파일에서 가져오기"></label>' +
-      '<p class="ba-note">가져온 파일은 ' + (songName ? '이 곡의 ' : '') + '녹음으로 저장돼요. 날짜는 파일 속 날짜나 파일 이름에서 가져오고, 영상은 소리만 저장해요. 그다음 전·후를 골라 붙여요.</p></div>',
+      '<p class="ba-note">가져온 파일은 ' + (songName ? '이 곡의 ' : '') + '녹음으로 저장돼요. 날짜는 파일 속 날짜나 파일 이름에서 가져오고, 영상은 소리만 저장해요. 그다음 전·후·예시를 골라 붙여요.</p></div>',
     onMount(el, close) {
       el.querySelector('[data-ba-add-app]').onclick = () => { close(); pickSheet(id, song, {silent, role}); };
       const input = el.querySelector('[data-ba-add-file]');
