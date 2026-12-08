@@ -67,7 +67,12 @@
 /* the attach sheet's 구간 line */
 .ts-line{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
 .ts-line legend{margin-bottom:8px;font-size:14px;font-weight:700;color:var(--ink)}
-.ts-line .ts-seg{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ts-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--surface-2)}
+.ts-seg-item{position:relative;display:block;min-width:0}
+.ts-seg-item input{position:absolute;opacity:0;pointer-events:none}
+.ts-seg-item span{display:grid;place-items:center;min-height:44px;padding:4px 6px;border-radius:11px;color:var(--ink-2);font-size:14px;font-weight:700;text-align:center;word-break:keep-all;cursor:pointer}
+.ts-seg-item input:checked+span{background:var(--surface);color:var(--accent);box-shadow:var(--shadow)}
+.ts-seg-item input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .ts-line-body{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
 .ts-missed{margin:0;word-break:keep-all}
 /* a take's section under its row */

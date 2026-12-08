@@ -217,10 +217,11 @@ const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span
 // ---------- 레슨 정리: 녹음에서 구간 찾아 전으로 ----------
 /** The lesson's song recordings: suggested by time (VZ.lessonRecMatches) and linked to the lesson, alive, by song.
  * → [{songId, recs:[item]}] for the lesson's songs (a recording without a song goes under each of them). */
-async function lessonRecordings(l) {
+async function lessonRecordings(l, {found} = {}) {
   const media = await M.list().catch(() => M.cached());
   const ids = new Set((l.recordings || []).map(r => r?.id).filter(Boolean));
-  try { const f = await VZ.lessonRecMatches?.(l); for (const x of f?.inTime || []) ids.add(x.id); } catch {}
+  // found: VZ.lessonRecMatches(l) already asked by the caller (레슨 정리 asks it once for both of its lines).
+  try { const f = found !== undefined ? found : await VZ.lessonRecMatches?.(l); for (const x of f?.inTime || []) ids.add(x.id); } catch {}
   const recs = media.filter(m => ids.has(m.id) && alive(m)).sort((a, b) => (Number(a.created) || 0) - (Number(b.created) || 0));
   const songs = VZ.lessonSongIds(l).filter(id => VZ.song(id));
   return songs.map(songId => ({songId, recs:recs.filter(m => m.songId === songId || !m.songId)})).filter(g => g.recs.length);
@@ -398,8 +399,8 @@ function line(host, {media:m, target, take = null} = {}) {
   const pointOf = () => tgt().points.find(p => p?.measures) || tgt().points[0] || null;
   const html = () => {
     const p = pointOf(), canAuto = !!p?.measures;
-    return '<fieldset class="ts-line" data-ts-line><legend>구간</legend><div class="ba-seg ts-seg"><label class="ba-seg-item"><input type="radio" name="ts-mode" value="whole"' + (mode === 'whole' ? ' checked' : '') + '><span>전체' + (len ? ' · ' + esc(VZ.clock(len)) : '') + '</span></label>' +
-      '<label class="ba-seg-item"><input type="radio" name="ts-mode" value="part"' + (mode === 'part' ? ' checked' : '') + '><span>구간만</span></label></div>' +
+    return '<fieldset class="ts-line" data-ts-line><legend>구간</legend><div class="ts-seg"><label class="ts-seg-item"><input type="radio" name="ts-mode" value="whole"' + (mode === 'whole' ? ' checked' : '') + '><span>전체' + (len ? ' · ' + esc(VZ.clock(len)) : '') + '</span></label>' +
+      '<label class="ts-seg-item"><input type="radio" name="ts-mode" value="part"' + (mode === 'part' ? ' checked' : '') + '><span>구간만</span></label></div>' +
       (mode === 'whole' && missed ? '<p class="small muted ts-missed" data-ts-missed>' + (missed === 'score' ? '악보가 변환되지 않아 구간을 자동으로 못 찾았어요.' : missed === 'measures' ? '마디가 없어 구간을 자동으로 못 찾았어요.' : '구간을 자동으로 못 찾았어요.') + ' 필요하면 ‘구간만’에서 직접 정해 주세요.</p>' : '') +
       (mode === 'part' ? '<div class="ts-line-body" data-ts-line-body>' +
         (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :

@@ -542,15 +542,17 @@ async function wrapMount(main, r) {
   // sheet's [연결 저장] links. Without the function nothing shows. Reading only.
   // 녹음에서 구간 찾아 전으로: only when this lesson has a song recording (suggested by time or linked) and 디렉션 of that
   // song. Reading only; the button opens the sheet, which writes nothing before [전으로 붙이기].
+  // VZ.lessonRecMatches is asked once here for both this button and the "녹음한 게 n개" line below.
+  const matched = typeof VZ.lessonRecMatches === 'function' ? Promise.resolve().then(() => VZ.lessonRecMatches(l)).catch(() => null) : Promise.resolve(null);
   const segs = host.querySelector('[data-ld-segs]');
   if (segs) (async () => {
-    let groups = []; try { groups = await VZ.takeSegments.lessonRecordings(l); } catch { groups = []; }
+    let groups = []; try { groups = await VZ.takeSegments.lessonRecordings(l, {found:await matched}); } catch { groups = []; }
     const songsWith = new Set(IM.lessonPoints(VZ.db, l.id).filter(p => !p.retired && p.songId).map(p => p.songId));
     if (segs.isConnected && groups.some(g => songsWith.has(g.songId))) segs.hidden = false;
   })();
   const recs = host.querySelector('[data-ld-recs]');
   if (recs && typeof VZ.lessonRecMatches === 'function') {
-    let found = null; try { found = await VZ.lessonRecMatches(l); } catch { found = null; }
+    const found = await matched;
     const n = Array.isArray(found?.inTime) ? found.inTime.length : 0;
     if (n > 0 && recs.isConnected) {
       recs.hidden = false; recs.dataset.ldRecsCount = String(n);
