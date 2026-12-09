@@ -148,4 +148,25 @@ test('a run-through of a song that repeats itself: the whole song in order place
   const out = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all}]});
   assert.equal(out.wholes[0].ok, false);
   assert.ok(out.results.every(x => x.candidates.every(c => c.by !== 'whole')));
+  // Said to be a run-through (처음부터 끝까지 한 번에 부른 녹음) although it is not: the alignment is clearly wrong here
+  // (verdict 'bad'), so it is still not used — the screen then says it could not be aligned in order.
+  const asked = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all, runThrough:true}]});
+  assert.equal(asked.wholes[0].asked, true); assert.equal(asked.wholes[0].ok, false);
+  // A real run-through that scores low (noise, a real voice) is used when asked: the first run-through with its MR
+  // half as loud as the noise around it.
+  const r2 = L.lesson(sc3, [{talk:2}, {from:1, to:24, pace:1.03}, {talk:2}], {noise:.08, piano:.12});
+  const used = T.run(r2.samples, r2.rate, its, {scores:[{acc:sc3.acc, all:sc3.all, runThrough:true}]});
+  assert.equal(used.wholes[0].ok, true, JSON.stringify(used.wholes));
+  for (const x of used.results) {
+    const n = Number(x.id.match(/\d+/)[0]), c = x.candidates[0];
+    assert.equal(c.by, 'whole'); assert.ok(Math.abs(c.coreStart - r2.truth[n][0].start) <= 1, x.id + ': ' + c.coreStart + ' vs ' + r2.truth[n][0].start);
+  }
+});
+test('peak chroma: a frame of noise with a tone in it keeps the tone and drops the floor', () => {
+  const rate = 8000, n = rate * 3, x = new Float32Array(n);
+  let seed = 3; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) - .5;
+  for (let i = 0; i < n; i++) x[i] = .5 * rnd() + .08 * Math.sin(2 * Math.PI * 392 * i / rate); // G4 under loud noise
+  const plain = T.chroma(x, rate), peaks = T.chroma(x, rate, {peaks:true});
+  const share = f => { let g = 0, all = 0; for (let j = 0; j < f.n; j++) { g += f.chroma[j * 12 + 7]; for (let p = 0; p < 12; p++) all += f.chroma[j * 12 + p]; } return g / all; };
+  assert.ok(share(peaks) > .4 && share(peaks) > share(plain) * 2, JSON.stringify({plain:share(plain), peaks:share(peaks)}));
 });

@@ -136,6 +136,9 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-run', 'rec-old']);
   await expect(pick.locator('[data-ts-count]')).toHaveAttribute('data-ts-count', '4');
   await expect(pick.locator('[name=ts-role]')).toHaveCount(0);
+  // 처음부터 끝까지 한 번에 부른 녹음 (owner 2026-12-09): a switch, off by default.
+  await expect(pick.locator('[data-ts-run]')).not.toBeChecked();
+  await expect(pick.locator('label.ts-run')).toContainText('처음부터 끝까지 한 번에 부른 녹음이에요');
   await expect(page.locator('[data-ts-go]')).toBeDisabled();
   await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
   await expect(page.locator('[data-ts-go]')).toBeEnabled();
@@ -187,8 +190,9 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await rowOf(s, 'pa').locator('[data-ts-play]').click();
   const p = await played(page, '[data-ts-player="point:pa"]');
   expect(p.paused).toBe(true);
-  expect(p.min).toBeGreaterThanOrEqual(a0 - .15);
-  expect(p.t).toBeGreaterThanOrEqual(a1 - .35); expect(p.t).toBeLessThanOrEqual(a1 + .25);
+  // a0 / a1 are read from the shown "0:05–0:12" (whole seconds, rounded): up to half a second off the real section.
+  expect(p.min).toBeGreaterThanOrEqual(a0 - .65);
+  expect(p.t).toBeGreaterThanOrEqual(a1 - .85); expect(p.t).toBeLessThanOrEqual(a1 + .75);
   // [다른 곳] on 4–6: the second time, later; the person ticks it.
   await expect(rowOf(s, 'pd').locator('[data-ts-next]')).toContainText('1/');
   await rowOf(s, 'pd').locator('[data-ts-next]').click();

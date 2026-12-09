@@ -4,8 +4,8 @@
  * decodes the recording and reads the converted score, this file only does the arithmetic, on the device.
  *
  * A lesson recording is not a performance: the singer stops, restarts from a later measure, repeats one phrase many
- * times and talks in between. So the whole song is NOT aligned monotonically (as app/score-autosync-model.js does for an
- * MR); each 디렉션's excerpt is searched on its own:
+ * times and talks in between. So unless the recording is a run-through (see "the whole song in order" below: then the
+ * whole song IS aligned in order, as app/score-autosync-model.js does for an MR), each 디렉션's excerpt is searched on its own:
  *  1. The recording → chroma (12 pitch classes) 10 times a second (FFT of a Hann window on the sound brought down to
  *     ≤ 11 kHz; 60–2100 Hz). Only the chroma is kept: 30 minutes are about 0.9 MB, whatever the file was.
  *  2. Each 디렉션 → an excerpt of the score: its measures plus about one measure before and after (lead-in / lead-out),
@@ -98,7 +98,7 @@ function fft(re, im, {rev, cos, sin}) {
 }
 /** Mono samples → {n, fps, chroma (n×12, unit length, zero when silent), silent (0/1), seconds}. The samples are read
  * in place (never copied whole); onProgress(0–1) now and then. */
-function chroma(samples, sampleRate, {fps = FPS, onProgress = () => {}} = {}) {
+function chroma(samples, sampleRate, {fps = FPS, onProgress = () => {}, peaks = false} = {}) {
   const factor = Math.max(1, Math.round(sampleRate / TARGET_RATE)), rate = sampleRate / factor, len = Math.floor(samples.length / factor);
   const at = factor === 1 ? i => samples[i] : i => { let s = 0; const o = i * factor; for (let k = 0; k < factor; k++) s += samples[o + k]; return s / factor; };
   let size = 1024; while (size < rate * .15 && size < 4096) size <<= 1;
@@ -111,12 +111,14 @@ function chroma(samples, sampleRate, {fps = FPS, onProgress = () => {}} = {}) {
     pcA[k] = ((near % 12) + 12) % 12; pcB[k] = (((near + (off > 0 ? 1 : -1)) % 12) + 12) % 12; wA[k] = 1 - Math.abs(off);
   }
   const out = new Float32Array(n * 12), energy = new Float32Array(n), silent = new Uint8Array(n), re = new Float32Array(size), im = new Float32Array(size);
+  const mag = peaks ? new Float32Array(hi + 2) : null, tmp = peaks ? new Float32Array(hi - lo + 1) : null;
   for (let j = 0; j < n; j++) {
     const c = Math.round(j * hop) - size / 2;
     for (let i = 0; i < size; i++) { const q = c + i; re[i] = q >= 0 && q < len ? at(q) * win[i] : 0; im[i] = 0; }
     fft(re, im, tables);
     let e = 0; const o = j * 12;
-    for (let k = lo; k <= hi; k++) {
+    if (peaks) e = AS.peakChroma(re, im, lo, hi, out, o, pcA, pcB, wA, mag, tmp);
+    else for (let k = lo; k <= hi; k++) {
       const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]), v = Math.sqrt(m);
       e += m * m; out[o + pcA[k]] += v * (.5 + .5 * wA[k]); out[o + pcB[k]] += v * (.5 - .5 * wA[k]);
     }
@@ -376,11 +378,15 @@ function search(rec, items, {onProgress = () => {}, keys = null} = {}) {
  * whole score at once, in the order the music is played (repeats, endings, D.S. unfolded), the way the MR is aligned
  * (app/score-autosync-model.js align): both go forward only, so a chorus that comes back is the second chorus there and
  * measure 1 cannot land near the end. Every play step gets its time; a 디렉션's measures get one section per time they
- * are played. Used only when the alignment is plausible (its 맞춤 점수, a steady pace) — a lesson recording that stops
- * and restarts is not, and keeps the search per 디렉션 above. */
-const WHOLE_FROM = .6, WHOLE_COVER = .6, WHOLE_MAX_RATIO = 2.5;
-/** → {ok, result, variant, stats} for the best of the score's timelines (the accompaniment; with the sung part). */
-function wholeAlign(audio, timelines) {
+ * are played. Used when the person says the recording is a run-through, or by itself when it clearly is (see below) —
+ * a lesson recording that stops and restarts keeps the search per 디렉션 above. Both the recording's chroma here and
+ * the search's use spectral peaks only (AS.peakChroma): a phone recording's noise floor otherwise flattens them. */
+// Used by itself only when it is clearly a run-through: a high 맞춤 점수 AND few measures unsure. On a real phone recording
+// (noise under the voice) a right alignment scores low too, and a lesson that stops can score high on the 맞춤 점수 alone,
+// so the person says it: runThrough (처음부터 끝까지 부른 녹음) uses the alignment unless it is clearly another piece.
+const WHOLE_FROM = .75, WHOLE_LOW = .2, WHOLE_COVER = .6, WHOLE_MAX_RATIO = 2.5;
+/** → {ok, result, variant, tl} for the best of the score's timelines (the accompaniment; with the sung part). */
+function wholeAlign(audio, timelines, {runThrough = false} = {}) {
   let best = null;
   for (const [variant, tl] of timelines) {
     if (!tl?.steps?.length || !tl.notes?.length) continue;
@@ -389,8 +395,8 @@ function wholeAlign(audio, timelines) {
     if (r && r.verdict !== 'bad' && (!best || r.stats.score > best.result.stats.score)) best = {result:r, variant, tl};
   }
   if (!best) return {ok:false};
-  const st = best.result.stats;
-  return {...best, ok:st.score >= WHOLE_FROM && st.coverage >= WHOLE_COVER};
+  const st = best.result.stats, low = best.result.low / Math.max(1, best.result.sure.length);
+  return {...best, ok:runThrough || (st.score >= WHOLE_FROM && low <= WHOLE_LOW && st.coverage >= WHOLE_COVER)};
 }
 /** The sections of measures ords {from, to} along a whole alignment: one per time the music plays `from` (through `to`). */
 function wholeSections(w, {from, to = from}) {
@@ -417,10 +423,10 @@ function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = 
   const done = new Map(), wholes = [];
   const want = (scores || []).map((sc, i) => sc && items.some(it => it?.score === i && it.ords) ? i : -1).filter(i => i >= 0);
   if (want.length) {
-    const audio = AS.features(samples, sampleRate, {onProgress:p => onProgress(p * .25)});
+    const audio = AS.features(samples, sampleRate, {peaks:true, onProgress:p => onProgress(p * .25)});
     for (const i of want) {
-      const w = wholeAlign(audio, [['accompaniment', scores[i].acc], ['voice', scores[i].all]]);
-      wholes.push({score:i, ok:w.ok, score100:w.result ? Math.round(w.result.stats.score * 100) : 0, variant:w.variant || ''});
+      const w = wholeAlign(audio, [['accompaniment', scores[i].acc], ['voice', scores[i].all]], {runThrough:!!scores[i].runThrough});
+      wholes.push({score:i, ok:!!w.ok, asked:!!scores[i].runThrough, stats:w.result?.stats || null, variant:w.variant || ''});
       if (!w.ok) continue;
       for (const it of items) {
         if (it?.score !== i || !it.ords) continue;
@@ -433,7 +439,7 @@ function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = 
   const rest = items.filter(it => !done.has(it?.id));
   let rec = null, found = [];
   if (rest.length) {
-    rec = chroma(samples, sampleRate, {onProgress:p => onProgress(base + p * (1 - base) * .5)});
+    rec = chroma(samples, sampleRate, {peaks:true, onProgress:p => onProgress(base + p * (1 - base) * .5)});
     found = search(rec, rest, {onProgress:p => onProgress(base + (1 - base) * (.5 + p * .5))});
   }
   const byId = new Map(found.map(r => [r.id, r]));

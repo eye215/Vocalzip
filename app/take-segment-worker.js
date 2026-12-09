@@ -4,7 +4,7 @@
  *       scores: [{acc, all}] (each song's score timelines, for the whole-song alignment tried first)}
  * Out: {progress: 0–1} now and then, then {result} or {error}. */
 'use strict';
-importScripts('score-autosync-model.js?v=mrfix1-20261208', 'take-segment-model.js?v=guess1-20261209');
+importScripts('score-autosync-model.js?v=peaks1-20261209', 'take-segment-model.js?v=guess1-20261209');
 self.onmessage = e => {
   const {samples, sampleRate, items, scores} = e.data || {};
   let last = -1;

@@ -165,14 +165,14 @@ function inWorker(pcm, items, {signal, onProgress = () => {}, scores = []} = {})
  *   why (no automatic section): 'measures' (the 디렉션 has none) · 'score' (no converted score) · 'notfound' (the score
  *   lacks the measure). onProgress(text, 0–1). Nothing is written.
  */
-async function find(item, points, {signal, onProgress = () => {}} = {}) {
+async function find(item, points, {signal, onProgress = () => {}, runThrough = false} = {}) {
   const out = new Map(), bySong = new Map();
   for (const p of points) { const k = p.songId || item.songId || ''; if (!bySong.has(k)) bySong.set(k, []); bySong.get(k).push(p); }
   const items = [], scores = [];
   for (const [songId, list] of bySong) {
     const sc = songId ? await scoreFor(songId) : {why:'score'};
     if (signal?.aborted) throw aborted();
-    const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null}) - 1 : -1;
+    const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null, runThrough}) - 1 : -1;
     for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(at >= 0 ? {...it, score:at} : it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
   }
   if (!items.length) return out;
@@ -181,6 +181,7 @@ async function find(item, points, {signal, onProgress = () => {}} = {}) {
   onProgress('녹음 듣는 중…', .15);
   const res = await api.run(pcm, items, {signal, scores, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
   for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:''});
+  out.wholes = res.wholes || [];
   return out;
 }
 
@@ -249,7 +250,7 @@ async function findSheet({lesson:l0} = {}) {
   const l = lessonById(l0?.id) || l0; if (!l) return null;
   const groups = await lessonRecordings(l);
   if (!groups.length) { VZ.toast('이 곡의 녹음이 없어요.'); return null; }
-  let songId = groups.find(g => pointsFor(l, g.songId).mine.length)?.songId || groups[0].songId, chosen = '';
+  let songId = groups.find(g => pointsFor(l, g.songId).mine.length)?.songId || groups[0].songId, chosen = '', runThrough = false;
   let player = null;
   const all = () => groups.flatMap(x => [...x.recs, ...x.others]);
   const inLesson = id => groups.some(x => x.recs.some(m => m.id === id));
@@ -264,14 +265,16 @@ async function findSheet({lesson:l0} = {}) {
       '<p class="small muted" data-ts-count="' + n + '">이 레슨에서 이 곡 ' + esc(N) + ' ' + n + '개</p>' +
       '<div class="ts-recs" role="radiogroup" aria-label="녹음">' +
         (g.recs.length ? '<p class="ts-recs-head" data-ts-head="lesson">이 레슨에서 녹음</p>' + g.recs.map(recRow).join('') : '') +
-        (g.others.length ? '<p class="ts-recs-head" data-ts-head="others">이 곡의 다른 녹음 <small>연습 · 다른 레슨</small></p>' + g.others.map(recRow).join('') : '') + '</div></div>';
+        (g.others.length ? '<p class="ts-recs-head" data-ts-head="others">이 곡의 다른 녹음 <small>연습 · 다른 레슨</small></p>' + g.others.map(recRow).join('') : '') + '</div>' +
+      // Owner 2026-12-09 ("반복이 많은데 이 노래"): a run-through is aligned with the whole song in order.
+      '<label class="ts-run"><input type="checkbox" data-ts-run' + (runThrough ? ' checked' : '') + '><span><strong>처음부터 끝까지 한 번에 부른 녹음이에요</strong><small>곡 순서대로 맞춰서 찾아요. 반복이 많은 곡도 헷갈리지 않아요.</small></span></label></div>';
   };
   return VZ.sheet({title:'녹음에서 구간 찾기', confirmClose:false, onClose:() => player?.destroy(),
     body:body(), foot:'<button type="button" class="btn block" data-ts-go disabled>구간 찾기</button>',
     onMount(el, close) {
       const foot = el.parentNode.querySelector('.sheet-foot') || el, go = foot.querySelector('[data-ts-go]');
       const sync = () => { go.disabled = !chosen || !pointsFor(l, songId).mine.length; };
-      el.addEventListener('change', e => { if (e.target.name === 'ts-rec') { chosen = e.target.value; sync(); } });
+      el.addEventListener('change', e => { if (e.target.name === 'ts-rec') { chosen = e.target.value; sync(); } else if (e.target.dataset.tsRun != null) runThrough = e.target.checked; });
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.tsSong) { songId = b.dataset.tsSong; player?.destroy(); player = null; el.querySelector('[data-ts-pick]').outerHTML = body(); sync(); }
@@ -286,7 +289,7 @@ async function findSheet({lesson:l0} = {}) {
       });
       go.onclick = () => {
         const m = all().find(x => x.id === chosen); if (!m) return;
-        close(); rowsSheet({lesson:l, songId, item:m, fromLesson:inLesson(m.id)});
+        close(); rowsSheet({lesson:l, songId, item:m, fromLesson:inLesson(m.id), runThrough});
       };
       sync();
     }});
@@ -295,10 +298,10 @@ async function findSheet({lesson:l0} = {}) {
  * before [붙이기 (n)]. fromLesson: the recording was made in this lesson (the take then names the lesson; a practice
  * recording does not). Each ticked one goes into that 디렉션's 녹음 기록 (role 'take'); another section of a recording that
  * is already on the 디렉션 is a new item of the list, the same place updates the one there. */
-function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
+function rowsSheet({lesson:l, songId, item:m, fromLesson = true, runThrough = false}) {
   const {mine, earlier} = pointsFor(l, songId);
   const ctl = new AbortController();
-  const st = {old:false, busy:true, stage:'녹음 불러오는 중…', p:0, rows:new Map(), error:''};
+  const st = {old:false, busy:true, stage:'녹음 불러오는 중…', p:0, rows:new Map(), error:'', note:''};
   const groupTakes = p => { const g = groupOf(VZ.db, p); return g ? IM.takesOf(VZ.db, g).filter(t => !IM.isExample(t)) : []; };
   /** This recording's sections already on the 디렉션 (null = the whole recording). */
   const onIt = p => groupTakes(p).filter(t => t.mediaId === m.id).map(t => IM.section(t));
@@ -329,6 +332,7 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
     '<p class="ts-from"><strong>' + esc(M.label(m)) + '</strong><small>' + esc([VZ.songTitle(songId), VZ.dateLabel(M.dateOf(m)) + ' ' + hm(m.created), len ? VZ.clock(len) : ''].filter(Boolean).join(' · ')) + '</small></p>' +
     '<div class="ts-progress" data-ts-progress' + (st.busy ? '' : ' hidden') + ' role="status"><span data-ts-stage>' + esc(st.stage) + ' ' + Math.round(st.p * 100) + '%</span><span class="ts-bar"><i style="width:' + Math.round(st.p * 100) + '%"></i></span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></div>' +
     (st.error ? '<p class="ts-error" role="alert" data-ts-error>' + esc(st.error) + '</p>' : '') +
+    (st.note ? '<p class="ts-error" role="status" data-ts-note>' + esc(st.note) + '</p>' : '') +
     '<ol class="ts-list" data-ts-list>' + shown().map(rowHtml).join('') + '</ol>' +
     (earlier.length ? '<label class="ts-old"><input type="checkbox" data-ts-old' + (st.old ? ' checked' : '') + '><span>지난 레슨의 이 곡 ' + esc(N) + '도 보기 <small>' + earlier.length + '개</small></span></label>' : '') +
     '<p class="small muted ts-note">자동으로 찾은 구간은 추측이라 아직 자주 틀려요. ▶로 들어 보고 맞는 것만 체크하거나, 직접 정해 주세요. 체크한 ' + esc(N) + '의 녹음 기록에 그 구간이 녹음한 때 순서로 쌓여요. 원래 있던 녹음과 메모는 그대로예요.</p></div>';
@@ -350,9 +354,11 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
   };
   (async () => {
     try {
-      const found = await find(m, [...mine, ...earlier], {signal:ctl.signal, onProgress:(text, p) => { st.stage = text; if (p != null) st.p = Math.max(st.p, p); paintProgress(); }});
+      const found = await find(m, [...mine, ...earlier], {signal:ctl.signal, runThrough, onProgress:(text, p) => { st.stage = text; if (p != null) st.p = Math.max(st.p, p); paintProgress(); }});
       if (ctl.signal.aborted) return;
       apply(found);
+      // Asked for the song in order but it could not be aligned: say so (the sections are then the per-디렉션 guesses).
+      if (runThrough && found.wholes?.length && !found.wholes.some(w => w.ok)) st.note = '곡 순서대로 맞추지 못했어요. 아래는 마디마다 따로 찾은 추측이에요.';
     } catch (e) {
       if (e?.name === 'AbortError') { if (!host?.isConnected) return; }
       else st.error = '구간을 찾지 못했어요. ' + (e?.message || '') + ' 직접 정할 수는 있어요.';

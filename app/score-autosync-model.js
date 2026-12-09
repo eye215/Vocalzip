@@ -223,6 +223,27 @@ function scoreParts(doc, {range, notes}) {
   return {parts, voice:r.voice, used:r.used, lead:r.lead, chords, names};
 }
 
+/* Chroma of one frame from its spectral peaks only (peaks: true; owner 2026-12-09, a phone recording of the singer whose
+ * low half was broadband noise — the plain chroma of it was almost flat, every key alike). A bin counts when it is a
+ * local maximum standing PEAK_OVER times above the frame's median magnitude in the band (the noise floor); what it
+ * adds is its height above that floor. Harmonic lines (voice, piano) stay, noise and hum between them go.
+ * Adds to out[o…o+11]; → the frame's energy (all bins, as the plain way, so silence is judged alike). */
+const PEAK_OVER = 3;
+function peakChroma(re, im, lo, hi, out, o, pcA, pcB, wA, mag, tmp) {
+  let e = 0;
+  for (let k = lo; k <= hi; k++) { const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]); mag[k] = m; tmp[k - lo] = m; e += m * m; }
+  mag[lo - 1] = 0; mag[hi + 1] = 0;
+  tmp.sort();
+  const floor = tmp[tmp.length >> 1] || 0, bar = floor * PEAK_OVER;
+  for (let k = lo; k <= hi; k++) {
+    const m = mag[k];
+    if (m <= bar || m < mag[k - 1] || m < mag[k + 1]) continue;
+    const v = Math.sqrt(m - floor);
+    out[o + pcA[k]] += v * (.5 + .5 * wA[k]); out[o + pcB[k]] += v * (.5 - .5 * wA[k]);
+  }
+  return e;
+}
+
 /* ---------- the score in seconds ---------- */
 function timeAt(tempo, beat) {
   const list = tempo?.length ? tempo : [{at:0, bpm:100}];
@@ -297,7 +318,7 @@ function fft(re, im, {rev, cos, sin}) {
 }
 /** Mono samples → {n, fps, chroma (n×12, unit length, zero when silent), onset (0–1), silent (0/1), seconds}.
  * onProgress(0–1) now and then. */
-function features(samples, sampleRate, {fps = FPS, onProgress = () => {}} = {}) {
+function features(samples, sampleRate, {fps = FPS, onProgress = () => {}, peaks = false} = {}) {
   // Down to about 11 kHz by a box filter and decimation: enough for the pitch classes, a quarter of the work.
   const factor = Math.max(1, Math.round(sampleRate / TARGET_RATE)), rate = sampleRate / factor;
   let x = samples;
@@ -316,6 +337,7 @@ function features(samples, sampleRate, {fps = FPS, onProgress = () => {}} = {}) 
     pcA[k] = ((near % 12) + 12) % 12; pcB[k] = (((near + (off > 0 ? 1 : -1)) % 12) + 12) % 12; wA[k] = 1 - Math.abs(off);
   }
   const chroma = new Float32Array(n * 12), onset = new Float32Array(n), energy = new Float32Array(n), silent = new Uint8Array(n);
+  const mag = peaks ? new Float32Array(hi + 2) : null, tmp = peaks ? new Float32Array(hi - lo + 1) : null;
   const re = new Float32Array(size), im = new Float32Array(size);
   // Onsets from a short window (46 ms) ten times finer than the frames: the long chroma window blurs time.
   const SHORT = 512, sTables = fftTables(SHORT), sWin = new Float32Array(SHORT), sHop = rate / ONSET_FPS, sHi = Math.min(SHORT / 2 - 1, Math.ceil(4000 * SHORT / rate));
@@ -339,7 +361,8 @@ function features(samples, sampleRate, {fps = FPS, onProgress = () => {}} = {}) 
     fft(re, im, tables);
     let e = 0;
     const o = j * 12;
-    for (let k = lo; k <= hi; k++) {
+    if (peaks) e = peakChroma(re, im, lo, hi, chroma, o, pcA, pcB, wA, mag, tmp);
+    else for (let k = lo; k <= hi; k++) {
       const m = Math.sqrt(re[k] * re[k] + im[k] * im[k]), v = Math.sqrt(m);
       e += m * m;
       chroma[o + pcA[k]] += v * (.5 + .5 * wA[k]); chroma[o + pcB[k]] += v * (.5 - .5 * wA[k]);
@@ -602,5 +625,5 @@ function run(samples, sampleRate, tl, {onProgress = () => {}} = {}) {
 /** What is stored with a saved automatic result (old code ignores it): {v, confidence}. */
 const stamp = result => ({v:VERSION, confidence:clamp(Math.round((Number(result?.confidence) || 0) * 100) / 100, 0, 1)});
 
-return {VERSION, FPS, SURE, form, unfold, playOrder, roles, harmonyEvents, scoreParts, timeline, features, scoreFrames, dtw, align, run, stamp, timeAt};
+return {VERSION, FPS, SURE, form, unfold, playOrder, roles, harmonyEvents, scoreParts, timeline, features, peakChroma, scoreFrames, dtw, align, run, stamp, timeAt};
 });

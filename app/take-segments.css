@@ -81,3 +81,9 @@
 /* a take's section under its row */
 .ba-take-sec{color:var(--accent);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;word-break:keep-all}
 .ld-segs small{display:block;font-weight:500}
+/* 처음부터 끝까지 한 번에 부른 녹음 (owner 2026-12-09): the whole song in order */
+.ts-run{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);min-height:44px;cursor:pointer}
+.ts-run input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.ts-run span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ts-run strong{font-size:15px}
+.ts-run small{color:var(--ink-2);font-size:13px;line-height:1.4}
