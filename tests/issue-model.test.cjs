@@ -436,3 +436,16 @@ test('reference value: only from saved results; notes → whole-take compare, el
   assert.match(M.takeReference(saved(1, 24), saved(2, 20), {S, ok:reliable}).reason, /다른 방식/);
   assert.match(M.takeReference({seconds:2, notes:[{t:0, dur:.5, dev:3}]}, {seconds:8, notes:notes(5)}, {S}).reason, /길게 낸 음/);
 });
+test('문제 · 방법 on a 레슨 디렉션: addPoint keeps a 방법 (a 방법 only is the line too), editPoint changes or takes it away, every other field stays', () => {
+  const d = {scoreAnnotations:[], issues:[], discoveries:[], lessons:[{id:'L1', date:'2026-12-01'}]};
+  const a = M.addPoint(d, {text:'고음에서 턱이 들려요', how:'하품하듯 열기', lessonId:'L1'}, {now:1, uid:'a'});
+  assert.equal(a.how, '하품하듯 열기');
+  const b = M.addPoint(d, {text:'', how:'립트릴 5분', lessonId:'L1'}, {now:2, uid:'b'});
+  assert.equal(b.text, '립트릴 5분'); assert.equal(b.how, '립트릴 5분');
+  assert.throws(() => M.addPoint(d, {text:'', how:''}, {now:3, uid:'c'}));
+  assert.throws(() => M.addPoint(d, {text:'x', how:'가'.repeat(M.POINT_MAX + 1)}, {now:3, uid:'c'}), /방법은/);
+  a.extra = 'kept';
+  M.editPoint(d, a.id, {how:'턱 아래 손가락'}); assert.equal(a.how, '턱 아래 손가락'); assert.equal(a.extra, 'kept');
+  M.editPoint(d, a.id, {text:'고음 턱'}); assert.equal(a.how, '턱 아래 손가락');
+  M.editPoint(d, a.id, {how:''}); assert.ok(!('how' in a));
+});

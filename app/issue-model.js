@@ -391,7 +391,8 @@ const songsOf = v => [...new Set((Array.isArray(v) ? v : []).filter(validId))].s
 const severityIn = v => v === '' || v == null ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 5 ? Number(v) : fail('심각도는 1~5 중에서 골라 주세요.');
 /** A new 레슨 지적 (발생) from loose input {text, lessonId, songId?, measures?, tag?, severity?, rank?}. */
 function addPoint(d, raw, {now = Date.now(), uid = ''} = {}) {
-  const text = clean(raw?.text, POINT_MAX + 1);
+  // 방법 only (no 문제): the 방법 is its line too (app/point-word.js parts).
+  const text = clean(raw?.text, POINT_MAX + 1) || clean(raw?.how, POINT_MAX + 1);
   if (!text) fail(PW.NOUN + ' 내용을 적어 주세요.');
   if ([...text].length > POINT_MAX) fail(PW.of('은/는') + ' ' + POINT_MAX + '자까지 적을 수 있어요.');
   if (!validId(uid)) fail(PW.of('을/를') + ' 확인해 주세요.');
@@ -405,16 +406,20 @@ function addPoint(d, raw, {now = Date.now(), uid = ''} = {}) {
   }
   if (raw.lessonId) { if (!validId(raw.lessonId)) fail('레슨을 확인해 주세요.'); row.lessonId = raw.lessonId; }
   if (raw.tag) { if (!TAGS.some(t => t[0] === raw.tag)) fail('분류를 확인해 주세요.'); row.tag = raw.tag; }
+  const how = howIn(raw.how); if (how) row.how = how;
   const sev = severityIn(raw.severity); if (sev) row.severity = sev;
   if (Number.isInteger(raw.rank) && raw.rank >= 1) row.rank = raw.rank;
   else if (row.lessonId) row.rank = lessonPoints(d, row.lessonId).length + 1;
   ensure(d, POINTS).push(row);
   return row;
 }
-/** Words, severity, tag of a point; every other field stays. severity '' takes it away. */
+/** 방법 (how to fix it, optional; app/point-word.js): '' = none. */
+const howIn = v => { const h = clean(v, POINT_MAX + 1); if ([...h].length > POINT_MAX) fail('방법은 ' + POINT_MAX + '자까지 적을 수 있어요.'); return h; };
+/** Words, 방법, severity, tag of a point; every other field stays. severity / how '' takes it away. */
 function editPoint(d, id, patch, {now = Date.now()} = {}) {
   const p = findIn(d, POINTS, id); if (!isOccurrence(p)) fail(PW.of('을/를') + ' 찾을 수 없어요.');
   if ('text' in patch) { const t = clean(patch.text, POINT_MAX + 1); if (!t) fail(PW.NOUN + ' 내용을 적어 주세요.'); if ([...t].length > POINT_MAX) fail(PW.of('은/는') + ' ' + POINT_MAX + '자까지 적을 수 있어요.'); p.text = t; }
+  if ('how' in patch) { const h = howIn(patch.how); if (h) p.how = h; else delete p.how; }
   if ('severity' in patch) { const s = severityIn(patch.severity); if (s) p.severity = s; else delete p.severity; }
   if ('tag' in patch) { if (!patch.tag) delete p.tag; else if (TAGS.some(t => t[0] === patch.tag)) p.tag = patch.tag; else fail('분류를 확인해 주세요.'); }
   // 이 레슨 지적으로 (레슨 정리 offers points made on the score that day): the point is said to come from that lesson.

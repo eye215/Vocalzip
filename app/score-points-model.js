@@ -31,7 +31,7 @@ const TEXT_MAX = 80, MEASURE_MAX = 9999, RECENT = 5, STREAK = 5, LEAD = 2, ASK =
 /** The listening tags (app/listen-verdict-model.js), [key, name]. */
 const TAGS = [['path', '소리 길'], ['pitch', '음정'], ['breath', '호흡'], ['power', '소리 크기·힘'], ['expression', '표현']];
 const RESULTS = ['kept', 'missed'];
-const OPTIONAL = ['scoreId', 'lessonId', 'tag', 'retired', 'stay'];
+const OPTIONAL = ['scoreId', 'lessonId', 'tag', 'retired', 'stay', 'how'];
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const validId = s => typeof s === 'string' && s.length > 0 && s.length <= 200;
 const whole = n => Number.isInteger(n) && n >= 1 && n <= MEASURE_MAX;
@@ -54,7 +54,10 @@ function measures(raw) {
 /** A complete point from loose input (what the form gives), or an Error saying what to fix. Unknown fields are left
  * out here; edit() keeps those of a stored point. */
 function point(raw, {now = Date.now(), uid = ''} = {}) {
-  const text = typeof raw?.text === 'string' ? raw.text.trim().replace(/\s+/g, ' ') : '';
+  // 방법 (how to fix it, optional; app/point-word.js): a 디렉션 with a 방법 only keeps it as its line too.
+  const how = typeof raw?.how === 'string' ? raw.how.trim().replace(/\s+/g, ' ') : '';
+  if ([...how].length > TEXT_MAX) throw Error('방법은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
+  const text = (typeof raw?.text === 'string' ? raw.text.trim().replace(/\s+/g, ' ') : '') || how;
   if (!text) throw Error('지적 내용을 적어 주세요.');
   if ([...text].length > TEXT_MAX) throw Error('지적은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
   if (!validId(raw.songId)) throw Error('곡을 찾을 수 없어요.');
@@ -64,6 +67,7 @@ function point(raw, {now = Date.now(), uid = ''} = {}) {
   if (raw.scoreId) { if (!validId(raw.scoreId)) throw Error('악보를 확인해 주세요.'); out.scoreId = raw.scoreId; }
   if (raw.lessonId) { if (!validId(raw.lessonId)) throw Error('레슨을 확인해 주세요.'); out.lessonId = raw.lessonId; }
   if (raw.tag) { if (!TAGS.some(t => t[0] === raw.tag)) throw Error('분류를 확인해 주세요.'); out.tag = raw.tag; }
+  if (how) out.how = how;
   if (raw.retired) out.retired = time(raw.retired) || now;
   if (raw.stay) out.stay = time(raw.stay) || now;
   if (raw.fromMark) { if (!validId(raw.fromMark)) throw Error('표기를 확인해 주세요.'); out.fromMark = raw.fromMark; }

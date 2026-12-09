@@ -233,7 +233,7 @@ function pointRow(db, p, {recLabel = '● 녹음', up = '', see = false, meta = 
   const row = week ? D.weekOf(db, p.id, week.id) : weekMark ? D.weekOf(db, p.id, weekMark.id) : null, on = !!row && row.status !== 'done';
   if (weekMark && on) meta = [meta, '이번 주'].filter(Boolean).join(' · ');
   return '<li class="ld-pt" data-ld-pt="' + esc(p.id) + '"><div class="ld-pt-main">' + (p.measures ? '<span class="ld-pt-m">' + esc(measureText(p.measures)) + '</span>' : '') +
-    '<button type="button" class="ld-pt-text" data-ld-edit="' + esc(p.id) + '">' + esc(p.text) + '</button>' +
+    '<button type="button" class="ld-pt-text" data-ld-edit="' + esc(p.id) + '">' + (PW.lines ? PW.lines(p) : esc(p.text)) + '</button>' +
     '<small class="ld-pt-meta">' + esc([meta, t.takes ? '녹음 ' + t.takes : '', t.example ? '예시 ' + t.example : ''].filter(Boolean).join(' · ')) + '</small>' +
     (mark ? '<button type="button" class="ld-same" data-ld-same="' + esc(p.id) + '">같은 ' + esc(N) + '일 수 있어요 · 확인</button>' : '') +
     // 또 나옴 (owner 2026-12-08 "레슨에서 이거 또 지적으로 나왔는지도 표기"; app/direction-homework.js).

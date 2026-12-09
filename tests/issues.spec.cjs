@@ -91,6 +91,29 @@ test('a new point: "지난번이랑 같은 디렉션이에요?" only suggests, �
   await expect(point(page, added.id).locator('[data-iss-group]')).toHaveText('비슷한 디렉션 1개 · 묶기');
 });
 
+test('문제 · 방법: either one is enough, 저장 waits for one, both are kept and shown', async ({page}) => {
+  await boot(page, rich(), {hash:'#/lesson/L4'});
+  await section(page).locator('h2 [data-iss-add-point]').click();
+  const add = sheet(page, '디렉션 추가'), save = page.locator('button[form=iss-point-form]');
+  await expect(add.locator('textarea[name=how]')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await add.locator('textarea[name=how]').fill('턱을 손으로 살짝 받치고 불러요');
+  await expect(save).toBeEnabled();
+  await add.locator('textarea[name=how]').fill('');
+  await expect(save).toBeDisabled();
+  await add.locator('textarea[name=text]').fill('고음에서 턱이 들려요');
+  await add.locator('textarea[name=how]').fill('턱을 손으로 살짝 받치고 불러요');
+  await add.locator('select[name=song]').selectOption('s1');
+  await save.click();
+  const no = page.locator('[data-iss-same-no]'); if (await no.count()) await no.click();
+  const d = await db(page);
+  const added = d.scoreAnnotations.find(r => r.text === '고음에서 턱이 들려요');
+  expect(added).toMatchObject({kind:'score-point', how:'턱을 손으로 살짝 받치고 불러요'});
+  const row = point(page, added.id);
+  await expect(row.locator('.pw-problem')).toHaveText('고음에서 턱이 들려요');
+  await expect(row.locator('.pw-how')).toHaveText('방법 턱을 손으로 살짝 받치고 불러요');
+});
+
 test('confirming the suggestion links the point and the count grows on the lesson and the problem', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
   await point(page, 'point:p5').locator('[data-iss-group]').click();
