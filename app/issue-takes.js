@@ -58,7 +58,7 @@ const pointSub = p => { const l = lessonOf(p.lessonId); return l ? md(l.date) + 
  * other open problems, then every other open problem (folded). [{value, title, sub, group}] */
 function choices({lessonId = '', songIds = [], first = []} = {}) {
   const db = VZ.db, seen = new Set(), out = [];
-  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return IM.statusName(s.status) + ' · ' + (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 받았어요' : '한 번 받았어요') + (IM.takeCountText(c) ? ' · ' + IM.takeCountText(c) : ''); };
+  const line = id => { const s = IM.summary(db, id, {today:VZ.today(), dayOf:VZ.dayOfMs}), c = IM.takeCounts(db, id); return (s.count > 1 ? '같은 ' + N + ' ' + s.count + '번 받았어요' : '한 번 받았어요') + (IM.takeCountText(c) ? ' · ' + IM.takeCountText(c) : ''); };
   const add = (id, group) => { const top = IM.resolve(db, id); if (!IM.issue(db, top) || seen.has(top)) return; seen.add(top); out.push({value:top, title:IM.issue(db, top).title, sub:line(top), group}); };
   // A 디렉션 not grouped yet (from 이 디렉션에 녹음 붙이기) is offered as itself.
   first.forEach(id => { const p = String(id).startsWith('point:') && IM.point(db, id); if (!p) { add(id, 'lesson'); return; } if (!seen.has(p.id)) { seen.add(p.id); out.push({value:p.id, title:p.text, sub:pointSub(p), group:'lesson'}); } });

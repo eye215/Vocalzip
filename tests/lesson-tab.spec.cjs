@@ -59,11 +59,11 @@ function withTasks() {
     {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 숙제', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
   return d;
 }
-test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에 붙음 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
+test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 끝 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
   await boot(page, withTasks(), {hash:'#/songs'});
   await page.goto('/#/lesson-home');
   const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');
-  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '끝 1', '전체 4']);
   await expect(page.locator('[data-lt-seg="week"]')).toHaveAttribute('aria-pressed', 'true');   // 이번 주 first when it has rows
   await expect(rows).toHaveCount(2);
   await expect(page.locator('[data-lt-direction="issue:I1"] [data-lt-week]')).toHaveText('이번 주');
@@ -76,21 +76,21 @@ test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 몸에
   await expect(page.locator('[data-lesson-home]')).not.toContainText('숙제');
   await shot(page, 'lesson-tab-directions');
   const before = JSON.parse(await stored(page)), t1 = before.assignments.find(t => t.id === 't1');
-  // [했어요] three times → 몸에 붙음 (status 'done', doneAt, doneBy 'kept', the three taps in kept); it leaves 이번 주 and shows green.
+  // [했어요] three times → 끝 (status 'done', doneAt, doneBy 'kept', the three taps in kept); it leaves 이번 주 and shows green.
   const keep = () => page.locator('[data-lt-task="t1"] [data-hw-keep]');
   for (const n of [1, 2]) { await keep().click(); await expect(keep()).toHaveText('했어요 ' + n + '/3'); }
-  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '끝 1', '전체 4']);
   await keep().click();
-  await expect(seg).toHaveText(['이번 주 1', '하는 중 2', '몸에 붙음 2', '전체 4']);
+  await expect(seg).toHaveText(['이번 주 1', '하는 중 2', '끝 2', '전체 4']);
   const after = JSON.parse(await stored(page)), t1b = after.assignments.find(t => t.id === 't1');
   expect(t1b).toMatchObject({status:'done', doneBy:'kept'}); expect(t1b.doneAt).toBeGreaterThan(0); expect(t1b.kept).toHaveLength(3);
   const {status, doneAt, doneBy, kept, updatedAt, ...rest} = t1b, {status:s0, updatedAt:u0, ...rest0} = t1;
   expect(rest).toEqual(rest0);                                                                   // every other field kept (keepMe too)
   for (const k of ['issues', 'scoreAnnotations', 'discoveries', 'lessons']) expect(after[k]).toEqual(before[k]);
   expect(after.assignments.filter(t => t.id !== 't1')).toEqual(before.assignments.filter(t => t.id !== 't1'));
-  // 되돌리기 takes that last tap back; then the row shows in 몸에 붙음 when finished again.
+  // 되돌리기 takes that last tap back; then the row shows in 끝 when finished again.
   await page.locator('.hw-toast [data-hw-undo]').click();
-  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '몸에 붙음 1', '전체 4']);
+  await expect(seg).toHaveText(['이번 주 2', '하는 중 3', '끝 1', '전체 4']);
   const undone = JSON.parse(await stored(page)).assignments.find(t => t.id === 't1');
   expect(undone).toMatchObject({status:'active'}); expect(undone.doneAt).toBeUndefined(); expect(undone.kept).toHaveLength(2);
   await keep().click();

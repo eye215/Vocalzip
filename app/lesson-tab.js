@@ -87,7 +87,6 @@ function summary(next, last) {
 /* ---------- #/lesson-home ---------- */
 // The 디렉션 segment of each screen that shows the list (null: chosen on the next visit — 이번 주 when it has rows).
 const segments = {home:null, homework:null};
-const STATUS_ICON = {relapsed:'arrow-counter-clockwise', stable:'check'};
 function lessonCard(next, info) {
   const fee = feesOn(), level = fee && info ? info.level : '';
   const rep = next ? P.repeatDates(VZ.db, next, R()) : {every:0, dates:[]};
@@ -132,19 +131,19 @@ function directionRow(x, {actions = false} = {}) {
       '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-task="' + esc(x.id) + '"><span class="item-title">' + esc(x.title) + '</span>' + (how && how !== x.title ? '<span class="pw-how"><b>방법</b> ' + esc(how) + '</span>' : '') + '<span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(taskSub(x, t)) + '</span>' + (late ? '<span class="lt-late">기간 지남</span>' : '') + '</span></button>' + (again ? '<span class="hw-agains">' + again + '</span>' : '') + acts + '</span>' +
       (x.week ? WEEK_CHIP : '') + (t && HW() ? HW().keepButton(t) : '<span class="lt-st" data-status="' + (done ? 'stable' : 'doing') + '">' + esc(word) + '</span>') + '</div>';
   }
-  const M = IM(), song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';
+  const song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';
   // 또 나옴 (owner 2026-12-08): the lessons the 디렉션 was given in, from its points — "n번 받음" before.
   const rep = HW() ? HW().repeatOfGroup(x.id) : null, repText = rep && rep.n > 1 ? window.VzipDirectionHomework.repeatText(rep) : '';
-  const sub = [song, x.trials ? '해 봄 ' + x.trials + '번' : '', repText || (x.count > 1 ? x.count + '번 받음' : '')].filter(Boolean).join(' · ') || '내가 찾은 ' + noun();
+  const sub = [song, repText || (x.count > 1 ? x.count + '번 받음' : '')].filter(Boolean).join(' · ') || '내가 찾은 ' + noun();
   const after = rep && HW() ? window.VzipDirectionHomework.afterDoneText(rep) : '';
   // This week's homework of the 디렉션: its [지켰어요 n/3] beside the link (a button cannot sit inside the link).
   const wt = x.week && HW() ? HW().weekTaskOfGroup(x.id, directionData().wl?.id || '') : null;
-  const inner = '<span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (STATUS_ICON[x.status] || 'target') + '"></i></span><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">' + esc(sub) + '</span>' + (after ? '<span class="hw-agains"><span class="hw-again hw-after" data-hw-after-done>' + esc(after) + '</span></span>' : '') + '</span>' + (x.week ? WEEK_CHIP : '') + '<span class="lt-st" data-status="' + esc(x.status) + '">' + esc(M ? M.statusName(x.status) : x.status) + '</span>';
-  if (wt) return '<div class="item lt-dir-row lt-dir-hw" data-lt-direction="' + esc(x.id) + '" data-status="' + esc(x.status) + '"><a class="lt-dir-link" href="#/issue/' + encodeURIComponent(x.id) + '">' + inner + '</a>' + HW().keepButton(wt) + '</div>';
-  return '<a class="item lt-dir-row" href="#/issue/' + encodeURIComponent(x.id) + '" data-lt-direction="' + esc(x.id) + '" data-status="' + esc(x.status) + '">' + inner + '</a>';
+  const inner = '<span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (P.settled(x) ? 'check' : 'target') + '"></i></span><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">' + esc(sub) + '</span>' + (after ? '<span class="hw-agains"><span class="hw-again hw-after" data-hw-after-done>' + esc(after) + '</span></span>' : '') + '</span>' + (x.week ? WEEK_CHIP : '') + (P.settled(x) ? '<span class="lt-st" data-status="stable">끝</span>' : '');
+  if (wt) return '<div class="item lt-dir-row lt-dir-hw" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '"><a class="lt-dir-link" href="#/issue/' + encodeURIComponent(x.id) + '">' + inner + '</a>' + HW().keepButton(wt) + '</div>';
+  return '<a class="item lt-dir-row" href="#/issue/' + encodeURIComponent(x.id) + '" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '">' + inner + '</a>';
 }
 const NONE = {week:() => '이번 주 ' + nounJ('이/가') + ' 없어요. 레슨 정리에서 이번 주를 고르거나 할 일 ' + noun() + '을 적으면 여기 모여요.',
-  doing:() => '지금 하는 중인 ' + nounJ('이/가') + ' 없어요.', stable:() => '아직 몸에 붙은 ' + nounJ('이/가') + ' 없어요. 상태를 안정화로 바꾸거나 할 일을 끝내면 여기 모여요.', all:() => '아직 ' + nounJ('이/가') + ' 없어요.'};
+  doing:() => '지금 하는 중인 ' + nounJ('이/가') + ' 없어요.', stable:() => '아직 끝난 ' + nounJ('이/가') + ' 없어요. [지켰어요]를 다 채우면 여기 모여요.', all:() => '아직 ' + nounJ('이/가') + ' 없어요.'};
 /** The 디렉션 section (segments and rows) for the 레슨 tab ('home') or #/homework ('homework'). */
 function directionsHtml(key = 'home') {
   if (!IM()) return '';

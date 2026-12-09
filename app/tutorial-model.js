@@ -21,7 +21,7 @@
   const node = typeof module === 'object' && module.exports;
   const req = (path, name) => { try { return node ? require(path) : root[name]; } catch { return null; } };
   const deps = () => ({help:req('./metric-help.js', 'VzipMetricHelp')?.HELP, levels:req('./levels-model.js', 'VzipLevels'),
-    daily:req('./daily-set-model.js', 'VzipDailySet'), issue:req('./issue-model.js', 'VzipIssueModel'), condition:req('./condition-model.js', 'VzipCondition'),
+    daily:req('./daily-set-model.js', 'VzipDailySet'), issue:req('./issue-model.js', 'VzipIssueModel'), homework:req('./direction-homework-model.js', 'VzipDirectionHomework'), condition:req('./condition-model.js', 'VzipCondition'),
     onboarding:req('./onboarding-model.js', 'VzipOnboardingModel')});
   const api = factory(deps);
   if (node) module.exports = api; else root.VzipTutorial = api;
@@ -46,7 +46,7 @@ const card = (title, lines, art, vals = []) => ({title, lines:lines.filter(Boole
  * Returns [{n, id, title, minutes, lead, cards, try:{label, text, go, target:{sel, root?}, done:{kind, …}}}].
  */
 function build(src = {}) {
-  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issue || d.issue, C = src.condition || d.condition, O = src.onboarding || d.onboarding;
+  const d = deps(), H = src.help || d.help, L = src.levels || d.levels, D = src.daily || d.daily, I = src.issue || d.issue, HW = src.homework || d.homework, C = src.condition || d.condition, O = src.onboarding || d.onboarding;
   if (!H || !L || !D || !I || !C) fail('모델을 불러오지 못했어요');
   const P = L.POINTS, R = L.RULES, S = L.SKILLS, E = L.EASE;
 
@@ -121,21 +121,20 @@ function build(src = {}) {
     try:{label:'곡에 녹음 붙여 보기', text:'“녹음 시작”을 눌러 이 곡으로 한 소절 녹음해 보세요. 곡에 붙은 녹음이 저장되면 4장이 끝나요.', go:'song', target:{sel:'a[href^="#/record?song="]'}, done:{kind:'media', song:true}}};
 
   /* ---- 5. 레슨 뽕뽑기 ---- */
-  const st = I.STATUSES, res = I.RESULTS, srcs = I.SOURCES, takeSteps = ['지적에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기'];
+  // 레슨 + 디렉션 only (owner 2026-12-09): 문제 · 방법, [지켰어요] n번 = 끝, 또 나옴. No 묶음 · 상태 · 해결책 on the screens.
+  const keepN = HW.TARGET, takeSteps = ['디렉션에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기'];
   const ch5 = {n:5, id:'lesson', title:'레슨 뽕뽑기', minutes:2, lead:'예시 하나를 끝까지 따라가요: 선생님께 들은 “고음에서 턱에 힘이 들어가요”.',
     cards:[
-      card('들은 지적을 적고 순서 정하기', ['레슨 화면 › 레슨 정리 › + 지적 추가: “고음에서 턱에 힘이 들어가요”.', '많이 들은 순서대로 위아래로 옮기고, 심각도(내 평가)를 골라요. 레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
-      card('같은 지적은 문제 하나로', ['다음 레슨에서 또 “턱”을 들으면 “문제로 묶기”로 같은 문제에 모아요. 앱은 비슷한 문제를 추천만 하고, 묶는 건 내가 골라요.', '처음 · 최근 지적일과 누적 횟수는 저절로 보여요.'], {kind:'icon', icon:'stack'}),
-      card('해결책을 해 보고 결과 체크', ['해결책은 ' + srcs.map(x => x[1]).join(' 또는 ') + '. 예: “턱 아래 손가락 대고 롱톤”.', '해 본 날 결과를 골라요: ' + res.map(x => x[1]).join(' · ') + '.', '시도가 ' + I.MIN_TRIALS + '번 모이면 효과 비율을 보여 줘요. 그 전에도 하나하나의 결과는 다 보여요.'],
-        {kind:'steps', items:res.map(x => x[1])}, [I.MIN_TRIALS]),
-      card('상태 ' + st.length + '단계는 내가 골라요', [st.map(x => x[1]).join(' → ') + '.', '레슨에서 말이 없었다고 앱이 “안정화”로 바꾸지 않아요. 앱이 묻는 건 “재발일까요?” 하나뿐이에요.'],
-        {kind:'chain', items:st.map(x => x[1])}, [st.length]),
-      card('다음 레슨 준비는 자동으로', ['다음 레슨 준비에 안정화되지 않은 문제, 효과 있던 해결책, 아직 모르겠는 해결책이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'}),
+      card('들은 디렉션을 문제 · 방법으로', ['레슨 화면 › 레슨 정리 › + 디렉션 추가: 문제 “고음에서 턱에 힘이 들어가요”, 방법 “하품하듯 열고 롱톤”. 둘 중 하나만 적어도 돼요.', '많이 들은 순서대로 위아래로 옮기고, 심각도(내 평가)를 골라요. 레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
+      card('[지켰어요] ' + keepN + '번이면 끝', ['디렉션을 적으면 이번 주에 할 디렉션이 돼요. 연습하면서 지켰으면 [지켰어요]를 눌러요.', keepN + '번 누르면 끝이에요. 녹음은 세지 않아요.'],
+        {kind:'chain', items:[...Array(keepN).fill('지켰어요'), '끝']}, [keepN]),
+      card('또 나오면 이어 붙이기', ['다음 레슨에서 같은 말을 또 들으면 “지난번이랑 같은 디렉션이에요?”라고 물어요. 앱은 추천만 하고, 같아요를 누른 것만 이어져요.', '“또 나옴”과 함께 몇 번 들었는지 보여요.'], {kind:'icon', icon:'clock-counter-clockwise'}),
+      card('다음 레슨 준비는 자동으로', ['다음 레슨 준비에 지켰는데 또 나온 디렉션과 아직 안 끝난 디렉션이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'}),
       // No 전·후 since 2026-12-08 (owner "전후개념 없애자"): a 지적's recordings are one list by time, 예시 apart.
-      card('지적마다 녹음 기록', ['레슨 화면의 녹음 줄에서 “디렉션에 붙이기”를 눌러 그 지적의 녹음 기록에 붙여요. 레슨 녹음도 연습 녹음도 돼요. 녹음한 때 순서로 쌓이고, 선생님 시범은 예시로 표시해요. 녹음 파일은 그대로예요.', '문제 화면의 “두 개 비교 듣기”로 고른 두 녹음의 같은 자리를 번갈아 들어요.'],
+      card('디렉션마다 녹음 기록', ['레슨 화면의 녹음 줄에서 “디렉션에 붙이기”를 눌러 그 디렉션의 녹음 기록에 붙여요. 레슨 녹음도 연습 녹음도 돼요. 녹음한 때 순서로 쌓이고, 선생님 시범은 예시로 표시해요. 녹음 파일은 그대로예요.', '디렉션 기록 화면의 “두 개 비교 듣기”로 고른 두 녹음의 같은 자리를 번갈아 들어요.'],
         {kind:'steps', items:takeSteps})
     ],
-    try:{label:'지적 하나 적어 보기', text:'“+ 지적 추가”를 눌러 이 레슨에서 들은 지적 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
+    try:{label:'디렉션 하나 적어 보기', text:'“+ 디렉션 추가”를 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
 
   /* ---- 6. 숙제와 주간 목표 (+ 일지 · 컨디션) ---- */
   const faces = C.FACES;

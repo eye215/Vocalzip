@@ -218,17 +218,18 @@ const taskDay = (t, dayOf) => Number(t.doneAt) > 0 && dayOf ? dayOf(Number(t.don
 function directionRows(data, {IM = null, D = null, lessonId = '', today = '', dayOf} = {}) {
   const groups = IM ? IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(Boolean) : [];
   const ids = new Set(groups.map(x => x.issueId)), weekIds = new Set(D && lessonId ? D.weekRows(data, lessonId).map(t => String(t.id)) : []);
-  const marked = new Set(), tasks = [];
+  const marked = new Set(), tasks = [], hw = new Map();
   for (const t of live(data, 'assignments')) {
     const g = t.pointId ? groupOf(data, IM, t.pointId) : '';
-    if (g && ids.has(g)) { if (weekIds.has(String(t.id))) marked.add(g); continue; }
+    if (g && ids.has(g)) { if (weekIds.has(String(t.id))) marked.add(g); hw.set(g, [...(hw.get(g) || []), t.status === 'done']); continue; }
     tasks.push({kind:'task', id:String(t.id), title:String(t.title || ''), status:t.status === 'done' ? 'done' : 'active', last:taskDay(t, dayOf), songId:typeof t.songId === 'string' ? t.songId : '', pointId:t.pointId || '', week:weekIds.has(String(t.id))});
   }
-  const rows = [...groups.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId)})), ...tasks];
+  // done: every [지켰어요] of the group's 디렉션 is finished (owner 2026-12-09: [지켰어요] 3번 = 끝; no status to pick).
+  const rows = [...groups.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId), done:!!hw.get(x.issueId)?.length && hw.get(x.issueId).every(Boolean)})), ...tasks];
   return rows.sort((a, b) => b.week - a.week || String(b.last).localeCompare(String(a.last)));
 }
-/** 몸에 붙음 for either kind: a group at 안정화, an assignment-only row done. */
-const settled = r => r.kind === 'task' ? r.status === 'done' : r.status === 'stable';
+/** 끝 for either kind: an assignment-only row done; a group whose [지켰어요] are all finished (or set 안정화 before). */
+const settled = r => r.kind === 'task' ? r.status === 'done' : !!r.done || r.status === 'stable';
 /**
  * 지난 레슨 → 다음 레슨 (the summary card): counts from records that exist, after the last lesson's day up to today.
  * IM: app/issue-model.js, T: app/practice-time-model.js, D: app/lesson-day-model.js. Each part is null / 0 when there is
@@ -265,8 +266,8 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   const practices = T ? T.period(data, {from:addDays(from, 1), to:today, today}).count : 0;
   return {from, directions, week, practices, takes};
 }
-/** The 디렉션 list's parts: 이번 주 · 하는 중 (not 몸에 붙음) · 몸에 붙음 · 전체. */
-const SEGMENTS = Object.freeze([['week', '이번 주'], ['doing', '하는 중'], ['stable', '몸에 붙음'], ['all', '전체']]);
+/** The 디렉션 list's parts: 이번 주 · 하는 중 (not 끝) · 끝 · 전체. */
+const SEGMENTS = Object.freeze([['week', '이번 주'], ['doing', '하는 중'], ['stable', '끝'], ['all', '전체']]);
 /** r: a directionRows row (or, as before, a status string: a group's status). */
 const inSegment = (seg, r) => {
   const row = typeof r === 'string' ? {kind:'issue', status:r, week:false} : r;
