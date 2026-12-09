@@ -3,9 +3,10 @@
 // app/take-segment-worker.js, app/issue-model.js start / end):
 //   레슨 정리 → [녹음에서 마디 구간 찾아 붙이기] → pick one recording (this lesson's, or another of the song: practice,
 //   another lesson) → one sheet with every 디렉션 of that song from that lesson, one section per row found in the
-//   recording (▶ plays only it), a mark (잘 맞아요 / 확인이 필요해요 / 구간을 직접 정해 주세요), [다른 곳], [직접 정하기]
+//   recording (▶ plays only it), a mark (추측 · 들어 보고 골라요 / 추측 · 자신 없어요 / 구간을 직접 정해 주세요), [직접 정하기],
+//   [다른 곳]; nothing is ticked by the app (owner 2026-12-09: "엉뚱한 곳을 짚음" — a found section is a guess)
 //   → [붙이기 (n)] writes exactly the n ticked ones into each 디렉션's 녹음 기록 (role 'take'; no 전 / 후).
-//   A place of the recording already on the 디렉션 is marked and not pre-ticked; another place of it is a new item.
+//   A place of the recording already on the 디렉션 is marked; another place of it is a new item.
 //   Every cancel writes nothing; the compare view and the 디렉션 card play only a take's section; a take without one
 //   plays whole; the attach sheet's 구간 line.
 // Invented data only: the issues fixture's fake lessons; the "lesson recording" is a WAV made here from an invented
@@ -45,13 +46,16 @@ const pcmWav = (samples, sr) => {
 };
 const silent = seconds => pcmWav(new Float32Array(8000 * seconds), 8000);
 const LEN = Math.round(LESSON.seconds * 100) / 100;
-const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10)};
+// A run-through (the whole song once, in order, a little slower): the whole-song alignment places every 디렉션.
+const RUN = L.lesson(SC, [{talk:3}, {from:1, to:16, pace:1.05}, {talk:4}], {rate:8000, seed:9});
+const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10), run:pcmWav(RUN.samples, RUN.rate)};
 const REC = [
   {id:'rec-lesson', name:'레슨 녹음 19:05', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:05'), recordedDate:'2026-11-28', durationSeconds:LEN, audio:'lesson'},
   {id:'rec-quiet', name:'레슨 녹음 19:40', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:40'), recordedDate:'2026-11-28', durationSeconds:20, audio:'quiet'},
   {id:'rec-old', name:'This Is the Moment 11.20', source:'practice', songId:'s1', created:ms('2026-11-20', '21:00'), recordedDate:'2026-11-20', durationSeconds:10, audio:'old'},
   // A practice recording two days after the lesson (the same invented singing): its sections join the lists too.
-  {id:'rec-practice', name:'연습 11.30', source:'practice', songId:'s1', created:ms('2026-11-30', '20:10'), recordedDate:'2026-11-30', durationSeconds:LEN, audio:'lesson'}];
+  {id:'rec-practice', name:'연습 11.30', source:'practice', songId:'s1', created:ms('2026-11-30', '20:10'), recordedDate:'2026-11-30', durationSeconds:LEN, audio:'lesson'},
+  {id:'rec-run', name:'연습 11.29', source:'practice', songId:'s1', created:ms('2026-11-29', '20:00'), recordedDate:'2026-11-29', durationSeconds:Math.round(RUN.seconds * 100) / 100, audio:'run'}];
 /** Where measures from–to really sound first in the recording (seconds). */
 const truth = (from, to) => [LESSON.truth[from][0].start, LESSON.truth[to][0].end];
 
@@ -127,15 +131,19 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await page.locator('[data-ld-segs]').click();
   const pick = sheet(page, '녹음에서 구간 찾기');
   // The lesson's 2 recordings first, then the song's other ones (practice, newest first); no 전 / 후 to choose.
-  await expect(pick.locator('label.ts-rec')).toHaveCount(4);
+  await expect(pick.locator('label.ts-rec')).toHaveCount(5);
   await expect(pick.locator('[data-ts-head]')).toHaveText(['이 레슨에서 녹음', /이 곡의 다른 녹음/]);
-  expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-old']);
+  expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-run', 'rec-old']);
   await expect(pick.locator('[data-ts-count]')).toHaveAttribute('data-ts-count', '4');
   await expect(pick.locator('[name=ts-role]')).toHaveCount(0);
+  // 곡을 순서대로 쭉 부른 녹음 (owner 2026-12-09; may start or stop mid-song): a switch, off by default.
+  await expect(pick.locator('[data-ts-run]')).not.toBeChecked();
+  await expect(pick.locator('label.ts-run')).toContainText('곡을 순서대로 쭉 부른 녹음이에요');
   await expect(page.locator('[data-ts-go]')).toBeDisabled();
   await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
   await expect(page.locator('[data-ts-go]')).toBeEnabled();
   await shot(page, '1-choose-recording');
+  if (SHOTS) { await pick.locator('label.ts-run').scrollIntoViewIfNeeded(); await shot(page, '1b-run-through-switch'); }
   expect(await store(page)).toBe(before);
   await page.locator('[data-ts-go]').click();
   const s = sheet(page, '디렉션별 구간');
@@ -147,27 +155,31 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await expect(s.locator('[data-ts-tick]')).toHaveCount(4);
   await expect(s.locator('[data-ts-side]')).toHaveCount(0);
   await expect(s).not.toContainText(/‘전’|‘후’|전·후|전으로|후로/);
-  // 2–3 (sung once): found, sure, not on it yet → ticked, within 0.5 s of where 2–3 really sound (+ the half-second pad).
+  // 2–3 (sung once): found, matching well, within 0.5 s of where 2–3 really sound (+ the half-second pad) — still a
+  // guess: not ticked until the person ticks it.
   await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good');
-  await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveText('잘 맞아요');
-  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).toBeChecked();
+  await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveText('추측 · 들어 보고 골라요');
+  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).not.toBeChecked();
+  // [직접 정하기] comes first in every row.
+  await expect(rowOf(s, 'pa').locator('.ts-acts .ts-act').first()).toHaveText('직접 정하기');
   const [a0, a1] = await secOf(s, 'pa'), [t0, t1] = truth(2, 3);
   expect(Math.abs(a0 - (t0 - .5))).toBeLessThanOrEqual(1.01); expect(Math.abs(a1 - (t1 + .5))).toBeLessThanOrEqual(1.01);
-  // 4–6 (sung in the run 1–8, then again in 3–6): the first time first, sure → ticked (its old recording is another
+  // 4–6 (sung in the run 1–8, then again in 3–6): the first time first, not ticked (its old recording is another
   // recording: it stays, this one joins the list); [다른 곳] gives the second time.
   await expect(rowOf(s, 'pd').locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good');
-  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).toBeChecked();
+  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).not.toBeChecked();
   await expect(rowOf(s, 'pd').locator('.ts-meta')).toContainText('녹음 1개 있어요');
   await expect(rowOf(s, 'pd').locator('[data-ts-on]')).toHaveCount(0);
   const dB = await secOf(s, 'pd');
   expect(Math.abs(dB[0] - (LESSON.truth[4][0].start - .5))).toBeLessThanOrEqual(1.01);
   // 13–14: never sung → 확인이 필요해요, not ticked. p4: no measures → cannot be ticked.
-  await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).toHaveText('확인이 필요해요');
+  await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).toHaveText('추측 · 자신 없어요');
   await expect(rowOf(s, 'pb').locator('[data-ts-tick]')).not.toBeChecked();
   await expect(rowOf(s, 'p4').locator('[data-ts-mark]')).toHaveText('구간을 직접 정해 주세요');
   await expect(rowOf(s, 'p4').locator('[data-ts-tick]')).toBeDisabled();
   await expect(rowOf(s, 'p4').locator('[data-ts-sec]')).toHaveText('마디가 없어 자동으로 못 찾아요');
-  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (2)');
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (0)');
+  await expect(page.locator('[data-ts-attach]')).toBeDisabled();
   await shot(page, '2-rows');
   expect(await store(page)).toBe(before);
   // The earlier ones (p1, p3 of I1, not 안정화) behind the switch, off by default.
@@ -179,16 +191,18 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await rowOf(s, 'pa').locator('[data-ts-play]').click();
   const p = await played(page, '[data-ts-player="point:pa"]');
   expect(p.paused).toBe(true);
-  expect(p.min).toBeGreaterThanOrEqual(a0 - .15);
-  expect(p.t).toBeGreaterThanOrEqual(a1 - .35); expect(p.t).toBeLessThanOrEqual(a1 + .25);
-  // [다른 곳] on 4–6: the second time, later; still sure and ticked.
+  // a0 / a1 are read from the shown "0:05–0:12" (whole seconds, rounded): up to half a second off the real section.
+  expect(p.min).toBeGreaterThanOrEqual(a0 - .65);
+  expect(p.t).toBeGreaterThanOrEqual(a1 - .85); expect(p.t).toBeLessThanOrEqual(a1 + .75);
+  // [다른 곳] on 4–6: the second time, later; the person ticks it.
   await expect(rowOf(s, 'pd').locator('[data-ts-next]')).toContainText('1/');
   await rowOf(s, 'pd').locator('[data-ts-next]').click();
   await expect(rowOf(s, 'pd').locator('[data-ts-next]')).toContainText('2/');
   const dA = await secOf(s, 'pd');
   expect(dA[0]).toBeGreaterThan(dB[1] - .01);
   expect(Math.abs(dA[0] - (LESSON.truth[4][1].start - .5))).toBeLessThanOrEqual(1.01);
-  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).toBeChecked();
+  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).not.toBeChecked();
+  await rowOf(s, 'pd').locator('[data-ts-tick]').check();
   await rowOf(s, 'pd').locator('[data-ts-play]').click();
   const q = await played(page, '[data-ts-player="point:pd"]');
   expect(Math.abs(q.start - dA[0])).toBeLessThanOrEqual(.51); expect(Math.abs(q.end - dA[1])).toBeLessThanOrEqual(.51);
@@ -214,7 +228,9 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).toHaveText('직접 정함');
   await expect(rowOf(s, 'pb').locator('[data-ts-tick]')).toBeChecked();
   const hand = await secOf(s, 'pb');
-  // Untick 2–3.
+  // Tick 2–3, then untick it again.
+  await rowOf(s, 'pa').locator('[data-ts-tick]').check();
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (3)');
   await rowOf(s, 'pa').locator('[data-ts-tick]').uncheck();
   await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (2)');
   expect(await store(page)).toBe(before);
@@ -244,7 +260,7 @@ test('the same recording again: the place already on a 디렉션 says 이미 붙
   await open(page, '#/lesson-wrap/L4');
   // First: 4–6's first time from rec-lesson.
   let s = await pickAndFind(page);
-  for (const id of ['pa']) await rowOf(s, id).locator('[data-ts-tick]').uncheck();
+  await rowOf(s, 'pd').locator('[data-ts-tick]').check();
   const first = await secOf(s, 'pd');
   await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (1)');
   await page.locator('[data-ts-attach]').click();
@@ -256,13 +272,13 @@ test('the same recording again: the place already on a 디렉션 says 이미 붙
   expect(await secOf(s, 'pd')).toEqual(first);
   await expect(rowOf(s, 'pd').locator('[data-ts-on]')).toHaveText('이미 붙어 있어요');
   await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).not.toBeChecked();
-  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).toBeChecked(); // 2–3 was never attached: ticked as before
+  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).not.toBeChecked(); // nothing is ticked by the app
   expect(await store(page)).toBe(before);
   // 다른 곳 → the second time: not on it → can be ticked; a new item, the first one kept.
   await rowOf(s, 'pd').locator('[data-ts-next]').click();
   await expect(rowOf(s, 'pd').locator('[data-ts-on]')).toHaveCount(0);
   await rowOf(s, 'pd').locator('[data-ts-tick]').check();
-  await rowOf(s, 'pa').locator('[data-ts-tick]').uncheck();
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (1)');
   await page.locator('[data-ts-attach]').click();
   await expect(s).toHaveCount(0);
   const d1 = await db(page);
@@ -287,8 +303,9 @@ test('a practice recording after the lesson: no 전 / 후 to choose; each 디렉
   await expect(s.locator('[data-ts-row]')).toHaveCount(4);
   await expect(s.locator('[data-ts-side]')).toHaveCount(0);
   await expect(rowOf(s, 'pa').locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good');
-  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).toBeChecked();
-  await expect(rowOf(s, 'pd').locator('[data-ts-tick]')).toBeChecked();
+  await expect(rowOf(s, 'pa').locator('[data-ts-tick]')).not.toBeChecked();
+  await rowOf(s, 'pa').locator('[data-ts-tick]').check();
+  await rowOf(s, 'pd').locator('[data-ts-tick]').check();
   const [a0] = await secOf(s, 'pa');
   expect(Math.abs(a0 - (truth(2, 3)[0] - .5))).toBeLessThanOrEqual(1.01);
   await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (2)');
@@ -299,6 +316,32 @@ test('a practice recording after the lesson: no 전 / 후 to choose; each 디렉
   for (const t of added) expect(t).not.toHaveProperty('lessonId');
   for (const t of takes(d0)) expect(takes(d1).find(x => x.id === t.id)).toEqual(t);
   expect(IM.takesOf(d1, 'issue:I3').map(t => t.mediaId + ':' + t.role)).toEqual(['rec-old:before', 'rec-practice:take']);
+});
+
+test('a run-through: the whole song in order places every 디렉션 (곡 순서로 맞춤), nothing ticked, written only when ticked', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4');
+  const d0 = await db(page), before = await store(page);
+  const s = await pickAndFind(page, '연습 11.29');
+  for (const [id, a, b] of [['pa', 2, 3], ['pd', 4, 6], ['pb', 13, 14]]) {
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'whole');
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveText('곡 순서로 맞춤 · 들어 보고 골라요');
+    await expect(rowOf(s, id).locator('[data-ts-tick]')).not.toBeChecked();
+    const [x0, x1] = await secOf(s, id);
+    expect(Math.abs(x0 - (RUN.truth[a][0].start - .5))).toBeLessThanOrEqual(.6);
+    expect(Math.abs(x1 - (RUN.truth[b][0].end + .5))).toBeLessThanOrEqual(.6);
+    await expect(rowOf(s, id).locator('[data-ts-next]')).toHaveCount(0); // played once in the run: one place
+  }
+  await expect(rowOf(s, 'p4').locator('[data-ts-sec]')).toHaveText('마디가 없어 자동으로 못 찾아요');
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (0)');
+  await shot(page, '5-run-through');
+  expect(await store(page)).toBe(before);
+  await rowOf(s, 'pb').locator('[data-ts-tick]').check();
+  await page.locator('[data-ts-attach]').click();
+  await expect(s).toHaveCount(0);
+  const d1 = await db(page), added = takes(d1).filter(t => !takes(d0).some(x => x.id === t.id));
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({mediaId:'rec-run', role:'take', measures:'13–14', segBy:'auto'});
+  expect(added[0]).not.toHaveProperty('lessonId');
 });
 
 test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while it listens, 직접 정하기 → 취소, closing the rows', async ({page}) => {
@@ -324,8 +367,11 @@ test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while 
   await s.locator('[data-close]').click();
   expect(await store(page)).toBe(before);
   await page.evaluate(() => { VZ.takeSegments.run = window.__run; });
-  // 3. Found, ticked, 직접 정하기 → 취소, then closed without 붙이기.
+  // 3. Found, ticked by the person, 직접 정하기 → 취소, then closed without 붙이기.
   const s2 = await pickAndFind(page);
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (0)');
+  await rowOf(s2, 'pa').locator('[data-ts-tick]').check();
+  await rowOf(s2, 'pd').locator('[data-ts-tick]').check();
   await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (2)');
   await rowOf(s2, 'pa').locator('[data-ts-hand]').click();
   await rowOf(s2, 'pa').locator('[data-ts-edit-cancel]').click();
@@ -388,20 +434,25 @@ test('compare and the 디렉션 card: a take with a section plays only it (and �
   expect(await info()).toMatchObject({section:null, loop:true});
 });
 
-test('the 디렉션 card ▶ plays the section; the attach sheet’s 구간 line: a long clip gets a section (found), a short one 전체', async ({page}) => {
+test('the 디렉션 card ▶ plays the section; the attach sheet’s 구간 line: 전체 by default, 구간만 finds a section (a guess), a short one 전체', async ({page}) => {
   await open(page, '#/issue/' + encodeURIComponent('issue:I1'), {compare:true});
   const card = page.locator('[data-ba-takes]');
   await card.locator('[data-ba-take]', {has:page.locator('[data-ba-sec]')}).locator('[data-ba-play]').click();
   const p = await played(page, '[data-ba-takes] [data-ba-take-player]:not([hidden])');
   if (p) { expect(p.start).toBe(10); expect(p.t).toBeLessThanOrEqual(14.25); expect(p.t).toBeGreaterThanOrEqual(13.65); }
-  // The attach sheet for rec-lesson (≥ 40 s) on 2–3마디 첫 음 준비: 구간만 by default, the section found, written with it.
+  // The attach sheet for rec-lesson (≥ 40 s) on 2–3마디 첫 음 준비: 전체 by default (a found section is a guess, owner
+  // 2026-12-09); 구간만 → the section found (a guess) and written with it.
   const before = await store(page), d0 = await db(page);
   await page.evaluate(() => VZ.media.list().then(list => VZ.issueTakes.attachSheet({media:list.find(x => x.id === 'rec-lesson'), lessonId:'L4'})));
   const s = sheet(page, '이 녹음은 어떤 디렉션이에요?');
   await s.locator('label.ba-issue', {hasText:'2–3마디 첫 음 준비'}).click();
   const line = s.locator('[data-ts-line]');
-  await expect(line.locator('[name=ts-mode][value=part]')).toBeChecked();
+  await expect(line.locator('[name=ts-mode][value=whole]')).toBeChecked();
+  await expect(line.locator('[data-ts-mark]')).toHaveCount(0);
+  await line.locator('label.ts-seg-item', {hasText:'구간만'}).click();
   await expect(line.locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'good', {timeout:60000});
+  await expect(line.locator('[data-ts-mark]')).toHaveText('추측 · 들어 보고 골라요');
+  await expect(line.locator('.ts-acts .ts-act').first()).toHaveText('직접 정하기');
   const [a0, a1] = (await line.locator('[data-ts-sec]').textContent()).split(' · ')[0].split('–').map(x => { const [m, sec] = x.split(':'); return Number(m) * 60 + Number(sec); });
   const [t0, t1] = truth(2, 3);
   expect(Math.abs(a0 - (t0 - .5))).toBeLessThanOrEqual(1.01); expect(Math.abs(a1 - (t1 + .5))).toBeLessThanOrEqual(1.01);

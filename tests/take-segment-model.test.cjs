@@ -7,6 +7,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const T = require('../app/take-segment-model.js');
 const L = require('./helpers/lesson-synth.cjs');
+const F = require('./helpers/autosync-fixture.cjs'), A = require('../app/score-autosync-model.js');
 
 const LIMIT = .5;
 const sc = L.score({seed:5}), other = L.score({seed:77});
@@ -98,3 +99,119 @@ test('a 30-minute lesson recording (8 kHz, the 3-minute lesson 12 times over): t
   assert.ok(ms < 60000, 'took ' + ms + ' ms');
 });
 test.after(() => { console.log('take-segment accuracy ' + JSON.stringify(accuracy, null, 1)); });
+
+// Owner 2026-12-09: a 1마디 디렉션 was found near the end of a lesson recording. The first bar of a song (an intro bar,
+// piano only) can sound like another bar of the song: with no lead-in and one bar of lead-out it matched elsewhere and
+// was called sure. Now the excerpt has at least 8 s of music around the measures, and a short or plain one is never sure.
+test('measure 1 (a piano-only intro bar like another bar): at least 8 s of context, never called sure; found first when it was played', () => {
+  const s = F.song({measures:16, seed:5});
+  const bar = {melody:[[null, 4]], chords:[s.measures[3].chords[0], s.measures[3].chords[0]]};
+  s.measures[0] = JSON.parse(JSON.stringify(bar)); s.measures[15] = JSON.parse(JSON.stringify(bar));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts;
+  const sc2 = {inp, voice, piano, acc:A.timeline({parts:[piano], seq:inp.seq, order:inp.order}), all:A.timeline({parts:[voice, piano], seq:inp.seq, order:inp.order})};
+  const ex = T.excerpt(sc2.acc, {from:0});
+  assert.ok(ex.length >= 8 - 1e-9 && ex.core[0] === 0 && ex.thin, JSON.stringify({l:ex.length, core:ex.core, thin:ex.thin}));
+  // Played from the start: the right place first, but not called sure (it is a plain bar).
+  const r1 = L.lesson(sc2, [{talk:6}, {from:1, to:16}, {talk:8}]);
+  const a = T.run(r1.samples, r1.rate, [L.item(sc2, 'm1', 1, 1)]).results[0];
+  assert.ok(Math.abs(a.candidates[0].coreStart - r1.truth[1][0].start) <= LIMIT, JSON.stringify(a.candidates[0]));
+  assert.ok(a.candidates.every(c => !c.good) && a.status !== 'good');
+  // The intro never played (the singer starts at measure 2): whatever is offered, nothing is called sure.
+  const r2 = L.lesson(sc2, [{talk:6}, {from:2, to:16}, {talk:8}]);
+  const b = T.run(r2.samples, r2.rate, [L.item(sc2, 'm1', 1, 1)]).results[0];
+  assert.ok(b.candidates.every(c => !c.good) && b.status !== 'good', JSON.stringify(b.candidates));
+});
+
+// Owner 2026-12-09: "반복이 많은데 이 노래" → the whole song in order first. A song whose measures 9–16 repeat 1–8 and
+// whose last bar is its first: measure by measure they cannot be told apart; in order they can.
+test('a run-through of a song that repeats itself: the whole song in order places every measure, the repeat included; a lesson that stops is searched per 디렉션', () => {
+  const s = F.song({measures:24, seed:11});
+  for (let i = 0; i < 8; i++) s.measures[8 + i] = JSON.parse(JSON.stringify(s.measures[i]));
+  s.measures[23] = JSON.parse(JSON.stringify(s.measures[0]));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts;
+  const sc3 = {inp, voice, piano, acc:A.timeline({parts:[piano], seq:inp.seq, order:inp.order}), all:A.timeline({parts:[voice, piano], seq:inp.seq, order:inp.order})};
+  const mk = (id, a, b = a) => ({...L.item(sc3, id, a, b), ords:{from:a - 1, to:b - 1}, score:0});
+  const its = [mk('m1', 1), mk('m9', 9), mk('m3-4', 3, 4), mk('m12', 12), mk('m24', 24)];
+  for (const [plan, shift] of [[[{talk:5}, {from:1, to:24, pace:1.08}, {talk:6}], 0], [[{talk:2}, {from:1, to:24, pace:.95}, {talk:3}], 3]]) {
+    const r = L.lesson(sc3, plan, {shift}), out = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all}]});
+    assert.equal(out.wholes[0].ok, true, JSON.stringify(out.wholes));
+    for (const x of out.results) {
+      const n = Number(x.id.match(/\d+/)[0]), t = r.truth[n][0], c = x.candidates[0];
+      assert.equal(c.by, 'whole', x.id);
+      assert.equal(x.candidates.length, 1, x.id + ': played once in the run');
+      assert.ok(Math.abs(c.coreStart - t.start) <= LIMIT, x.id + ': ' + c.coreStart + ' vs ' + t.start);
+      assert.ok(c.start >= 0 && c.end > c.start);
+    }
+  }
+  // Stops, restarts and talk: not a run-through → the search per 디렉션 (the whole alignment is not used).
+  const r = L.lesson(sc3, [{talk:8}, {from:1, to:6}, {talk:20}, {from:9, to:14}, {talk:10}, {from:3, to:4}, {talk:6}, {from:20, to:24}, {talk:5}]);
+  const out = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all}]});
+  assert.equal(out.wholes[0].ok, false);
+  assert.ok(out.results.every(x => x.candidates.every(c => c.by !== 'whole')));
+  // Said to be a run-through (처음부터 끝까지 한 번에 부른 녹음) although it is not: the alignment is clearly wrong here
+  // (verdict 'bad'), so it is still not used — the screen then says it could not be aligned in order.
+  const asked = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all, runThrough:true}]});
+  assert.equal(asked.wholes[0].asked, true); assert.equal(asked.wholes[0].ok, false);
+  // A real run-through that scores low (noise, a real voice) is used when asked: the first run-through with its MR
+  // half as loud as the noise around it.
+  const r2 = L.lesson(sc3, [{talk:2}, {from:1, to:24, pace:1.03}, {talk:2}], {noise:.08, piano:.12});
+  const used = T.run(r2.samples, r2.rate, its, {scores:[{acc:sc3.acc, all:sc3.all, runThrough:true}]});
+  assert.equal(used.wholes[0].ok, true, JSON.stringify(used.wholes));
+  for (const x of used.results) {
+    const n = Number(x.id.match(/\d+/)[0]), c = x.candidates[0];
+    assert.equal(c.by, 'whole'); assert.ok(Math.abs(c.coreStart - r2.truth[n][0].start) <= 1, x.id + ': ' + c.coreStart + ' vs ' + r2.truth[n][0].start);
+  }
+});
+test('peak chroma: a frame of noise with a tone in it keeps the tone and drops the floor', () => {
+  const rate = 8000, n = rate * 3, x = new Float32Array(n);
+  let seed = 3; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296) - .5;
+  for (let i = 0; i < n; i++) x[i] = .5 * rnd() + .08 * Math.sin(2 * Math.PI * 392 * i / rate); // G4 under loud noise
+  const plain = T.chroma(x, rate), peaks = T.chroma(x, rate, {peaks:true});
+  const share = f => { let g = 0, all = 0; for (let j = 0; j < f.n; j++) { g += f.chroma[j * 12 + 7]; for (let p = 0; p < 12; p++) all += f.chroma[j * 12 + p]; } return g / all; };
+  assert.ok(share(peaks) > .4 && share(peaks) > share(plain) * 2, JSON.stringify({plain:share(plain), peaks:share(peaks)}));
+});
+
+// Owner 2026-12-09: "노래가 어디부터 시작인지 측정해야지", "잘릴수도 있는거고". With the score's sung part, the run-through
+// is aligned by the voice's exact pitch, free at both ends: the singing may start anywhere (talk before it, or a
+// recording cut in the middle of the song) and stop anywhere. A song that repeats itself, as above.
+test('the sung melody in order: a run-through (any key) puts every measure within 0.5 s; a recording cut in the middle places only what is in it; a lesson that stops is not taken for a run-through unless the person says so', () => {
+  const s = F.song({measures:24, seed:11});
+  for (let i = 0; i < 8; i++) s.measures[8 + i] = JSON.parse(JSON.stringify(s.measures[i]));
+  s.measures[23] = JSON.parse(JSON.stringify(s.measures[0]));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts, tl = parts => A.timeline({parts, seq:inp.seq, order:inp.order});
+  const sc = {inp, voice, piano, acc:tl([piano]), all:tl([voice, piano]), mel:tl([voice])};
+  const mk = (id, a, b = a) => ({...L.item(sc, id, a, b), ords:{from:a - 1, to:b - 1}, score:0});
+  const its = [mk('m1', 1), mk('m9', 9), mk('m3-4', 3, 4), mk('m12', 12), mk('m19-20', 19, 20), mk('m24', 24)];
+  const scores = (extra = {}) => [{acc:sc.acc, all:sc.all, mel:sc.mel, ...extra}];
+  for (const [plan, opt] of [[[{talk:5}, {from:1, to:24, pace:1.08}, {talk:6}], {}], [[{talk:2}, {from:1, to:24, pace:.95}, {talk:3}], {shift:3}],
+    [[{talk:2}, {from:1, to:24, pace:1.03}, {talk:2}], {noise:.08, piano:.12}]]) {
+    const r = L.lesson(sc, plan, opt), out = T.run(r.samples, r.rate, its, {scores:scores()});
+    assert.equal(out.wholes[0].ok, true, JSON.stringify(out.wholes));
+    assert.equal(out.wholes[0].stats.by, 'melody'); assert.equal(out.wholes[0].stats.key, opt.shift || 0);
+    for (const x of out.results) {
+      const n = Number(x.id.match(/\d+/)[0]), t = r.truth[n][0], c = x.candidates[0];
+      assert.equal(c.by, 'whole', x.id); assert.equal(x.candidates.length, 1, x.id);
+      assert.ok(Math.abs(c.coreStart - t.start) <= LIMIT, x.id + ': ' + c.coreStart + ' vs ' + t.start);
+    }
+  }
+  // Cut: the recording holds measures 9–20 only (talk before it). Those are placed; 1, 3–4 and 24 are not in it.
+  const cut = L.lesson(sc, [{talk:3}, {from:9, to:20, pace:1.05}, {talk:2}]);
+  const c1 = T.run(cut.samples, cut.rate, its, {scores:scores({runThrough:true})});
+  assert.equal(c1.wholes[0].ok, true, JSON.stringify(c1.wholes));
+  for (const id of ['m9', 'm12', 'm19-20']) {
+    const n = Number(id.match(/\d+/)[0]), c = c1.results.find(x => x.id === id).candidates[0];
+    assert.equal(c.by, 'whole', id); assert.ok(Math.abs(c.coreStart - cut.truth[n][0].start) <= LIMIT, id + ': ' + c.coreStart + ' vs ' + cut.truth[n][0].start);
+  }
+  for (const id of ['m1', 'm3-4', 'm24']) { const x = c1.results.find(y => y.id === id); assert.equal(x.candidates.length, 0, id + ' is not in the recording: no guess elsewhere'); assert.equal(x.why, 'outside', id); }
+  // Stops, restarts, a phrase again and again: not used by itself …
+  const stops = L.lesson(sc, [{talk:4}, {from:1, to:8}, {talk:6}, {from:5, to:8}, {talk:6}, {from:5, to:8}, {talk:5}, {from:9, to:16}, {talk:4}]);
+  const auto = T.run(stops.samples, stops.rate, its, {scores:scores()});
+  assert.equal(auto.wholes[0].ok, false, JSON.stringify(auto.wholes));
+  assert.ok(auto.results.every(x => x.candidates.every(c => c.by !== 'whole')));
+});
+test('salience: a sung tone is its own pitch, not a 4th or a semitone off', () => {
+  const rate = 8000, n = rate * 2, x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = 2 * Math.PI * 293.66 * i / rate; x[i] = .3 * (Math.sin(p) + .6 * Math.sin(2 * p) + .45 * Math.sin(3 * p) + .25 * Math.sin(4 * p)); } // D4
+  const sal = T.salience(x, rate), N = 41, at = m => { let v = 0; for (let j = 2; j < sal.n - 2; j++) v += sal.z[j * N + m - 48]; return v / (sal.n - 4); };
+  for (const m of [61, 63, 57, 55, 50]) assert.ok(at(62) > at(m) + 1, m + ': ' + at(m) + ' vs ' + at(62));
+});
