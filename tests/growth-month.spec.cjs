@@ -7,6 +7,7 @@
 // The switch OFF must show 결과 리포트's numbers: the 월 report is compared with the pinned snapshot
 // (tests/growth-characterization.snapshot.json).
 const {test, expect} = require('@playwright/test');
+const {stableLayout} = require('./helpers/stable-layout.cjs');
 const fs = require('node:fs'), path = require('node:path');
 require('./legacy-session-mode.cjs')(test);
 const {period, move, openReport} = require('./growth-me-helpers.cjs');
@@ -607,13 +608,15 @@ test('iPad 820 × 1180: 요약 and 지표 in two columns, nothing wider than the
   await page.setViewportSize({width:820, height:1180});
   await boot(page);
   await expect(section(page, 'next').locator('.gm-next-item').first()).toBeVisible();
-  const box = sel => page.locator(sel).evaluate(e => e.getBoundingClientRect().toJSON());
-  expect((await box('[data-gm-section="next"]')).left).toBeGreaterThan((await box('[data-gm-section="changed"]')).right);
-  expect((await box('[data-gme-lv]')).height).toBeGreaterThanOrEqual(44);
+  const root = page.locator('[data-growth-month]');
+  const summary = await stableLayout(root, {next:'[data-gm-section="next"]', changed:'[data-gm-section="changed"]', level:'[data-gme-lv]'});
+  expect(summary.next.left).toBeGreaterThan(summary.changed.right);
+  expect(summary.level.height).toBeGreaterThanOrEqual(44);
   expect(await overflow(page)).toEqual({wide:false, over:0});
   await to(page, '#/growth-metrics');
   await expect(page.locator('[data-gm-section="where"]')).toBeVisible();
-  expect((await box('[data-gm-section="where"]')).left).toBeGreaterThan((await box('[data-gm-section="metrics"]')).right);
+  const metrics = await stableLayout(root, {where:'[data-gm-section="where"]', metrics:'[data-gm-section="metrics"]'});
+  expect(metrics.where.left).toBeGreaterThan(metrics.metrics.right);
   expect(await overflow(page)).toEqual({wide:false, over:0});
   if (SHOTS) await page.screenshot({path:path.join(SHOTS, 'growth-month-820x1180.png'), fullPage:false});
 });

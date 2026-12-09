@@ -92,7 +92,9 @@ function between() {
     {id:'g2', date:'2026-04-12', title:'롱톤 5분', source:'personal', completed:true, created:2},
     {id:'g3', date:'2026-04-12', title:'립트릴', source:'personal', completed:true, created:3},
     {id:'g4', date:'2026-04-13', title:'안 한 목표', source:'personal', completed:false, created:4}];
-  db.deleted = {lessons:['L-del'], practices:['P-del']};
+  // Seed the supported user opt-out before boot so automatic recording time cannot race this fixture.
+  // Keep the original three days / 45 minutes; recording-time integration has its own tests.
+  db.deleted = {lessons:['L-del'], practices:['P-del', ...TAKES.map(t => 'rec-time:' + t.date + ':' + t.songId)]};
   return db;
 }
 const BANNED = /덕분|때문에 좋아|효과|향상|악화|개선|좋아졌|나빠졌/;
@@ -100,9 +102,11 @@ const BANNED = /덕분|때문에 좋아|효과|향상|악화|개선|좋아졌|�
 test('그 사이에 한 것: under a song pair and a verdict, closed; what was recorded between the two takes, or that nothing was', async ({page}) => {
   await boot(page, between());
   // The lists it reads (결과 리포트 itself keeps its monthly summaries; those are not this line's).
-  // The automatic 녹음 시간 rows ('rec-time:…', app/recording-time) arrive on their own once the recordings are listed —
-  // sometimes after the first read — so they are left out: this line is about what 그 사이에 한 것 itself writes (nothing).
-  const read = async () => { const d = await data(page); d.practices = (d.practices || []).filter(p => !String(p?.id || '').startsWith('rec-time:')); return JSON.stringify(['lessons', 'practices', 'dailyGoals', 'assignments', 'deleted', 'comparisonReports'].map(k => d[k])); };
+  // Force the backfill too: unlike the old test, compare ALL practice rows without filtering.
+  const read = async () => { const d = await data(page); return JSON.stringify(['lessons', 'practices', 'dailyGoals', 'assignments', 'deleted', 'comparisonReports'].map(k => d[k])); };
+  const beforeBackfill = await read();
+  await page.evaluate(() => VZ.recordingTime.run());
+  expect(await read()).toBe(beforeBackfill);
   const stored = await read();
   await report(page);
   // Under the song pair Memory 2025-08-02 → 2026-11-16.

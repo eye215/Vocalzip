@@ -1,0 +1,61 @@
+name: Handoff timing regression
+on:
+  pull_request:
+    paths:
+      - 'tests/growth-month.spec.cjs'
+      - 'tests/growth-between.spec.cjs'
+      - 'tests/student-home.spec.cjs'
+      - 'tests/score-ink-paste.spec.cjs'
+      - 'tests/lesson-day.spec.cjs'
+      - 'tests/helpers/stable-layout.cjs'
+      - '.github/workflows/handoff-timing-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  timing:
+    name: Timing regression (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node tests/check-syntax.cjs
+      - name: Pinned PDF test dependencies
+        run: npm install --prefix /tmp/vzip-score-pdfjs --ignore-scripts --omit=optional pdfjs-dist@4.10.38 pdf-lib@1.17.1
+      - name: Chromium - each target twenty times, no retries
+        if: matrix.engine == 'chromium'
+        run: >-
+          npx playwright test
+          tests/growth-month.spec.cjs tests/growth-between.spec.cjs tests/student-home.spec.cjs
+          tests/score-ink-paste.spec.cjs tests/lesson-day.spec.cjs
+          --grep 'iPad 820 × 1180:|그 사이에 한 것:|다가오는 일 · 오늘 부를 곡 at|그림 붙여넣기 keeps|홈 레슨 카드:'
+          --project=chromium-desktop --repeat-each=20 --retries=0 --workers=2 --reporter=list
+      - name: WebKit - three consecutive rounds, no retries
+        if: matrix.engine == 'webkit'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for round in 1 2 3; do
+            npx playwright test \
+              tests/growth-between.spec.cjs tests/student-home.spec.cjs \
+              tests/score-ink-paste.spec.cjs tests/lesson-day.spec.cjs \
+              --grep '그 사이에 한 것:|다가오는 일 · 오늘 부를 곡 at|그림 붙여넣기 keeps|홈 레슨 카드:' \
+              --project=webkit-mobile --retries=0 --workers=2 --reporter=list \
+              --output="test-results/webkit-round-$round"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: handoff-timing-${{ matrix.engine }}
+          path: test-results/
+          retention-days: 7
