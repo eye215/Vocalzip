@@ -121,3 +121,31 @@ test('measure 1 (a piano-only intro bar like another bar): at least 8 s of conte
   const b = T.run(r2.samples, r2.rate, [L.item(sc2, 'm1', 1, 1)]).results[0];
   assert.ok(b.candidates.every(c => !c.good) && b.status !== 'good', JSON.stringify(b.candidates));
 });
+
+// Owner 2026-12-09: "반복이 많은데 이 노래" → the whole song in order first. A song whose measures 9–16 repeat 1–8 and
+// whose last bar is its first: measure by measure they cannot be told apart; in order they can.
+test('a run-through of a song that repeats itself: the whole song in order places every measure, the repeat included; a lesson that stops is searched per 디렉션', () => {
+  const s = F.song({measures:24, seed:11});
+  for (let i = 0; i < 8; i++) s.measures[8 + i] = JSON.parse(JSON.stringify(s.measures[i]));
+  s.measures[23] = JSON.parse(JSON.stringify(s.measures[0]));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts;
+  const sc3 = {inp, voice, piano, acc:A.timeline({parts:[piano], seq:inp.seq, order:inp.order}), all:A.timeline({parts:[voice, piano], seq:inp.seq, order:inp.order})};
+  const mk = (id, a, b = a) => ({...L.item(sc3, id, a, b), ords:{from:a - 1, to:b - 1}, score:0});
+  const its = [mk('m1', 1), mk('m9', 9), mk('m3-4', 3, 4), mk('m12', 12), mk('m24', 24)];
+  for (const [plan, shift] of [[[{talk:5}, {from:1, to:24, pace:1.08}, {talk:6}], 0], [[{talk:2}, {from:1, to:24, pace:.95}, {talk:3}], 3]]) {
+    const r = L.lesson(sc3, plan, {shift}), out = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all}]});
+    assert.equal(out.wholes[0].ok, true, JSON.stringify(out.wholes));
+    for (const x of out.results) {
+      const n = Number(x.id.match(/\d+/)[0]), t = r.truth[n][0], c = x.candidates[0];
+      assert.equal(c.by, 'whole', x.id);
+      assert.equal(x.candidates.length, 1, x.id + ': played once in the run');
+      assert.ok(Math.abs(c.coreStart - t.start) <= LIMIT, x.id + ': ' + c.coreStart + ' vs ' + t.start);
+      assert.ok(c.start >= 0 && c.end > c.start);
+    }
+  }
+  // Stops, restarts and talk: not a run-through → the search per 디렉션 (the whole alignment is not used).
+  const r = L.lesson(sc3, [{talk:8}, {from:1, to:6}, {talk:20}, {from:9, to:14}, {talk:10}, {from:3, to:4}, {talk:6}, {from:20, to:24}, {talk:5}]);
+  const out = T.run(r.samples, r.rate, its, {scores:[{acc:sc3.acc, all:sc3.all}]});
+  assert.equal(out.wholes[0].ok, false);
+  assert.ok(out.results.every(x => x.candidates.every(c => c.by !== 'whole')));
+});

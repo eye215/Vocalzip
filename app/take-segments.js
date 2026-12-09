@@ -123,7 +123,8 @@ function itemFor(sc, p) {
   const from = ordOf(sc.seq, p.measures.from); if (from < 0) return {id:p.id, why:'notfound'};
   let to = ordOf(sc.seq, p.measures.to, from); if (to < 0) to = from;
   const variants = [TM.excerpt(sc.acc, {from, to}), sc.all ? TM.excerpt(sc.all, {from, to}) : null].filter(Boolean);
-  return variants.length ? {id:p.id, variants} : {id:p.id, why:'notfound'};
+  // ords: the measures for the whole-song alignment (app/take-segment-model.js run), which is tried first.
+  return variants.length ? {id:p.id, variants, ords:{from, to}} : {id:p.id, why:'notfound'};
 }
 
 // ---------- hearing the recording (this device only) ----------
@@ -147,16 +148,16 @@ async function decode(item, {signal, onProgress = () => {}} = {}) {
   return {samples:mono, sampleRate:buf.sampleRate};
 }
 /** The search in a Worker (in this thread only when a Worker cannot start). */
-function inWorker(pcm, items, {signal, onProgress = () => {}} = {}) {
+function inWorker(pcm, items, {signal, onProgress = () => {}, scores = []} = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(aborted()); return; }
     let w = null; try { w = new Worker(WORKER); } catch { w = null; }
-    if (!w) { setTimeout(() => { if (signal?.aborted) { reject(aborted()); return; } try { resolve(TM.run(pcm.samples, pcm.sampleRate, items, {onProgress})); } catch (e) { reject(e); } }, 30); return; }
+    if (!w) { setTimeout(() => { if (signal?.aborted) { reject(aborted()); return; } try { resolve(TM.run(pcm.samples, pcm.sampleRate, items, {onProgress, scores})); } catch (e) { reject(e); } }, 30); return; }
     const end = () => { signal?.removeEventListener('abort', stop); w.terminate(); }, stop = () => { end(); reject(aborted()); };
     signal?.addEventListener('abort', stop, {once:true});
     w.onmessage = e => { const d = e.data || {}; if (d.progress != null) { onProgress(d.progress); return; } end(); if (d.error) reject(Error(d.error)); else resolve(d.result); };
     w.onerror = e => { end(); reject(Error(e?.message || '구간을 찾다가 멈췄어요.')); };
-    w.postMessage({samples:pcm.samples, sampleRate:pcm.sampleRate, items}, [pcm.samples.buffer]);
+    w.postMessage({samples:pcm.samples, sampleRate:pcm.sampleRate, items, scores}, [pcm.samples.buffer]);
   });
 }
 /**
@@ -167,17 +168,18 @@ function inWorker(pcm, items, {signal, onProgress = () => {}} = {}) {
 async function find(item, points, {signal, onProgress = () => {}} = {}) {
   const out = new Map(), bySong = new Map();
   for (const p of points) { const k = p.songId || item.songId || ''; if (!bySong.has(k)) bySong.set(k, []); bySong.get(k).push(p); }
-  const items = [];
+  const items = [], scores = [];
   for (const [songId, list] of bySong) {
     const sc = songId ? await scoreFor(songId) : {why:'score'};
     if (signal?.aborted) throw aborted();
-    for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
+    const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null}) - 1 : -1;
+    for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(at >= 0 ? {...it, score:at} : it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
   }
   if (!items.length) return out;
   onProgress('녹음 불러오는 중…', 0);
   const pcm = await decode(item, {signal, onProgress:p => onProgress('녹음 불러오는 중…', p == null ? null : p * .15)});
   onProgress('녹음 듣는 중…', .15);
-  const res = await api.run(pcm, items, {signal, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
+  const res = await api.run(pcm, items, {signal, scores, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
   for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:''});
   return out;
 }
@@ -215,7 +217,7 @@ function handEditor(host, item, sec, {onDone, onCancel} = {}) {
 
 // ---------- the confidence mark ----------
 // Owner 2026-12-09 ("엉뚱한 곳을 짚음"): an automatic section is a guess until the person has listened — never "잘 맞아요".
-const MARK = {good:['good', '추측 · 들어 보고 골라요'], check:['check', '추측 · 자신 없어요'], none:['check', '추측 · 자신 없어요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
+const MARK = {whole:['good', '곡 순서로 맞춤 · 들어 보고 골라요'], good:['good', '추측 · 들어 보고 골라요'], check:['check', '추측 · 자신 없어요'], none:['check', '추측 · 자신 없어요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
 const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ts-' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
 
 // ---------- 레슨 정리: 녹음에서 마디 구간 찾아 붙이기 ----------
@@ -307,7 +309,7 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
   const rowOf = id => st.rows.get(id);
   const shown = () => [...mine, ...(st.old ? earlier : [])].map(p => rowOf(p.id));
   const ticked = () => shown().filter(r => r.tick && r.sec);
-  const markOf = r => { const c = r.candidates[r.idx]; return r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.good ? 'good' : 'check') : 'need'; };
+  const markOf = r => { const c = r.candidates[r.idx]; return r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.by === 'whole' ? 'whole' : c?.good ? 'good' : 'check') : 'need'; };
   const rowHtml = r => {
     const p = r.p, mark = markOf(r), n = groupTakes(p).length, here = onIt(p);
     const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : r.sec ? '' :
@@ -427,7 +429,7 @@ function line(host, {media:m, target, take = null} = {}) {
       (mode === 'part' ? '<div class="ts-line-body" data-ts-line-body>' +
         (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :
           '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(sec ? secText(sec) + (p?.measures ? ' · ' + measureText(p.measures) + '마디' : '') : canAuto && status !== 'hand' ? (status === 'none' ? '녹음에서 찾지 못했어요' : '아직 정하지 않았어요') : '구간을 직접 정해 주세요') + '</span>' +
-          (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
+          (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.by === 'whole' ? 'whole' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
           '<div class="ts-acts"><button type="button" class="ts-act" data-ts-hand>직접 정하기</button>' + (sec ? '<button type="button" class="ts-act" data-ts-play aria-expanded="false">▶ 들어 보기</button>' : '') + (cands.length > 1 ? '<button type="button" class="ts-act" data-ts-next>다른 곳 <small>' + (idx + 1) + '/' + cands.length + '</small></button>' : '') +
           (canAuto && !cands.length ? '<button type="button" class="ts-act" data-ts-find>구간 추측해 보기</button>' : '') + '</div>') +
         '<div class="ts-player" data-ts-player hidden></div><div class="ts-editor" data-ts-edit hidden></div></div>' : '') + '</fieldset>';
@@ -477,7 +479,7 @@ function line(host, {media:m, target, take = null} = {}) {
     }};
 }
 /** Run the worker over decoded samples (a seam the tests may replace). */
-const run = (pcm, items, {signal, onProgress} = {}) => inWorker(pcm, items, {signal, onProgress});
+const run = (pcm, items, {signal, onProgress, scores = []} = {}) => inWorker(pcm, items, {signal, onProgress, scores});
 const api = {findSheet, rowsSheet, line, play, find, scoreFor, itemFor, conversion, run, lessonRecordings, SHORT};
 VZ.takeSegments = api;
 })();

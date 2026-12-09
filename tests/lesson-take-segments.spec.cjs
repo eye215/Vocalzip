@@ -46,13 +46,16 @@ const pcmWav = (samples, sr) => {
 };
 const silent = seconds => pcmWav(new Float32Array(8000 * seconds), 8000);
 const LEN = Math.round(LESSON.seconds * 100) / 100;
-const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10)};
+// A run-through (the whole song once, in order, a little slower): the whole-song alignment places every 디렉션.
+const RUN = L.lesson(SC, [{talk:3}, {from:1, to:16, pace:1.05}, {talk:4}], {rate:8000, seed:9});
+const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10), run:pcmWav(RUN.samples, RUN.rate)};
 const REC = [
   {id:'rec-lesson', name:'레슨 녹음 19:05', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:05'), recordedDate:'2026-11-28', durationSeconds:LEN, audio:'lesson'},
   {id:'rec-quiet', name:'레슨 녹음 19:40', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:40'), recordedDate:'2026-11-28', durationSeconds:20, audio:'quiet'},
   {id:'rec-old', name:'This Is the Moment 11.20', source:'practice', songId:'s1', created:ms('2026-11-20', '21:00'), recordedDate:'2026-11-20', durationSeconds:10, audio:'old'},
   // A practice recording two days after the lesson (the same invented singing): its sections join the lists too.
-  {id:'rec-practice', name:'연습 11.30', source:'practice', songId:'s1', created:ms('2026-11-30', '20:10'), recordedDate:'2026-11-30', durationSeconds:LEN, audio:'lesson'}];
+  {id:'rec-practice', name:'연습 11.30', source:'practice', songId:'s1', created:ms('2026-11-30', '20:10'), recordedDate:'2026-11-30', durationSeconds:LEN, audio:'lesson'},
+  {id:'rec-run', name:'연습 11.29', source:'practice', songId:'s1', created:ms('2026-11-29', '20:00'), recordedDate:'2026-11-29', durationSeconds:Math.round(RUN.seconds * 100) / 100, audio:'run'}];
 /** Where measures from–to really sound first in the recording (seconds). */
 const truth = (from, to) => [LESSON.truth[from][0].start, LESSON.truth[to][0].end];
 
@@ -128,9 +131,9 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await page.locator('[data-ld-segs]').click();
   const pick = sheet(page, '녹음에서 구간 찾기');
   // The lesson's 2 recordings first, then the song's other ones (practice, newest first); no 전 / 후 to choose.
-  await expect(pick.locator('label.ts-rec')).toHaveCount(4);
+  await expect(pick.locator('label.ts-rec')).toHaveCount(5);
   await expect(pick.locator('[data-ts-head]')).toHaveText(['이 레슨에서 녹음', /이 곡의 다른 녹음/]);
-  expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-old']);
+  expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-run', 'rec-old']);
   await expect(pick.locator('[data-ts-count]')).toHaveAttribute('data-ts-count', '4');
   await expect(pick.locator('[name=ts-role]')).toHaveCount(0);
   await expect(page.locator('[data-ts-go]')).toBeDisabled();
@@ -308,6 +311,32 @@ test('a practice recording after the lesson: no 전 / 후 to choose; each 디렉
   for (const t of added) expect(t).not.toHaveProperty('lessonId');
   for (const t of takes(d0)) expect(takes(d1).find(x => x.id === t.id)).toEqual(t);
   expect(IM.takesOf(d1, 'issue:I3').map(t => t.mediaId + ':' + t.role)).toEqual(['rec-old:before', 'rec-practice:take']);
+});
+
+test('a run-through: the whole song in order places every 디렉션 (곡 순서로 맞춤), nothing ticked, written only when ticked', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4');
+  const d0 = await db(page), before = await store(page);
+  const s = await pickAndFind(page, '연습 11.29');
+  for (const [id, a, b] of [['pa', 2, 3], ['pd', 4, 6], ['pb', 13, 14]]) {
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'whole');
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveText('곡 순서로 맞춤 · 들어 보고 골라요');
+    await expect(rowOf(s, id).locator('[data-ts-tick]')).not.toBeChecked();
+    const [x0, x1] = await secOf(s, id);
+    expect(Math.abs(x0 - (RUN.truth[a][0].start - .5))).toBeLessThanOrEqual(.6);
+    expect(Math.abs(x1 - (RUN.truth[b][0].end + .5))).toBeLessThanOrEqual(.6);
+    await expect(rowOf(s, id).locator('[data-ts-next]')).toHaveCount(0); // played once in the run: one place
+  }
+  await expect(rowOf(s, 'p4').locator('[data-ts-sec]')).toHaveText('마디가 없어 자동으로 못 찾아요');
+  await expect(page.locator('[data-ts-attach]')).toHaveText('붙이기 (0)');
+  await shot(page, '5-run-through');
+  expect(await store(page)).toBe(before);
+  await rowOf(s, 'pb').locator('[data-ts-tick]').check();
+  await page.locator('[data-ts-attach]').click();
+  await expect(s).toHaveCount(0);
+  const d1 = await db(page), added = takes(d1).filter(t => !takes(d0).some(x => x.id === t.id));
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({mediaId:'rec-run', role:'take', measures:'13–14', segBy:'auto'});
+  expect(added[0]).not.toHaveProperty('lessonId');
 });
 
 test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while it listens, 직접 정하기 → 취소, closing the rows', async ({page}) => {

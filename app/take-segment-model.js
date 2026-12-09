@@ -28,7 +28,8 @@
  *     Never sure: a window in another key than the lesson's, or for thin measures (under 3 s, or under 4 pitch classes).
  *     Windows in another key are offered only when nothing in the lesson's key is worth a listen.
  *
- *   excerpt(tl, {from, to}, {lead}) · chroma(samples, rate) · search(rec, items) · run(samples, rate, items)
+ *   excerpt(tl, {from, to}, {lead}) · chroma(samples, rate) · search(rec, items) · run(samples, rate, items, {scores})
+ *   wholeAlign(audio, timelines) · wholeSections(whole, {from, to}): the whole song in order, tried first (see below)
  * A section is stored on the take row as start / end seconds; the recording itself is never cut or changed. */
 (function (root, factory) {
   const api = factory(typeof module === 'object' && module.exports ? require('./score-autosync-model.js') : root.VzipScoreAutoSync);
@@ -370,14 +371,77 @@ function search(rec, items, {onProgress = () => {}, keys = null} = {}) {
     return out;
   });
 }
-/** Chroma and search in one go (what the worker runs), with timings. */
-function run(samples, sampleRate, items, {onProgress = () => {}} = {}) {
-  const t0 = Date.now(), rec = chroma(samples, sampleRate, {onProgress:p => onProgress(p * .5)}), t1 = Date.now();
-  const results = search(rec, items, {onProgress:p => onProgress(.5 + p * .5)});
-  return {version:VERSION, seconds:round2(rec.seconds), results, timing:{chroma:t1 - t0, search:Date.now() - t1}};
+/* ---------- the whole song in order (owner 2026-12-09: "반복이 많은데 이 노래", "순서대로 어떻게 맞춰 봐") ----------
+ * A recording that sings the song through (a practice run over the MR, a run-through in a lesson) is aligned with the
+ * whole score at once, in the order the music is played (repeats, endings, D.S. unfolded), the way the MR is aligned
+ * (app/score-autosync-model.js align): both go forward only, so a chorus that comes back is the second chorus there and
+ * measure 1 cannot land near the end. Every play step gets its time; a 디렉션's measures get one section per time they
+ * are played. Used only when the alignment is plausible (its 맞춤 점수, a steady pace) — a lesson recording that stops
+ * and restarts is not, and keeps the search per 디렉션 above. */
+const WHOLE_FROM = .6, WHOLE_COVER = .6, WHOLE_MAX_RATIO = 2.5;
+/** → {ok, result, variant, stats} for the best of the score's timelines (the accompaniment; with the sung part). */
+function wholeAlign(audio, timelines) {
+  let best = null;
+  for (const [variant, tl] of timelines) {
+    if (!tl?.steps?.length || !tl.notes?.length) continue;
+    if (audio.seconds > Math.max(8 * 60, tl.length * WHOLE_MAX_RATIO)) continue; // far longer than the song: not a run-through
+    let r = null; try { r = AS.align(audio, tl); } catch { r = null; }
+    if (r && r.verdict !== 'bad' && (!best || r.stats.score > best.result.stats.score)) best = {result:r, variant, tl};
+  }
+  if (!best) return {ok:false};
+  const st = best.result.stats;
+  return {...best, ok:st.score >= WHOLE_FROM && st.coverage >= WHOLE_COVER};
+}
+/** The sections of measures ords {from, to} along a whole alignment: one per time the music plays `from` (through `to`). */
+function wholeSections(w, {from, to = from}) {
+  const {result:r, tl} = w, steps = tl.steps, out = [];
+  for (let k = 0; k < steps.length; k++) {
+    if (steps[k].m !== from) continue;
+    let e = k;
+    if (to !== from) { const j = steps.findIndex((s, i) => i >= k && i - k < 64 && s.m === to); if (j >= 0) e = j; }
+    const start = r.anchors[k]?.t, end = e + 1 < steps.length ? r.anchors[e + 1]?.t : r.end;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const sure = Math.min(...r.sure.slice(k, e + 1));
+    const confidence = round2(clamp(sure * clamp(r.stats.score / .75, 0, 1), 0, 1));
+    out.push({start:round2(Math.max(0, start - PAD)), end:round2(end + PAD), coreStart:round2(start), coreEnd:round2(end), confidence,
+      good:r.verdict === 'good' && sure >= AS.SURE, key:r.key, variant:w.variant, by:'whole'});
+    k = e;
+  }
+  return out;
+}
+/** Chroma and search in one go (what the worker runs), with timings. scores: [{acc, all}] (timelines of each song's
+ * score, items point at theirs with `score` and carry their measures as `ords`): the whole-song alignment is tried
+ * first; the items it places are done, the others are searched per 디렉션. */
+function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = {}) {
+  const t0 = Date.now();
+  const done = new Map(), wholes = [];
+  const want = (scores || []).map((sc, i) => sc && items.some(it => it?.score === i && it.ords) ? i : -1).filter(i => i >= 0);
+  if (want.length) {
+    const audio = AS.features(samples, sampleRate, {onProgress:p => onProgress(p * .25)});
+    for (const i of want) {
+      const w = wholeAlign(audio, [['accompaniment', scores[i].acc], ['voice', scores[i].all]]);
+      wholes.push({score:i, ok:w.ok, score100:w.result ? Math.round(w.result.stats.score * 100) : 0, variant:w.variant || ''});
+      if (!w.ok) continue;
+      for (const it of items) {
+        if (it?.score !== i || !it.ords) continue;
+        const candidates = wholeSections(w, it.ords).slice(0, MAX);
+        if (candidates.length) done.set(it.id, {id:it.id, candidates, status:candidates.some(c => c.good) ? 'good' : 'check', by:'whole'});
+      }
+    }
+  }
+  const t1 = Date.now(), base = want.length ? .3 : 0;
+  const rest = items.filter(it => !done.has(it?.id));
+  let rec = null, found = [];
+  if (rest.length) {
+    rec = chroma(samples, sampleRate, {onProgress:p => onProgress(base + p * (1 - base) * .5)});
+    found = search(rec, rest, {onProgress:p => onProgress(base + (1 - base) * (.5 + p * .5))});
+  }
+  const byId = new Map(found.map(r => [r.id, r]));
+  const results = items.map(it => done.get(it?.id) || byId.get(it?.id) || {id:it?.id, candidates:[], status:'none'});
+  return {version:VERSION, seconds:round2(rec ? rec.seconds : samples.length / sampleRate), results, wholes, timing:{whole:t1 - t0, search:Date.now() - t1}};
 }
 /** "1:12" */
 const clock = s => { const v = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
 
-return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, keysFor, clock};
+return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, wholeAlign, wholeSections, keysFor, clock};
 });
