@@ -48,6 +48,8 @@ test('Weekly quality check: a markdown summary, warnings only when a gap reaches
   assert.equal(ok.warnings.length, 0);
   assert.match(ok.text, /\| 녹음 그대로 \| 900 \(90%\) \| 0\.86 \| 22 \| 18 \| C4~A#4 \|/);
   assert.match(ok.text, /기준을 넘는 차이는 없어요/);
+  // A median between two semitones (an even count) is shown as the nearest note, never NaN.
+  assert.match(qualityReport({groups:{held:{n:2, mainLow:57.5, mainHigh:68}}}).text, /\| 판정 보류 \| 2 \(100%\) \| — \| — \| — \| A#3~G#4 \|/);
   const drift = qualityReport({...base, groups:{...base.groups, held:{n:200}}, paired:{aiSeparatedVsAsRecorded:{songs:50, cents:3.2, wob:2.4}, mrRemovedVsAsRecorded:{songs:4, wob:5}}});
   assert.equal(drift.warnings.length, 3); // AI wobble, AI pitch, held share; MR with 4 songs is too few to warn
   assert.match(drift.text, /확인 필요/);

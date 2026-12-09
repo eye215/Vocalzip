@@ -343,7 +343,7 @@ export async function analysisStats(db) {
  * held share above 10%. Counts and medians only. */
 export function qualityReport(stats) {
   const g = stats.groups || {}, total = Object.values(g).reduce((n, x) => n + (x.n || 0), 0), pct = n => total ? Math.round(n / total * 1000) / 10 : 0;
-  const note = midi => { if (!Number.isFinite(midi)) return '—'; const n = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']; return n[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1); };
+  const note = m => { if (!Number.isFinite(m)) return '—'; const midi = Math.round(m); const n = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']; return n[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1); };
   const label = {asRecorded:'녹음 그대로', mrRemoved:'MR 빼고', aiSeparated:'AI 분리 후', held:'판정 보류'};
   const rows = ['asRecorded', 'mrRemoved', 'aiSeparated', 'held'].filter(k => g[k]).map(k => { const x = g[k]; return `| ${label[k]} | ${x.n} (${pct(x.n)}%) | ${x.pc ?? '—'} | ${x.cents ?? '—'} | ${x.wob ?? '—'} | ${note(x.mainLow)}~${note(x.mainHigh)} |`; });
   const warnings = [], ai = stats.paired?.aiSeparatedVsAsRecorded, mr = stats.paired?.mrRemovedVsAsRecorded;
