@@ -1,10 +1,10 @@
 /* 레슨 녹음에서 디렉션마다 그 구간 찾기: the heavy part (the recording's chroma + the search, app/take-segment-model.js) off
  * the screen's thread, so the sheet keeps answering while a 30-minute lesson recording is heard. Nothing leaves the device.
  * In:  {samples: Float32Array (transferred), sampleRate, items: [{id, variants:[{notes, length, core}], ords?, score?}],
- *       scores: [{acc, all}] (each song's score timelines, for the whole-song alignment tried first)}
+ *       scores: [{acc, all, mel, runThrough}] (each song's score timelines, for the whole-song alignment tried first)}
  * Out: {progress: 0–1} now and then, then {result} or {error}. */
 'use strict';
-importScripts('score-autosync-model.js?v=peaks1-20261209', 'take-segment-model.js?v=guess1-20261209');
+importScripts('score-autosync-model.js?v=peaks1-20261209', 'take-segment-model.js?v=melody1-20261209');
 self.onmessage = e => {
   const {samples, sampleRate, items, scores} = e.data || {};
   let last = -1;

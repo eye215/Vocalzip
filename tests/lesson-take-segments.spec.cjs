@@ -136,9 +136,9 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   expect(await pick.locator('label.ts-rec input').evaluateAll(x => x.map(e => e.value))).toEqual(['rec-lesson', 'rec-quiet', 'rec-practice', 'rec-run', 'rec-old']);
   await expect(pick.locator('[data-ts-count]')).toHaveAttribute('data-ts-count', '4');
   await expect(pick.locator('[name=ts-role]')).toHaveCount(0);
-  // 처음부터 끝까지 한 번에 부른 녹음 (owner 2026-12-09): a switch, off by default.
+  // 곡을 순서대로 쭉 부른 녹음 (owner 2026-12-09; may start or stop mid-song): a switch, off by default.
   await expect(pick.locator('[data-ts-run]')).not.toBeChecked();
-  await expect(pick.locator('label.ts-run')).toContainText('처음부터 끝까지 한 번에 부른 녹음이에요');
+  await expect(pick.locator('label.ts-run')).toContainText('곡을 순서대로 쭉 부른 녹음이에요');
   await expect(page.locator('[data-ts-go]')).toBeDisabled();
   await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
   await expect(page.locator('[data-ts-go]')).toBeEnabled();

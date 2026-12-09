@@ -21,7 +21,7 @@ if (!VZ || !IM || !TM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
 const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0], josa:(w, p) => w + p.split('/')[0]}, N = PW.NOUN;
 const OTHERS_MAX = 40;
-const WORKER = 'app/take-segment-worker.js?v=guess1-20261209';
+const WORKER = 'app/take-segment-worker.js?v=melody1-20261209';
 /** A clip shorter than this is attached whole by default; a longer one to a 디렉션 with measures gets a section. */
 const SHORT = 40, MAX_SECONDS = 45 * 60, MAX_BYTES = 300 * 1024 * 1024, NUDGE = 1;
 const L = () => VZ.lessonIssues;
@@ -103,13 +103,14 @@ async function scoreFor(songId) {
       const order = AS.playOrder(seq, AS.form(doc));
       const acc = AS.timeline({parts:pick.parts, seq, order});
       // With the sung part too: a voice + piano lesson recording has both (a lead sheet: its melody at full weight).
-      let all = null;
+      // The sung part alone too (mel): where in the song a voice recording is, by the voice's own pitch.
+      let all = null, mel = null;
       if (pick.lead) all = AS.timeline({parts:pick.parts.map(p => ({...p, weight:1})), seq, order});
       else if (pick.voice.length) {
         const voice = pick.voice.map(id => { try { return NN.extract(doc, id, {mode:'all'}); } catch { return null; } }).filter(p => p?.events?.length);
-        if (voice.length) all = AS.timeline({parts:[...pick.parts, ...voice], seq, order});
+        if (voice.length) { all = AS.timeline({parts:[...pick.parts, ...voice], seq, order}); mel = AS.timeline({parts:voice, seq, order}); }
       }
-      const out = {seq, acc, all, scoreId:score.id};
+      const out = {seq, acc, all, mel, scoreId:score.id};
       scoreCache.set(key, out); return out;
     } catch { continue; }
   }
@@ -163,7 +164,8 @@ function inWorker(pcm, items, {signal, onProgress = () => {}, scores = []} = {})
 /**
  * find(item, points, {signal, onProgress}) → Map(pointId → {status:'good'|'check'|'none'|'hand', candidates, why})
  *   why (no automatic section): 'measures' (the 디렉션 has none) · 'score' (no converted score) · 'notfound' (the score
- *   lacks the measure). onProgress(text, 0–1). Nothing is written.
+ *   lacks the measure) · 'outside' (the song in order puts it outside the recording). onProgress(text, 0–1). Nothing
+ *   is written.
  */
 async function find(item, points, {signal, onProgress = () => {}, runThrough = false} = {}) {
   const out = new Map(), bySong = new Map();
@@ -172,7 +174,7 @@ async function find(item, points, {signal, onProgress = () => {}, runThrough = f
   for (const [songId, list] of bySong) {
     const sc = songId ? await scoreFor(songId) : {why:'score'};
     if (signal?.aborted) throw aborted();
-    const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null, runThrough}) - 1 : -1;
+    const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null, mel:sc.mel || null, runThrough}) - 1 : -1;
     for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(at >= 0 ? {...it, score:at} : it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
   }
   if (!items.length) return out;
@@ -180,7 +182,7 @@ async function find(item, points, {signal, onProgress = () => {}, runThrough = f
   const pcm = await decode(item, {signal, onProgress:p => onProgress('녹음 불러오는 중…', p == null ? null : p * .15)});
   onProgress('녹음 듣는 중…', .15);
   const res = await api.run(pcm, items, {signal, scores, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
-  for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:''});
+  for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:r.why || ''});
   out.wholes = res.wholes || [];
   return out;
 }
@@ -267,7 +269,7 @@ async function findSheet({lesson:l0} = {}) {
         (g.recs.length ? '<p class="ts-recs-head" data-ts-head="lesson">이 레슨에서 녹음</p>' + g.recs.map(recRow).join('') : '') +
         (g.others.length ? '<p class="ts-recs-head" data-ts-head="others">이 곡의 다른 녹음 <small>연습 · 다른 레슨</small></p>' + g.others.map(recRow).join('') : '') + '</div>' +
       // Owner 2026-12-09 ("반복이 많은데 이 노래"): a run-through is aligned with the whole song in order.
-      '<label class="ts-run"><input type="checkbox" data-ts-run' + (runThrough ? ' checked' : '') + '><span><strong>처음부터 끝까지 한 번에 부른 녹음이에요</strong><small>곡 순서대로 맞춰서 찾아요. 반복이 많은 곡도 헷갈리지 않아요.</small></span></label></div>';
+      '<label class="ts-run"><input type="checkbox" data-ts-run' + (runThrough ? ' checked' : '') + '><span><strong>곡을 순서대로 쭉 부른 녹음이에요</strong><small>노래 멜로디를 곡 순서대로 맞춰서 찾아요. 중간부터 시작하거나 중간에 끝나도 돼요. 반복이 많은 곡도 헷갈리지 않아요.</small></span></label></div>';
   };
   return VZ.sheet({title:'녹음에서 구간 찾기', confirmClose:false, onClose:() => player?.destroy(),
     body:body(), foot:'<button type="button" class="btn block" data-ts-go disabled>구간 찾기</button>',
@@ -316,7 +318,7 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true, runThrough = fa
   const rowHtml = r => {
     const p = r.p, mark = markOf(r), n = groupTakes(p).length, here = onIt(p);
     const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : r.sec ? '' :
-      r.why === 'measures' ? '마디가 없어 자동으로 못 찾아요' : r.why === 'score' ? '악보가 변환되지 않아 자동으로 못 찾아요' : r.why === 'notfound' ? '악보에 이 마디가 없어요' : '녹음에서 찾지 못했어요';
+      r.why === 'measures' ? '마디가 없어 자동으로 못 찾아요' : r.why === 'score' ? '악보가 변환되지 않아 자동으로 못 찾아요' : r.why === 'notfound' ? '악보에 이 마디가 없어요' : r.why === 'outside' ? '이 녹음에 없는 마디예요' : '녹음에서 찾지 못했어요';
     const meta = [p.measures ? measureText(p.measures) + '마디' : '마디 없음', n ? '녹음 ' + n + '개 있어요' : '', here.length ? '이 녹음이 ' + (here.length > 1 ? here.length + '곳 ' : '') + '붙어 있어요' : ''].filter(Boolean).join(' · ');
     const free = r.candidates.filter((_, i) => i !== r.idx).length;
     return '<li class="ts-row" data-ts-row="' + esc(p.id) + '" data-ts-state="' + esc(mark || 'wait') + '">' +
@@ -431,7 +433,7 @@ function line(host, {media:m, target, take = null} = {}) {
     const p = pointOf(), canAuto = !!p?.measures;
     return '<fieldset class="ts-line" data-ts-line><legend>구간</legend><div class="ts-seg"><label class="ts-seg-item"><input type="radio" name="ts-mode" value="whole"' + (mode === 'whole' ? ' checked' : '') + '><span>전체' + (len ? ' · ' + esc(VZ.clock(len)) : '') + '</span></label>' +
       '<label class="ts-seg-item"><input type="radio" name="ts-mode" value="part"' + (mode === 'part' ? ' checked' : '') + '><span>구간만</span></label></div>' +
-      (mode === 'whole' && missed ? '<p class="small muted ts-missed" data-ts-missed>' + (missed === 'score' ? '악보가 변환되지 않아 구간을 자동으로 못 찾았어요.' : missed === 'measures' ? '마디가 없어 구간을 자동으로 못 찾았어요.' : '구간을 자동으로 못 찾았어요.') + ' 필요하면 ‘구간만’에서 직접 정해 주세요.</p>' : '') +
+      (mode === 'whole' && missed ? '<p class="small muted ts-missed" data-ts-missed>' + (missed === 'score' ? '악보가 변환되지 않아 구간을 자동으로 못 찾았어요.' : missed === 'measures' ? '마디가 없어 구간을 자동으로 못 찾았어요.' : missed === 'outside' ? '이 녹음에 없는 마디라 구간을 못 찾았어요.' : '구간을 자동으로 못 찾았어요.') + ' 필요하면 ‘구간만’에서 직접 정해 주세요.</p>' : '') +
       (mode === 'part' ? '<div class="ts-line-body" data-ts-line-body>' +
         (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :
           '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(sec ? secText(sec) + (p?.measures ? ' · ' + measureText(p.measures) + '마디' : '') : canAuto && status !== 'hand' ? (status === 'none' ? '녹음에서 찾지 못했어요' : '아직 정하지 않았어요') : '구간을 직접 정해 주세요') + '</span>' +

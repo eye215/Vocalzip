@@ -170,3 +170,48 @@ test('peak chroma: a frame of noise with a tone in it keeps the tone and drops t
   const share = f => { let g = 0, all = 0; for (let j = 0; j < f.n; j++) { g += f.chroma[j * 12 + 7]; for (let p = 0; p < 12; p++) all += f.chroma[j * 12 + p]; } return g / all; };
   assert.ok(share(peaks) > .4 && share(peaks) > share(plain) * 2, JSON.stringify({plain:share(plain), peaks:share(peaks)}));
 });
+
+// Owner 2026-12-09: "노래가 어디부터 시작인지 측정해야지", "잘릴수도 있는거고". With the score's sung part, the run-through
+// is aligned by the voice's exact pitch, free at both ends: the singing may start anywhere (talk before it, or a
+// recording cut in the middle of the song) and stop anywhere. A song that repeats itself, as above.
+test('the sung melody in order: a run-through (any key) puts every measure within 0.5 s; a recording cut in the middle places only what is in it; a lesson that stops is not taken for a run-through unless the person says so', () => {
+  const s = F.song({measures:24, seed:11});
+  for (let i = 0; i < 8; i++) s.measures[8 + i] = JSON.parse(JSON.stringify(s.measures[i]));
+  s.measures[23] = JSON.parse(JSON.stringify(s.measures[0]));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts, tl = parts => A.timeline({parts, seq:inp.seq, order:inp.order});
+  const sc = {inp, voice, piano, acc:tl([piano]), all:tl([voice, piano]), mel:tl([voice])};
+  const mk = (id, a, b = a) => ({...L.item(sc, id, a, b), ords:{from:a - 1, to:b - 1}, score:0});
+  const its = [mk('m1', 1), mk('m9', 9), mk('m3-4', 3, 4), mk('m12', 12), mk('m19-20', 19, 20), mk('m24', 24)];
+  const scores = (extra = {}) => [{acc:sc.acc, all:sc.all, mel:sc.mel, ...extra}];
+  for (const [plan, opt] of [[[{talk:5}, {from:1, to:24, pace:1.08}, {talk:6}], {}], [[{talk:2}, {from:1, to:24, pace:.95}, {talk:3}], {shift:3}],
+    [[{talk:2}, {from:1, to:24, pace:1.03}, {talk:2}], {noise:.08, piano:.12}]]) {
+    const r = L.lesson(sc, plan, opt), out = T.run(r.samples, r.rate, its, {scores:scores()});
+    assert.equal(out.wholes[0].ok, true, JSON.stringify(out.wholes));
+    assert.equal(out.wholes[0].stats.by, 'melody'); assert.equal(out.wholes[0].stats.key, opt.shift || 0);
+    for (const x of out.results) {
+      const n = Number(x.id.match(/\d+/)[0]), t = r.truth[n][0], c = x.candidates[0];
+      assert.equal(c.by, 'whole', x.id); assert.equal(x.candidates.length, 1, x.id);
+      assert.ok(Math.abs(c.coreStart - t.start) <= LIMIT, x.id + ': ' + c.coreStart + ' vs ' + t.start);
+    }
+  }
+  // Cut: the recording holds measures 9–20 only (talk before it). Those are placed; 1, 3–4 and 24 are not in it.
+  const cut = L.lesson(sc, [{talk:3}, {from:9, to:20, pace:1.05}, {talk:2}]);
+  const c1 = T.run(cut.samples, cut.rate, its, {scores:scores({runThrough:true})});
+  assert.equal(c1.wholes[0].ok, true, JSON.stringify(c1.wholes));
+  for (const id of ['m9', 'm12', 'm19-20']) {
+    const n = Number(id.match(/\d+/)[0]), c = c1.results.find(x => x.id === id).candidates[0];
+    assert.equal(c.by, 'whole', id); assert.ok(Math.abs(c.coreStart - cut.truth[n][0].start) <= LIMIT, id + ': ' + c.coreStart + ' vs ' + cut.truth[n][0].start);
+  }
+  for (const id of ['m1', 'm3-4', 'm24']) { const x = c1.results.find(y => y.id === id); assert.equal(x.candidates.length, 0, id + ' is not in the recording: no guess elsewhere'); assert.equal(x.why, 'outside', id); }
+  // Stops, restarts, a phrase again and again: not used by itself …
+  const stops = L.lesson(sc, [{talk:4}, {from:1, to:8}, {talk:6}, {from:5, to:8}, {talk:6}, {from:5, to:8}, {talk:5}, {from:9, to:16}, {talk:4}]);
+  const auto = T.run(stops.samples, stops.rate, its, {scores:scores()});
+  assert.equal(auto.wholes[0].ok, false, JSON.stringify(auto.wholes));
+  assert.ok(auto.results.every(x => x.candidates.every(c => c.by !== 'whole')));
+});
+test('salience: a sung tone is its own pitch, not a 4th or a semitone off', () => {
+  const rate = 8000, n = rate * 2, x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = 2 * Math.PI * 293.66 * i / rate; x[i] = .3 * (Math.sin(p) + .6 * Math.sin(2 * p) + .45 * Math.sin(3 * p) + .25 * Math.sin(4 * p)); } // D4
+  const sal = T.salience(x, rate), N = 41, at = m => { let v = 0; for (let j = 2; j < sal.n - 2; j++) v += sal.z[j * N + m - 48]; return v / (sal.n - 4); };
+  for (const m of [61, 63, 57, 55, 50]) assert.ok(at(62) > at(m) + 1, m + ': ' + at(m) + ' vs ' + at(62));
+});

@@ -405,7 +405,12 @@ function wholeSections(w, {from, to = from}) {
     if (steps[k].m !== from) continue;
     let e = k;
     if (to !== from) { const j = steps.findIndex((s, i) => i >= k && i - k < 64 && s.m === to); if (j >= 0) e = j; }
-    const start = r.anchors[k]?.t, end = e + 1 < steps.length ? r.anchors[e + 1]?.t : r.end;
+    const next = e + 1 < steps.length ? r.anchors[e + 1]?.t : NaN;
+    // An anchor with its own end (melody alignment) says where the measure ends, or that it is not in the recording.
+    let start = r.anchors[k]?.t, end = Number.isFinite(next) ? next : r.anchors[e] && 'end' in r.anchors[e] ? r.anchors[e].end : e + 1 >= steps.length ? r.end : NaN;
+    // Partly in the recording (it starts or stops inside these measures): the part that is (melody alignment).
+    if (Number.isFinite(r.from) && !Number.isFinite(start) && Number.isFinite(end) && end > r.from + 1) start = r.from;
+    if (Number.isFinite(r.to) && Number.isFinite(start) && !Number.isFinite(end) && start < r.to - 1) end = r.to;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
     const sure = Math.min(...r.sure.slice(k, e + 1));
     const confidence = round2(clamp(sure * clamp(r.stats.score / .75, 0, 1), 0, 1));
@@ -415,23 +420,244 @@ function wholeSections(w, {from, to = from}) {
   }
   return out;
 }
-/** Chroma and search in one go (what the worker runs), with timings. scores: [{acc, all}] (timelines of each song's
- * score, items point at theirs with `score` and carry their measures as `ords`): the whole-song alignment is tried
- * first; the items it places are done, the others are searched per 디렉션. */
+/* ---------- the sung melody, exact pitch (owner 2026-12-09: "노래가 어디부터 시작인지 측정해야지", "잘릴수도 있는거고") ----------
+ * A phone recording of a voice with a quiet piano: chroma (the pitch classes of everything) barely tells where in the
+ * song it is, the voice's own pitch, exact (not only its class), does. Per frame: how strong each MIDI pitch 48–88 is
+ * (harmonic sum over the frame's log spectrum, relative to the frame's own floor) against the other pitches in that
+ * frame (z). It is aligned with the score's sung part by a local alignment free at both ends on both sides: the
+ * recording may start or stop anywhere in the song (cut), with talk before and after. */
+const MEL_LO = 48, MEL_HI = 88, MEL_N = MEL_HI - MEL_LO + 1, MEL_FPS = 10, MEL_RATE = 8000, MEL_MAX_CELLS = 4e7;
+const MEL_HARM = [[1, 1], [2, .8], [3, .6], [4, .45], [5, .35]], MEL_TH = .2, MEL_REST = -.05, MEL_OCTAVE = .3, MEL_CAP = 3;
+// Used by itself (without the person saying it is a run-through) only when its notes clearly fit, nearly all the song's
+// sung part is in it, at an even pace (a lesson that sings measures 1–8 and then 3–6 again is not); asked (runThrough:
+// 곡을 순서대로 쭉 부른 녹음, which may start or stop mid-song), only a clearly wrong one is refused.
+const MEL_AUTO = .6, MEL_ASKED = .25, MEL_COVER = .8, MEL_EXTRA = 2, MEL_LOW = .3, MEL_LOW_SHARE = .15, MEL_STEADY = .85;
+/** Mono samples → {n, fps, z (n × MEL_N: each pitch's strength against the frame's others), sound (0/1 a frame), seconds}. */
+function salience(samples, sampleRate, {fps = MEL_FPS, onProgress = () => {}} = {}) {
+  const factor = Math.max(1, Math.round(sampleRate / MEL_RATE)), rate = sampleRate / factor;
+  let x = samples;
+  if (factor > 1) {
+    const out = new Float32Array(Math.floor(samples.length / factor));
+    for (let i = 0, j = 0; j < out.length; j++) { let s = 0; for (let k = 0; k < factor; k++) s += samples[i++]; out[j] = s / factor; }
+    x = out;
+  }
+  let size = 256; while (size < rate * .24) size <<= 1;
+  const half = size >> 1, tables = fftTables(size), hop = rate / fps, n = Math.max(0, Math.floor(x.length / hop));
+  const win = new Float32Array(size); for (let i = 0; i < size; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * i / size);
+  const bins = [];
+  for (let m = 0; m < MEL_N; m++) {
+    const f = 440 * 2 ** ((MEL_LO + m - 69) / 12), row = [];
+    for (const [h, w] of MEL_HARM) { const k = Math.round(f * h * size / rate); if (k >= half - 1) break; row.push(k, w); }
+    bins.push(row);
+  }
+  const z = new Float32Array(n * MEL_N), energy = new Float32Array(n), re = new Float32Array(size), im = new Float32Array(size);
+  const mag = new Float32Array(half), lm = new Float32Array(half), tmp = new Float32Array(half);
+  for (let j = 0; j < n; j++) {
+    const c = Math.round(j * hop) - half;
+    for (let i = 0; i < size; i++) { const q = c + i; re[i] = q >= 0 && q < x.length ? x[q] * win[i] : 0; im[i] = 0; }
+    fft(re, im, tables);
+    let en = 0;
+    for (let k = 0; k < half; k++) { mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]); tmp[k] = mag[k]; en += mag[k] * mag[k]; }
+    energy[j] = en;
+    tmp.sort();
+    const floor = tmp[half >> 1] + 1e-9;
+    for (let k = 0; k < half; k++) lm[k] = Math.log1p(mag[k] / floor);
+    const o = j * MEL_N; let s = 0, s2 = 0;
+    for (let m = 0; m < MEL_N; m++) {
+      const row = bins[m]; let v = 0;
+      for (let r = 0; r < row.length; r += 2) { const k = row[r]; v += row[r + 1] * Math.max(lm[k - 1], lm[k], lm[k + 1]); }
+      z[o + m] = v; s += v; s2 += v * v;
+    }
+    const mu = s / MEL_N, sd = Math.sqrt(Math.max(1e-9, s2 / MEL_N - mu * mu));
+    for (let m = 0; m < MEL_N; m++) z[o + m] = (z[o + m] - mu) / sd;
+    if ((j & 255) === 0) onProgress(j / n);
+  }
+  onProgress(1);
+  // Sound (not silence): within 40 dB of the loud part of the file.
+  const sorted = Float32Array.from(energy).sort(), loud = sorted[Math.floor(sorted.length * .95)] || 0, sound = new Uint8Array(n);
+  for (let j = 0; j < n; j++) sound[j] = energy[j] > loud * 1e-4 ? 1 : 0;
+  return {n, fps, z, sound, seconds:x.length / rate};
+}
+/** The sung part's pitch per row (fps × scale rows a written second), -1 for none; the highest when several sound. */
+function melRows(tl, scale, fps = MEL_FPS, key = 0) {
+  const N = Math.max(1, Math.ceil(tl.length * scale * fps)), e = new Int16Array(N).fill(-1);
+  for (const nt of tl.notes) {
+    const a = Math.floor(nt.t * scale * fps), b = Math.max(a + 1, Math.ceil((nt.t + nt.d) * scale * fps));
+    for (let i = Math.max(0, a); i < Math.min(N, b); i++) if (nt.midi + key > e[i]) e[i] = nt.midi + key;
+  }
+  return e;
+}
+/** The best local alignment of the sung part (rows) in the recording (columns), steps (1,1) (2,1) (1,2): every row on the
+ * path counts once; a note row gains how much stronger its pitch (or its octave, a little less) is than MEL_TH. */
+function melLocal(sal, tl, scale, key = 0) {
+  const e = melRows(tl, scale, sal.fps, key), N = e.length, M = sal.n;
+  if (!M || N * M > MEL_MAX_CELLS) return null;
+  const ids = new Map(), row = new Int16Array(N);
+  for (let i = 0; i < N; i++) { if (e[i] < 0) { row[i] = -1; continue; } if (!ids.has(e[i])) ids.set(e[i], ids.size); row[i] = ids.get(e[i]); }
+  const G = new Float32Array(Math.max(1, ids.size) * M), z = sal.z, rows = new Float64Array(ids.size);
+  for (let i = 0; i < N; i++) if (row[i] >= 0) rows[row[i]]++;
+  // A note's gain: how much stronger its pitch is than the same notes anywhere in the recording (a key whose notes
+  // are strong everywhere, a 4th or a 3rd off by the overtones, gains nothing for it) plus MEL_TH.
+  let base = 0, all = 0;
+  for (const [midi, q] of ids) {
+    let sum = 0;
+    for (let j = 0; j < M; j++) {
+      let v = -9;
+      for (const [d, pen] of [[0, 0], [-12, MEL_OCTAVE], [12, MEL_OCTAVE]]) { const p = midi + d - MEL_LO; if (p >= 0 && p < MEL_N) v = Math.max(v, z[j * MEL_N + p] - pen); }
+      G[q * M + j] = v = Math.min(v, MEL_CAP); sum += v;
+    }
+    base += rows[q] * sum / M; all += rows[q];
+  }
+  const th = (all ? base / all : 0) + MEL_TH;
+  for (let k = 0; k < G.length; k++) G[k] -= th;
+  const g = (i, j) => row[i] < 0 ? MEL_REST : G[row[i] * M + j];
+  let D2 = new Float32Array(M), D1 = new Float32Array(M), D0 = new Float32Array(M);
+  const st = new Uint8Array(N * M);
+  let best = 0, bi = -1, bj = -1;
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < M; j++) {
+      const c = g(i, j); let v = c, s = 0;
+      if (i > 0 && j > 0) { const a = D1[j - 1] + c; if (a > v) { v = a; s = 1; } }
+      if (i > 1 && j > 0) { const a = D2[j - 1] + g(i - 1, j) + c; if (a > v) { v = a; s = 2; } }
+      if (i > 0 && j > 1) { const a = D1[j - 2] + c + g(i, j - 1); if (a > v) { v = a; s = 3; } }
+      if (v <= 0) { v = 0; s = 0; }
+      D0[j] = v; st[i * M + j] = s;
+      if (v > best) { best = v; bi = i; bj = j; }
+    }
+    const t = D2; D2 = D1; D1 = D0; D0 = t;
+  }
+  if (bi < 0) return null;
+  const path = new Float32Array(N).fill(NaN);
+  let i = bi, j = bj, i0 = bi;
+  while (i >= 0 && j >= 0) {
+    path[i] = j; i0 = i;
+    const s = st[i * M + j];
+    if (s === 0) break;
+    if (s === 1) { i--; j--; } else if (s === 2) { path[i - 1] = j - .5; i0 = i - 1; i -= 2; j--; } else { i--; j -= 2; }
+  }
+  return {best, path, i0, i1:bi, scale, key, e, g, th};
+}
+/** Along a path: how much its notes stand out from the semitones next to them → {sum, n} over its note rows. */
+function melSharp(sal, r) {
+  const at = (j, m) => { let v = -9; for (const [d, pen] of [[0, 0], [-12, MEL_OCTAVE], [12, MEL_OCTAVE]]) { const p = m + d - MEL_LO; if (p >= 0 && p < MEL_N) v = Math.max(v, sal.z[j * MEL_N + p] - pen); } return Math.min(v, MEL_CAP); };
+  let sum = 0, n = 0;
+  for (let i = r.i0; i <= r.i1; i++) {
+    const m = r.e[i]; if (m < 0 || !Number.isFinite(r.path[i])) continue;
+    const j = Math.round(r.path[i]); sum += at(j, m) - (at(j, m - 1) + at(j, m + 1)) / 2; n++;
+  }
+  return {sum, n};
+}
+/** Every f frames as one (each pitch's strongest): the key search's coarse level. */
+function melPool(sal, f) {
+  const n = Math.ceil(sal.n / f), z = new Float32Array(n * MEL_N).fill(-9), sound = new Uint8Array(n);
+  for (let j = 0; j < sal.n; j++) { const o = Math.floor(j / f) * MEL_N; for (let p = 0; p < MEL_N; p++) if (sal.z[j * MEL_N + p] > z[o + p]) z[o + p] = sal.z[j * MEL_N + p]; sound[Math.floor(j / f)] |= sal.sound[j]; }
+  return {n, fps:sal.fps / f, z, sound, seconds:sal.seconds};
+}
+/** → {ok, result:{anchors, sure, end, from, to, stats, verdict, key}, variant:'melody', tl} like wholeAlign, from the sung part. */
+function melodyAlign(sal, tl, {runThrough = false} = {}) {
+  if (!sal?.n || !tl?.steps?.length || !tl.notes?.length) return {ok:false};
+  if (sal.seconds > Math.max(8 * 60, tl.length * WHOLE_MAX_RATIO)) return {ok:false};
+  // Keys worth trying (the singer may sing it in another key): the recording's strongest pitches against the sung part.
+  // The key: every key at half the frames, at the pace as written; the one whose notes along its path stand out most
+  // from the semitones next to them (a key a 4th or a 3rd off fits through overtones, and as well a semitone off);
+  // then the pace as that path says (rows and columns one to one).
+  let r = null;
+  const coarse = melPool(sal, 2);
+  const tried = [];
+  for (let key = -5; key <= 6; key++) { const k = melLocal(coarse, tl, 1.1, key); if (k && k.i1 - k.i0 >= 2) tried.push({k, ...melSharp(coarse, k)}); }
+  // The sharpest on average, of the paths at least half as long as the longest (a short one can be sharp by luck).
+  const longest = Math.max(0, ...tried.map(x => x.n));
+  for (const x of tried) if (x.n >= longest / 2 && (!r || x.sum / x.n > r.sum / r.n)) r = x;
+  r = r?.k || null;
+  if (r) r = melLocal(sal, tl, 1.1, r.key);
+  if (!r) return {ok:false};
+  const slope = (r.path[r.i1] - r.path[r.i0]) / (r.i1 - r.i0);
+  if (Number.isFinite(slope) && Math.abs(slope - 1) > .06) { const k2 = melLocal(sal, tl, clamp(r.scale * slope, .4, 3), r.key); if (k2 && k2.i1 - k2.i0 >= 4) r = k2; }
+  const {path, i0, i1, scale, key, e, g, th} = r, fps = sal.fps, M = sal.n, pace = (path[i1] - path[i0]) / Math.max(1, i1 - i0);
+  // How well the notes fit along the path, against the same notes anywhere (chance).
+  let fit = 0, fitN = 0, ch = 0, chN = 0, sung = 0, sungIn = 0;
+  for (let i = 0; i < e.length; i++) {
+    if (e[i] < 0) continue;
+    sung++;
+    for (let d = 0; d < 3; d++) { ch += g(i, (i * 7919 + d * 104729) % M) + th; chN++; }
+    if (i >= i0 && i <= i1 && Number.isFinite(path[i])) { sungIn++; fit += g(i, Math.round(path[i])) + th; fitN++; }
+  }
+  fit /= Math.max(1, fitN); ch /= Math.max(1, chN);
+  const cover = sungIn / Math.max(1, sung), score = round2(clamp((fit - ch) / 1.2, 0, 1));
+  // Rows with no sung note between a row and the path: an intro, an interlude, an ending (extrapolated at its pace).
+  // Up to MEL_EXTRA measures more where the recording still sounds (a soft ending the voice barely carries).
+  const sungBetween = (a, b) => { for (let i = Math.max(0, a); i < Math.min(e.length, b); i++) if (e[i] >= 0) return true; return false; };
+  const bar = tl.steps.reduce((a, s) => a + s.t1 - s.t0, 0) / tl.steps.length * scale * fps * MEL_EXTRA;
+  const sounds = (a, b) => { let k = 0, c = 0; for (let j = Math.max(0, Math.floor(a)); j < Math.min(M, Math.ceil(b)); j++) { c++; k += sal.sound[j]; } return c > 0 && k / c > .8; };
+  const colAt = x => {
+    if (x < i0) { const c = path[i0] - (i0 - x) * pace; return !sungBetween(Math.ceil(x), i0) || (i0 - x <= bar && sounds(c, path[i0])) ? c : NaN; }
+    if (x > i1) { const c = path[i1] + (x - i1) * pace; return !sungBetween(i1 + 1, Math.floor(x)) || (x - i1 <= bar && sounds(path[i1], c)) ? c : NaN; }
+    const a = Math.floor(x), f = x - a, p = path[a], q = path[Math.min(i1, a + 1)];
+    return Number.isFinite(p) ? p + (Number.isFinite(q) ? (q - p) * f : 0) : NaN;
+  };
+  const timeAt = sec => { const c = colAt(sec * scale * fps); return Number.isFinite(c) && c >= 0 && c <= M ? c / fps : NaN; };
+  // How sure a measure's place is: the notes of it and its neighbours (a measure sung wrong, the very thing a 디렉션 is
+  // about, is still placed by the ones around it).
+  const anchors = [], sure = [], steps = tl.steps;
+  const fitOf = (a, b) => { let v = 0, k = 0; for (let i = Math.max(a, i0); i < Math.min(b, i1 + 1); i++) if (e[i] >= 0 && Number.isFinite(path[i])) { v += g(i, Math.round(path[i])) + th; k++; } return k ? v / k : null; };
+  const rowOf = sec => Math.floor(sec * scale * fps);
+  steps.forEach((s, k) => {
+    const t = timeAt(s.t0), end = timeAt(s.t1);
+    anchors.push({t:Number.isFinite(t) ? round2(t) : NaN, m:s.m, end:Number.isFinite(end) ? round2(end) : NaN});
+    const a = rowOf(s.t0), b = Math.max(a + 1, rowOf(s.t1)), inside = a >= i0 && b - 1 <= i1;
+    const near = fitOf(rowOf(steps[Math.max(0, k - 1)].t0), rowOf(steps[Math.min(steps.length - 1, k + 1)].t1));
+    sure.push(round2(!Number.isFinite(t) ? 0 : !inside ? .4 : near == null ? .5 : clamp((near - ch) / 1.2, 0, 1)));
+  });
+  // A run-through, not a lesson that stops: the measures along the path about as long as their neighbours (talk in
+  // between stretches some), and nearly every sung measure in it fits by its own notes (one sung again elsewhere
+  // does not).
+  const durs = steps.map(s => anchors[steps.indexOf(s)]).map((a, k) => (Number.isFinite(a.t) && Number.isFinite(a.end) ? a.end - a.t : NaN) / ((steps[k].t1 - steps[k].t0) || 1));
+  // (Against the pace of the whole path: a lesson whose path rushes through the rest of the song in its repeats is uneven.)
+  const pace0 = (() => { const q = durs.filter(Number.isFinite).sort((x, y) => x - y); return q.length ? q[q.length >> 1] : 0; })();
+  let even = 0, counted = 0, sungM = 0, lowM = 0;
+  steps.forEach((s, k) => {
+    const a = rowOf(s.t0), b = Math.max(a + 1, rowOf(s.t1));
+    if (a < i0 || b - 1 > i1) return;
+    if (Number.isFinite(durs[k]) && pace0 > 0) { counted++; const f = durs[k] / pace0; if (f > .75 && f < 1.33) even++; }
+    const own = fitOf(a, b); if (own != null) { sungM++; if ((own - ch) / 1.2 < MEL_LOW) lowM++; }
+  });
+  const steady = round2(counted ? even / counted : 0), low = round2(sungM ? lowM / sungM : 1);
+  const from = round2(path[i0] / fps), to = round2(path[i1] / fps), heard = round2((to - from) / Math.max(1, sal.seconds));
+  const stats = {score, fit:round2(fit), chance:round2(ch), cover:round2(cover), heard, steady, low, scale:round2(scale), key, from, to, by:'melody'};
+  const ok = runThrough ? score >= MEL_ASKED : score >= MEL_AUTO && cover >= MEL_COVER && steady >= MEL_STEADY && low <= MEL_LOW_SHARE;
+  const result = {anchors, sure, end:to, from, to, stats, verdict:score >= MEL_AUTO ? 'good' : 'check', key};
+  return {ok, result, variant:'melody', tl};
+}
+/** Chroma and search in one go (what the worker runs), with timings. scores: [{acc, all, mel, runThrough}] (timelines of
+ * each song's score: accompaniment, with the sung part, the sung part alone; items point at theirs with `score` and
+ * carry their measures as `ords`): the whole-song alignment is tried first; the items it places are done, the others
+ * are searched per 디렉션. */
 function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = {}) {
   const t0 = Date.now();
   const done = new Map(), wholes = [];
   const want = (scores || []).map((sc, i) => sc && items.some(it => it?.score === i && it.ords) ? i : -1).filter(i => i >= 0);
   if (want.length) {
-    const audio = AS.features(samples, sampleRate, {peaks:true, onProgress:p => onProgress(p * .25)});
+    // The sung melody first (exact pitch: what a voice recording carries best, and it may start or stop anywhere); the
+    // chroma of the whole song when the score has no sung part or the melody does not fit.
+    const sal = want.some(i => scores[i].mel) ? salience(samples, sampleRate, {onProgress:p => onProgress(p * .1)}) : null;
+    let audio = null;
     for (const i of want) {
-      const w = wholeAlign(audio, [['accompaniment', scores[i].acc], ['voice', scores[i].all]], {runThrough:!!scores[i].runThrough});
-      wholes.push({score:i, ok:!!w.ok, asked:!!scores[i].runThrough, stats:w.result?.stats || null, variant:w.variant || ''});
+      const runThrough = !!scores[i].runThrough;
+      let w = sal && scores[i].mel ? melodyAlign(sal, scores[i].mel, {runThrough}) : {ok:false};
+      if (!w.ok) {
+        audio ||= AS.features(samples, sampleRate, {peaks:true, onProgress:p => onProgress(.1 + p * .15)});
+        const c = wholeAlign(audio, [['accompaniment', scores[i].acc], ['voice', scores[i].all]], {runThrough});
+        if (c.ok || !w.result) w = c;
+      }
+      wholes.push({score:i, ok:!!w.ok, asked:runThrough, stats:w.result?.stats || null, variant:w.variant || ''});
       if (!w.ok) continue;
       for (const it of items) {
         if (it?.score !== i || !it.ords) continue;
         const candidates = wholeSections(w, it.ords).slice(0, MAX);
         if (candidates.length) done.set(it.id, {id:it.id, candidates, status:candidates.some(c => c.good) ? 'good' : 'check', by:'whole'});
+        // The song in order says these measures are not in the recording (it starts later or stops earlier): no guess
+        // from the search per 디렉션, which would only point somewhere else.
+        else if (w.variant === 'melody') done.set(it.id, {id:it.id, candidates:[], status:'none', why:'outside', by:'whole'});
       }
     }
   }
@@ -449,5 +675,5 @@ function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = 
 /** "1:12" */
 const clock = s => { const v = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
 
-return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, wholeAlign, wholeSections, keysFor, clock};
+return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, wholeAlign, wholeSections, salience, melodyAlign, keysFor, clock};
 });
