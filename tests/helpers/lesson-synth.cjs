@@ -80,4 +80,46 @@ function notesOf(sc, which) {
   if (!c[which]) c[which] = A.timeline({parts:[which === 'voice' ? sc.voice : sc.piano], seq:sc.inp.seq, order:sc.inp.order}).notes;
   return c[which];
 }
-module.exports = {score, item, lesson, rng};
+/**
+ * A synthetic MR of the score (for 구간 찾기 by the song's MR): the piano chords, an eighth-note arpeggio in a seeded
+ * pattern and a click on every beat with seeded accents (an invented arrangement: additive tones and noise, no real
+ * music), `intro` seconds of silence first, at the score's own pace. copy: [from, to, at] measure numbers — measures
+ * from–to copied note for note onto the measures from `at` (a chorus copied in the MR). shift: semitones.
+ * → {samples, rate, seconds, anchors: [{t, m}] (every measure's start in it: what a 반주 싱크 stores), at(measure)}.
+ */
+function mr(sc, {rate = 8000, intro = 2, shift = 0, copy = null, seed = 31} = {}) {
+  const r = rng(seed), steps = sc.acc.steps, seconds = steps.at(-1).t1 + intro + 2, n = Math.ceil(seconds * rate), x = new Float32Array(n);
+  const tone = (t, d, midi, amp) => {
+    const f = 440 * 2 ** ((midi + shift - 69) / 12), i0 = Math.floor(t * rate), i1 = Math.min(n, Math.ceil((t + d + .1) * rate));
+    let ph = 0;
+    for (let i = i0; i < i1; i++) {
+      const tt = i / rate - t; ph += 2 * Math.PI * f / rate;
+      let v = 0; for (let h = 1; h <= 4; h++) v += Math.sin(h * ph) / (h * h);
+      x[i] += amp * Math.min(1, tt / .005) * (.3 + .7 * Math.exp(-tt / .25)) * Math.min(1, Math.max(0, (t + d + .1 - i / rate) / .1)) * v;
+    }
+  };
+  for (const nt of sc.acc.notes) tone(intro + nt.t, nt.d, nt.midi, .12);
+  for (const s of steps) {
+    const beat = (s.t1 - s.t0) / 4, chord = sc.acc.notes.filter(nt => nt.t >= s.t0 - 1e-6 && nt.t < s.t1 - 1e-6).map(nt => nt.midi);
+    for (let k = 0; k < 8; k++) { if (r() < .25) continue; tone(intro + s.t0 + k * beat / 2, beat / 2, chord[Math.floor(r() * chord.length)] + 12 * (r() < .5 ? 1 : 2), .08); }
+    for (let k = 0; k < 4; k++) { const i0 = Math.floor((intro + s.t0 + k * beat) * rate), amp = .05 + .1 * r(); for (let i = i0; i < Math.min(n, i0 + 400); i++) x[i] += amp * (r() * 2 - 1) * Math.exp(-(i - i0) / 80); }
+  }
+  const at = m => m > steps.length ? seconds - 2 : intro + steps.find(s => s.m === m - 1).t0;
+  if (copy) { const [a, b, to] = copy; x.copyWithin(Math.floor(at(to) * rate), Math.floor(at(a) * rate), Math.floor(at(b + 1) * rate)); }
+  return {samples:x, rate, seconds, at, anchors:steps.map(s => ({t:intro + s.t0, m:s.m}))};
+}
+/** A lesson over the MR: the singer and the talk of lesson() (no piano of its own) and, for every sung part, the MR's
+ * measures from–to played under it (pace 1: the MR file as it is; `played`: the MR as the teacher's player sounded it,
+ * e.g. turned up). → lesson()'s {samples, rate, truth, seconds}. */
+function overMr(sc, M, plan, {played = M, level = .8, ...opts} = {}) {
+  const v = lesson(sc, plan, {piano:0, ...opts}), x = v.samples.slice(), rate = v.rate;
+  let t = 0;
+  for (const p of plan) {
+    if (p.talk) { t += p.talk; continue; }
+    const a = Math.floor(played.at(p.from) * rate), b = Math.floor(played.at(p.to + 1) * rate), o = Math.floor(t * rate);
+    for (let i = a; i < b && o + i - a < x.length; i++) x[o + i - a] += played.samples[i] * level;
+    t += (b - a) / rate + .3;
+  }
+  return {...v, samples:x};
+}
+module.exports = {score, item, lesson, rng, mr, overMr};

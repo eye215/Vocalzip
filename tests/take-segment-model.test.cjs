@@ -215,3 +215,58 @@ test('salience: a sung tone is its own pitch, not a 4th or a semitone off', () =
   const sal = T.salience(x, rate), N = 41, at = m => { let v = 0; for (let j = 2; j < sal.n - 2; j++) v += sal.z[j * N + m - 48]; return v / (sal.n - 4); };
   for (const m of [61, 63, 57, 55, 50]) assert.ok(at(62) > at(m) + 1, m + ': ' + at(m) + ' vs ' + at(62));
 });
+test('the song\'s MR (synced): a lesson over it places every 디렉션 each time it was played, also with the MR turned up; measures it never played are not guessed; a part the MR has twice note for note is offered unsure', () => {
+  const S = require('../app/score-sync-model.js');
+  const sc5 = L.score({seed:5}), seq = sc5.inp.seq;
+  const run = (M, rec, dirs) => {
+    const B = S.build(seq, M.anchors);
+    const its = dirs.map(([a, b]) => ({...L.item(sc5, a + '-' + b, a, b), ords:{from:a - 1, to:b - 1}, score:0, mr:T.mrRanges(B, seq, {from:a - 1, to:b - 1}, M.seconds)}));
+    return T.run(rec.samples, rec.rate, its, {scores:[{acc:sc5.acc, all:sc5.all, mr:{samples:M.samples, sampleRate:M.rate}}]});
+  };
+  const M = L.mr(sc5), PLAN = [{talk:6}, {from:5, to:10}, {talk:8}, {from:5, to:8}, {talk:5}, {from:13, to:16}, {talk:4}];
+  const DIRS = [[5, 6], [7, 8], [9, 10], [13, 14], [2, 3]];
+  for (const [rec, key] of [[L.overMr(sc5, M, PLAN), 0], [L.overMr(sc5, M, PLAN, {played:L.mr(sc5, {shift:2})}), 2]]) {
+    const out = run(M, rec, DIRS);
+    assert.equal(out.mrs[0].key, key, 'the MR heard ' + key + ' semitones up');
+    for (const [a, b] of DIRS.slice(0, 4)) {
+      const r = out.results.find(x => x.id === a + '-' + b), times = rec.truth[a].map(x => x.start);
+      assert.equal(r.by, 'mr', a + '–' + b);
+      assert.equal(r.candidates.length, times.length, a + '–' + b + ': once for every time it was played');
+      r.candidates.forEach((c, i) => {
+        assert.equal(c.by, 'mr'); assert.equal(c.good, true);
+        assert.ok(Math.abs(c.coreStart - times[i]) <= .3, a + '–' + b + ': ' + c.coreStart + ' vs ' + times[i]);
+        const end = rec.truth[b].find(x => x.end > times[i]).end;
+        assert.ok(Math.abs(c.coreEnd - end) <= 1.2, a + '–' + b + ' end: ' + c.coreEnd + ' vs ' + end);
+      });
+    }
+    // 2–3 never played: no guess from the other searches inside the places the MR played other measures.
+    const miss = out.results.find(x => x.id === '2-3');
+    assert.deepEqual(miss.candidates, [], JSON.stringify(miss.candidates));
+  }
+  // Measures 1–4 copied onto 9–12 in the MR; the lesson plays only 9–12: both places fit, neither is called sure.
+  const Mc = L.mr(sc5, {copy:[1, 4, 9]}), rc = L.overMr(sc5, Mc, [{talk:5}, {from:9, to:12}, {talk:6}, {from:5, to:6}, {talk:4}]);
+  const oc = run(Mc, rc, [[9, 10], [1, 2], [5, 6]]);
+  const r9 = oc.results.find(x => x.id === '9-10'), r1 = oc.results.find(x => x.id === '1-2'), r5 = oc.results.find(x => x.id === '5-6');
+  assert.equal(r9.status, 'check'); assert.ok(r9.candidates.every(c => !c.good && c.confidence < T.GOOD));
+  assert.ok(Math.abs(r9.candidates[0].coreStart - rc.truth[9][0].start) <= .5, r9.candidates[0].coreStart + ' vs ' + rc.truth[9][0].start);
+  assert.equal(r1.status, 'check', 'the same sound is measures 1–2 as well: unsure');
+  assert.equal(r5.status, 'good'); assert.ok(Math.abs(r5.candidates[0].coreStart - rc.truth[5][0].start) <= .3);
+});
+test('the song\'s MR: no MR in the recording → nothing from it and the searches run as before; measures after the last synced one go on at its pace inside the MR', () => {
+  const S = require('../app/score-sync-model.js');
+  const sc5 = L.score({seed:5}), seq = sc5.inp.seq, M = L.mr(sc5);
+  // The singer and a piano of their own (no MR): the MR finds no stretch, the per-디렉션 search still answers.
+  const rec = L.lesson(sc5, [{talk:4}, {from:3, to:8, pace:1.1}, {talk:4}]);
+  const B = S.build(seq, M.anchors);
+  const its = [[3, 4], [6, 7]].map(([a, b]) => ({...L.item(sc5, a + '-' + b, a, b), ords:{from:a - 1, to:b - 1}, score:0, mr:T.mrRanges(B, seq, {from:a - 1, to:b - 1}, M.seconds)}));
+  const out = T.run(rec.samples, rec.rate, its, {scores:[{acc:sc5.acc, all:sc5.all, mr:{samples:M.samples, sampleRate:M.rate}}]});
+  assert.equal(out.mrs[0].stretches.length, 0, JSON.stringify(out.mrs));
+  for (const r of out.results) { assert.notEqual(r.by, 'mr'); assert.ok(r.candidates.length, r.id); assert.ok(Math.abs(r.candidates[0].coreStart - rec.truth[Number(r.id.split('-')[0])][0].start) <= LIMIT, r.id); }
+  // A sync tapped only to measure 12 of 16: measures 13–14 at measure 12's pace, soft; past the MR's end: none.
+  const part = S.build(seq, M.anchors.slice(0, 12));
+  const r13 = T.mrRanges(part, seq, {from:12, to:13}, M.seconds);
+  assert.equal(r13.length, 1); assert.equal(r13[0].soft, true);
+  assert.ok(Math.abs(r13[0].start - M.at(13)) < .05 && Math.abs(r13[0].end - M.at(15)) < .05, JSON.stringify(r13));
+  assert.deepEqual(T.mrRanges(part, seq, {from:15, to:15}, M.at(14)), []);
+  assert.deepEqual(T.mrRanges(null, seq, {from:1, to:2}), []);
+});

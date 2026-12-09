@@ -48,7 +48,12 @@ const silent = seconds => pcmWav(new Float32Array(8000 * seconds), 8000);
 const LEN = Math.round(LESSON.seconds * 100) / 100;
 // A run-through (the whole song once, in order, a little slower): the whole-song alignment places every 디렉션.
 const RUN = L.lesson(SC, [{talk:3}, {from:1, to:16, pace:1.05}, {talk:4}], {rate:8000, seed:9});
-const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10), run:pcmWav(RUN.samples, RUN.rate)};
+// The song's MR (an invented arrangement of the same score, tests/helpers/lesson-synth.cjs mr) synced to the score, and a
+// practice over it: talk, measures 2–6 with the MR, talk, 2–3 again, talk (13–14 never played).
+const MR = L.mr(SC), OVER = L.overMr(SC, MR, [{talk:3}, {from:2, to:6}, {talk:4}, {from:2, to:3}, {talk:3}]);
+const MR_SYNC = require('../app/score-sync-model.js').entry({anchors:MR.anchors, count:16, duration:MR.seconds, now:Date.parse('2026-11-02T10:00:00+09:00')});
+const AUDIO = {lesson:pcmWav(LESSON.samples, LESSON.rate), quiet:silent(20), old:silent(10), run:pcmWav(RUN.samples, RUN.rate), over:pcmWav(OVER.samples, OVER.rate)};
+const MR_WAV = pcmWav(MR.samples, MR.rate);
 const REC = [
   {id:'rec-lesson', name:'레슨 녹음 19:05', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:05'), recordedDate:'2026-11-28', durationSeconds:LEN, audio:'lesson'},
   {id:'rec-quiet', name:'레슨 녹음 19:40', source:'lesson', songId:'s1', created:ms('2026-11-28', '19:40'), recordedDate:'2026-11-28', durationSeconds:20, audio:'quiet'},
@@ -56,6 +61,7 @@ const REC = [
   // A practice recording two days after the lesson (the same invented singing): its sections join the lists too.
   {id:'rec-practice', name:'연습 11.30', source:'practice', songId:'s1', created:ms('2026-11-30', '20:10'), recordedDate:'2026-11-30', durationSeconds:LEN, audio:'lesson'},
   {id:'rec-run', name:'연습 11.29', source:'practice', songId:'s1', created:ms('2026-11-29', '20:00'), recordedDate:'2026-11-29', durationSeconds:Math.round(RUN.seconds * 100) / 100, audio:'run'}];
+const REC_MR = {id:'rec-over', name:'반주 연습 12.01', source:'practice', songId:'s1', created:ms('2026-12-01', '20:00'), recordedDate:'2026-12-01', durationSeconds:Math.round(OVER.seconds * 100) / 100, audio:'over'};
 /** Where measures from–to really sound first in the recording (seconds). */
 const truth = (from, to) => [LESSON.truth[from][0].start, LESSON.truth[to][0].end];
 
@@ -65,7 +71,7 @@ const truth = (from, to) => [LESSON.truth[from][0].start, LESSON.truth[to][0].en
  * (no measures, I1). Earlier open 디렉션 of s1: p1 (L1, 12–14) and p3 (L2), both in I1. s1 has a converted score; L4
  * links two recordings. compare: I1 gets rec-lesson with a section (10–14 s) and rec-quiet (whole).
  */
-function data({compare = false} = {}) {
+function data({compare = false, mr = false} = {}) {
   const d = rich();
   const pt = (uid, text, measures) => IM.addPoint(d, {text, lessonId:'L4', songId:'s1', ...(measures ? {measures} : {})}, {now:at('2026-11-28') + 40 + uid.length, uid});
   pt('pa', '2–3마디 첫 음 준비', {from:2, to:3});
@@ -79,24 +85,31 @@ function data({compare = false} = {}) {
     IM.attachTake(d, {issueId:'issue:I1', mediaId:'rec-quiet', role:'take', date:'2026-11-28', lessonId:'L4'}, {now:at('2026-11-28') + 90, rand});
   }
   d.songs[0].scores = [{id:'score-s1', name:'가상 악보.pdf', r2Key:'u/ui-test-user/score-s1/original.pdf', created:at('2026-11-01')}];
+  if (mr) {
+    d.songs[0].mrTracks = [{id:'mr-test', kind:'file', title:'가상 MR', fileName:'가상 MR.wav', type:'audio/wav', size:MR.samples.length * 2 + 44, r2Key:'u/ui-test-user/mr-test/original.wav', created:at('2026-11-01')}];
+    d.songs[0].scores[0].mrSync = {'mr-test':MR_SYNC};
+  }
   d.lessons.find(l => l.id === 'L4').recordings = [{id:'rec-lesson'}, {id:'rec-quiet'}];
   for (const k of ['scoreAnnotations', 'discoveries', 'issues']) for (const row of d[k]) row.updatedAt ??= row.created || 1;
   return d;
 }
 async function open(page, hash, opts = {}) {
+  // The MR file (what R2 would serve): only the synced MR's key is answered here; nothing else goes anywhere.
+  if (opts.mr) await page.route('**/__test-mr.wav', route => route.fulfill({status:200, contentType:'audio/wav', body:Buffer.from(MR_WAV, 'base64')}));
   await boot(page, data(opts), {hash:'#/home'});
   await page.evaluate(async ([recs, audio]) => {
     const bytes = s => Uint8Array.from(atob(audio[s]), c => c.charCodeAt(0)).buffer;
     const idb = await new Promise((ok, no) => { const q = indexedDB.open('vocalzip_media_v1', 1); q.onupgradeneeded = () => q.result.createObjectStore('recordings', {keyPath:'id'}); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
     await new Promise((ok, no) => { const tx = idb.transaction('recordings', 'readwrite'); for (const {audio:a, ...m} of recs) tx.objectStore('recordings').put({...m, type:'audio/wav', bytes:bytes(a)}); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     idb.close();
-  }, [REC, AUDIO]);
+  }, [opts.mr ? [...REC, REC_MR] : REC, AUDIO]);
   await page.evaluate(h => { location.hash = h; }, hash);
   await page.reload();
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!window.VZ?.takeSegments?.findSheet && !!window.VZ?.issueTakes)).toBe(true);
   // The converted score: the invented MusicXML (what the R2 OMR result would unzip to).
   await page.evaluate(xml => { VZ.takeSegments.conversion = async score => score.id === 'score-s1' ? xml : null; }, XML);
+  if (opts.mr) await page.evaluate(() => { const R2 = window.VzipR2 ||= {}, url = R2.url; R2.url = async (key, o) => key === 'u/ui-test-user/mr-test/original.wav' ? location.origin + '/__test-mr.wav' : url?.(key, o); });
 }
 const rowOf = (s, id) => s.locator('[data-ts-row="point:' + id + '"]');
 const secOf = async (s, id) => { const t = await rowOf(s, id).locator('[data-ts-sec]').textContent(); return t.split('–').map(x => { const [m, sec] = x.split(':'); return Number(m) * 60 + Number(sec); }); };
@@ -432,6 +445,43 @@ test('compare and the 디렉션 card: a take with a section plays only it (and �
   await screen.locator('[data-ba-side="a"]').click();
   await expect.poll(async () => (await info()).id).toBe('rec-quiet');
   expect(await info()).toMatchObject({section:null, loop:true});
+});
+
+test('the song’s MR synced: a practice over it places each 디렉션 where the MR played its measures (MR로 맞춤), each time; the attach line too', async ({page}) => {
+  await open(page, '#/lesson-wrap/L4', {mr:true});
+  const before = await store(page);
+  const s = await pickAndFind(page, '반주 연습');
+  for (const [id, a, b, times] of [['pa', 2, 3, 2], ['pd', 4, 6, 1]]) {
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'mr');
+    await expect(rowOf(s, id).locator('[data-ts-mark]')).toHaveText('MR로 맞춤 · 들어 보고 골라요');
+    await expect(rowOf(s, id).locator('[data-ts-tick]')).not.toBeChecked();
+    const [x0, x1] = await secOf(s, id);
+    expect(Math.abs(x0 - (OVER.truth[a][0].start - .5))).toBeLessThanOrEqual(.6);
+    expect(Math.abs(x1 - (OVER.truth[b][0].end + .5))).toBeLessThanOrEqual(1.2);
+    await expect(rowOf(s, id).locator('[data-ts-next]')).toHaveCount(times > 1 ? 1 : 0);
+  }
+  await rowOf(s, 'pa').locator('[data-ts-next]').click();
+  const [y0] = await secOf(s, 'pa');
+  expect(Math.abs(y0 - (OVER.truth[2][1].start - .5))).toBeLessThanOrEqual(.6); // the second time 2–3 was played
+  // 13–14 was never played: not placed by the MR, and nothing inside the places the MR played other measures.
+  await expect(rowOf(s, 'pb').locator('[data-ts-mark]')).not.toHaveAttribute('data-ts-mark', 'mr');
+  if (await rowOf(s, 'pb').locator('[data-ts-play]').count()) {
+    const [z0, z1] = await secOf(s, 'pb'), played = [[OVER.truth[2][0].start, OVER.truth[6][0].end], [OVER.truth[2][1].start, OVER.truth[3][1].end]];
+    for (const [p0, p1] of played) expect(Math.max(0, Math.min(z1 - .5, p1) - Math.max(z0 + .5, p0))).toBeLessThanOrEqual(1.5);
+  }
+  await shot(page, '6-mr');
+  expect(await store(page)).toBe(before);
+  await page.keyboard.press('Escape');
+  // The attach sheet's 구간 line on the same recording: 구간만 → the MR's place.
+  await page.evaluate(() => VZ.media.list().then(list => VZ.issueTakes.attachSheet({media:list.find(x => x.id === 'rec-over')})));
+  const sh = sheet(page, '이 녹음은 어떤 디렉션이에요?');
+  await sh.locator('label.ba-issue', {hasText:'4–6마디 숨 처리'}).click();
+  const line = sh.locator('[data-ts-line]');
+  await line.locator('label.ts-seg-item', {hasText:'구간만'}).click();
+  await expect(line.locator('[data-ts-mark]')).toHaveAttribute('data-ts-mark', 'mr', {timeout:60000});
+  const [a0] = (await line.locator('[data-ts-sec]').textContent()).split(' · ')[0].split('–').map(x => { const [m, sec] = x.split(':'); return Number(m) * 60 + Number(sec); });
+  expect(Math.abs(a0 - (OVER.truth[4][0].start - .5))).toBeLessThanOrEqual(.6);
+  expect(await store(page)).toBe(before);
 });
 
 test('the 디렉션 card ▶ plays the section; the attach sheet’s 구간 line: 전체 by default, 구간만 finds a section (a guess), a short one 전체', async ({page}) => {
