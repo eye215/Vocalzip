@@ -157,7 +157,7 @@ test('sameAs → confirmSame: a group links the new point, a loose earlier point
   assert.equal(IM.issue(d, 'issue:own').mergedInto, 'issue:NEW');
   assert.equal(IM.resolve(d, 'issue:own'), 'issue:NEW');
 });
-test('editPoint lessonId: 이 레슨 지적으로 moves the point to the lesson, last in its order', () => {
+test('editPoint lessonId: 이 레슨 디렉션으로 moves the point to the lesson, last in its order', () => {
   const d = base();
   IM.addPoint(d, {text:'하나', lessonId:'L1'}, {now:1, uid:'a'});
   IM.addPoint(d, {text:'둘', lessonId:'Lold'}, {now:2, uid:'b'});
@@ -187,7 +187,7 @@ test('sameAs (a): the same song and overlapping measures is asked even when the 
   IM.link(d, 'point:n', 'issue:GM');
   assert.equal(IM.sameAs(d, 'point:n').some(x => x.issueId === 'issue:GM'), false);
 });
-test('recentGroups (예전 지적이랑 같아요): this song first, then the last day heard', () => {
+test('recentGroups (예전 디렉션이랑 같아요): this song first, then the last day heard', () => {
   const d = base();
   d.lessons.push({id:'Lmid', date:'2026-12-01', status:'done'});
   IM.addPoint(d, {text:'가', lessonId:'Lold', songId:'s1'}, {now:1, uid:'a'});
@@ -232,7 +232,7 @@ test('point-word: one noun, 디렉션, with the particles of a word ending in a 
   assert.equal('지난번이랑 같은 ' + W.of('이에요/예요') + '?', '지난번이랑 같은 디렉션이에요?');
   assert.equal('이 레슨 ' + W.of('으로/로'), '이 레슨 디렉션으로');
   assert.equal('예전 ' + W.of('이랑/랑') + ' 같아요', '예전 디렉션이랑 같아요');
-  assert.deepEqual(['이/가', '을/를', '으로/로', '이에요/예요'].map(x => W.josa('지적', x)), ['지적이', '지적을', '지적으로', '지적이에요']);
+  assert.deepEqual(['이/가', '을/를', '으로/로', '이에요/예요'].map(x => W.josa('디렉션', x)), ['디렉션이', '디렉션을', '디렉션으로', '디렉션이에요']);
   assert.deepEqual(['챌린지', '포인트'].map(w => W.josa(w, '이/가')), ['챌린지가', '포인트가']); // a word ending in a vowel
   assert.deepEqual(['포인트', '피드백', '고칠 점'].map(w => W.josa(w, '을/를')), ['포인트를', '피드백을', '고칠 점을']);
   assert.deepEqual(['포인트', '피드백', '고칠 점', '하늘'].map(w => W.josa(w, '으로/로')), ['포인트로', '피드백으로', '고칠 점으로', '하늘로']); // ㄹ takes 로
@@ -242,7 +242,7 @@ test('point-word: one noun, 디렉션, with the particles of a word ending in a 
   assert.throws(() => IM.attachTake({issues:[], discoveries:[]}, {issueId:'issue:none', mediaId:'m', date:'2026-12-08'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
 });
 
-test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
+test('이번 주 (숙제 · 디렉션 · 문제 shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
   const row = (id, extra = {}) => ({id, title:'t-' + id, status:'active', ...extra});
   const data = {assignments:[
     row('a', {pointId:'point:a', lessonId:'L1', lessonIds:['L1']}),
@@ -267,7 +267,7 @@ test('이번 주 (숙제 · 지적 · 문제 shown as one 디렉션): an active 
   assert.deepEqual(D.weekPlan(data, 'point:a', 'L1'), {action:'remove', id:'a'});
   assert.deepEqual(D.weekPlan(data, 'point:c', 'L1'), {action:'add'});
   assert.equal(D.taskWord(row('x')), '하는 중');
-  assert.equal(D.taskWord(row('x', {status:'done'})), '숙제 끝'); // owner 2026-12-08: a homework is finished by its [지켰어요] taps; '몸에 붙음' stays the 디렉션's own status
+  assert.equal(D.taskWord(row('x', {status:'done'})), '끝'); // owner 2026-12-08: a homework is finished by its [지켰어요] taps; '몸에 붙음' stays the 디렉션's own status
   assert.equal(D.taskWord({title:'old row without a status'}), '하는 중');
   // 레슨 정리 counts the part as touched when any row is linked, as before; nothing above changed the data.
   assert.equal(D.wrap(data, {id:'L2'}).homework, true);

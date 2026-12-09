@@ -411,7 +411,7 @@ export async function createFloatingHome(opts={}){
  const weeklyLine=el("section",null,"vz-weekly-line");weeklyLine.setAttribute("aria-label","지난주 요약");weeklyLine.dataset.homeWeekly="";
  /* 레슨 지적 (app/issues.js): up to three problems as slim rows like 지난주 요약, right under 오늘의 연습 (the main
   * column, so the side column keeps its four parts); none: not shown. */
- const issueLine=el("section",null,"vz-issue-line");issueLine.setAttribute("aria-label","레슨 지적");issueLine.dataset.homeIssues="";issueLine.hidden=true;
+ const issueLine=el("section",null,"vz-issue-line");issueLine.setAttribute("aria-label","레슨 디렉션");issueLine.dataset.homeIssues="";issueLine.hidden=true;
  const recentWrap=el("section",null,"vz-recent");recentWrap.setAttribute("aria-label","최근 곡");
  // The approved markup's 오늘의 목표 card only marks the place: 오늘의 연습 holds the goals now.
  const goalsCard=q(".vz-goals");goalsCard.after(upcoming,weeklyLine,recentWrap);

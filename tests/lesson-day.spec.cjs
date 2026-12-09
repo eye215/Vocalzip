@@ -217,7 +217,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   t = await tasks();
   expect(t).toHaveLength(1);
   for (const n of [1, 2, 3]) await row(page, 'point:a').locator('[data-hw-keep]').click();
-  await expect(row(page, 'point:a').locator('[data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
+  await expect(row(page, 'point:a').locator('[data-hw-done]')).toHaveText('✓ 끝 3/3');
   await expect(week()).toHaveAttribute('aria-pressed', 'false');
   await week().click();
   await expect(week()).toHaveAttribute('aria-pressed', 'true');
@@ -243,7 +243,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await expect(todoRow.locator('[data-ld-todo-done]')).toHaveCount(0);
   await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 0/3');
   for (const n of [1, 2, 3]) await todoRow.locator('[data-hw-keep]').click();
-  await expect(todoRow.locator('[data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
+  await expect(todoRow.locator('[data-hw-done]')).toHaveText('✓ 끝 3/3');
   expect((await tasks()).find(x => x.id === own.id)).toMatchObject({status:'done', doneBy:'kept'});
   await page.locator('.hw-toast [data-hw-undo]').click();
   await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 2/3');

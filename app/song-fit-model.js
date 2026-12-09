@@ -384,7 +384,7 @@ function apply(e,fit,{comfort=null,step=0}={}){
     const M=dep.M(),rounds=rhythmRounds(fit.measures,M.rhythmPlan(step),{first:fit.first});
     if(!rounds.some(r=>r.song))return e;
     const nos=[...new Set(rounds.filter(r=>r.song).flatMap(r=>r.measures.map(m=>m.no)))],sigs=[...new Set(rounds.filter(r=>r.song).map(r=>r.sig))];
-    return {...e,fitRhythm:{rounds,version:fit.version||'',bpm:fit.bpm},fitNote:(list(fit.first).some(n=>nos.includes(n))?'레슨 지적 마디부터 · ':'')+'이 곡 '+nos.slice(0,4).map(n=>n+'마디').join(' · ')+(nos.length>4?' 외':'')+
+    return {...e,fitRhythm:{rounds,version:fit.version||'',bpm:fit.bpm},fitNote:(list(fit.first).some(n=>nos.includes(n))?'레슨 디렉션 마디부터 · ':'')+'이 곡 '+nos.slice(0,4).map(n=>n+'마디').join(' · ')+(nos.length>4?' 외':'')+
       ' · '+sigs.map(sigWord).join('·')+(fit.version==='mine'?' · 내 버전':'')};
   }
   if(fit.kind==='basic')return {...e,fitNote:fit.why||'이 곡에서 맞출 게 없어서 기초 연습 그대로 해요'};

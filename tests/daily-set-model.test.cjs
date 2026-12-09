@@ -100,7 +100,7 @@ test('숙제 and a missed lesson point come after the 기본기 groups, two at m
   // a1 is in today's goals: the goal's own step leads (finishing it checks the goal and links the homework).
   assert.equal(lead[0].kind,'goal');assert.equal(lead[0].goalId,'g1');assert.equal(lead[0].lead,true);assert.equal(D.labelOf(lead[0]),'숙제');
   assert.deepEqual(next.map(x=>x.source),['homework','lesson-point']);
-  assert.deepEqual([lead[1].kind,lead[1].source,lead[1].pointId,lead[1].songId,D.labelOf(lead[1])],['next','lesson-point','point:pt1','s1','레슨 지적']);
+  assert.deepEqual([lead[1].kind,lead[1].source,lead[1].pointId,lead[1].songId,D.labelOf(lead[1])],['next','lesson-point','point:pt1','s1','레슨 디렉션']);
   assert.deepEqual(groupsOf(b.steps),['loosen','breath','voice','ear','rhythm']);
   assert.ok(b.steps.findLastIndex(s=>s.kind==='exercise')<at,'after every 기본기 group');
   assert.equal(b.steps.filter(s=>s.goalId==='g1').length,1,'never twice');
@@ -115,7 +115,7 @@ test('숙제 and a missed lesson point come after the 기본기 groups, two at m
   assert.ok(!D.build(done,{today:TODAY}).steps.some(s=>s.assignmentId==='a1'));
 });
 
-test('the person\'s own steps stay, after the built-in ones and before 숙제 · 레슨 지적',()=>{
+test('the person\'s own steps stay, after the built-in ones and before 숙제 · 레슨 디렉션',()=>{
   const b=D.build(seed(),{today:TODAY});
   assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.kind+':'+(s.goalId||s.assignmentId||'')),['loosen','breath','voice','ear','rhythm','goal:g3','next:a2','goal:g1']);
   assert.equal(b.steps.find(s=>s.goalId==='g3').routine,true);
@@ -697,7 +697,7 @@ const full=()=>{
 };
 const shape=steps=>steps.map(s=>s.kind==='exercise'?s.group:s.kind==='voice-check'?'voice-check':s.apply?'apply:'+s.songId:s.kind==='record'?'record:'+s.songId:s.lead?'lead:'+D.leadKey(s):s.kind+':'+(s.goalId||''));
 
-test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a song goal too) → 숙제 · 레슨 지적 → 곡에 적용하기 → 녹음',()=>{
+test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a song goal too) → 숙제 · 레슨 디렉션 → 곡에 적용하기 → 녹음',()=>{
   const db=full();
   const b=D.build(db,{today:TODAY,voiceCheck:true});
   assert.deepEqual(shape(b.steps),['voice-check','loosen','breath','voice','ear','rhythm','goal:g3','goal:g4','lead:hw:a1','lead:lp:point:pt1','apply:s2','record:s2']);
@@ -715,7 +715,7 @@ test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a so
   assert.deepEqual(shape(D.build(db,{today:TODAY}).steps).slice(0,3),['loosen','goal:g3','voice']);
 });
 
-test('편집 of 숙제 · 레슨 지적 for today: moved, retimed and taken out (오늘은 빼기) through the edited list; the homework stays',()=>{
+test('편집 of 숙제 · 레슨 디렉션 for today: moved, retimed and taken out (오늘은 빼기) through the edited list; the homework stays',()=>{
   const db=full(),b=D.build(db,{today:TODAY});
   // Moved up above 내 목표 and given 5 minutes: the edited list keeps both.
   const own=b.own.slice(),i=own.findIndex(s=>D.leadKey(s)==='lp:point:pt1');

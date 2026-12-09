@@ -59,7 +59,7 @@ function withTasks() {
     {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 숙제', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
   return d;
 }
-test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 끝 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
+test('디렉션 = 숙제 · 디렉션 · 문제: 이번 주 · 하는 중 · 끝 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
   await boot(page, withTasks(), {hash:'#/songs'});
   await page.goto('/#/lesson-home');
   const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');
@@ -95,7 +95,7 @@ test('디렉션 = 숙제 · 지적 · 문제: 이번 주 · 하는 중 · 끝 ·
   expect(undone).toMatchObject({status:'active'}); expect(undone.doneAt).toBeUndefined(); expect(undone.kept).toHaveLength(2);
   await keep().click();
   await page.locator('[data-lt-seg="stable"]').click();
-  await expect(page.locator('[data-lt-task="t1"] [data-hw-done]')).toHaveText('✓ 숙제 끝 3/3');
+  await expect(page.locator('[data-lt-task="t1"] [data-hw-done]')).toHaveText('✓ 끝 3/3');
   const success = await page.evaluate(() => { const e = document.createElement('i'); e.style.color = 'var(--vz-color-success)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
   await expect(page.locator('[data-lt-task="t1"] [data-hw-done]')).toHaveCSS('color', success);   // green, like the other done marks
   expect(page.__errors).toEqual([]);
@@ -171,7 +171,7 @@ test('dock: 오늘 · 내 곡 · 레슨 · 성장; old 기록 addresses open wit
   await expect(page).toHaveURL(/#\/calendar$/);
   await expect(page.locator('[data-growth-tab="calendar"]')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.rt-cal')).toBeVisible();
-  await expect(page.locator('.rt-links a')).toHaveText(['레슨', '숙제', '연습 기록', '나의 공연']);
+  await expect(page.locator('.rt-links a')).toHaveText(['레슨', '디렉션', '연습 기록', '나의 공연']);
   await expect(page.locator('#top [data-add]')).toBeVisible();
   await expect(lit(page)).toHaveAttribute('data-nav', 'growth');
   await shot(page, 'growth-calendar');

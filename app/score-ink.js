@@ -201,13 +201,13 @@ VZ.openScoreInk=(songId,scoreId)=>{
   '<div class="score-ink-pages">'+button('first','skip-back','첫 악보 페이지')+button('prev','caret-left','이전 악보 페이지')+'<button type="button" class="score-ink-page-jump" data-ink-page aria-label="페이지 미리보기와 바로 이동" aria-expanded="false">불러오는 중</button>'+button('next','caret-right','다음 악보 페이지')+button('last','skip-forward','마지막 악보 페이지')+
   '<select data-ink-zoom aria-label="악보 확대"><option value="1">화면 맞춤</option><option value="1.5">150%</option><option value="2">200%</option></select></div>'+
   '<section class="score-ink-thumbnails" data-ink-thumbnails aria-label="악보 페이지 미리보기" hidden><div class="score-ink-thumbnails-head"><strong>페이지 이동</strong>'+button('thumb-close','x','페이지 미리보기 닫기')+'</div><form data-ink-jump-form><label>페이지 번호 <input type="number" data-ink-jump-input min="1" inputmode="numeric" aria-label="이동할 페이지 번호"></label><button type="submit">이동</button></form><div class="score-ink-thumb-grid" data-ink-thumb-grid></div><div class="score-ink-thumb-nav">'+button('thumb-prev','caret-left','앞 페이지 목록')+'<span data-ink-thumb-range></span>'+button('thumb-next','caret-right','다음 페이지 목록')+'</div></section>'+
-  '<div class="score-ink-selection-bar" data-ink-selection-bar role="group" aria-label="선택한 필기" hidden><span data-ink-selection-count></span><button type="button" data-ink-recognize hidden>텍스트로 변환</button><button type="button" data-ink-to-point hidden>지적으로</button>'+button('selection-smaller','minus','선택 필기 축소')+button('selection-larger','plus','선택 필기 확대')+button('selection-delete','trash','선택 필기 삭제')+button('selection-clear','x','필기 선택 해제')+'</div>'+
+  '<div class="score-ink-selection-bar" data-ink-selection-bar role="group" aria-label="선택한 필기" hidden><span data-ink-selection-count></span><button type="button" data-ink-recognize hidden>텍스트로 변환</button><button type="button" data-ink-to-point hidden>디렉션으로</button>'+button('selection-smaller','minus','선택 필기 축소')+button('selection-larger','plus','선택 필기 확대')+button('selection-delete','trash','선택 필기 삭제')+button('selection-clear','x','필기 선택 해제')+'</div>'+
   '<div class="score-ink-memo-bar" data-ink-memo-bar role="group" aria-label="메모" hidden><p data-ink-memo-hint>메모를 붙일 곳을 눌러 주세요.</p><button type="button" data-ink-memo-paste><i class="ph ph-clipboard-text" aria-hidden="true"></i>그림 붙여넣기</button><div class="score-ink-memo-colors" data-ink-memo-colors role="group" aria-label="메모 색"></div>'+
   '<div class="score-ink-memo-modes"><button type="button" data-ink-memo-mode="text" aria-pressed="false"><i class="ph ph-text-aa" aria-hidden="true"></i>글자로 쓰기</button><button type="button" data-ink-memo-mode="pen" aria-pressed="false"><i class="ph ph-pen" aria-hidden="true"></i>펜으로 쓰기</button><button type="button" data-ink-memo-done hidden>완료</button><button type="button" data-ink-memo-goals hidden><i class="ph ph-target" aria-hidden="true"></i>목표로 넣기</button></div>'+
   button('memo-delete','trash','메모 삭제')+button('memo-close','x','메모 선택 해제')+'</div>'+
   '<p class="score-ink-status" data-ink-status role="status" aria-live="polite">PDF를 준비하고 있어요.</p><a class="score-ink-original-quick" data-ink-original-quick target="_blank" rel="noopener" hidden>원본 PDF 열기</a>'+
   '<div class="score-ink-stage" data-ink-stage tabindex="0" aria-label="악보 페이지"><div class="score-ink-page" data-ink-box hidden><canvas data-ink-pdf aria-label="PDF 악보"></canvas><svg xmlns="http://www.w3.org/2000/svg" data-ink-svg role="img" aria-label="개인 필기 영역"></svg><div class="score-ink-text-layer" data-ink-text-layer></div><div class="score-ink-vision-rect" data-ink-vision-rect hidden></div></div></div>'+ 
-  '<section class="score-ink-vision-result" data-ink-vision-result aria-label="인식 결과" hidden><strong data-ink-vision-heading></strong><p data-ink-vision-explanation></p><button type="button" class="score-ink-vision-more" data-ink-vision-more aria-expanded="false" hidden>더보기</button><label data-ink-vision-text-label hidden>변환된 글자 확인·수정<textarea data-ink-vision-text rows="3" maxlength="1200"></textarea></label><p class="score-ink-vision-disclosure">선택 영역만 Gemini·NVIDIA API로 전송해 인식해요. 결과는 틀릴 수 있으니 확인해 주세요.</p><div class="score-ink-vision-buttons"><button type="button" data-ink-vision-save hidden>텍스트 메모 저장</button><button type="button" data-ink-vision-replace hidden>저장 후 원래 필기 대체</button><button type="button" data-ink-vision-point hidden>레슨 지적으로 저장</button><button type="button" data-ink-vision-delete hidden>메모 삭제</button><button type="button" data-ink-vision-cancel>닫기</button></div></section>'+ 
+  '<section class="score-ink-vision-result" data-ink-vision-result aria-label="인식 결과" hidden><strong data-ink-vision-heading></strong><p data-ink-vision-explanation></p><button type="button" class="score-ink-vision-more" data-ink-vision-more aria-expanded="false" hidden>더보기</button><label data-ink-vision-text-label hidden>변환된 글자 확인·수정<textarea data-ink-vision-text rows="3" maxlength="1200"></textarea></label><p class="score-ink-vision-disclosure">선택 영역만 Gemini·NVIDIA API로 전송해 인식해요. 결과는 틀릴 수 있으니 확인해 주세요.</p><div class="score-ink-vision-buttons"><button type="button" data-ink-vision-save hidden>텍스트 메모 저장</button><button type="button" data-ink-vision-replace hidden>저장 후 원래 필기 대체</button><button type="button" data-ink-vision-point hidden>레슨 디렉션으로 저장</button><button type="button" data-ink-vision-delete hidden>메모 삭제</button><button type="button" data-ink-vision-cancel>닫기</button></div></section>'+ 
   '<div class="score-ink-performance-controls" data-ink-performance-controls hidden>'+button('performance-prev','caret-left','이전 페이지')+'<span data-ink-performance-page></span>'+button('performance-next','caret-right','다음 페이지')+'<button type="button" data-ink-performance-exit>편집으로 돌아가기</button></div>'+
   '<p class="score-ink-help">손가락 두 개로 좌우 스와이프해 페이지를 넘겨요. ‘펜만 필기’가 켜져 있으면 한 손가락도 사용할 수 있어요.</p></div>';
  function say(text,error=false){if(!closed){status.textContent=text;status.dataset.error=error?'true':'false';done.textContent=pending?'다시 저장':'완료';el.toggleAttribute('data-ink-save-error',!!pending);}}
@@ -552,7 +552,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   el.querySelector('[data-ink-selection-count]').textContent=rows.length+'개 선택';
   el.querySelector('[data-ink-recognize]').hidden=!visionAvailable||!rows.length;
   panel.querySelectorAll('button').forEach(b=>b.disabled=busy||exportBusy||!!pending||!!selection?.drag);
-  const toPoint=el.querySelector('[data-ink-to-point]');toPoint.hidden=!rows.length||!VZ.scorePoints?.editor;toPoint.textContent='busy' in toPoint.dataset?'인식 중…':'지적으로';if(visionBusy)toPoint.disabled=true;
+  const toPoint=el.querySelector('[data-ink-to-point]');toPoint.hidden=!rows.length||!VZ.scorePoints?.editor;toPoint.textContent='busy' in toPoint.dataset?'인식 중…':'디렉션으로';if(visionBusy)toPoint.disabled=true;
   if(!selection||tool!=='select')return;
   const drag=selection.drag,preview=selection.preview||rows;
   let b=preview.length?Ink.bounds(preview,aspect):null;
@@ -989,7 +989,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
     if(closed||binding?.pdfHash!==bound)throw Error('악보가 바뀌었어요.');
     current();if(pending||!rows.every(s=>store.list(binding,page).some(r=>r.id===s.id&&Ink.same(r,s))))throw Error('원래 필기가 바뀌었어요.');
     apply({add:[],remove:rows});if(selection?.rows.some(s=>rows.some(r=>r.id===s.id)))clearSelection();paint();
-   }catch(e){VZ.toast('지적은 저장했고 손글씨는 그대로 두었어요. '+e.message,'error');}
+   }catch(e){VZ.toast('디렉션은 저장했고 손글씨는 그대로 두었어요. '+e.message,'error');}
   });
  }
  /* 디렉션 쓰기 (tool 'write'), two ways (the owner 2026-12-08: the words at once, and the handwriting kept — "둘 다"):
@@ -1152,10 +1152,10 @@ VZ.openScoreInk=(songId,scoreId)=>{
   let item=null;try{item=(await measures?.marks?.(added))?.[0]||null;}catch{}
   if(closed)return;
   const m=window.VzipScorePointsModel.fromMarkItem(item);
-  if(!item||!m.measures){const why='표기 아래 마디를 알 수 없어 지적으로 넣지 못했어요. 음표로 변환한 악보에서 넣을 수 있어요.';say(why,true);VZ.toast(why,'error');return;}
+  if(!item||!m.measures){const why='표기 아래 마디를 알 수 없어 디렉션으로 넣지 못했어요. 음표로 변환한 악보에서 넣을 수 있어요.';say(why,true);VZ.toast(why,'error');return;}
   const result=VZ.scorePoints.fromMark(songId,{text:m.text,measures:m.measures,fromMark:added[0].id,scoreId:score.id});
-  if(result==='duplicate'){say('같은 지적이 이미 있어서 새로 넣지 않았어요.');VZ.toast('같은 지적이 이미 있어요.');}
-  else if(result==='added')say(m.text+' 표기를 '+window.VzipScorePointsModel.label(m.measures)+' 지적으로 넣었어요.');
+  if(result==='duplicate'){say('같은 디렉션이 이미 있어서 새로 넣지 않았어요.');VZ.toast('같은 디렉션이 이미 있어요.');}
+  else if(result==='added')say(m.text+' 표기를 '+window.VzipScorePointsModel.label(m.measures)+' 디렉션으로 넣었어요.');
  }
  /** Points made from a mark (`fromMark`) follow it when it comes back under a new id — moved or resized (a copy), or
   *  put back by undo (records are never changed in place). pairs: [old id, new id]. Only that link is changed. */
@@ -1203,7 +1203,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
     note=text?(result.confidence==='low'?'손글씨 인식이 불확실해요. 글자를 확인하고 고쳐 주세요.':'손글씨를 글자로 바꿨어요. 맞는지 확인해 주세요.'):'손글씨에서 글자를 찾지 못했어요. 직접 적어 주세요.';
     if(result?.failed)note+=' 필기 그림 '+parts.length+'장 중 '+result.failed+'장은 인식하지 못했어요.';
    }catch(e){if(e.name==='AbortError'||closed)return;note='손글씨를 인식하지 못했어요 ('+e.message+'). 직접 적어 주세요.';}
-   finally{visionBusy=false;visionController=null;delete button.dataset.busy;if(!closed){saveState('이 기기에 저장됨','local');say('지적 내용을 확인해 주세요.');paint();}}
+   finally{visionBusy=false;visionController=null;delete button.dataset.busy;if(!closed){saveState('이 기기에 저장됨','local');say('디렉션 내용을 확인해 주세요.');paint();}}
   }
   else if(visionAvailable&&navigator.onLine===false)note='인터넷에 연결되지 않아 글자 인식은 건너뛰었어요. 직접 적어 주세요.';
   if(closed)return;
@@ -1629,7 +1629,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
     :'<fieldset class="ink-marker-set" data-marker-role><legend>기능 <small>선택</small></legend><div class="ink-marker-choices ink-marker-roles">'+Settings.MARK_ROLES.map(r=>'<label><input type="radio" name="role" value="'+r[0]+'"'+(r[0]===(from.role||'')?' checked':'')+'><span>'+esc(r[1])+(r[0]?'':'<small>기본</small>')+'</span></label>').join('')+'</div>'+
      '<p class="ink-marker-role-note" data-marker-role-note></p></fieldset>')+
    // 부르면서 체크에 넣기: a mark placed with this preset is also a 레슨 지적 at once (off unless turned on).
-   '<label class="ink-marker-check" data-marker-check><input type="checkbox" name="check"'+(from.check?' checked':'')+'><span><b>부르면서 체크에 넣기</b><small>이 표기를 찍으면 그 마디의 레슨 지적으로 바로 넣어요. 표기를 지워도 지적은 남아요.</small></span></label>'+
+   '<label class="ink-marker-check" data-marker-check><input type="checkbox" name="check"'+(from.check?' checked':'')+'><span><b>부르면서 체크에 넣기</b><small>이 표기를 찍으면 그 마디의 레슨 디렉션으로 바로 넣어요. 표기를 지워도 디렉션은 남아요.</small></span></label>'+
    '<p class="ink-marker-note">저장한 뒤에 찍는 표기부터 바뀌어요. 악보에 이미 찍은 표기는 그대로예요.</p>'+
    (old?.builtin?'<button type="button" class="btn ghost block" data-marker-reset'+(old.changed?'':' disabled')+'>기본값으로 되돌리기</button>':old?'<button type="button" class="btn danger block" data-marker-delete>이 표기 삭제</button>':'')+
    '<p class="ink-marker-error" role="alert" data-marker-error></p></form>';

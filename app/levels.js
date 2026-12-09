@@ -141,11 +141,11 @@ function tile(a,rm){
 }
 function badgesCard(){
   const rows=L.badges(V.db);
-  return '<section class="lv-card" data-lv-badges aria-labelledby="lv-badges-title"><header class="lv-head"><h2 id="lv-badges-title">선생님 지적 배지</h2>'+(rows.length?'<span>'+rows.length+'개</span>':'')+'</header>'+
-    '<p class="lv-basis">레슨 지적 가운데 “이제 됐어요”로 넘긴 것들이에요. 숫자와는 따로 모아요.</p>'+
+  return '<section class="lv-card" data-lv-badges aria-labelledby="lv-badges-title"><header class="lv-head"><h2 id="lv-badges-title">선생님 디렉션 배지</h2>'+(rows.length?'<span>'+rows.length+'개</span>':'')+'</header>'+
+    '<p class="lv-basis">레슨 디렉션 가운데 “이제 됐어요”로 넘긴 것들이에요. 숫자와는 따로 모아요.</p>'+
     (rows.length?'<ul class="lv-badges">'+rows.map(b=>'<li class="lv-badge" data-badge><span class="lv-badge-mark" aria-hidden="true"><i class="ph ph-seal-check"></i></span><span class="lv-badge-copy"><strong>'+esc(b.text)+'</strong>'+
       '<small>'+esc([b.song,b.date?day(b.date)+' 몸에 붙었어요':''].filter(Boolean).join(' · '))+'</small></span></li>').join('')+'</ul>':
-      '<p class="lv-empty">아직 없어요. 곡 화면의 레슨 지적에서 “이제 됐어요”를 고르면 여기에 모여요.</p>')+'</section>';
+      '<p class="lv-empty">아직 없어요. 곡 화면의 레슨 디렉션에서 “이제 됐어요”를 고르면 여기에 모여요.</p>')+'</section>';
 }
 function moreCard(){
   const rooms=(V.db.practices||[]).filter(p=>p?.practiceRoom&&!p.practiceRoom.demo&&!(V.db.deleted?.practices||[]).includes(p.id)).length;

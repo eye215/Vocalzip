@@ -24,7 +24,7 @@ const esc = VZ.esc, NS = 'http://www.w3.org/2000/svg';
 const node = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 const NEED = 'MR과 맞추면 이 마디만 반복해서 들을 수 있어요.', AGAIN = '다시 맞춰야 해요', MARK_NEED = '시작점·반복·컷 표기는 MR과 맞추면 쓸 수 있어요.';
 const WHY = {measures:'악보를 다시 변환해서 마디 수가 달라졌어요.', length:'MR 파일 길이가 맞출 때와 달라요.', broken:'전에 맞춘 내용을 읽을 수 없어요.', mr:'맞춘 MR이 지워졌어요.'};
-const POINT_CHOICE = '<button type="button" class="vz-choice" data-mark-point><i class="ph ph-chat-circle-text" aria-hidden="true"></i> 지적으로</button>';
+const POINT_CHOICE = '<button type="button" class="vz-choice" data-mark-point><i class="ph ph-chat-circle-text" aria-hidden="true"></i> 디렉션으로</button>';
 const TAP_GAP = .08, HOLD_MS = 550, HOLD_MOVE = 10, SLOW = .75, BACK = 2, MARK_REACH = 14;
 const seconds = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '초';
 /* 자동으로 맞추기 (app/score-autosync-model.js in app/score-autosync-worker.js): the MR is heard on this device and the
@@ -389,7 +389,7 @@ function attach(c) {
       : '<p class="small muted score-sync-menu-text" data-sync-need>' + (stale ? AGAIN + '. ' + esc(WHY[state.why] || '') + ' ' : '') + NEED + '</p>' +
         '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-open><i class="ph ph-hand-tap" aria-hidden="true"></i> ' + (stale ? '다시 맞추기' : 'MR과 맞추기') + '</button></div>') +
       (points ? '<div class="vz-choice-list">' + (points.at?.(seq[ord]) || []).map(p => '<button type="button" class="vz-choice" data-sync-point-edit="' + esc(p.id) + '"><i class="ph ph-pencil-simple" aria-hidden="true"></i> <span class="score-sync-point-text">' + esc(p.text) + '</span> <small class="muted">' + esc(p.label) + ' · 고치기</small></button>').join('') +
-        '<button type="button" class="vz-choice" data-sync-point><i class="ph ph-plus" aria-hidden="true"></i> 이 마디에 지적 추가</button></div>' : '') +
+        '<button type="button" class="vz-choice" data-sync-point><i class="ph ph-plus" aria-hidden="true"></i> 이 마디에 디렉션 추가</button></div>' : '') +
       (fix ? '<div class="vz-choice-list"><button type="button" class="vz-choice" data-sync-fix><i class="ph ph-music-notes-simple" aria-hidden="true"></i> 이 마디 음표 고치기 (내 버전)</button></div>' : '');
     VZ.menu({title:name, label:name + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
       host.classList.add('score-sync-menu');

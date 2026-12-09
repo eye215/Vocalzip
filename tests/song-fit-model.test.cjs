@@ -129,7 +129,7 @@ test('스케일: in the song key with its leap, every note inside the step windo
   }
 });
 
-test('지속음 · 호흡: the long notes inside the comfortable range (레슨 지적 measures first); the breath target is the longest phrase',()=>{
+test('지속음 · 호흡: the long notes inside the comfortable range (레슨 디렉션 measures first); the breath target is the longest phrase',()=>{
   const a=F.analyse(partOf(SONG)),c={low:60,high:72};
   const h=F.holdsFor(a.longNotes,c);
   assert.deepEqual(h.map(x=>[x.midi,x.song,x.measure,x.lyric]),[[71,71,'2','de-fy-ing'],[72,74,'3','']]);
@@ -147,7 +147,7 @@ test('지속음 · 호흡: the long notes inside the comfortable range (레슨 �
   assert.match(b.fitNote,/3–5마디, ♩=60로 11초/);
 });
 
-test('곡 리듬: song measures matched to the 리듬 plan levels (else the nearest lower), 레슨 지적 first, the onsets as patterns',()=>{
+test('곡 리듬: song measures matched to the 리듬 plan levels (else the nearest lower), 레슨 디렉션 first, the onsets as patterns',()=>{
   const a=F.analyse(partOf(SONG)),plan=M.rhythmPlan(0);
   const r=F.rhythmRounds(a.rhythm,plan);
   assert.deepEqual(r.map(x=>[x.level,x.song,x.measures.map(m=>m.no).join(',')]),[[1,true,'1,1,1,1'],[2,true,'2,2,2,2'],[3,true,'3,5,3,5']]);
@@ -291,7 +291,7 @@ test('a song set keeps 고르기: a group off rests, an exercise off gives way t
   const hold=b.steps.find(s=>s.group==='voice');assert.equal(hold.exercise,'voice-hum');assert.equal(hold.title,'지속음 · C5 · B4');
   assert.equal(D.songWhy(b.steps.find(s=>s.kind==='song'),b.steps),'최근 레슨 곡이라 넣었어요');
   const r=songSet(db0(),'lesson',{first:['5']}).steps.find(s=>s.exercise==='rhythm-ta');
-  assert.equal(r.title,'리듬 · 5마디');assert.match(r.fit.why,/^레슨 지적 마디부터/);
+  assert.equal(r.title,'리듬 · 5마디');assert.match(r.fit.why,/^레슨 디렉션 마디부터/);
 });
 
 test('a song known only by its range: 목 풀기 and 사이렌 over it, the other groups as 기초 picks them',()=>{

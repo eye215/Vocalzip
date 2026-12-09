@@ -117,7 +117,7 @@ function base() {
     deleted:{practices:['p-gone-1127'], media:['m-gone-1127']},
     deletedAt:{practices:{'p-gone-1127':{at:kst('2026-11-28'), seen:kst('2026-11-27')}}}
   };
-  for (let i = 1; i <= 6; i++) db.scoreAnnotations.push({id:'point:p' + i, kind:'score-point', songId:SONG, lessonId:['les-1107', 'les-1114', 'les-1121'][i % 3], measures:{from:i * 4, to:i * 4 + 2}, text:'지적 ' + i, created:kst('2026-11-0' + Math.min(9, i))});
+  for (let i = 1; i <= 6; i++) db.scoreAnnotations.push({id:'point:p' + i, kind:'score-point', songId:SONG, lessonId:['les-1107', 'les-1114', 'les-1121'][i % 3], measures:{from:i * 4, to:i * 4 + 2}, text:'디렉션 ' + i, created:kst('2026-11-0' + Math.min(9, i))});
   for (let i = 1; i <= 6; i++) db.scoreAnnotations.push({id:'point-run:r' + i, kind:'score-point-run', songId:SONG, date:shift('2026-11-15', i), at:kst(shift('2026-11-15', i)), results:{['point:p' + i]:i % 2 ? 'kept' : 'missed'}});
   return db;
 }

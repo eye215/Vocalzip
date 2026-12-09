@@ -57,7 +57,7 @@
 'use strict';
 const SOURCES = ['homework', 'lesson-point', 'skill', 'measure', 'precision', 'goal', 'plan', 'ai'];
 /** Chip words for each source. */
-const LABEL = {homework:'숙제', 'lesson-point':'레슨 지적', skill:'기본기', measure:'측정 기반', precision:'정밀 측정', goal:'오늘 목표', plan:'연습 계획', ai:'AI 초안'};
+const LABEL = {homework:'숙제', 'lesson-point':'레슨 디렉션', skill:'기본기', measure:'측정 기반', precision:'정밀 측정', goal:'오늘 목표', plan:'연습 계획', ai:'AI 초안'};
 /** Rank of each source: lower first. 정밀 측정 goes with 측정 기반, after it; 목표 and 계획 share a place. */
 const TIER = {homework:0, 'lesson-point':1, skill:1.5, measure:2, precision:2.5, goal:3, plan:3, ai:4};
 const LIMIT = 5, AI_DAYS = 30, POINT_DAYS = 30;
@@ -115,7 +115,7 @@ function fromLessonPoints(db, {today, days = POINT_DAYS} = {}) {
       if (!(age >= 0 && age <= days)) continue;
       const rec = P.record(runs, p.id), title = songTitle(db, songId);
       out.push({...item('lesson-point', {id:p.id, title:(title ? title + ' · ' : '') + P.label(p.measures) + ' · ' + p.text,
-        why:'레슨 지적 · ' + P.recordText(rec) + ' · 마지막 체크에서 놓쳤어요', songId, measures:{...p.measures},
+        why:'레슨 디렉션 · ' + P.recordText(rec) + ' · 마지막 체크에서 놓쳤어요', songId, measures:{...p.measures},
         action:{kind:'lesson-point', songId, pointId:p.id, measures:{...p.measures}, href:'#/song/' + encodeURIComponent(songId)}, links:['point:' + p.id]}),
         _missed:rec.total - rec.kept, _last:last.date});
     }

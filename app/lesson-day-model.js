@@ -127,7 +127,7 @@ function weekPlan(data, pointId, lessonId) {
   return !t ? {action:'add'} : isDone(t) ? {action:'reactivate', id:t.id} : {action:'remove', id:t.id};
 }
 const todoRows = (data, lessonId) => liveTasks(data).filter(t => !t.pointId && linked(t, lessonId));
-const taskWord = t => isDone(t) ? '숙제 끝' : '하는 중';
+const taskWord = t => isDone(t) ? '끝' : '하는 중';
 /** Points made on the score on the lesson's day for its songs that belong to no lesson or to another one: offered (one
  * tap) to be this lesson's. dayOf(ms) → 'YYYY-MM-DD' in the person's zone. */
 function offerPoints(data, lesson, {dayOf} = {}) {

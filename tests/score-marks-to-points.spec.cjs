@@ -102,7 +102,7 @@ async function open(page,count){
 const toSong=async page=>{await page.goto('/#/song/s1');await expect(page.getByRole('tab',{name:'악보',exact:true})).toBeVisible();};
 const points=page=>page.evaluate(()=>(window.VZ.db.scoreAnnotations||[]).filter(r=>r.kind==='score-point').map(({measures,text,lessonId,fromMark,scoreId})=>({measures,text,lessonId,scoreId,...(fromMark?{fromMark}:{})})).sort((a,b)=>a.measures.from-b.measures.from));
 const strokeIds=page=>page.evaluate(()=>(window.VZ.db.scoreAnnotations||[]).filter(r=>r.ownerId&&r.points).map(r=>r.id).sort());
-const form=page=>page.getByRole('dialog',{name:'지적 추가',exact:true});
+const form=page=>page.getByRole('dialog',{name:'디렉션 추가',exact:true});
 const asked=page=>page.getByRole('dialog',{name:'선택 영역 인식',exact:true});
 const palette=dialog=>dialog.locator('[data-ink-marker-palette]');
 async function at(dialog,p){const r=await dialog.locator('[data-ink-svg]').boundingBox();return [r.x+r.width*p[0],r.y+r.height*p[1]];}
@@ -141,11 +141,11 @@ async function place(page,dialog,p){const [x,y]=await at(dialog,p);await page.mo
 const seen=page=>page.evaluate(()=>({toast:[...document.querySelectorAll('.toast')].map(t=>t.innerText),status:document.querySelector('[data-ink-status]')?.innerText,points:(window.VZ.db.scoreAnnotations||[]).filter(r=>r.kind==='score-point').map(r=>r.text+'@'+r.measures.from)}));
 test.afterEach(async({page})=>expect(page.__errors||[]).toEqual([]));
 
-test('one 숨표 → 지적으로: the form opens at once with its name, measure and the latest lesson; nothing asked or sent',async({page})=>{
+test('one 숨표 → 디렉션으로: the form opens at once with its name, measure and the latest lesson; nothing asked or sent',async({page})=>{
  const count=await setup(page);await toSong(page);const dialog=await open(page,count);
  await tapSelect(page,dialog,[.4,.21],1);
  const bar=dialog.locator('[data-ink-selection-bar]');
- await bar.getByRole('button',{name:'지적으로',exact:true}).click();
+ await bar.getByRole('button',{name:'디렉션으로',exact:true}).click();
  const sheet=form(page);await expect(sheet).toBeVisible();
  await expect(asked(page)).toHaveCount(0);
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
@@ -159,7 +159,7 @@ test('one 숨표 → 지적으로: the form opens at once with its name, measure
  expect(await strokeIds(page)).toEqual(['mark-breath','mark-repeat','w0','w1','w2','w3']);
  // A 반복 placed by 마디 선택 over two measures: its name and both measures.
  await tapSelect(page,dialog,[.3,.465],1);
- await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();
+ await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'디렉션으로',exact:true}).click();
  await expect(form(page).locator('textarea[name=text]')).toHaveValue('반복');
  await expect(form(page).getByLabel('시작 마디')).toHaveValue('5');await expect(form(page).getByLabel('끝 마디')).toHaveValue('6');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
@@ -168,7 +168,7 @@ test('one 숨표 → 지적으로: the form opens at once with its name, measure
 test('handwriting and a mark together: asked first, only the handwriting is sent, the mark name follows the words',async({page})=>{
  const count=await setup(page);await toSong(page);const dialog=await open(page,count);
  await boxSelect(page,dialog,[.37,.19],[.62,.235],5);
- await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();
+ await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'디렉션으로',exact:true}).click();
  const ask=asked(page);await expect(ask).toContainText('선택한 손글씨 획만 필기 그림 1장으로 Gemini·NVIDIA API에 보내 인식할까요?');await expect(ask).toContainText('악보 표기는 보내지 않아요.');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
  // What is sent is a picture of the four handwritten strokes only.
@@ -204,20 +204,20 @@ test('부르면서 체크에 넣기: placing a 숨표 makes one point; the same 
  expect(made).toMatchObject({measures:{from:3,to:3},text:'숨표',lessonId:'l-new',scoreId:SCORE});
  expect(ids).toContain(made.fromMark);
  const toast=page.locator('[data-pts-undo-toast]');
- await expect(toast).toContainText('지적으로 넣었어요');
+ await expect(toast).toContainText('디렉션으로 넣었어요');
  const undo=toast.getByRole('button',{name:'되돌리기',exact:true});
  expect((await undo.boundingBox()).height).toBeGreaterThanOrEqual(44);
  // Again on the same measure: no second point.
  await pick(dialog,'숨표');await place(page,dialog,[.56,.215]);
  await expect.poll(async()=>(await strokeIds(page)).length).toBe(3);
- await expect(page.locator('.toast')).toHaveText('같은 지적이 이미 있어요.');
+ await expect(page.locator('.toast')).toHaveText('같은 디렉션이 이미 있어요.');
  expect(await points(page)).toHaveLength(1);
  // Another measure: a second point; 되돌리기 takes it away (a tombstone) and leaves the mark.
  await pick(dialog,'숨표');await place(page,dialog,[.4,.21]);
  await expect.poll(async()=>(await points(page)).length).toBe(2);
  await toast.getByRole('button',{name:'되돌리기',exact:true}).click();
  await expect.poll(async()=>(await points(page)).map(p=>p.measures.from)).toEqual([3]);
- await expect(page.locator('.toast')).toHaveText('지적에서 뺐어요. 악보의 표기는 그대로예요.');
+ await expect(page.locator('.toast')).toHaveText('디렉션에서 뺐어요. 악보의 표기는 그대로예요.');
  expect(await strokeIds(page)).toHaveLength(4);
  expect(await page.evaluate(()=>(window.VZ.db.deleted?.scoreAnnotations||[]).filter(id=>id.startsWith('point:')).length)).toBe(1);
 });
@@ -241,7 +241,7 @@ test('erasing the mark keeps the point: the list says 표기가 지워졌어요;
  expect((await points(page)).map(p=>p.text+p.measures.from)).toEqual(['숨표2','숨표3']); // nothing removed silently
  for(let i=0;i<3&&await dialog.count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);}await expect(dialog).toHaveCount(0);
  await page.locator('[data-pts-card] [data-pts-manage]').click();
- const list=page.getByRole('dialog',{name:'레슨 지적',exact:true});await expect(list).toBeVisible();
+ const list=page.getByRole('dialog',{name:'레슨 디렉션',exact:true});await expect(list).toBeVisible();
  const rowOf=id=>list.locator('[data-pts-row="'+id+'"]');
  const ids=await page.evaluate(()=>(window.VZ.db.scoreAnnotations||[]).filter(r=>r.kind==='score-point').sort((a,b)=>a.measures.from-b.measures.from).map(r=>r.id));
  await expect(rowOf(ids[0]).locator('[data-pts-mark-gone]')).toHaveText('표기가 지워졌어요');
@@ -264,22 +264,22 @@ test('erasing the mark keeps the point: the list says 표기가 지워졌어요;
  if(process.env.VZ_SHOTS){await page.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));await page.screenshot({path:process.env.VZ_SHOTS+'/sing-check-mark-point-390.png'});}
  await item.getByRole('button',{name:'지켰어요'}).click();
  await run.locator('[data-pts-finish]').first().click();await run.locator('[data-pts-save]').click();
- await expect(page.locator('.toast')).toHaveText('체크를 저장했어요 · 숙제 지켰어요 1개.'); // the point is this week's homework (owner 2026-12-08)
+ await expect(page.locator('.toast')).toHaveText('체크를 저장했어요 · 지켰어요 1개.'); // the point is this week's homework (owner 2026-12-08)
 });
 
-test('필기를 지적으로 가져오기 skips marks that are points already (made from the mark, by its name)',async({page})=>{
+test('필기를 디렉션으로 가져오기 skips marks that are points already (made from the mark, by its name)',async({page})=>{
  const count=await setup(page);await toSong(page);const dialog=await open(page,count);
  // 반복 over 5–6 made a point from the mark: its words are the name only.
  await tapSelect(page,dialog,[.3,.465],1);
- await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();
+ await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'디렉션으로',exact:true}).click();
  await form(page).getByRole('button',{name:'저장'}).click();await expect(form(page)).toHaveCount(0);
  expect(await points(page)).toEqual([{measures:{from:5,to:6},text:'반복',lessonId:'l-new',scoreId:SCORE,fromMark:'mark-repeat'}]);
  await dialog.locator('[data-ink-more]').click();
- await dialog.getByRole('button',{name:'필기를 지적으로 가져오기',exact:true}).click();
+ await dialog.getByRole('button',{name:'필기를 디렉션으로 가져오기',exact:true}).click();
  await page.locator('[data-bulk-scope=page]').click();
  const ask=page.getByRole('dialog',{name:'선택 영역 인식',exact:true});await ask.getByRole('button',{name:'취소',exact:true}).click();
  const review=page.locator('.vz-bulk-sheet');await expect(review).toBeVisible();
- await expect(review.locator('[data-bulk-status]')).toContainText('표기 1개는 이미 지적으로 있어 건너뛰었어요.');
+ await expect(review.locator('[data-bulk-status]')).toContainText('표기 1개는 이미 디렉션으로 있어 건너뛰었어요.');
  const marks=review.locator('[data-bulk-mark-list] [data-bulk-item]');
  await expect(marks).toHaveCount(1);await expect(marks.locator('[data-bulk-text]')).toHaveValue('숨표');
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);

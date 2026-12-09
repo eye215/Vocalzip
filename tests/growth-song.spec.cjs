@@ -271,7 +271,7 @@ test('연습 녹음 포함은 설정 하나: 이번 달에서 켜면 여기도 �
   await expect(page.locator('[data-song-practice-effect]')).toHaveCount(0);
 });
 
-test('약한 곳: 파사지오 참고, 음높이 확인 구간, 레슨 지적, 그리고 계획 없이 바로 여는 구간 A/B', async ({page}) => {
+test('약한 곳: 파사지오 참고, 음높이 확인 구간, 레슨 디렉션, 그리고 계획 없이 바로 여는 구간 A/B', async ({page}) => {
   const day = 86400000, at = Date.parse('2026-11-10T20:00:00+09:00');
   const points = [
     {id:'point:p1', kind:'score-point', songId:'s5', measures:{from:12, to:14}, text:'끝음을 끝까지 유지하기', created:at - 9 * day, updatedAt:at - 9 * day},
@@ -299,11 +299,11 @@ test('약한 곳: 파사지오 참고, 음높이 확인 구간, 레슨 지적, �
   await expect(weak.locator('.vl-weak-item b')).toHaveText(['0:10–0:16', '0:38–0:43']);
   await expect(weak.locator('.vl-weak-item').first()).toContainText('가까운 반음과 +38 cent · 정답 판정 아님');
   // 레슨 지적: how many, how the last checks went (the most missed first), and 부르면서 체크.
-  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('지적 2개 · 최근 체크 4번 중 2번 지켰어요');
+  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('디렉션 2개 · 최근 체크 4번 중 2번 지켰어요');
   expect(await weak.locator('[data-weak-point]').evaluateAll(els => els.map(e => e.textContent))).toEqual(['12–14마디끝음을 끝까지 유지하기지켰어요 0/2', '20마디숨을 미리 쉬기지켰어요 2/2']);
   const start = weak.locator('[data-pts-start]');
   await expect(start).toHaveText('체크 시작');
-  await expect(weak.locator('[data-pts-add]')).toHaveText('+ 지적 추가');
+  await expect(weak.locator('[data-pts-add]')).toHaveText('+ 디렉션 추가');
   expect((await start.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // 구간 A/B: the panel of 집중 연습 계획, here without a plan.
   expect(await page.evaluate(() => (VZ.db.practicePlans || []).length)).toBe(0);

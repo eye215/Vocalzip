@@ -123,7 +123,7 @@ test('또 나옴: lessons of the 디렉션 by date (cancelled left out), the pla
   d.assignments.push({id:'h', pointId:'point:a', status:'done', doneAt:Date.parse('2026-11-18T12:00:00Z'), title:'a'});
   const r2 = H.repeats(d, pts, {dayOf:ms => new Date(ms).toISOString().slice(0, 10)});
   assert.deepEqual(r2.afterDone, {date:'2026-11-28', doneDate:'2026-11-18'});
-  assert.equal(H.afterDoneText(r2), '숙제 끝낸 뒤 또 나옴 (11/28)');
+  assert.equal(H.afterDoneText(r2), '지켰는데 또 나옴 (11/28)');
 });
 
 test('account merge keeps kept / target / since / auto (whole row, the newer updatedAt wins)', () => {

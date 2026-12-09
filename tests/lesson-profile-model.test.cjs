@@ -182,7 +182,7 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
 });
 
-test('디렉션 = 숙제 · 지적 · 문제 on screen: groups and assignment-only rows in one list, 이번 주 from lesson-day-model, data untouched', () => {
+test('디렉션 = 숙제 · 디렉션 · 문제 on screen: groups and assignment-only rows in one list, 이번 주 from lesson-day-model, data untouched', () => {
   const IM = require('../app/issue-model.js'), D = require('../app/lesson-day-model.js');
   const made = Date.parse('2026-11-28T12:00:00Z'), dayOf = ms => new Date(ms).toISOString().slice(0, 10);
   const d = base({lessons:[lesson('a', '2026-11-21'), lesson('b', '2026-11-28'), lesson('c', '2026-12-12', 'scheduled')],

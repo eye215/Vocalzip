@@ -99,7 +99,7 @@ test('곡 분석: 머리 · 탭 네 개 · 흐름, the same word as the list, �
   // 약한 곳: 파사지오 참고 and 레슨 지적 with 체크 시작 · + 지적 추가.
   await tab(page, 'weak');
   await expect(page.locator('[data-song-section="weak"] [data-growth-row="passaggio"]')).toBeVisible();
-  await expect(page.locator('[data-song-section="weak"] [data-weak="points"] [data-pts-add]')).toHaveText('+ 지적 추가');
+  await expect(page.locator('[data-song-section="weak"] [data-weak="points"] [data-pts-add]')).toHaveText('+ 디렉션 추가');
   // The chosen tab is remembered while the app is open.
   await page.evaluate(() => { location.hash = '#/vocal-analysis'; });
   await page.locator('[data-hub-song="s2"]').click();
@@ -189,7 +189,7 @@ test('분석한 녹음이 둘 미만: 머리가 말하고, 카드 하나와 줄 
   await expect(card.locator('[data-sa-analyse]')).toHaveText('녹음 2개 분석하기');
   await expect(page.locator('[data-song-section="changes"]')).toBeHidden();
   expect(await page.locator('[data-lab]').evaluate(el => (el.innerText.match(/아직 없어요/g) || []).length)).toBe(1);
-  await expect(page.locator('.sa-rows .sa-row')).toHaveText([/녹음 2개\s*들어 보기/, /듣고 고르기/, /레슨 지적\s*이 곡 지적 0개/, /깊이 보기\s*정밀 리포트/]);
+  await expect(page.locator('.sa-rows .sa-row')).toHaveText([/녹음 2개\s*들어 보기/, /듣고 고르기/, /레슨 디렉션\s*이 곡 디렉션 0개/, /깊이 보기\s*정밀 리포트/]);
   // 녹음 분석하기: the existing on-device analysis of each take, saved; then the screen is the whole one.
   await page.evaluate(() => { VZ.analyzeRecording = async m => { const a = (await VZ.media.list()).find(x => x.id === 'e1').analysis; await VZ.media.update(m, {analysis:a}, {quiet:true}); return {summary:a}; }; });
   // 녹음 2개 · 들어 보기 opens 녹음별 with the tabs.

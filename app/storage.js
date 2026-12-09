@@ -41,7 +41,7 @@ const DB_KEY = 'vocal-zip_mvp_v1';
 const SECTION = {songs:'곡', lessons:'레슨', assignments:'숙제', practices:'연습 기록', comparisonReports:'비교·듣고 고르기',
   performances:'공연', dailyGoals:'오늘의 목표', practicePlans:'연습 계획·설정', scoreAnnotations:'악보 표시', videoFeedback:'영상 피드백',
   monthlyGrowthReports:'월별 리포트', monthlyAiReports:'AI 월간 리포트', overallAiReports:'AI 전체 리포트', categories:'트레이닝 분류',
-  journals:'연습 일지', conditions:'컨디션', discoveries:'발성 감각', skillRatings:'역량 평가', issues:'레슨 지적 문제',
+  journals:'연습 일지', conditions:'컨디션', discoveries:'발성 감각', skillRatings:'역량 평가', issues:'레슨 디렉션 문제',
   settings:'설정', deleted:'지운 기록 목록', deletedAt:'지운 기록 시각'};
 const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 const nameOf = key => { const k = String(key).replace(/^vzip_account_v1:[^:]*:/, ''); return k === DB_KEY ? '앱 기록 (곡·레슨·연습 등)' : k; };

@@ -142,21 +142,21 @@ test('new reply with alternatives (low): 다른 읽기 on a tap; 내 단어장 s
  expect(await inkWords(page)).toEqual(row);
 });
 
-test('지적으로: the corrected words are learned when the 지적 is saved; 취소 on the question sends and writes nothing',async({page})=>{
+test('디렉션으로: the corrected words are learned when the 디렉션 is saved; 취소 on the question sends and writes nothing',async({page})=>{
  await setup(page,{replies:[{text:'롱돈 길게',confidence:'high'}]});
  const dialog=await open(page);
  await select(page,dialog,[.12,.47],[.3,.56],4);
  const bar=dialog.locator('[data-ink-selection-bar]');
- await bar.getByRole('button',{name:'지적으로',exact:true}).click();
+ await bar.getByRole('button',{name:'디렉션으로',exact:true}).click();
  await expect(ask(page)).toContainText('필기 그림 1장으로');await expect(ask(page)).toContainText('이 마디 근처 가사 단어');
  await ask(page).getByRole('button',{name:'취소',exact:true}).click();
- let sheet=page.getByRole('dialog',{name:'지적 추가',exact:true});await expect(sheet).toBeVisible();
+ let sheet=page.getByRole('dialog',{name:'디렉션 추가',exact:true});await expect(sheet).toBeVisible();
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
  await sheet.locator('textarea[name=text]').fill('직접 쓴 쥬발장');await sheet.getByRole('button',{name:'저장'}).click();await expect(sheet).toHaveCount(0);
  expect(await inkWords(page)).toBe(null); // nothing was recognised: nothing to learn
- await bar.getByRole('button',{name:'지적으로',exact:true}).click();
+ await bar.getByRole('button',{name:'디렉션으로',exact:true}).click();
  await ask(page).getByRole('button',{name:'인식하기',exact:true}).click();
- sheet=page.getByRole('dialog',{name:'지적 추가',exact:true});await expect(sheet).toBeVisible();
+ sheet=page.getByRole('dialog',{name:'디렉션 추가',exact:true});await expect(sheet).toBeVisible();
  await expect(sheet.locator('textarea[name=text]')).toHaveValue('롱돈 길게');
  await expect(sheet.getByLabel('시작 마디')).toHaveValue('4');
  expect(await inkWords(page)).toBe(null);

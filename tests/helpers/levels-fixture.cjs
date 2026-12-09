@@ -75,7 +75,7 @@ function rich() {
     scoreAnnotations:[
       {id:'point:a', kind:'score-point', songId:'s1', measures:{from:12, to:14}, text:'12마디 숨 미리 마시기', created:1, updated:1, retired:Date.parse('2026-11-14T03:00:00Z')},
       {id:'point:b', kind:'score-point', songId:'s2', measures:{from:30, to:32}, text:'고음에서 턱 내리기', created:1, updated:1, retired:Date.parse('2026-11-18T03:00:00Z')},
-      {id:'point:c', kind:'score-point', songId:'s1', measures:{from:40, to:41}, text:'아직 보는 지적', created:1, updated:1},
+      {id:'point:c', kind:'score-point', songId:'s1', measures:{from:40, to:41}, text:'아직 보는 디렉션', created:1, updated:1},
       {id:'point-run:r1', kind:'score-point-run', songId:'s1', date:day(20), at:1, results:{'point:a':'kept', 'point:c':'kept', 'point:d':'missed'}}]});
 }
 module.exports = {KEY, TODAY, NOW, day, ONLY_EAR, setRow, seed, rich, boot};

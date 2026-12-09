@@ -58,11 +58,11 @@ function point(raw, {now = Date.now(), uid = ''} = {}) {
   const how = typeof raw?.how === 'string' ? raw.how.trim().replace(/\s+/g, ' ') : '';
   if ([...how].length > TEXT_MAX) throw Error('방법은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
   const text = (typeof raw?.text === 'string' ? raw.text.trim().replace(/\s+/g, ' ') : '') || how;
-  if (!text) throw Error('지적 내용을 적어 주세요.');
-  if ([...text].length > TEXT_MAX) throw Error('지적은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
+  if (!text) throw Error('디렉션 내용을 적어 주세요.');
+  if ([...text].length > TEXT_MAX) throw Error('디렉션은 ' + TEXT_MAX + '자까지 적을 수 있어요.');
   if (!validId(raw.songId)) throw Error('곡을 찾을 수 없어요.');
   const id = raw.id != null ? raw.id : PREFIX + uid;
-  if (!validId(id) || !id.startsWith(PREFIX) || id === PREFIX) throw Error('지적을 확인해 주세요.');
+  if (!validId(id) || !id.startsWith(PREFIX) || id === PREFIX) throw Error('디렉션을 확인해 주세요.');
   const out = {id, kind:KIND, songId:raw.songId, measures:measures(raw.measures), text, created:time(raw.created) || now, updated:now};
   if (raw.scoreId) { if (!validId(raw.scoreId)) throw Error('악보를 확인해 주세요.'); out.scoreId = raw.scoreId; }
   if (raw.lessonId) { if (!validId(raw.lessonId)) throw Error('레슨을 확인해 주세요.'); out.lessonId = raw.lessonId; }
@@ -76,7 +76,7 @@ function point(raw, {now = Date.now(), uid = ''} = {}) {
 /** A stored point with `patch` applied: checked like a new one, with the fields this version does not know kept.
  * A patch with lessonId / tag / retired / stay / scoreId set to '' or null takes it away. */
 function edit(old, patch, {now = Date.now()} = {}) {
-  if (!isPoint(old)) throw Error('지적을 찾을 수 없어요.');
+  if (!isPoint(old)) throw Error('디렉션을 찾을 수 없어요.');
   const core = point({...old, ...patch, id:old.id, songId:old.songId, created:old.created}, {now});
   const out = {...old, ...core};
   for (const k of OPTIONAL) if (!(k in core)) delete out[k];
@@ -132,7 +132,7 @@ function summary(list, results) {
   for (const p of list) { const v = results?.[p.id]; if (v === 'kept') out.kept++; else if (v === 'missed') out.missed++; else out.skipped++; }
   return out;
 }
-const summaryText = s => s.total ? '지켰어요 ' + s.kept + ' · 놓쳤어요 ' + s.missed + (s.skipped ? ' · 안 고름 ' + s.skipped : '') : '체크할 지적이 없어요';
+const summaryText = s => s.total ? '지켰어요 ' + s.kept + ' · 놓쳤어요 ' + s.missed + (s.skipped ? ' · 안 고름 ' + s.skipped : '') : '체크할 디렉션이 없어요';
 /** "12마디", "12–14마디". */
 const label = m => !m ? '' : m.from === m.to ? m.from + '마디' : m.from + '–' + m.to + '마디';
 const tagName = key => TAGS.find(t => t[0] === key)?.[1] || '';

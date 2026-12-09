@@ -33,7 +33,7 @@ test('homework ranks first, the one due soonest first; done, past-due and checke
   assert.equal(N.build({db:logged(TODAY), today:TODAY, limit:50}).items.some(x => x.id === 'homework:hw-soon'), false);
 });
 
-test('the order of the sources: 숙제 > 놓친 레슨 지적 > 기본기 > 측정 기반 > 정밀 측정 > 목표·계획 > AI 초안', () => {
+test('the order of the sources: 숙제 > 놓친 레슨 디렉션 > 기본기 > 측정 기반 > 정밀 측정 > 목표·계획 > AI 초안', () => {
   const m = all({precision:{results:[]}});
   const tiers = m.items.map(x => N.TIER[x.source]);
   assert.deepEqual(tiers, tiers.slice().sort((a, b) => a - b));
@@ -91,11 +91,11 @@ test('at most `limit` items (default 5) and how many more', () => {
   assert.throws(() => N.build({db:DB}), /오늘 날짜/);
 });
 
-test('놓친 레슨 지적: an active point whose latest marked run was 놓쳤어요, recently; kept or retired ones are not', () => {
+test('놓친 레슨 디렉션: an active point whose latest marked run was 놓쳤어요, recently; kept or retired ones are not', () => {
   const x = N.fromLessonPoints(DB, {today:TODAY});
   assert.deepEqual(x.map(i => i.id), ['lesson-point:point:a']);
   assert.equal(x[0].title, '연습곡 하나 · 12–14마디 · 숨 미리 쉬기');
-  assert.equal(x[0].why, '레슨 지적 · 최근 2번 중 0번 지켰어요 · 마지막 체크에서 놓쳤어요');
+  assert.equal(x[0].why, '레슨 디렉션 · 최근 2번 중 0번 지켰어요 · 마지막 체크에서 놓쳤어요');
   assert.deepEqual(x[0].measures, {from:12, to:14});
   assert.deepEqual(x[0].action, {kind:'lesson-point', songId:'s1', pointId:'point:a', measures:{from:12, to:14}, href:'#/song/s1'});
   assert.deepEqual(N.fromLessonPoints(DB, {today:'2027-01-30'}), []);          // the last run is too long ago

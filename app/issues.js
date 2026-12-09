@@ -75,8 +75,8 @@ function pointRow(p, i, all) {
     (linked ? '<a class="iss-chip" href="' + hash(linked.issueId) + '" data-iss-issue-chip="' + esc(linked.issueId) + '"><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i><span>' + (again && again.n > 1 ? '또 나옴 · ' + again.n + '번' : '지난 기록') + '</span></a>' + takesChip(db, linked.issueId)
       : same.length ? '<button type="button" class="iss-chip iss-chip-ask" data-iss-same="' + esc(p.id) + '"><i class="ph ph-question" aria-hidden="true"></i><span>지난번에도 나왔어요? · 확인</span></button>' : '') +
     // Its homework: [지켰어요 n/3] (3 taps finish it; no check box, owner 2026-12-08), else 숙제로.
-    (hw.length ? hw.map(t => VZ.homework ? VZ.homework.keepButton(t) : '<button type="button" class="iss-chip" data-task="' + esc(t.id) + '"><i class="ph ph-check-square" aria-hidden="true"></i><span>숙제' + (t.status === 'done' ? ' 끝' : '') + '</span></button>').join('')
-      : '<button type="button" class="iss-chip" data-iss-homework="' + esc(p.id) + '"><i class="ph ph-plus" aria-hidden="true"></i><span>숙제로</span></button>') +
+    (hw.length ? hw.map(t => VZ.homework ? VZ.homework.keepButton(t) : '<button type="button" class="iss-chip" data-task="' + esc(t.id) + '"><i class="ph ph-check-square" aria-hidden="true"></i><span>' + (t.status === 'done' ? '끝' : '지켰어요') + '</span></button>').join('')
+      : '<button type="button" class="iss-chip" data-iss-homework="' + esc(p.id) + '"><i class="ph ph-plus" aria-hidden="true"></i><span>이번 주에 하기</span></button>') +
     '<span class="iss-move"><button type="button" class="icon-btn" data-iss-move="-1" data-point="' + esc(p.id) + '" aria-label="위로"' + (i ? '' : ' disabled') + '><i class="ph ph-caret-up"></i></button>' +
     '<button type="button" class="icon-btn" data-iss-move="1" data-point="' + esc(p.id) + '" aria-label="아래로"' + (i < all.length - 1 ? '' : ' disabled') + '><i class="ph ph-caret-down"></i></button></span></div></li>';
 }
@@ -126,7 +126,7 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
       el.querySelectorAll('[data-iss-line]').forEach(b => b.onclick = () => { last.value = b.textContent; last.dispatchEvent(new Event('input', {bubbles:true})); });
       el.parentNode.querySelector('[data-iss-del-point]')?.addEventListener('click', async () => {
         const hw = IM.homeworkOf(VZ.db, [p.id]).length;
-        if (!await VZ.confirm(N + ' 삭제', '이 ' + PW.of('을/를') + ' 삭제할까요?' + (p.issueId ? ' 같은 ' + N + ' 횟수에서 빠져요.' : '') + (hw ? ' 이 ' + PW.of('으로/로') + ' 만든 숙제는 남아요.' : '') + (p.fromMark ? ' 악보 필기는 그대로 남아요.' : ''), {ok:'삭제', danger:true})) return;
+        if (!await VZ.confirm(N + ' 삭제', '이 ' + PW.of('을/를') + ' 삭제할까요?' + (p.issueId ? ' 같은 ' + N + ' 횟수에서 빠져요.' : '') + (hw ? ' [지켰어요] 기록은 남아요.' : '') + (p.fromMark ? ' 악보 필기는 그대로 남아요.' : ''), {ok:'삭제', danger:true})) return;
         if (save(d => IM.removePoint(d, p.id), PW.of('을/를') + ' 삭제했어요.')) close();
       });
       form.onsubmit = e => {
@@ -431,7 +431,7 @@ function detail(r) {
       : sols.length ? '<h3 class="iss-h3">예전에 적은 해결책</h3><ul class="iss-sols card" data-iss-old-sols>' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : '') +
     '<h3 class="iss-h3">레슨별 변화</h3><div class="card iss-timeline">' + timeline(db, id, st) + '</div>' +
     '<h3 class="iss-h3">연결</h3><div class="card iss-links">' +
-    (hw.length ? '<p class="small muted">숙제 · [지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted">이 ' + PW.of('으로/로') + ' 만든 숙제가 없어요.</p>') +
+    (hw.length ? '<p class="small muted">[지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted">아직 이번 주에 한 적이 없어요.</p>') +
     (takes.length ? '<p class="small muted">시도 녹음</p><div class="iss-media-row">' + takes.map(mediaChip).join('') + '</div>' : '') +
     (songIds.length ? '<p class="small muted">녹음으로 잰 값(측정)은 곡 분석에서 따로 봐요.</p><div class="iss-media-row">' + songIds.map(s => '<a class="iss-media" href="#/growth-song/' + encodeURIComponent(s) + '" data-iss-analysis><i class="ph ph-chart-line-up" aria-hidden="true"></i>' + esc(VZ.songTitle(s)) + ' 곡 분석 <span class="badge">측정</span></a>').join('') + '</div>' : '') + '</div>' +
     (merged.length ? '<h3 class="iss-h3">합친 ' + N + '</h3><div class="list">' + merged.map(m => '<div class="item"><span class="item-main"><span class="item-title">' + esc(m.title) + '</span></span><button type="button" class="btn sm ghost" data-iss-unmerge="' + esc(m.id) + '">되돌리기</button></div>').join('') + '</div>' : '') +

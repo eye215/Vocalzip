@@ -120,7 +120,7 @@ function taskSub(x, t) {
 function directionRow(x, {actions = false} = {}) {
   if (x.kind === 'task') {
     const t = (VZ.db.assignments || []).find(a => a && String(a.id) === x.id) || null;
-    const done = x.status === 'done', word = D()?.taskWord ? D().taskWord({status:x.status}) : done ? '숙제 끝' : '하는 중';
+    const done = x.status === 'done', word = D()?.taskWord ? D().taskWord({status:x.status}) : done ? '끝' : '하는 중';
     const late = !!t && !done && !!t.dueDate && t.dueDate < VZ.today();
     const acts = actions && !done ? '<span class="lt-task-acts"><button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(x.id) + '" aria-label="' + esc(x.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + x.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + x.id)) + '" aria-label="' + esc(x.title) + ' 따라 하기">따라 하기</a></span>' : '';
     // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): [지켰어요 n/3] / [했어요 n/3] finishes it at 3.

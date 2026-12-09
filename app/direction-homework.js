@@ -21,7 +21,7 @@ const lessonIdsOf = t => H.lessonIdsOf(t);
 function keepButton(t) {
   if (!t) return '';
   const {n, target, done} = H.progress(t), word = t.pointId ? '지켰어요' : '했어요';
-  if (done) return '<span class="hw-done" data-hw-done="' + esc(t.id) + '"><span aria-hidden="true">✓</span> 숙제 끝' + (Array.isArray(t.kept) || t.doneBy === 'kept' ? ' <b>' + Math.max(n, target) + '/' + target + '</b>' : '') + '</span>';
+  if (done) return '<span class="hw-done" data-hw-done="' + esc(t.id) + '"><span aria-hidden="true">✓</span> 끝' + (Array.isArray(t.kept) || t.doneBy === 'kept' ? ' <b>' + Math.max(n, target) + '/' + target + '</b>' : '') + '</span>';
   return '<button type="button" class="hw-keep" data-hw-keep="' + esc(t.id) + '" aria-label="' + esc((t.title || '') + ' · ' + word + ', 이번 주 ' + n + '/' + target) + '">' + word + ' <b>' + n + '/' + target + '</b></button>';
 }
 const refresh = id => { const t = task(id); document.querySelectorAll('[data-hw-keep="' + CSS.escape(String(id)) + '"],[data-hw-done="' + CSS.escape(String(id)) + '"]').forEach(el => { el.outerHTML = keepButton(t); }); };
@@ -45,7 +45,7 @@ function keepTap(id) {
   refresh(id);
   window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, ...res}}));
   const word = t.pointId ? '지켰어요' : '했어요';
-  undoToast(res.finished ? '숙제 끝! ' + res.n + '/' + res.target + ' ' + word : word + ' · 이번 주 ' + res.n + '/' + res.target, () => {
+  undoToast(res.finished ? '끝! ' + res.n + '/' + res.target + ' ' + word : word + ' · 이번 주 ' + res.n + '/' + res.target, () => {
     if (VZ.change(d => { H.unkeep(d, id, res.at); }, {silent:true})) { refresh(id); window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, undo:true}})); if (res.finished) VZ.render(); /* back among the active rows */ VZ.toast('되돌렸어요.'); }
   });
   if (res.finished) VZ.render();
@@ -88,9 +88,9 @@ function repeatHtml(r, {lessonId = ''} = {}) {
  * " · 숙제 지켰어요 2개" / " · 숙제 끝 1개", or ''. */
 function said() {
   const x = VZ.homeworkLast; if (!x) return '';
-  if (x.added?.length) return ' · 이번 주 숙제로 넣었어요';
+  if (x.added?.length) return ' · 이번 주 디렉션에 넣었어요';
   const fin = (x.kept || []).filter(k => k.finished).length, n = (x.kept || []).length;
-  return fin ? ' · 숙제 끝 ' + fin + '개' : n ? ' · 숙제 지켰어요 ' + n + '개' : '';
+  return fin ? ' · 디렉션 끝 ' + fin + '개' : n ? ' · 지켰어요 ' + n + '개' : '';
 }
 VZ.homework = {said, keepButton, keepTap, refresh, taskOfPoint, weekTaskOfGroup, repeatOf, repeatOfGroup, repeatHtml, progress:H.progress};
 })();

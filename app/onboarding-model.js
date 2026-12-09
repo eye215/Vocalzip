@@ -263,7 +263,7 @@ function firstWeek(db,env={}){
   {key:'score',title:'악보 올리기',done:anyScore},
   {key:'journal',title:'오늘 일지 한 줄',done:!!env.journalToday},
   {key:'review',title:'주간 돌아보기',done:!!r.reviewAt}];
- if(lessons.length)items.push({key:'lesson',title:'레슨 지적 정리',done:points.length>0});
+ if(lessons.length)items.push({key:'lesson',title:'레슨 디렉션 정리',done:points.length>0});
  const goal=r.goal,stageSongs=isObj(goal)&&STAGE_WORD[goal.kind]?list(goal.songIds).filter(id=>songs.has(String(id))):[];
  if(stageSongs.length){
   const long=takes.some(m=>stageSongs.includes(String(m.songId))&&Number(m.durationSeconds)>=60);

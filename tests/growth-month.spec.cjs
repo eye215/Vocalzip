@@ -95,7 +95,7 @@ test('요약 for 월 (the default): 11월 한마디, 달라진 것, 다음 연�
   await expect(next.locator('[data-gm-next-all]')).toHaveAttribute('href', '#/next-practice');
   await expect(items.nth(0).locator('[data-gm-chip]').first()).toHaveText('숙제');
   await expect(items.nth(0)).toContainText('후렴 호흡 자리 표시하고 부르기');
-  await expect(items.nth(1).locator('[data-gm-chip]').first()).toHaveText('레슨 지적');
+  await expect(items.nth(1).locator('[data-gm-chip]').first()).toHaveText('레슨 디렉션');
   await expect(items.nth(1)).toContainText('12–13마디 · 첫 음 미리 준비');
   await expect(items.nth(2).locator('[data-gm-chip]').first()).toHaveText('기본기');
   // 목표에 담기 (the homework): today's goal as every screen makes it (VZ.nextPractice.addGoal), then 담김; once.

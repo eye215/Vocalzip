@@ -117,7 +117,7 @@ async function consent(page,answer){
 }
 const rows=(page,kind)=>page.evaluate(k=>(window.VZ.db.scoreAnnotations||[]).filter(r=>r.kind===k),kind);
 const strokeIds=page=>page.evaluate(()=>(window.VZ.db.scoreAnnotations||[]).filter(r=>r.ownerId&&r.points).map(r=>r.id).sort());
-const form=page=>page.getByRole('dialog',{name:'지적 추가',exact:true});
+const form=page=>page.getByRole('dialog',{name:'디렉션 추가',exact:true});
 const noOverflow=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.sheet,[data-ink-selection-bar]')].filter(s=>s.offsetParent).every(s=>s.scrollWidth<=s.clientWidth+1));
 async function targets(scope,min=44){for(const b of await scope.locator('button,input:not([type=radio]),select,textarea,.vz-pts-tag span').all()){if(!await b.isVisible())continue;const r=await b.boundingBox();expect(r.height,await b.evaluate(e=>e.outerHTML.slice(0,80))).toBeGreaterThanOrEqual(min-.5);}}
 /** The field is the top element at its centre (nothing of the score or its ink layer over it) and takes focus. */
@@ -128,10 +128,10 @@ async function reachable(page,field){
 }
 test.afterEach(async({page})=>expect(page.__errors||[]).toEqual([]));
 
-test('지적으로: recognized words and measures 5–6 fill the form, 저장 makes the point, the handwriting stays',async({page})=>{
+test('디렉션으로: recognized words and measures 5–6 fill the form, 저장 makes the point, the handwriting stays',async({page})=>{
  await setup(page);const dialog=await open(page);
  await selectPhrase(page,dialog);
- const bar=dialog.locator('[data-ink-selection-bar]'),go=bar.getByRole('button',{name:'지적으로',exact:true});
+ const bar=dialog.locator('[data-ink-selection-bar]'),go=bar.getByRole('button',{name:'디렉션으로',exact:true});
  await expect(go).toBeVisible();await expect(bar.locator('[data-ink-recognize]')).toBeVisible();
  // Both actions fit the bar at small and usual phone width and iPad width, at 44 px.
  for(const width of [375,390,820]){await page.setViewportSize({width,height:844});expect(await noOverflow(page)).toBe(true);await targets(bar);}
@@ -167,7 +167,7 @@ test('지적으로: recognized words and measures 5–6 fill the form, 저장 ma
 test('recognition fails: the form opens with an empty field and says so; 저장하고 지우기 removes only the selected strokes',async({page})=>{
  await setup(page,{vision:'fail'});const dialog=await open(page);
  await selectPhrase(page,dialog);
- await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();await consent(page,'인식하기');
+ await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'디렉션으로',exact:true}).click();await consent(page,'인식하기');
  const sheet=form(page);await expect(sheet).toBeVisible();
  await expect(sheet.locator('[data-pts-note]')).toContainText('손글씨를 인식하지 못했어요');
  await expect(sheet.locator('textarea[name=text]')).toHaveValue('');
@@ -187,27 +187,27 @@ test('recognition fails: the form opens with an empty field and says so; 저장�
  await undo.click();await expect(dialog.locator('[data-stroke]')).toHaveCount(2);
 });
 
-test('지적으로, 취소 on the question: nothing is sent, the form opens with the measures and an empty field',async({page})=>{
+test('디렉션으로, 취소 on the question: nothing is sent, the form opens with the measures and an empty field',async({page})=>{
  await setup(page);const dialog=await open(page);
  await selectPhrase(page,dialog);
- await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'지적으로',exact:true}).click();await consent(page,'취소');
+ await dialog.locator('[data-ink-selection-bar]').getByRole('button',{name:'디렉션으로',exact:true}).click();await consent(page,'취소');
  const sheet=form(page);await expect(sheet).toBeVisible();
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
  await expect(sheet.locator('[data-pts-note]')).toHaveCount(0);
  await expect(sheet.locator('textarea[name=text]')).toHaveValue('');
  await expect(sheet.getByLabel('시작 마디')).toHaveValue('5');await expect(sheet.getByLabel('끝 마디')).toHaveValue('6');
- await expect(dialog.locator('[data-ink-to-point]')).toHaveText('지적으로');
+ await expect(dialog.locator('[data-ink-to-point]')).toHaveText('디렉션으로');
  await sheet.locator('textarea[name=text]').fill('숨 미리');await sheet.getByRole('button',{name:'저장'}).click();await expect(sheet).toHaveCount(0);
  expect(await rows(page,'score-point')).toMatchObject([{measures:{from:5,to:6},text:'숨 미리'}]);
  expect(await strokeIds(page)).toEqual(['stroke-a','stroke-b']);
 });
 
-test('no measure conversion and no recognition: 지적으로 opens the form with empty measures and text',async({page})=>{
+test('no measure conversion and no recognition: 디렉션으로 opens the form with empty measures and text',async({page})=>{
  await setup(page,{conversion:false,vision:'off'});const dialog=await open(page,{conversion:false});
  await selectPhrase(page,dialog);
  const bar=dialog.locator('[data-ink-selection-bar]');
  await expect(bar.locator('[data-ink-recognize]')).toBeHidden();
- await bar.getByRole('button',{name:'지적으로',exact:true}).click();
+ await bar.getByRole('button',{name:'디렉션으로',exact:true}).click();
  const sheet=form(page);await expect(sheet).toBeVisible();
  await expect(page.getByRole('dialog',{name:'선택 영역 인식',exact:true})).toHaveCount(0); // nothing to send, nothing to ask
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
@@ -221,13 +221,13 @@ test('no measure conversion and no recognition: 지적으로 opens the form with
  expect(await strokeIds(page)).toEqual(['stroke-a','stroke-b']);
 });
 
-test('레슨 지적으로 저장 in the recognition result: the edited words and the measures go to the form',async({page})=>{
+test('레슨 디렉션으로 저장 in the recognition result: the edited words and the measures go to the form',async({page})=>{
  await setup(page);const dialog=await open(page);
  await selectPhrase(page,dialog);
  await dialog.locator('[data-ink-recognize]').click();
  await page.getByRole('dialog',{name:'선택 영역 인식'}).getByRole('button',{name:'인식하기'}).click();
  const result=dialog.locator('[data-ink-vision-result]');await expect(result.locator('[data-ink-vision-text]')).toHaveValue(RECOGNIZED);
- const action=result.getByRole('button',{name:'레슨 지적으로 저장'});await expect(action).toBeVisible();
+ const action=result.getByRole('button',{name:'레슨 디렉션으로 저장'});await expect(action).toBeVisible();
  const b=await action.boundingBox();expect(b.height).toBeGreaterThanOrEqual(44);
  await result.locator('[data-ink-vision-text]').fill('5마디 숨 미리');
  await action.click();
@@ -240,7 +240,7 @@ test('레슨 지적으로 저장 in the recognition result: the edited words and
  expect(await rows(page,'score-point')).toEqual([]);expect(await strokeIds(page)).toEqual(['stroke-a','stroke-b']);
 });
 
-test('iPad: the 지적 field says Apple Pencil can write in it',async({page})=>{
+test('iPad: the 디렉션 field says Apple Pencil can write in it',async({page})=>{
  await page.addInitScript(()=>{Object.defineProperty(Navigator.prototype,'platform',{get:()=>'MacIntel'});Object.defineProperty(Navigator.prototype,'maxTouchPoints',{get:()=>5});});
  await boot(page);await page.evaluate(lessons=>window.VZ.change(d=>{d.lessons=lessons;},{silent:true}),LESSONS);
  await page.goto('/#/song/s1');

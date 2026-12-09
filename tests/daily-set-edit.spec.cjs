@@ -44,7 +44,7 @@ const row = (page, text) => rows(page).filter({hasText:text});
 const sheet = page => page.locator('[data-own-sheet]');
 const run = page => page.locator('[data-pset-run]');
 
-test('편집 on a phone: the order, 숙제 · 레슨 지적 moved / retimed / out for today, why each song is there, another song; kept after a reload; then the set runs in that order', async ({page}, info) => {
+test('편집 on a phone: the order, 숙제 · 레슨 디렉션 moved / retimed / out for today, why each song is there, another song; kept after a reload; then the set runs in that order', async ({page}, info) => {
   test.skip(!info.project.use.hasTouch, 'touch: the phone projects');
   await boot(page);
   const before = await db(page);
@@ -53,7 +53,7 @@ test('편집 on a phone: the order, 숙제 · 레슨 지적 moved / retimed / ou
   await expect(plan(page)).toBeVisible();
   // ① 보이스 체크 → 기본기 (목 풀기 → 호흡 → 발성 → 음감) → 내 목표 → 숙제 · 레슨 지적 → 곡에 적용하기 → 녹음.
   expect(await kinds(page)).toEqual(['voice-check', 'exercise', 'exercise', 'exercise', 'exercise', 'goal', 'next', 'next', 'song', 'record']);
-  expect(await rows(page).locator('small').evaluateAll(els => els.map(e => e.firstChild.textContent))).toEqual(['보이스 체크', '목 풀기', '호흡', '발성', '음감', '개인', '숙제', '레슨 지적', '곡', '녹음 · 선택']);
+  expect(await rows(page).locator('small').evaluateAll(els => els.map(e => e.firstChild.textContent))).toEqual(['보이스 체크', '목 풀기', '호흡', '발성', '음감', '개인', '숙제', '레슨 디렉션', '곡', '녹음 · 선택']);
   // Why each song is there, under the step.
   await expect(row(page, '곡에 적용하기').locator('[data-song-why]')).toHaveText('최근에 연습한 곡이라 넣었어요');
   await expect(plan(page).locator('.pset-row[data-kind="record"] [data-song-why]')).toHaveText('곡에 적용한 걸 녹음해요');
@@ -76,7 +76,7 @@ test('편집 on a phone: the order, 숙제 · 레슨 지적 moved / retimed / ou
   await sheet(page).locator('[data-remove]').tap();
   await expect(row(page, '호흡을 끊지 않기')).toHaveCount(0);
   await plan(page).locator('[data-add]').tap();
-  await expect(page.locator('.pset-add-option[data-key="lead:lp:point:pt1"]')).toContainText('레슨 지적 · 다시 넣기');
+  await expect(page.locator('.pset-add-option[data-key="lead:lp:point:pt1"]')).toContainText('레슨 디렉션 · 다시 넣기');
   await page.locator('.sheet [data-close]').last().tap();
   // 곡에 적용하기 › 오늘 부를 곡: Memory, for today; its 녹음 follows.
   await row(page, '곡에 적용하기').locator('[data-edit]').tap();
@@ -149,7 +149,7 @@ test('a set already started: 편집 on 오늘 and 순서 바꾸기 on the doing 
   await expect(run(page).locator('[data-run-count-all]')).toHaveText('2 / 8');
   const names = [];
   for (let i = 1; i < 8; i++) { names.push(await run(page).locator('[data-run-name] b').innerText()); await run(page).locator('[data-run-skip]').tap(); }
-  expect(names).toEqual(['목 풀기', '호흡', '발성', '음감', '개인', '레슨 지적', '곡']);
+  expect(names).toEqual(['목 풀기', '호흡', '발성', '음감', '개인', '레슨 디렉션', '곡']);
   // The 숙제 taken out stays out of today's list after the set; the homework itself is still there.
   expect((await db(page)).assignments[0].status).toBe('active');
 });
