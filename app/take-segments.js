@@ -21,7 +21,7 @@ if (!VZ || !IM || !TM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
 const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0], josa:(w, p) => w + p.split('/')[0]}, N = PW.NOUN;
 const OTHERS_MAX = 40;
-const WORKER = 'app/take-segment-worker.js?v=tl1-20261208';
+const WORKER = 'app/take-segment-worker.js?v=guess1-20261209';
 /** A clip shorter than this is attached whole by default; a longer one to a 디렉션 with measures gets a section. */
 const SHORT = 40, MAX_SECONDS = 45 * 60, MAX_BYTES = 300 * 1024 * 1024, NUDGE = 1;
 const L = () => VZ.lessonIssues;
@@ -214,7 +214,8 @@ function handEditor(host, item, sec, {onDone, onCancel} = {}) {
 }
 
 // ---------- the confidence mark ----------
-const MARK = {good:['good', '잘 맞아요'], check:['check', '확인이 필요해요'], none:['check', '확인이 필요해요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
+// Owner 2026-12-09 ("엉뚱한 곳을 짚음"): an automatic section is a guess until the person has listened — never "잘 맞아요".
+const MARK = {good:['good', '추측 · 들어 보고 골라요'], check:['check', '추측 · 자신 없어요'], none:['check', '추측 · 자신 없어요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
 const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ts-' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
 
 // ---------- 레슨 정리: 녹음에서 마디 구간 찾아 붙이기 ----------
@@ -317,9 +318,9 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
       '<label class="ts-tick"><input type="checkbox" data-ts-tick="' + esc(p.id) + '"' + (r.tick ? ' checked' : '') + (r.sec ? '' : ' disabled') + ' aria-label="' + esc(p.text + ' 붙이기') + '"></label>' +
       '<div class="ts-main"><strong class="ts-title">' + esc(p.text) + '</strong><small class="ts-meta">' + esc(meta) + '</small>' +
       '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(r.sec ? secText(r.sec) : why) + '</span>' + (mark ? markHtml(mark) : '') + (r.sec && already(p, r.sec) ? '<span class="ts-on" data-ts-on>이미 붙어 있어요</span>' : '') + '</p>' +
-      '<div class="ts-acts">' + (r.sec ? '<button type="button" class="ts-act" data-ts-play="' + esc(p.id) + '" aria-expanded="false">▶ 들어 보기</button>' : '') +
-        (free ? '<button type="button" class="ts-act" data-ts-next="' + esc(p.id) + '">다른 곳' + (r.idx >= 0 ? ' <small>' + (r.idx + 1) + '/' + r.candidates.length + '</small>' : '') + '</button>' : '') +
-        (st.busy && r.status === 'wait' ? '' : '<button type="button" class="ts-act" data-ts-hand="' + esc(p.id) + '">직접 정하기</button>') + '</div>' +
+      '<div class="ts-acts">' + (st.busy && r.status === 'wait' ? '' : '<button type="button" class="ts-act" data-ts-hand="' + esc(p.id) + '">직접 정하기</button>') +
+        (r.sec ? '<button type="button" class="ts-act" data-ts-play="' + esc(p.id) + '" aria-expanded="false">▶ 들어 보기</button>' : '') +
+        (free ? '<button type="button" class="ts-act" data-ts-next="' + esc(p.id) + '">다른 곳' + (r.idx >= 0 ? ' <small>' + (r.idx + 1) + '/' + r.candidates.length + '</small>' : '') + '</button>' : '') + '</div>' +
       '<div class="ts-player" data-ts-player="' + esc(p.id) + '" hidden></div><div class="ts-editor" data-ts-edit="' + esc(p.id) + '" hidden></div></div></li>';
   };
   const bodyHtml = () => '<div class="ts-rows" data-ts-rows>' +
@@ -328,7 +329,7 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
     (st.error ? '<p class="ts-error" role="alert" data-ts-error>' + esc(st.error) + '</p>' : '') +
     '<ol class="ts-list" data-ts-list>' + shown().map(rowHtml).join('') + '</ol>' +
     (earlier.length ? '<label class="ts-old"><input type="checkbox" data-ts-old' + (st.old ? ' checked' : '') + '><span>지난 레슨의 이 곡 ' + esc(N) + '도 보기 <small>' + earlier.length + '개</small></span></label>' : '') +
-    '<p class="small muted ts-note">체크한 ' + esc(N) + '의 녹음 기록에 이 녹음의 그 구간이 붙어요. 녹음한 때 순서로 쌓여요. 자동으로 찾은 거라 들어 보고 맞는 것만 체크해 주세요. 원래 있던 녹음과 메모는 그대로예요.</p></div>';
+    '<p class="small muted ts-note">자동으로 찾은 구간은 추측이라 아직 자주 틀려요. ▶로 들어 보고 맞는 것만 체크하거나, 직접 정해 주세요. 체크한 ' + esc(N) + '의 녹음 기록에 그 구간이 녹음한 때 순서로 쌓여요. 원래 있던 녹음과 메모는 그대로예요.</p></div>';
   const paintFoot = () => { const b = foot?.querySelector('[data-ts-attach]'); if (!b) return; const n = ticked().length; b.textContent = '붙이기 (' + n + ')'; b.disabled = !n || st.busy; };
   const paint = () => { if (!host?.isConnected) return; stopPlay(); editor?.destroy(); editor = null; host.querySelector('[data-ts-rows]').outerHTML = bodyHtml(); paintFoot(); };
   const paintRow = r => { const li = host?.querySelector('[data-ts-row="' + CSS.escape(r.p.id) + '"]'); stopPlay(); editor?.destroy(); editor = null; if (li) li.outerHTML = rowHtml(r); paintFoot(); };
@@ -341,8 +342,8 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
       if (!f) { r.status = 'none'; continue; }
       r.status = f.status; r.why = f.why || ''; r.candidates = f.candidates || [];
       setIdx(r, r.candidates.length ? 0 : -1);
-      // Ticked only when it is sure and this place of the recording is not on the 디렉션 yet.
-      r.tick = !!r.candidates[r.idx]?.good && !already(r.p, r.sec);
+      // Never ticked by the app (owner 2026-12-09: a 1마디 디렉션 was found near the end): the person listens and ticks.
+      r.tick = false;
     }
   };
   (async () => {
@@ -408,8 +409,8 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true}) {
 // ---------- the attach sheet's 구간 line ----------
 /**
  * line(host, {media, target:() => {pointIds, songId}, take}) → {segment()} — in app/issue-takes.js attachSheet.
- *   전체 / 구간. 구간 is the default for a recording of SHORT seconds or more when the chosen 디렉션 has measures; it is
- *   found the same way (the score converted) or set by hand. segment(): undefined (no change: the line was not used
+ *   전체 / 구간. 전체 is the default (owner 2026-12-09: a found section is a guess); 구간만 searches when the chosen 디렉션 has measures
+ *   (found the same way, the score converted) or is set by hand. segment(): undefined (no change: the line was not used
  *   and the take had nothing), null (전체) or {start, end, measures, segBy}. Nothing is written here.
  */
 function line(host, {media:m, target, take = null} = {}) {
@@ -427,8 +428,8 @@ function line(host, {media:m, target, take = null} = {}) {
         (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :
           '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(sec ? secText(sec) + (p?.measures ? ' · ' + measureText(p.measures) + '마디' : '') : canAuto && status !== 'hand' ? (status === 'none' ? '녹음에서 찾지 못했어요' : '아직 정하지 않았어요') : '구간을 직접 정해 주세요') + '</span>' +
           (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
-          '<div class="ts-acts">' + (sec ? '<button type="button" class="ts-act" data-ts-play aria-expanded="false">▶ 들어 보기</button>' : '') + (cands.length > 1 ? '<button type="button" class="ts-act" data-ts-next>다른 곳 <small>' + (idx + 1) + '/' + cands.length + '</small></button>' : '') +
-          (canAuto && !cands.length ? '<button type="button" class="ts-act" data-ts-find>구간 찾기</button>' : '') + '<button type="button" class="ts-act" data-ts-hand>직접 정하기</button></div>') +
+          '<div class="ts-acts"><button type="button" class="ts-act" data-ts-hand>직접 정하기</button>' + (sec ? '<button type="button" class="ts-act" data-ts-play aria-expanded="false">▶ 들어 보기</button>' : '') + (cands.length > 1 ? '<button type="button" class="ts-act" data-ts-next>다른 곳 <small>' + (idx + 1) + '/' + cands.length + '</small></button>' : '') +
+          (canAuto && !cands.length ? '<button type="button" class="ts-act" data-ts-find>구간 추측해 보기</button>' : '') + '</div>') +
         '<div class="ts-player" data-ts-player hidden></div><div class="ts-editor" data-ts-edit hidden></div></div>' : '') + '</fieldset>';
   };
   const paint = () => { player?.destroy(); player = null; editor?.destroy(); editor = null; host.innerHTML = html(); };
@@ -448,7 +449,8 @@ function line(host, {media:m, target, take = null} = {}) {
   const retarget = () => {
     const p = pointOf(), key = (p?.id || '') + ':' + (p?.measures ? measureText(p.measures) : '');
     if (key === forKey) return; forKey = key;
-    if (!touched && !had) { mode = len >= SHORT && p?.measures ? 'part' : 'whole'; sec = null; cands = []; by = ''; status = ''; missed = ''; }
+    // 전체 by default (owner 2026-12-09): a found section is a guess, so it is never taken without 구간만 being chosen.
+    if (!touched && !had) { mode = 'whole'; sec = null; cands = []; by = ''; status = ''; missed = ''; }
     paint();
     if (mode === 'part' && !sec && p?.measures) search();
   };

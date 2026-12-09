@@ -3,7 +3,7 @@
  * In:  {samples: Float32Array (transferred), sampleRate, items: [{id, variants:[{notes, length, core}]}]}
  * Out: {progress: 0–1} now and then, then {result} or {error}. */
 'use strict';
-importScripts('score-autosync-model.js?v=mrfix1-20261208', 'take-segment-model.js?v=tl1-20261208');
+importScripts('score-autosync-model.js?v=mrfix1-20261208', 'take-segment-model.js?v=guess1-20261209');
 self.onmessage = e => {
   const {samples, sampleRate, items} = e.data || {};
   let last = -1;

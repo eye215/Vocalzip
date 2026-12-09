@@ -7,6 +7,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const T = require('../app/take-segment-model.js');
 const L = require('./helpers/lesson-synth.cjs');
+const F = require('./helpers/autosync-fixture.cjs'), A = require('../app/score-autosync-model.js');
 
 const LIMIT = .5;
 const sc = L.score({seed:5}), other = L.score({seed:77});
@@ -98,3 +99,25 @@ test('a 30-minute lesson recording (8 kHz, the 3-minute lesson 12 times over): t
   assert.ok(ms < 60000, 'took ' + ms + ' ms');
 });
 test.after(() => { console.log('take-segment accuracy ' + JSON.stringify(accuracy, null, 1)); });
+
+// Owner 2026-12-09: a 1마디 디렉션 was found near the end of a lesson recording. The first bar of a song (an intro bar,
+// piano only) can sound like another bar of the song: with no lead-in and one bar of lead-out it matched elsewhere and
+// was called sure. Now the excerpt has at least 8 s of music around the measures, and a short or plain one is never sure.
+test('measure 1 (a piano-only intro bar like another bar): at least 8 s of context, never called sure; found first when it was played', () => {
+  const s = F.song({measures:16, seed:5});
+  const bar = {melody:[[null, 4]], chords:[s.measures[3].chords[0], s.measures[3].chords[0]]};
+  s.measures[0] = JSON.parse(JSON.stringify(bar)); s.measures[15] = JSON.parse(JSON.stringify(bar));
+  const inp = F.inputs(F.xml(s, {bpm:96})), [voice, piano] = inp.parts;
+  const sc2 = {inp, voice, piano, acc:A.timeline({parts:[piano], seq:inp.seq, order:inp.order}), all:A.timeline({parts:[voice, piano], seq:inp.seq, order:inp.order})};
+  const ex = T.excerpt(sc2.acc, {from:0});
+  assert.ok(ex.length >= 8 - 1e-9 && ex.core[0] === 0 && ex.thin, JSON.stringify({l:ex.length, core:ex.core, thin:ex.thin}));
+  // Played from the start: the right place first, but not called sure (it is a plain bar).
+  const r1 = L.lesson(sc2, [{talk:6}, {from:1, to:16}, {talk:8}]);
+  const a = T.run(r1.samples, r1.rate, [L.item(sc2, 'm1', 1, 1)]).results[0];
+  assert.ok(Math.abs(a.candidates[0].coreStart - r1.truth[1][0].start) <= LIMIT, JSON.stringify(a.candidates[0]));
+  assert.ok(a.candidates.every(c => !c.good) && a.status !== 'good');
+  // The intro never played (the singer starts at measure 2): whatever is offered, nothing is called sure.
+  const r2 = L.lesson(sc2, [{talk:6}, {from:2, to:16}, {talk:8}]);
+  const b = T.run(r2.samples, r2.rate, [L.item(sc2, 'm1', 1, 1)]).results[0];
+  assert.ok(b.candidates.every(c => !c.good) && b.status !== 'good', JSON.stringify(b.candidates));
+});

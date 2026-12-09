@@ -9,6 +9,7 @@
  *  1. The recording → chroma (12 pitch classes) 10 times a second (FFT of a Hann window on the sound brought down to
  *     ≤ 11 kHz; 60–2100 Hz). Only the chroma is kept: 30 minutes are about 0.9 MB, whatever the file was.
  *  2. Each 디렉션 → an excerpt of the score: its measures plus about one measure before and after (lead-in / lead-out),
+ *     more after (then before) until it is at least 8 s long (a first bar has no lead-in; one bar alone matches anywhere),
  *     in two variants: the accompaniment only (the sung part left out, as the MR alignment does) and with the sung part
  *     (a voice + piano lesson recording has both; the better of the two is kept). The score frames are the autosync
  *     model's (each note with its fifth and third a little, a note strongest as it starts).
@@ -24,6 +25,8 @@
  *     typically matches elsewhere in the recording (with its lead-in / lead-out, and the 디렉션's measures alone) and
  *     than chance. The good ones come first, earliest first: 전 is the singing BEFORE the 디렉션. A short excerpt in
  *     a long recording of the same key can match a wrong place well: such a window is offered as "확인이 필요해요".
+ *     Never sure: a window in another key than the lesson's, or for thin measures (under 3 s, or under 4 pitch classes).
+ *     Windows in another key are offered only when nothing in the lesson's key is worth a listen.
  *
  *   excerpt(tl, {from, to}, {lead}) · chroma(samples, rate) · search(rec, items) · run(samples, rate, items)
  * A section is stored on the take row as start / end seconds; the recording itself is never cut or changed. */
@@ -35,7 +38,7 @@
 const VERSION = 1;
 const FPS = 10, POOL = 4, TARGET_RATE = 11025, FMIN = 60, FMAX = 2100;
 const SKIP = .4, ONE_SILENT = .55, KEYS = 4, SCALES = [.8, 1.3], COARSE_PICKS = 8, BAND = 3, MAX = 5, PAD = .5;
-const GOOD = .75, CHECK = .35, KEY_COST = .08;
+const GOOD = .75, CHECK = .35, KEY_COST = .08, CONTEXT = 8, THIN_SECONDS = 3, THIN_PCS = 4;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round2 = v => Math.round(v * 100) / 100;
 
@@ -50,7 +53,14 @@ function excerpt(tl, {from, to = from} = {}, {lead = 1} = {}) {
   if (k0 < 0) return null;
   let k1 = k0;
   if (to !== from) { const k = steps.findIndex((s, i) => i >= k0 && s.m === to); if (k >= 0 && k - k0 < 64) k1 = k; }
-  const a = Math.max(0, k0 - lead), b = Math.min(steps.length - 1, k1 + lead);
+  let a = Math.max(0, k0 - lead), b = Math.min(steps.length - 1, k1 + lead);
+  // At least CONTEXT seconds of music around the measures (owner 2026-12-09: a 1마디 디렉션 was found near the end of a
+  // lesson recording): a measure at the start of the song has no lead-in, and one or two measures alone (an intro bar,
+  // a held chord) match some other place of the song just as well. More measures after it (then before it) are added
+  // until the excerpt is long enough; like the lead-in and lead-out they may be skipped, at a cost.
+  while (steps[b].t1 - steps[a].t0 < CONTEXT && (b < steps.length - 1 || a > 0)) {
+    if (b < steps.length - 1 && (b - k1 <= k0 - a || a === 0)) b++; else a--;
+  }
   const t0 = steps[a].t0, t1 = steps[b].t1, notes = [];
   for (const nt of tl.notes || []) {
     if (nt.t >= t1 || nt.t + nt.d <= t0) continue;
@@ -58,7 +68,11 @@ function excerpt(tl, {from, to = from} = {}, {lead = 1} = {}) {
     if (e - s > .01) notes.push(nt.w == null ? {t:s - t0, d:e - s, midi:nt.midi} : {t:s - t0, d:e - s, midi:nt.midi, w:nt.w});
   }
   if (!notes.length) return null;
-  return {notes, length:t1 - t0, core:[steps[k0].t0 - t0, steps[k1].t1 - t0]};
+  const core = [steps[k0].t0 - t0, steps[k1].t1 - t0];
+  // Thin: the measures themselves are short or hold few different pitch classes — they can sound the same as another
+  // place of the song, so a window found for them is never called sure without a listen.
+  const pcs = new Set(notes.filter(n => n.t < core[1] && n.t + n.d > core[0]).map(n => ((Math.round(n.midi) % 12) + 12) % 12));
+  return {notes, length:t1 - t0, core, thin:core[1] - core[0] < THIN_SECONDS || pcs.size < THIN_PCS};
 }
 
 /* ---------- the recording in frames ---------- */
@@ -317,8 +331,10 @@ function pick(rec, item, {configs, outs}, {coarse, turned, key:main}) {
     let conf = round2(clamp(.45 * clamp((stand - .15) / .25, 0, 1) + .3 * clamp((coreStand - .3) / .25, 0, 1) + .25 * clamp((fineGood - .3) / .3, 0, 1), 0, 1));
     // Another key than the rest of the lesson: never sure without a listen.
     if (p.cfg.key !== main) conf = Math.min(conf, round2(GOOD - .05));
+    // A thin excerpt (see excerpt()): never sure without a listen either.
+    if (ex.thin) conf = Math.min(conf, round2(GOOD - .05));
     found.push({start:round2(Math.max(0, coreStart - PAD)), end:round2(Math.min(rec.seconds, coreEnd + PAD)), coreStart:round2(coreStart), coreEnd:round2(coreEnd),
-      confidence:conf, good:conf >= GOOD, key:p.cfg.key > 6 ? p.cfg.key - 12 : p.cfg.key, variant:p.cfg.v ? 'voice' : 'accompaniment',
+      confidence:conf, good:conf >= GOOD, inKey:p.cfg.key === main, key:p.cfg.key > 6 ? p.cfg.key - 12 : p.cfg.key, variant:p.cfg.v ? 'voice' : 'accompaniment',
       stats:{rel:round2(p.rel), stand:round2(stand), core:round2(coreStand), fine:round2(fineGood)}});
   }
   // Windows that overlap after refining: the more confident one stays.
@@ -326,9 +342,12 @@ function pick(rec, item, {configs, outs}, {coarse, turned, key:main}) {
   for (const f of found.sort((x, y) => y.confidence - x.confidence)) if (!kept.some(k => f.coreStart < k.coreEnd && f.coreEnd > k.coreStart)) kept.push(f);
   // Up to MAX (5, so a phrase sung many times can still give a 후 after the 전): the good ones by time, then the ones
   // worth a listen; a window below CHECK is offered only when nothing better was found.
-  const goods = kept.filter(f => f.good).sort((x, y) => x.coreStart - y.coreStart), rest = kept.filter(f => !f.good);
+  // A window in another key than the lesson's is offered only when nothing in the lesson's key is worth a listen.
+  const inKey = kept.filter(f => f.inKey && f.confidence >= CHECK), pool2 = inKey.length ? kept.filter(f => f.inKey) : kept;
+  const goods = pool2.filter(f => f.good).sort((x, y) => x.coreStart - y.coreStart);
+  const rest = pool2.filter(f => !f.good).sort((x, y) => y.confidence - x.confidence || x.coreStart - y.coreStart);
   const worth = rest.filter(f => f.confidence >= CHECK);
-  const candidates = [...goods, ...(goods.length || worth.length ? worth : rest)].slice(0, MAX), top = candidates[0];
+  const candidates = [...goods, ...(goods.length || worth.length ? worth : rest)].slice(0, MAX).map(({inKey:_, ...f}) => f), top = candidates[0];
   return {id:item.id, candidates, status:top?.good ? 'good' : top && top.confidence >= CHECK ? 'check' : 'none'};
 }
 /** Frames a..b of the recording, turned by `key`. */
