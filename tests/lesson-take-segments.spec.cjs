@@ -143,6 +143,7 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
   await pick.locator('label.ts-rec', {hasText:'19:05'}).click();
   await expect(page.locator('[data-ts-go]')).toBeEnabled();
   await shot(page, '1-choose-recording');
+  if (SHOTS) { await pick.locator('label.ts-run').scrollIntoViewIfNeeded(); await shot(page, '1b-run-through-switch'); }
   expect(await store(page)).toBe(before);
   await page.locator('[data-ts-go]').click();
   const s = sheet(page, '디렉션별 구간');
