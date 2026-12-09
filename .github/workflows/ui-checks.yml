@@ -6,9 +6,16 @@ permissions:
   contents: read
 jobs:
   ui:
+    # The full browser run outgrew one job (~2,500 tests: cancelled at 95 minutes on every PR from 12/7). It is split
+    # into four shards that run side by side; the smaller fixed steps run once, in shard 1.
+    name: ui (${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.56.1-noble
-    timeout-minutes: 95
+    timeout-minutes: 60
     env:
       PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS: '1'
       # The media parser the import worker loads: the tests answer the CDN address from this pinned copy
@@ -46,27 +53,27 @@ jobs:
       # them. Every Playwright step keeps its own results folder so a later step does not erase an earlier trace. ----
       - name: Node tests
         id: node
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard == 1 }}
         run: node --test tests/collection-routes.test.cjs tests/repertoire-model.test.cjs tests/song-keys.test.cjs tests/chunk-media.test.cjs tests/media-date.test.cjs tests/bounded-byte-writer.test.cjs tests/data-merge.test.cjs tests/media-delete.test.cjs tests/flac-encode.test.cjs tests/vocal-analysis.test.cjs tests/goal-routines.test.cjs tests/data-export.test.cjs
       - name: Node tests that no workflow ran before
         id: node_more
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard == 1 }}
         run: node --test tests/direction-homework-model.test.cjs tests/lesson-day-model.test.cjs tests/ar-compare.test.cjs tests/goal-routines-sync.test.cjs tests/growth-audit-p1.test.cjs tests/lesson-ai-model.test.cjs tests/local-day-labels.test.cjs tests/lyrics-memo-model.test.cjs tests/metronome.test.cjs tests/practice-coach-edge.test.mjs tests/practice-recommendations.test.cjs tests/practice-review-model.test.cjs tests/practice-room-model.test.cjs tests/processing-cost.test.cjs tests/processing-retry.test.cjs tests/score-align.test.cjs tests/score-vision-edge.test.mjs tests/server-analysis.test.cjs tests/voice-check-model.test.cjs tests/weekly-summary.test.cjs
       - name: Settings (chromium-mobile, one at a time)
         id: settings
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard == 1 }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/settings
         run: npx playwright test tests/v6.spec.cjs --project=chromium-mobile --grep 'Settings' --workers=1 --output=test-results/settings
       - name: Repertoire (all browsers)
         id: repertoire
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard == 1 }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/repertoire
         run: npx playwright test tests/repertoire.spec.cjs --workers=2 --output=test-results/repertoire
       - name: Large media imports (chromium-desktop, one at a time)
         id: media
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard == 1 }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/media
         run: npx playwright test --project=chromium-desktop --workers=1 --grep 'Video import copies|201MiB video extraction|Real queue extracts|Metadata-derived dates' --output=test-results/media
@@ -75,7 +82,7 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/full
-        run: npm run test:ui -- --output=test-results/full
+        run: npm run test:ui -- --shard=${{ matrix.shard }}/4 --output=test-results/full
       - name: Every check passed
         if: ${{ !cancelled() }}
         env:
@@ -92,13 +99,13 @@ jobs:
             name=${pair%%=*}; outcome=${pair#*=}
             echo "$name: ${outcome:-not run}"
             echo "- $name: ${outcome:-not run}" >> "$GITHUB_STEP_SUMMARY"
-            [ "$outcome" = success ] || failed=1
+            [ "$outcome" = success ] || [ "$outcome" = skipped ] || failed=1
           done
           exit $failed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-browser-report
+          name: ui-browser-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
