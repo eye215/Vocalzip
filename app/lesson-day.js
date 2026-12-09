@@ -578,7 +578,7 @@ function confirmSend(ask, lesson) {
       body:'<div class="ld-ai-send" data-ld-ai-send><p>보내기 전에 무엇을 보내는지 먼저 보여 드려요. 아래 글만 AI(NVIDIA)에 보내요.</p>' +
         '<h3 class="ld-h3">' + esc(lessonLine(lesson)) + '의 ' + esc(N) + ' ' + ask.points.length + '개</h3><ul data-ld-ai-points>' + ask.points.map(p => '<li>' + esc(p.text) + '</li>').join('') + '</ul>' +
         '<h3 class="ld-h3">지난 ' + esc(N) + ' 이름 ' + ask.groups.length + '개</h3><ul data-ld-ai-groups class="ld-ai-groups">' + ask.groups.map(g => '<li>' + esc(g.title) + '</li>').join('') + '</ul>' +
-        '<p class="small muted">곡 이름, 마디, 날짜, 녹음, 악보, 필기, 피드백 원문과 다른 메모는 보내지 않아요. 받은 답은 추천이에요. 같아요를 누른 것만 묶여요.</p></div>',
+        '<p class="small muted">곡 이름, 마디, 날짜, 녹음, 악보, 필기, 피드백 원문과 다른 메모는 보내지 않아요. 받은 답은 추천이에요. 같아요를 누른 것만 ‘또 나옴’으로 이어져요.</p></div>',
       foot:'<div class="btn-row"><button type="button" class="btn ghost" data-ld-ai-cancel>취소</button><button type="button" class="btn" data-ld-ai-send-go style="flex:2">보내기</button></div>',
       onMount:(el, close) => {
         const q = s => el.querySelector(s) || el.parentNode.querySelector(s);
@@ -607,7 +607,7 @@ async function aiSame(lessonId, status) {
     .filter(x => { const p = IM.point(db, x.newPointId); return p && IM.issue(db, x.groupId) && groupOf(db, p) !== IM.resolve(db, x.groupId); });
   aiFound.set(lessonId, pairs);
   if (!pairs.length) { say('AI가 같은 ' + PW.of('을/를') + ' 찾지 못했어요.'); return; }
-  say('AI가 ' + pairs.length + '개를 찾았어요. 같아요를 누른 것만 묶여요.');
+  say('AI가 ' + pairs.length + '개를 찾았어요. 같아요를 누른 것만 ‘또 나옴’으로 이어져요.');
   aiSheet(lessonId);
 }
 function aiSheet(lessonId) {
@@ -617,7 +617,7 @@ function aiSheet(lessonId) {
     const paint = () => {
       const db = VZ.db, rows = list();
       if (!rows.length) { close(); return; }
-      host.innerHTML = '<p class="small muted">추천이에요. 같아요를 누른 것만 같은 ' + esc(PW.of('으로/로')) + ' 묶여요.</p>' + rows.map((x, i) => {
+      host.innerHTML = '<p class="small muted">추천이에요. 같아요를 누른 것만 ‘또 나옴’으로 이어져요.</p>' + rows.map((x, i) => {
         const p = IM.point(db, x.newPointId), g = IM.issue(db, x.groupId);
         return '<div class="ld-ai-row" data-ld-ai-row="' + i + '"><p><strong>“' + esc(p?.text || '') + '”</strong></p><p class="small">→ 지난 ' + esc(N) + ' ‘' + esc(g?.title || '') + '’' + (x.reason ? ' <span class="muted">· ' + esc(x.reason) + '</span>' : '') + '</p>' +
           '<div class="btn-row"><button type="button" class="btn sm" data-ld-ai-yes="' + i + '">같아요</button><button type="button" class="btn sm ghost" data-ld-ai-no="' + i + '">아니에요</button></div></div>';
@@ -627,7 +627,7 @@ function aiSheet(lessonId) {
       const b = e.target.closest('button'); if (!b) return;
       const rows = list(), i = Number(b.dataset.ldAiYes ?? b.dataset.ldAiNo), x = rows[i]; if (!x) return;
       if (b.dataset.ldAiYes != null) {
-        const id = save(d => IM.confirmSame(d, x.newPointId, {kind:'issue', issueId:x.groupId}, {now:Date.now(), uid:VZ.uid()}), '같은 ' + PW.of('으로/로') + ' 묶었어요.', {silent:true});
+        const id = save(d => IM.confirmSame(d, x.newPointId, {kind:'issue', issueId:x.groupId}, {now:Date.now(), uid:VZ.uid()}), '또 나온 ' + PW.of('으로/로') + ' 이었어요.', {silent:true});
         if (!id) return;
         L()?.askRelapse?.(id, x.newPointId, {silent:true}); // 재발일까요? when that group was settled
       }

@@ -178,7 +178,7 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   assert.deepEqual(p.week, {tried:1, total:1});
   assert.equal(P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'}).week, null); // without the lesson-day model: nothing made up
   assert.equal(P.progress(d, {last:null}), null);
-  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['이번 주', '하는 중', '몸에 붙음', '전체']);
+  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['이번 주', '하는 중', '끝', '전체']);
   assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
 });
 

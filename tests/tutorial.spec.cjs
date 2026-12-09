@@ -101,11 +101,11 @@ test('직접 해 보기: the spotlight lights the real button; only the real act
   expect(page.__errors).toEqual([]);
 });
 
-test('직접 해 보기 for 5장 opens the latest lesson with “+ 지적 추가” lit', async ({page}) => {
+test('직접 해 보기 for 5장 opens the latest lesson with “+ 디렉션 추가” lit', async ({page}) => {
   await F.boot(page, F.rich(), {hash:'#/guide/5'});
   await page.locator('[data-guide-try-go]').click();
   await expect(page).toHaveURL(/#\/lesson\/L4/);
-  await expect(page.locator('[data-spot-bubble]')).toContainText('지적 추가');
+  await expect(page.locator('[data-spot-bubble]')).toContainText('디렉션 추가');
   await page.locator('[data-spot-close]').click();
   await expect(page.locator('[data-spotlight]')).toHaveCount(0);
   // Leaving the lit screen takes the line away with it.

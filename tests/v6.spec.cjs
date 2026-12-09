@@ -1156,7 +1156,7 @@ test('Homework: add with song, finish from home by [했어요] ×3, practice log
   d = await data(page);
   expect(d.assignments.find(a => a.id === task.id).doneAt).toBeGreaterThan(0);
   await page.goto('/#/homework');
-  await page.getByRole('button', {name:/몸에 붙음 1/}).click(); // 완료 is 몸에 붙음 in the 디렉션 list (2026-12-06)
+  await page.getByRole('button', {name:/^끝 1/}).click(); // 완료 is 끝 in the 디렉션 list (2026-12-09)
   await expect(page.getByText('On My Own 브릿지 10번')).toBeVisible();
 });
 

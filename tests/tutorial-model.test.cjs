@@ -6,6 +6,7 @@ const {HELP} = require('../app/metric-help.js');
 const L = require('../app/levels-model.js');
 const D = require('../app/daily-set-model.js');
 const I = require('../app/issue-model.js');
+const HW = require('../app/direction-homework-model.js');
 const C = require('../app/condition-model.js');
 
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -64,8 +65,10 @@ test('the numbers are the models’ own values', () => {
   assert.ok(allText(c2).includes('최대 ' + D.NEXT_MAX + '개'));
   assert.ok(allText(c2).includes(D.CATALOG.filter(e => (e.measure || []).length).length + '가지'));
   // Issues, faces, stage.
-  assert.deepEqual(c5.cards[3].art.items, I.STATUSES.map(x => x[1]));
-  assert.ok(allText(c5).includes(I.MIN_TRIALS + '번'));
+  // 레슨 + 디렉션 (owner 2026-12-09): [지켰어요] n번 = 끝, from the homework model.
+  assert.deepEqual(c5.cards[1].art.items, [...Array(HW.TARGET).fill('지켰어요'), '끝']);
+  assert.ok(allText(c5).includes(HW.TARGET + '번이면 끝'));
+  for (const w of ['해결책', '안정화', '묶']) assert.ok(!allText(c5).includes(w), '5장에 ' + w + ' 없음');
   assert.deepEqual(c6.cards[3].art.items, C.FACES);
   assert.ok(allText(c8).includes(D.PERFORMANCE_DAYS + '일'));
 });
@@ -91,8 +94,8 @@ test('changing a model changes the cards (no number is typed in the course)', ()
   // 컨디션 faces and issue statuses.
   const cond = {...C, FACES:['나쁨', '보통', '좋음']};
   assert.match(allText(T.build({condition:cond})[5]), /얼굴 3개\(나쁨 · 보통 · 좋음\)/);
-  const iss = {...I, MIN_TRIALS:5};
-  assert.ok(allText(T.build({issue:iss})[4]).includes('5번 모이면'));
+  const hw = {...HW, TARGET:4};
+  assert.ok(allText(T.build({homework:hw})[4]).includes('4번이면 끝'));
   // 오늘의 연습: one more 곡 step day.
   const daily = {...D, PERFORMANCE_DAYS:21};
   assert.ok(allText(T.build({daily})[7]).includes('21일'));
@@ -164,8 +167,8 @@ test('1장 내 최근 숫자: read with the ⓘ sheet lines', () => {
 
 test('5장: the 녹음 기록 card has no 전·후 and no verdict (owner 2026-12-08 "전후개념 없애자")', () => {
   const c = T.build()[4].cards.at(-1), t = textOf(c);
-  assert.equal(c.title, '지적마다 녹음 기록');
+  assert.equal(c.title, '디렉션마다 녹음 기록');
   assert.ok(t.includes('녹음한 때 순서로') && t.includes('예시'));
   for (const w of ['전 ↔ 후', '고친 뒤', '좋아졌어요', '내 귀로']) assert.ok(!t.includes(w), w);
-  assert.deepEqual(c.art.items, ['지적에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기']);
+  assert.deepEqual(c.art.items, ['디렉션에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기']);
 });
