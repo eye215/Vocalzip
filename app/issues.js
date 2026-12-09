@@ -65,7 +65,7 @@ function pointRow(p, i, all) {
   const sug = linked ? [] : IM.suggest(db, {text:p.text, tag:p.tag, songId:p.songId}, opts());
   const hw = IM.homeworkOf(db, [p.id]);
   return '<li class="iss-point" data-iss-point="' + esc(p.id) + '"><div class="iss-point-top"><span class="iss-rank" aria-label="' + (i + 1) + '번째">' + (i + 1) + '</span>' +
-    '<button type="button" class="iss-point-text" data-iss-edit-point="' + esc(p.id) + '">' + esc(p.text) + '</button></div>' +
+    '<button type="button" class="iss-point-text" data-iss-edit-point="' + esc(p.id) + '">' + (PW.lines ? PW.lines(p) : esc(p.text)) + '</button></div>' +
     (pointMeta(p) ? '<div class="iss-point-meta small muted">' + esc(pointMeta(p)) + '</div>' : '') +
     '<div class="iss-point-sev">' + sevButtons(p) + SELF + '</div><div class="iss-point-actions">' +
     (linked ? '<a class="iss-chip" href="' + hash(linked.issueId) + '" data-iss-issue-chip="' + esc(linked.issueId) + '"><i class="ph ph-stack" aria-hidden="true"></i><span>' + esc(linked.title) + ' · ' + heard(linked.count) + '</span></a>' + takesChip(db, linked.issueId)
@@ -115,8 +115,10 @@ const feedbackLines = l => [...new Set([l.feedback, ...Object.values(l.songFeedb
 /** onDone(issueId): after the new point is grouped (the 녹음 붙이기 sheet goes on with that problem). */
 function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
   const l = lesson || lessonOf(p?.lessonId), songs = l ? VZ.lessonSongIds(l).filter(id => VZ.song(id)) : [], lines = !p && l ? feedbackLines(l) : [];
-  VZ.sheet({title:p ? N + ' 고치기' : N + ' 추가', body:'<form id="iss-point-form"><label class="field"><span>' + N + ' <span class="req">*</span></span><textarea name="text" rows="2" maxlength="' + IM.POINT_MAX + '" required autofocus placeholder="예: 롱톤 끝에서 음이 처짐">' + esc(p?.text || '') + '</textarea></label>' +
-    (lines.length ? '<div class="iss-pick" aria-label="피드백에서 고르기"><span class="small muted">피드백에서 고르기</span>' + lines.map(s => '<button type="button" class="chip" data-iss-line>' + esc(s) + '</button>').join('') + '</div>' : '') +
+  // 문제 · 방법 (owner 2026-12-09 "문제:방법 나눠서"): one of the two is enough (app/point-word.js).
+  const pp = PW.parts ? PW.parts(p) : {problem:p?.text || '', how:''};
+  VZ.sheet({title:p ? N + ' 고치기' : N + ' 추가', body:'<form id="iss-point-form" novalidate>' + PW.fields(pp, IM.POINT_MAX) +
+    (lines.length ? '<div class="iss-pick" aria-label="피드백에서 고르기"><span class="small muted">피드백에서 고르기 · 고른 줄은 지금 적는 칸에 들어가요</span>' + lines.map(s => '<button type="button" class="chip" data-iss-line>' + esc(s) + '</button>').join('') + '</div>' : '') +
     '<fieldset class="field iss-fieldset"><legend>심각도 <span class="badge">내 평가</span></legend>' + radios('severity', [['', '모름'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], p?.severity || '') + '</fieldset>' +
     (!p ? '<label class="field"><span>곡 (선택)</span><select name="song"><option value="">곡 없이</option>' + songs.map(id => '<option value="' + esc(id) + '"' + (songs.length === 1 ? ' selected' : '') + '>' + esc(VZ.songTitle(id)) + '</option>').join('') + '</select></label>' +
       '<div class="two"><label class="field"><span>시작 마디 (선택)</span><input type="number" name="from" min="1" max="9999" inputmode="numeric"></label><label class="field"><span>끝 마디</span><input type="number" name="to" min="1" max="9999" inputmode="numeric"></label></div>'
@@ -125,7 +127,9 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
     foot:'<div class="btn-row">' + (p ? '<button type="button" class="btn danger" data-iss-del-point>삭제</button>' : '') + '<button type="submit" form="iss-point-form" class="btn" style="flex:2">저장</button></div>',
     onMount:(el, close) => {
       const form = el.querySelector('form');
-      el.querySelectorAll('[data-iss-line]').forEach(b => b.onclick = () => { form.text.value = b.textContent; form.text.dispatchEvent(new Event('input', {bubbles:true})); });
+      PW.wire?.(form);
+      let last = form.text; form.text.addEventListener('focus', () => { last = form.text; }); form.how.addEventListener('focus', () => { last = form.how; });
+      el.querySelectorAll('[data-iss-line]').forEach(b => b.onclick = () => { last.value = b.textContent; last.dispatchEvent(new Event('input', {bubbles:true})); });
       el.parentNode.querySelector('[data-iss-del-point]')?.addEventListener('click', async () => {
         const hw = IM.homeworkOf(VZ.db, [p.id]).length;
         if (!await VZ.confirm(N + ' 삭제', '이 ' + PW.of('을/를') + ' 삭제할까요?' + (p.issueId ? ' 같은 ' + N + ' 횟수에서 빠져요.' : '') + (hw ? ' 이 ' + PW.of('으로/로') + ' 만든 숙제는 남아요.' : '') + (p.fromMark ? ' 악보 필기는 그대로 남아요.' : ''), {ok:'삭제', danger:true})) return;
@@ -136,9 +140,10 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
         const sev = form.severity.value, tag = form.tag.value;
         // 예전 지적이랑 같아요 (picked by hand in this sheet): linked in the same save.
         const same = form.querySelector('[name=same]:checked')?.value || '', link = (d, id) => same ? IM.confirmSame(d, id, {kind:'issue', issueId:same}, {now:Date.now(), uid:VZ.uid()}) : null;
-        if (p) { if (save(d => { IM.editPoint(d, p.id, {text:form.text.value, severity:sev, tag}); link(d, p.id); }, same ? '같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 저장했어요.')) close(); return; }
+        const words = () => PW.fromForm ? PW.fromForm(form.text.value, form.how.value, IM.POINT_MAX) : {text:form.text.value, how:form.how.value};
+        if (p) { if (save(d => { IM.editPoint(d, p.id, {...words(), severity:sev, tag}); link(d, p.id); }, same ? '같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 저장했어요.')) close(); return; }
         const songId = form.song?.value || '', from = form.from?.value, to = form.to?.value, uid = VZ.uid(), now = Date.now();
-        const row = save(d => { const r = IM.addPoint(d, {text:form.text.value, lessonId:l?.id || '', songId, severity:sev, tag, measures:from ? {from, to} : null}, {now, uid}); link(d, r.id); return r; }, same ? PW.of('을/를') + ' 추가하고 같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 추가했어요.', {silent});
+        const row = save(d => { const r = IM.addPoint(d, {...words(), lessonId:l?.id || '', songId, severity:sev, tag, measures:from ? {from, to} : null}, {now, uid}); link(d, r.id); return r; }, same ? PW.of('을/를') + ' 추가하고 같은 ' + PW.of('으로/로') + ' 묶었어요.' : PW.of('을/를') + ' 추가했어요.', {silent});
         if (!row) return;
         close();
         if (same) { askRelapse(same, row.id, {silent}).then(() => onDone?.(IM.resolve(VZ.db, same))); return; }

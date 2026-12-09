@@ -153,3 +153,24 @@ test('markGone: the point stays when its mark is erased, and says so', () => {
   // Another point's row with that id is not the mark.
   assert.equal(P.markGone([{id:'stroke-9', kind:'score-point'}, p], p), true);
 });
+test('문제 · 방법: a 방법 is kept (and checked); a 방법 only is the line too; an edit keeps or takes it away; the old editor keeps it', () => {
+  const PW = require('../app/point-word.js');
+  const both = mk({text:'고음에서 턱이 들려요', how:' 하품하듯  열고 롱톤 '});
+  assert.equal(both.how, '하품하듯 열고 롱톤'); assert.deepEqual(PW.parts(both), {problem:'고음에서 턱이 들려요', how:'하품하듯 열고 롱톤'});
+  const only = mk({text:'', how:'립트릴 5분'});
+  assert.equal(only.text, '립트릴 5분'); assert.deepEqual(PW.parts(only), {problem:'', how:'립트릴 5분'});
+  assert.throws(() => mk({text:'', how:''}), /지적 내용/);
+  assert.throws(() => mk({how:'가'.repeat(P.TEXT_MAX + 1)}), /방법은/);
+  assert.equal(P.edit(both, {measures:{from:5}}).how, '하품하듯 열고 롱톤', 'an edit that does not touch it keeps it');
+  assert.ok(!('how' in P.edit(both, {how:''})), 'how \'\' takes it away');
+  // The app before this: its edit() did not know `how` and keeps unknown fields — the same rule (OPTIONAL only drops
+  // fields it knows), so a row written here survives an edit there.
+  const old = {...both}; delete old.how;
+  assert.ok(!('how' in P.edit(old, {text:'x'})));
+  assert.deepEqual(PW.fromForm(' 문제 ', ''), {text:'문제', how:''});
+  assert.deepEqual(PW.fromForm('', ' 방법 '), {text:'방법', how:'방법'});
+  assert.throws(() => PW.fromForm(' ', ''), /문제나 방법/);
+  assert.match(PW.lines(both), /<span class="pw-problem">고음에서 턱이 들려요<\/span><span class="pw-how"><b>방법<\/b> 하품하듯 열고 롱톤<\/span>/);
+  assert.equal(PW.lines(only), '<span class="pw-how"><b>방법</b> 립트릴 5분</span>');
+  assert.equal(PW.lines({text:'<b>'}), '<span class="pw-problem">&lt;b&gt;</span>');
+});

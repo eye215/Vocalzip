@@ -126,8 +126,10 @@ function directionRow(x, {actions = false} = {}) {
     const acts = actions && !done ? '<span class="lt-task-acts"><button type="button" class="vz-task-start vz-task-log" data-task-log="' + esc(x.id) + '" aria-label="' + esc(x.title) + ' 연습 기록">기록</button><a class="vz-task-start" href="' + esc(VZ.guideHref ? VZ.guideHref('homework:' + x.id) : '#/practice-set?guide=' + encodeURIComponent('homework:' + x.id)) + '" aria-label="' + esc(x.title) + ' 따라 하기">따라 하기</a></span>' : '';
     // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): [지켰어요 n/3] / [했어요 n/3] finishes it at 3.
     const again = x.pointId && HW() ? HW().repeatHtml(HW().repeatOf(IM()?.point(VZ.db, x.pointId))) : '';
+    // 방법 (app/point-word.js): the 디렉션's own, under its words.
+    const how = x.pointId && PW().parts ? PW().parts(IM()?.point(VZ.db, x.pointId)).how : '';
     return '<div class="item lt-dir-row" data-lt-task="' + esc(x.id) + '" data-status="' + (done ? 'stable' : 'doing') + '"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (done ? 'check' : 'target') + '"></i></span>' +
-      '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-task="' + esc(x.id) + '"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(taskSub(x, t)) + '</span>' + (late ? '<span class="lt-late">기간 지남</span>' : '') + '</span></button>' + (again ? '<span class="hw-agains">' + again + '</span>' : '') + acts + '</span>' +
+      '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-task="' + esc(x.id) + '"><span class="item-title">' + esc(x.title) + '</span>' + (how && how !== x.title ? '<span class="pw-how"><b>방법</b> ' + esc(how) + '</span>' : '') + '<span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(taskSub(x, t)) + '</span>' + (late ? '<span class="lt-late">기간 지남</span>' : '') + '</span></button>' + (again ? '<span class="hw-agains">' + again + '</span>' : '') + acts + '</span>' +
       (x.week ? WEEK_CHIP : '') + (t && HW() ? HW().keepButton(t) : '<span class="lt-st" data-status="' + (done ? 'stable' : 'doing') + '">' + esc(word) + '</span>') + '</div>';
   }
   const M = IM(), song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';

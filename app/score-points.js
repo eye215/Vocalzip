@@ -61,7 +61,11 @@ function markIcon(p) {
   return '<span class="vz-pts-mark-icon" role="img" aria-label="악보 표기" data-pts-mark-icon><svg viewBox="' + [cx - box / 2, cy - box / 2, box, box].map(f).join(' ') + '" aria-hidden="true">' + shapes + '</svg></span>';
 }
 /** The point's words with the picture of its mark before them (points made from a mark). */
-const withMark = (p, text = p.text) => p.fromMark ? markIcon(p) + '<span>' + esc(text) + '</span>' : esc(text);
+// 문제 · 방법 (app/point-word.js lines): the 방법 under the words, also while singing.
+const words = (p, text) => text === undefined && window.VzipPointWord?.lines ? window.VzipPointWord.lines(p) : esc(text === undefined ? p.text : text);
+/** 디렉션 words (app/point-word.js, loaded before this): 문제 · 방법 form lines and their checks. */
+const PWD = window.VzipPointWord?.fields ? window.VzipPointWord : {parts:p => ({problem:p?.text || '', how:''}), fields:({problem = ''} = {}, max = 80) => '<label class="field"><span>디렉션</span><textarea name="text" rows="2" maxlength="' + max + '">' + esc(problem) + '</textarea></label><input type="hidden" name="how" value="">', fromForm:(a, b) => ({text:String(a || b || '').trim(), how:String(b || '').trim()})};
+const withMark = (p, text) => p.fromMark ? markIcon(p) + '<span>' + words(p, text) + '</span>' : words(p, text);
 /** A toast with 되돌리기 (VZ.toast has no button): it goes after UNDO_MS or once 되돌리기 is pressed. */
 const UNDO_MS = 6000;
 function undoToast(message, undo) {
@@ -141,7 +145,8 @@ function editor(songId, preset = {}, onDone) {
     '<div class="two"><label class="field"><span>시작 마디</span><input type="text" name="from" inputmode="numeric" autocomplete="off" maxlength="4" required value="' + esc(from) + '"' + (from ? '' : ' autofocus') + '></label>' +
     '<label class="field"><span>끝 마디</span><input type="text" name="to" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="한 마디면 비워 두기" value="' + esc(to) + '"></label></div>' +
     '<p class="vz-pts-hint">악보에 적힌 마디 번호예요.</p>' +
-    '<label class="field"><span>지적</span><textarea name="text" rows="2" maxlength="' + P.TEXT_MAX + '" required placeholder="예: 여기서 숨 미리, 턱 내리기"' + (from ? ' autofocus' : '') + '>' + esc(old?.text || preset.text || '') + '</textarea></label>' +
+    // 문제 · 방법 (owner 2026-12-09 "문제:방법 나눠서"; app/point-word.js): one of the two is enough.
+    PWD.fields(old ? PWD.parts(old) : {problem:preset.text || '', how:preset.how || ''}, P.TEXT_MAX, {placeholder:'예: 여기서 숨이 모자라요', focus:!!from}) +
     (iPad() ? '<p class="vz-pts-hint" data-pts-scribble>애플펜슬로 이 칸에 바로 써도 글자로 바뀌어요 (iPad 설정 › Apple Pencil › 손글씨 입력)</p>' : '') +
     (now ? VZ.lessonDay.lessonCheck(now) : '') +
     '<label class="field"><span>어느 레슨에서</span><select name="lessonId">' + lessonOptions + '</select></label>' +
@@ -158,11 +163,13 @@ function editor(songId, preset = {}, onDone) {
   VZ.sheet({title:old ? '지적 수정' : '지적 추가', body, foot:'<button type="submit" form="vz-pts-form" class="btn block">저장</button>', onMount:(el, close) => {
     el.classList.add('vz-pts-editor');
     const form = el.querySelector('form'), error = el.querySelector('[data-pts-error]');
+    PWD.wire?.(form);
     if (now) VZ.lessonDay.wireLessonCheck(form, now);
     const done = (message, ...after) => { close(); VZ.toast(message); announce(); onDone?.(...after); };
     form.onsubmit = e => {
       e.preventDefault();
-      const raw = {songId, measures:{from:form.elements.from.value, to:form.elements.to.value}, text:form.elements.text.value, lessonId:form.elements.lessonId.value || null, tag:form.querySelector('[name=tag]:checked')?.value || null};
+      let w; try { w = PWD.fromForm(form.elements.text.value, form.elements.how.value, P.TEXT_MAX); } catch (err) { error.textContent = err.message; return; }
+      const raw = {songId, measures:{from:form.elements.from.value, to:form.elements.to.value}, text:w.text, how:w.how, lessonId:form.elements.lessonId.value || null, tag:form.querySelector('[name=tag]:checked')?.value || null};
       let row;
       try {
         if (old) { const cur = pointById(old.id); if (!cur) throw Error('다른 기기에서 지운 지적이에요.'); row = P.edit(cur, raw); }
