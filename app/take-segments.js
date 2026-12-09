@@ -10,6 +10,9 @@
  *   line(host, {...})       the attach sheet's "구간" line (app/issue-takes.js attachSheet): 전체 or a section, found the
  *                           same way when the 디렉션 has measures and the score is converted, else set by hand.
  *   play(host, item, sec)   a player that plays only the section (from start to end, then stops — or loops).
+ * A song whose MR file is synced to the score (반주 싱크) is found by the MR first (owner 2026-12-09 "Mr로 맞춰바 그럼"):
+ * where in the MR each moment of the recording is, then the sync's measures there (mrFor; the MR is read from R2 like a
+ * recording, to this device only). The other searches answer for what the MR does not place.
  * The search (app/take-segment-model.js) runs in app/take-segment-worker.js on this device: the recording is read and
  * decoded here, nothing is uploaded or sent anywhere. Finding writes nothing ("AI 매칭 결과는 사용자 확인 후 확정한다":
  * the same for this automatic search); only [붙이기 (n)] / 붙이기 writes, through app/issue-model.js, inside VZ.change.
@@ -21,7 +24,7 @@ if (!VZ || !IM || !TM || !VZ.media) return;
 const esc = VZ.esc, M = VZ.media;
 const PW = window.VzipPointWord || {NOUN:'디렉션', of:pair => '디렉션' + pair.split('/')[0], josa:(w, p) => w + p.split('/')[0]}, N = PW.NOUN;
 const OTHERS_MAX = 40;
-const WORKER = 'app/take-segment-worker.js?v=melody1-20261209';
+const WORKER = 'app/take-segment-worker.js?v=mr1-20261209';
 /** A clip shorter than this is attached whole by default; a longer one to a 디렉션 with measures gets a section. */
 const SHORT = 40, MAX_SECONDS = 45 * 60, MAX_BYTES = 300 * 1024 * 1024, NUDGE = 1;
 const L = () => VZ.lessonIssues;
@@ -128,6 +131,33 @@ function itemFor(sc, p) {
   return variants.length ? {id:p.id, variants, ords:{from, to}} : {id:p.id, why:'notfound'};
 }
 
+/** The song's MR file synced to this converted score (반주 싱크, app/score-sync-model.js): {track, B (the measures'
+ * times in it), duration} or null (no MR file, not synced, or synced to another version of the score). */
+function mrFor(songId, sc) {
+  const S = window.VzipScoreSyncModel, song = VZ.song(songId);
+  if (!S || !song || !sc?.seq?.length || !TM.mrRanges) return null;
+  const score = (song.scores || []).find(x => x && x.id === sc.scoreId);
+  if (!score?.mrSync) return null;
+  for (const track of (song.mrTracks || []).filter(t => t && !t.deleted && S.fileTrack(t))) {
+    const st = S.status(score.mrSync, track, {count:sc.seq.length, tracks:song.mrTracks || []});
+    if (st.state !== 'ok') continue;
+    const B = S.build(sc.seq, st.data.anchors, {offset:st.data.offset});
+    if (B) return {track, B, duration:st.data.duration};
+  }
+  return null;
+}
+/** The MR file as a recording item (it is in R2: VzipAudioFile reads it the same way). */
+const mrItem = t => ({id:t.id, name:t.title || 'MR', type:t.type || 'audio/mp4', cloud:true, storageProvider:'r2', r2Key:t.r2Key});
+const mrCache = new Map();
+/** The MR decoded (kept for this visit: the same MR is heard again for every recording of the song). */
+async function mrPcm(track, {signal, onProgress} = {}) {
+  const key = track.id + ':' + (track.size || '') + ':' + track.r2Key;
+  if (mrCache.has(key)) return mrCache.get(key);
+  const pcm = await decode(mrItem(track), {signal, onProgress});
+  mrCache.clear(); mrCache.set(key, pcm);
+  return pcm;
+}
+
 // ---------- hearing the recording (this device only) ----------
 const aborted = () => new DOMException('그만했어요', 'AbortError');
 /** The recording as mono samples at a low rate (8 kHz is enough for the pitch classes; 30 minutes ≈ 58 MB). */
@@ -170,16 +200,29 @@ function inWorker(pcm, items, {signal, onProgress = () => {}, scores = []} = {})
 async function find(item, points, {signal, onProgress = () => {}, runThrough = false} = {}) {
   const out = new Map(), bySong = new Map();
   for (const p of points) { const k = p.songId || item.songId || ''; if (!bySong.has(k)) bySong.set(k, []); bySong.get(k).push(p); }
-  const items = [], scores = [];
+  const items = [], scores = [], mrs = [];
   for (const [songId, list] of bySong) {
     const sc = songId ? await scoreFor(songId) : {why:'score'};
     if (signal?.aborted) throw aborted();
     const at = sc?.acc ? scores.push({acc:sc.acc, all:sc.all || null, mel:sc.mel || null, runThrough}) - 1 : -1;
-    for (const p of list) { const it = itemFor(sc, p); if (it.variants) items.push(at >= 0 ? {...it, score:at} : it); else out.set(p.id, {status:'hand', candidates:[], why:it.why}); }
+    // The song's synced MR (owner 2026-12-09 "Mr로 맞춰바 그럼"): where its measures are in it, heard first.
+    const mr = at >= 0 ? mrFor(songId, sc) : null;
+    if (mr) mrs.push({at, track:mr.track});
+    for (const p of list) {
+      const it = itemFor(sc, p);
+      if (!it.variants) { out.set(p.id, {status:'hand', candidates:[], why:it.why}); continue; }
+      items.push(at >= 0 ? {...it, score:at, ...(mr ? {mr:TM.mrRanges(mr.B, sc.seq, it.ords, mr.duration)} : {})} : it);
+    }
   }
   if (!items.length) return out;
   onProgress('녹음 불러오는 중…', 0);
   const pcm = await decode(item, {signal, onProgress:p => onProgress('녹음 불러오는 중…', p == null ? null : p * .15)});
+  // The MR: a song whose MR cannot be read now (offline, …) is searched without it, as before.
+  for (const {at, track} of mrs) {
+    onProgress('반주(MR) 불러오는 중…', .15);
+    try { const m = await mrPcm(track, {signal}); scores[at].mr = {samples:m.samples, sampleRate:m.sampleRate}; }
+    catch (e) { if (signal?.aborted) throw aborted(); }
+  }
   onProgress('녹음 듣는 중…', .15);
   const res = await api.run(pcm, items, {signal, scores, onProgress:p => onProgress('녹음 듣는 중…', .15 + p * .85)});
   for (const r of res.results || []) out.set(r.id, {status:r.status, candidates:r.candidates || [], why:r.why || ''});
@@ -220,7 +263,7 @@ function handEditor(host, item, sec, {onDone, onCancel} = {}) {
 
 // ---------- the confidence mark ----------
 // Owner 2026-12-09 ("엉뚱한 곳을 짚음"): an automatic section is a guess until the person has listened — never "잘 맞아요".
-const MARK = {whole:['good', '곡 순서로 맞춤 · 들어 보고 골라요'], good:['good', '추측 · 들어 보고 골라요'], check:['check', '추측 · 자신 없어요'], none:['check', '추측 · 자신 없어요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
+const MARK = {mr:['good', 'MR로 맞춤 · 들어 보고 골라요'], mrPart:['check', 'MR로 맞춤 · 일부만 있거나 헷갈려요'], whole:['good', '곡 순서로 맞춤 · 들어 보고 골라요'], good:['good', '추측 · 들어 보고 골라요'], check:['check', '추측 · 자신 없어요'], none:['check', '추측 · 자신 없어요'], hand:['hand', '직접 정함'], need:['need', '구간을 직접 정해 주세요']};
 const markHtml = k => { const [cls, words] = MARK[k] || MARK.need; return '<span class="ts-mark ts-' + cls + '" data-ts-mark="' + k + '"><i aria-hidden="true"></i>' + esc(words) + '</span>'; };
 
 // ---------- 레슨 정리: 녹음에서 마디 구간 찾아 붙이기 ----------
@@ -314,7 +357,7 @@ function rowsSheet({lesson:l, songId, item:m, fromLesson = true, runThrough = fa
   const rowOf = id => st.rows.get(id);
   const shown = () => [...mine, ...(st.old ? earlier : [])].map(p => rowOf(p.id));
   const ticked = () => shown().filter(r => r.tick && r.sec);
-  const markOf = r => { const c = r.candidates[r.idx]; return r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.by === 'whole' ? 'whole' : c?.good ? 'good' : 'check') : 'need'; };
+  const markOf = r => { const c = r.candidates[r.idx]; return r.by === 'hand' ? 'hand' : r.status === 'wait' ? '' : r.sec ? (c?.by === 'mr' ? (c.good ? 'mr' : 'mrPart') : c?.by === 'whole' ? 'whole' : c?.good ? 'good' : 'check') : 'need'; };
   const rowHtml = r => {
     const p = r.p, mark = markOf(r), n = groupTakes(p).length, here = onIt(p);
     const why = r.status === 'wait' ? (st.busy ? '찾는 중…' : '찾지 않았어요') : r.sec ? '' :
@@ -437,7 +480,7 @@ function line(host, {media:m, target, take = null} = {}) {
       (mode === 'part' ? '<div class="ts-line-body" data-ts-line-body>' +
         (ctl ? '<p class="ts-progress" role="status"><span data-ts-stage>녹음 듣는 중…</span><button type="button" class="btn ghost sm" data-ts-stop>그만하기</button></p>' :
           '<p class="ts-sec"><span class="ts-time" data-ts-sec>' + esc(sec ? secText(sec) + (p?.measures ? ' · ' + measureText(p.measures) + '마디' : '') : canAuto && status !== 'hand' ? (status === 'none' ? '녹음에서 찾지 못했어요' : '아직 정하지 않았어요') : '구간을 직접 정해 주세요') + '</span>' +
-          (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.by === 'whole' ? 'whole' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
+          (sec ? markHtml(by === 'hand' ? 'hand' : cands[idx]?.by === 'mr' ? (cands[idx].good ? 'mr' : 'mrPart') : cands[idx]?.by === 'whole' ? 'whole' : cands[idx]?.good ? 'good' : by === 'auto' ? 'check' : 'hand') : '') + '</p>' +
           '<div class="ts-acts"><button type="button" class="ts-act" data-ts-hand>직접 정하기</button>' + (sec ? '<button type="button" class="ts-act" data-ts-play aria-expanded="false">▶ 들어 보기</button>' : '') + (cands.length > 1 ? '<button type="button" class="ts-act" data-ts-next>다른 곳 <small>' + (idx + 1) + '/' + cands.length + '</small></button>' : '') +
           (canAuto && !cands.length ? '<button type="button" class="ts-act" data-ts-find>구간 추측해 보기</button>' : '') + '</div>') +
         '<div class="ts-player" data-ts-player hidden></div><div class="ts-editor" data-ts-edit hidden></div></div>' : '') + '</fieldset>';

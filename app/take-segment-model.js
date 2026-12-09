@@ -632,10 +632,216 @@ function melodyAlign(sal, tl, {runThrough = false} = {}) {
  * each song's score: accompaniment, with the sung part, the sung part alone; items point at theirs with `score` and
  * carry their measures as `ords`): the whole-song alignment is tried first; the items it places are done, the others
  * are searched per 디렉션. */
-function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = {}) {
+/* ---------- the MR itself (owner 2026-12-09: "Mr로 맞춰바 그럼", "지금껏 반주로 맞춰둔거 아냐?") ----------
+ * In a lesson the teacher plays the song's MR, and the song's MR is already synced to the score (app/score-sync-model.js,
+ * 반주 싱크). So where in the MR a moment of the recording is says which measure it is: the same audio, not a guess
+ * from pitches. Per frame (10 a second) of both: how much each semitone band (MIDI 36–96) got louder than the frame
+ * before (onsets: the MR's own drum hits, chords and notes; a voice on top or the room barely changes them), centred and
+ * normalised. A 4-second window of the recording is matched at every offset into the MR at the same speed: the MR
+ * there is the one whose onsets line up, far above every other offset (a repeated chorus is played and mixed a little
+ * differently each time, so even the second verse stands out from the first). Windows next to each other at the same
+ * offset are one stretch of the MR played (the teacher stops it, goes back, plays it again: a new stretch). A
+ * 디렉션's measures are where its time in the MR (the sync) was played; a recording without this MR finds no stretch
+ * and the other searches below run as before. Nothing about the recording is sent anywhere: this runs on the device. */
+const MR_LO = 36, MR_HI = 96, MR_B = MR_HI - MR_LO, MR_FPS = 10, MR_WIN = 40, MR_HOP = 10, MR_TH = .25, MR_GAP = .1, MR_AWAY = 30;
+const MR_JOIN = 2, MR_GAP_JOIN = 150, MR_EDGE = .2, MR_COVER = .8, MR_GOOD = .7, MR_MIN = .5, MR_MIN_SECONDS = 1.5, MR_PROBE = 6;
+/** Mono samples → {n, fps, f (n × MR_B onsets, each frame centred and of length 1; a still frame all 0), seconds}.
+ * Heard twice a frame (every 50 ms), each band's rise over 100 ms, the larger of the two kept: the recording's frames
+ * fall anywhere between the MR's (it was started at any moment), and an onset halfway between two frames would
+ * otherwise be heard only weakly. */
+function onsets(samples, sampleRate, {onProgress = () => {}} = {}) {
+  const factor = Math.max(1, Math.round(sampleRate / TARGET_RATE)), rate = sampleRate / factor, len = Math.floor(samples.length / factor);
+  const at = factor === 1 ? i => samples[i] : i => { let s = 0; const o = i * factor; for (let k = 0; k < factor; k++) s += samples[o + k]; return s / factor; };
+  let size = 1024; while (size < rate * .2 && size < 4096) size <<= 1;
+  const tables = fftTables(size), hop = rate / MR_FPS / 2, n = Math.max(0, Math.floor(len / hop / 2));
+  const win = new Float32Array(size); for (let i = 0; i < size; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * i / size);
+  const band = new Int16Array(size / 2).fill(-1);
+  for (let k = 1; k < size / 2; k++) { const b = Math.round(69 + 12 * Math.log2(k * rate / size / 440)) - MR_LO; if (b >= 0 && b < MR_B) band[k] = b; }
+  const f = new Float32Array(n * MR_B), logs = [new Float32Array(MR_B), new Float32Array(MR_B), new Float32Array(MR_B)], cur = new Float32Array(MR_B);
+  const re = new Float32Array(size), im = new Float32Array(size);
+  for (let h = 0; h < n * 2; h++) {
+    const c = Math.round(h * hop) - size / 2;
+    for (let i = 0; i < size; i++) { const q = c + i; re[i] = q >= 0 && q < len ? at(q) * win[i] : 0; im[i] = 0; }
+    fft(re, im, tables);
+    cur.fill(0);
+    for (let k = 1; k < size / 2; k++) { const b = band[k]; if (b < 0) continue; const m = re[k] * re[k] + im[k] * im[k]; if (m > cur[b]) cur[b] = m; }
+    const now = logs[h % 3], before = logs[(h + 1) % 3], o = (h >> 1) * MR_B; // before: two half-frames back
+    for (let b = 0; b < MR_B; b++) { now[b] = Math.log(1e-9 + cur[b]); const d = h >= 2 ? Math.max(0, now[b] - before[b]) : 0; if (d > f[o + b]) f[o + b] = d; }
+    if ((h & 1023) === 0) onProgress(h / n / 2);
+  }
+  for (let j = 0; j < n; j++) {
+    const o = j * MR_B; let mean = 0;
+    for (let b = 0; b < MR_B; b++) mean += f[o + b];
+    mean /= MR_B; let s = 0;
+    for (let b = 0; b < MR_B; b++) { f[o + b] -= mean; s += f[o + b] * f[o + b]; }
+    s = Math.sqrt(s);
+    if (s > 1e-6) for (let b = 0; b < MR_B; b++) f[o + b] /= s; else f.fill(0, o, o + MR_B);
+  }
+  onProgress(1);
+  return {n, fps:MR_FPS, f, seconds:len / rate};
+}
+/** How alike recording frame i and MR frame j are, the recording `key` semitones above the MR (played turned up). */
+const mrSim = (R, Mf, key) => (i, j) => {
+  const a = i * MR_B, b = j * MR_B; let d = 0;
+  if (!key) { for (let k = 0; k < MR_B; k++) d += R.f[a + k] * Mf.f[b + k]; return d; }
+  for (let k = Math.max(0, key); k < Math.min(MR_B, MR_B + key); k++) d += R.f[a + k] * Mf.f[b + k - key];
+  return d;
+};
+/** Every 4-second window (rows a..a+W of the recording) → the offsets into the MR where it fits: [{a, peaks:[{d, v}],
+ * sure}] for windows that fit somewhere (v ≥ MR_TH). peaks: the best offset and any other about as good (a part the
+ * MR has twice, note for note: a copied chorus), MR_AWAY apart; sure: the best is clearly above every other offset.
+ * d: MR frame − recording frame. rows: optional list of window starts (the key probe); otherwise every MR_HOP frames. */
+function mrWindows(R, Mf, {key = 0, rows = null, onProgress = () => {}} = {}) {
+  const N = R.n, M = Mf.n, W = Math.min(MR_WIN, N), sim = mrSim(R, Mf, key), out = [];
+  if (N < 10 || M < 10) return out;
+  const look = (acc, a, i) => {
+    // Offsets that overlap the MR at all; a window half off the MR's ends scores only its part (÷ W).
+    const g0 = N - 1 - i, g1 = N - 1 + M - 1 - a, peaks = [];
+    let bg = -1, bv = -Infinity; for (let g = g0; g <= g1; g++) if (acc[g] > bv) { bv = acc[g]; bg = g; }
+    if (bv / W < MR_TH) return;
+    peaks.push({g:bg, v:bv / W});
+    let rv = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      let g2 = -1, v2 = -Infinity;
+      for (let g = g0; g <= g1; g++) if (acc[g] > v2 && peaks.every(p => Math.abs(g - p.g) > MR_AWAY)) { v2 = acc[g]; g2 = g; }
+      if (g2 < 0) break;
+      if (k === 0) rv = v2 / W;
+      if (v2 / W < MR_TH || v2 / W < bv / W - MR_GAP) break;
+      peaks.push({g:g2, v:v2 / W});
+    }
+    out.push({a, peaks:peaks.map(p => ({d:p.g - (N - 1), v:p.v})), sure:bv / W - (Number.isFinite(rv) ? rv : 0) >= MR_GAP});
+  };
+  if (rows) {
+    for (const a of rows) {
+      const acc = new Float64Array(N + M), i = Math.min(N - 1, a + W - 1);
+      for (let r = a; r <= i; r++) for (let j = 0; j < M; j++) acc[j - r + N - 1] += sim(r, j);
+      look(acc, a, i);
+    }
+    return out;
+  }
+  // Rolling: the last W rows' similarities summed along each offset (a diagonal of the recording × MR grid).
+  const acc = new Float64Array(N + M), ring = new Float32Array(W * M);
+  for (let i = 0; i < N; i++) {
+    const slot = (i % W) * M;
+    if (i >= W) { const old = i - W; for (let j = 0; j < M; j++) acc[j - old + N - 1] -= ring[slot + j]; }
+    for (let j = 0; j < M; j++) { const s = sim(i, j); ring[slot + j] = s; acc[j - i + N - 1] += s; }
+    const a = i - W + 1;
+    if (a >= 0 && (a % MR_HOP === 0 || i === N - 1)) look(acc, a, i);
+    if ((i & 255) === 0) onProgress(i / N);
+  }
+  onProgress(1);
+  return out;
+}
+/** The stretches of the MR the recording holds: windows at the same offset one after another (a few unclear ones
+ * between are the MR playing on under loud talk), the edges found frame by frame (the MR starts or stops inside a
+ * window). A stretch with no sure window is a part the MR has twice note for note: kept, unsure, for each place, when
+ * no sure stretch explains that time. → [{r0, r1 (recording seconds), d (MR − recording, seconds), v, sure}] by time. */
+function mrStretches(R, Mf, wins, key = 0) {
+  const sim = mrSim(R, Mf, key), N = R.n, M = Mf.n, W = Math.min(MR_WIN, N), tracks = [];
+  for (const w of wins) for (const p of w.peaks) {
+    let t = null;
+    for (const x of tracks) if (Math.abs(p.d - x.d) <= MR_JOIN && w.a - x.a1 <= MR_GAP_JOIN && w.a > x.a1 && (!t || x.a1 > t.a1)) t = x;
+    if (t) { t.a1 = w.a; t.ds.push(p.d); t.v += p.v; t.n++; t.sure += w.sure ? 1 : 0; }
+    else tracks.push({a0:w.a, a1:w.a, d:p.d, ds:[p.d], v:p.v, n:1, sure:w.sure ? 1 : 0});
+  }
+  const edge = t => {
+    const d = t.ds.sort((x, y) => x - y)[t.ds.length >> 1];
+    const lo = Math.max(0, -d), hi = Math.min(N, M - d); // recording frames with an MR frame at this offset
+    const smooth = i => { let s = 0, c = 0; for (let k = i - 5; k <= i + 5; k++) if (k >= lo && k < hi) { s += sim(k, k + d); c++; } return c ? s / c : 0; };
+    let r0 = Math.max(lo, t.a0), r1 = Math.min(hi, t.a1 + W);
+    while (r0 > lo && smooth(r0 - 1) >= MR_EDGE) r0--;
+    while (r0 < r1 - 1 && smooth(r0) < MR_EDGE) r0++;
+    while (r1 < hi && smooth(r1) >= MR_EDGE) r1++;
+    while (r1 > r0 + 1 && smooth(r1 - 1) < MR_EDGE) r1--;
+    return {r0:r0 / R.fps, r1:r1 / R.fps, d:d / R.fps, v:t.v / t.n, sure:t.sure > 0};
+  };
+  const sure = tracks.filter(t => t.sure).map(edge).sort((x, y) => x.r0 - y.r0);
+  // Overlapping sure stretches (a window that matched two places): the stronger keeps the overlap.
+  for (let k = 1; k < sure.length; k++) {
+    const p = sure[k - 1], q = sure[k];
+    if (q.r0 < p.r1) { if (q.v > p.v) p.r1 = q.r0; else q.r0 = p.r1; }
+  }
+  const unsure = tracks.filter(t => !t.sure && t.n >= 3).map(edge).filter(u => !sure.some(s => u.r0 < s.r1 - 1 && u.r1 > s.r0 + 1));
+  return [...sure, ...unsure].filter(s => s.r1 - s.r0 >= 1).sort((x, y) => x.r0 - y.r0 || x.d - y.d);
+}
+/** Where the recording plays this MR: {key, stretches, cover (share of the recording's sounding time in a stretch)}. */
+function mrMap(R, Mf, {onProgress = () => {}} = {}) {
+  let key = 0, wins = mrWindows(R, Mf, {onProgress});
+  // Nothing at the MR's own key: maybe it was played turned up or down (a lesson in the student's key). A few windows
+  // at every key first; the full pass only at a key where some of them clearly are the MR.
+  if (!wins.some(w => w.sure) && R.n >= MR_WIN) {
+    const step = Math.max(MR_HOP, Math.floor((R.n - MR_WIN) / MR_PROBE)), rows = [];
+    for (let a = 0; a + MR_WIN <= R.n && rows.length < MR_PROBE; a += step) rows.push(a);
+    let bestKey = 0, hits = 0;
+    for (const k of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) { const h = mrWindows(R, Mf, {key:k, rows}).filter(w => w.sure).length; if (h > hits) { hits = h; bestKey = k; } }
+    if (hits >= 2) { key = bestKey; wins = mrWindows(R, Mf, {key}); }
+  }
+  const stretches = mrStretches(R, Mf, wins, key);
+  let sound = 0; for (let i = 0; i < R.n; i++) { const o = i * MR_B; for (let b = 0; b < MR_B; b++) if (R.f[o + b] !== 0) { sound++; break; } }
+  // The recording's time in some stretch (two unsure ones over the same time count once).
+  let covered = 0, end = -Infinity;
+  for (const s of [...stretches].sort((x, y) => x.r0 - y.r0)) { const a = Math.max(s.r0, end); if (s.r1 > a) covered += s.r1 - a; end = Math.max(end, s.r1); }
+  return {key, stretches, cover:sound ? round2(Math.min(1, covered * R.fps / sound)) : 0};
+}
+/** Where measures from..to (play-order indexes of seq) are in the MR: [{start, end, soft?}] seconds, one per time they
+ * are played. B: VzipScoreSyncModel.build(seq, anchors). Measures after the last synced one (the sync was tapped only
+ * that far, the MR goes on): at the last measure's pace while the MR lasts (`duration`), soft (never sure). */
+function mrRanges(B, seq, {from, to = from} = {}, duration = Infinity) {
+  const out = [];
+  if (!B || !(from >= 0)) return out;
+  for (let q = 0; q < B.occurrences(from); q++) { const r = B.rangeOf(from, to, q); if (r) out.push({start:r.start, end:r.end}); }
+  if (out.length) return out;
+  const last = B.spans?.at(-1); if (!last || from <= last.m) return out;
+  const beats = m => seq?.[m]?.beats > 0 ? seq[m].beats : 4, pace = (last.t1 - last.t0) / beats(last.m);
+  if (!(pace > 0)) return out;
+  let t = last.t1; for (let m = last.m + 1; m < from; m++) t += pace * beats(m);
+  let e = t; for (let m = from; m <= Math.max(from, to); m++) e += pace * beats(m);
+  if (t < duration - 1) out.push({start:t, end:Math.min(e, duration), soft:true});
+  return out;
+}
+/** One 디렉션's sections from the MR map. ranges: where its measures are in the MR ([{start, end}] seconds, one per
+ * time they are played, from the sync). A section is where a stretch played at least half of one (MR_MIN). */
+function mrSections(map, ranges) {
+  const found = [];
+  for (const rg of ranges || []) {
+    const len = rg.end - rg.start; if (!(len > 0)) continue;
+    for (const s of map.stretches) {
+      const x0 = Math.max(rg.start, s.r0 + s.d), x1 = Math.min(rg.end, s.r1 + s.d);
+      if (x1 - x0 < Math.min(len, MR_MIN_SECONDS) || x1 - x0 < len * MR_MIN) continue;
+      const share = (x1 - x0) / len, coreStart = x0 - s.d, coreEnd = x1 - s.d, conf = share >= .95 ? .95 : .5 + .45 * share;
+      found.push({start:round2(Math.max(0, coreStart - PAD)), end:round2(coreEnd + PAD), coreStart:round2(coreStart), coreEnd:round2(coreEnd),
+        confidence:round2(rg.soft || !s.sure ? Math.min(conf, GOOD - .05) : conf), good:!rg.soft && s.sure && share >= MR_GOOD, key:map.key, variant:'mr', by:'mr',
+        stats:{share:round2(share), fit:round2(s.v), at:round2(x0)}});
+    }
+  }
+  // Whole ones by time, then the partial ones (the MR stopped inside the measures) by how much of them was played.
+  const goods = found.filter(f => f.good).sort((x, y) => x.coreStart - y.coreStart), part = found.filter(f => !f.good).sort((x, y) => y.confidence - x.confidence || x.coreStart - y.coreStart);
+  return [...goods, ...part].slice(0, MAX);
+}
+function run(samples, sampleRate, items, {onProgress:report = () => {}, scores = []} = {}) {
   const t0 = Date.now();
-  const done = new Map(), wholes = [];
-  const want = (scores || []).map((sc, i) => sc && items.some(it => it?.score === i && it.ords) ? i : -1).filter(i => i >= 0);
+  const done = new Map(), wholes = [], mrs = [];
+  // The song's synced MR first (above): the same audio the lesson played, so not a guess where it is found.
+  const withMr = (scores || []).map((sc, i) => sc?.mr?.samples?.length && items.some(it => it?.score === i && it.mr?.length) ? i : -1).filter(i => i >= 0);
+  const share = withMr.length ? .3 : 0, onProgress = p => report(share + p * (1 - share));
+  let R = null;
+  withMr.forEach((i, n) => {
+    const part = p => report(share * (n + p) / withMr.length);
+    R ||= onsets(samples, sampleRate, {onProgress:p => part(p * .2)});
+    const Mf = onsets(scores[i].mr.samples, scores[i].mr.sampleRate, {onProgress:p => part(.2 + p * .1)});
+    const map = mrMap(R, Mf, {onProgress:p => part(.3 + p * .7)});
+    mrs.push({score:i, key:map.key, cover:map.cover, stretches:map.stretches.map(s => ({r0:round2(s.r0), r1:round2(s.r1), d:round2(s.d), v:round2(s.v), sure:s.sure}))});
+    if (!map.stretches.length) return;
+    for (const it of items) {
+      if (it?.score !== i || !(it.mr?.length || it.ords)) continue;
+      const candidates = mrSections(map, it.mr);
+      if (candidates.length) done.set(it.id, {id:it.id, candidates, status:candidates.some(c => c.good) ? 'good' : 'check', by:'mr'});
+      // The MR plays through nearly all of the recording and never these measures: not in this recording.
+      else if (map.cover >= MR_COVER) done.set(it.id, {id:it.id, candidates:[], status:'none', why:'outside', by:'mr'});
+    }
+  });
+  const tm = Date.now();
+  const want = (scores || []).map((sc, i) => sc && items.some(it => it?.score === i && it.ords && !done.has(it.id)) ? i : -1).filter(i => i >= 0);
   if (want.length) {
     // The sung melody first (exact pitch: what a voice recording carries best, and it may start or stop anywhere); the
     // chroma of the whole song when the score has no sung part or the melody does not fit.
@@ -652,7 +858,7 @@ function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = 
       wholes.push({score:i, ok:!!w.ok, asked:runThrough, stats:w.result?.stats || null, variant:w.variant || ''});
       if (!w.ok) continue;
       for (const it of items) {
-        if (it?.score !== i || !it.ords) continue;
+        if (it?.score !== i || !it.ords || done.has(it.id)) continue;
         const candidates = wholeSections(w, it.ords).slice(0, MAX);
         if (candidates.length) done.set(it.id, {id:it.id, candidates, status:candidates.some(c => c.good) ? 'good' : 'check', by:'whole'});
         // The song in order says these measures are not in the recording (it starts later or stops earlier): no guess
@@ -669,11 +875,22 @@ function run(samples, sampleRate, items, {onProgress = () => {}, scores = []} = 
     found = search(rec, rest, {onProgress:p => onProgress(base + (1 - base) * (.5 + p * .5))});
   }
   const byId = new Map(found.map(r => [r.id, r]));
-  const results = items.map(it => done.get(it?.id) || byId.get(it?.id) || {id:it?.id, candidates:[], status:'none'});
-  return {version:VERSION, seconds:round2(rec ? rec.seconds : samples.length / sampleRate), results, wholes, timing:{whole:t1 - t0, search:Date.now() - t1}};
+  let results = items.map(it => done.get(it?.id) || byId.get(it?.id) || {id:it?.id, candidates:[], status:'none'});
+  // Where the MR was heard, the recording is the measures the MR played there: a guess from the other searches that
+  // lies partly inside it (more than a second, a quarter of it) is another 디렉션's place, so it is not offered.
+  const heard = new Map(mrs.filter(m => m.stretches.length).map(m => [m.score, m.stretches]));
+  if (heard.size) results = results.map((r, k) => {
+    const sp = heard.get(items[k]?.score);
+    if (!sp || r.by === 'mr' || !r.candidates.length) return r;
+    const candidates = r.candidates.filter(c => sp.reduce((s, x) => s + Math.max(0, Math.min(c.coreEnd, x.r1) - Math.max(c.coreStart, x.r0)), 0) <= Math.max(1, (c.coreEnd - c.coreStart) * .25));
+    if (candidates.length === r.candidates.length) return r;
+    const top = candidates[0];
+    return {...r, candidates, status:top?.good ? 'good' : top && top.confidence >= CHECK ? 'check' : 'none'};
+  });
+  return {version:VERSION, seconds:round2(rec ? rec.seconds : samples.length / sampleRate), results, wholes, mrs, timing:{mr:tm - t0, whole:t1 - tm, search:Date.now() - t1}};
 }
 /** "1:12" */
 const clock = s => { const v = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); };
 
-return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, wholeAlign, wholeSections, salience, melodyAlign, keysFor, clock};
+return {VERSION, FPS, GOOD, CHECK, PAD, MAX, excerpt, chroma, pool, search, run, wholeAlign, wholeSections, salience, melodyAlign, onsets, mrMap, mrRanges, mrSections, keysFor, clock};
 });
