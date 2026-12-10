@@ -78,8 +78,10 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 .iss-same-text{display:grid;gap:2px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .iss-same-text small{font-size:12px}
 .iss-same-row .btn{min-height:44px;min-width:64px;flex:none}
-.iss-same-pick{margin:4px 0 0}
-.iss-same-pick summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--accent,#7a32f5);cursor:pointer}
+.iss-same-pick,.iss-more{margin:4px 0 0}
+.iss-same-pick summary,.iss-more summary{min-height:44px;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--accent,#7a32f5);cursor:pointer}
+.iss-more summary small{font-weight:500}
+.iss-more[open] summary{margin-bottom:6px}
 /* The lesson screen's 디렉션 chip carries the longer "같은 디렉션 n번 받았어요": let it shrink to its ellipsis at 320px. */
 .iss-point{grid-template-columns:minmax(0,1fr)}
 /* The score panel's row: ● 이 디렉션 녹음 (main) · 녹음 올리기 · 악보에서 보기 (owner 2026-12-08), one size, 44px targets;

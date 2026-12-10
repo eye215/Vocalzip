@@ -51,6 +51,7 @@ test('a new 디렉션 becomes this week\'s homework (0/3); [지켰어요] ×3 fi
   await wrap(page).locator('[data-ld-add]').click();
   const add = page.getByRole('dialog', {name:'디렉션 추가'});
   await add.locator('textarea[name=text]').fill('모음을 세로로');
+  await add.locator('[data-iss-more] summary').click(); // 마디 · 분류 are folded (글만 적어도 돼요)
   await add.locator('select[name=song]').selectOption('s1');
   await add.locator('[name=from]').fill('40');
   await page.locator('button[form=iss-point-form]').click();

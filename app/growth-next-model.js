@@ -80,7 +80,7 @@ const item = (source, {id, title, why = '', songId = '', measures = null, due = 
 /* ---------- homework ---------- */
 function dueText(due, today) {
   const d = daysBetween(today, due);
-  if (!Number.isFinite(d)) return '선생님 디렉션';
+  if (!Number.isFinite(d)) return '디렉션'; // the same word with or without a date (was 선생님 디렉션, 2026-12-10)
   return '디렉션 · ' + (d <= 0 ? '오늘까지' : d === 1 ? '내일까지' : md(due) + '까지 (D-' + d + ')');
 }
 /** Open assignments as 다음 연습 추천 reads them (practice-review-model context: started, not past due, not done). */

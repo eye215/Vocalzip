@@ -109,6 +109,8 @@ function lessonSection(host, lesson) {
 const radios = (name, items, value) => '<div class="iss-radios" role="radiogroup">' + items.map(([k, label, sub]) => '<label class="iss-radio"><input type="radio" name="' + name + '" value="' + esc(k) + '"' + (String(value) === String(k) ? ' checked' : '') + '><span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>').join('') + '</div>';
 /** Lines of the lesson's feedback short enough to be a point (picking one saves typing it again: T3-06). */
 const feedbackLines = l => [...new Set([l.feedback, ...Object.values(l.songFeedback || {})].join('\n').split(/\n+|(?<=[.!?。])\s+/).map(s => s.replace(/^[-•·*\d.)\s]+/, '').trim()).filter(s => s && [...s].length <= IM.POINT_MAX))].slice(0, 12);
+const songField = songs => '<label class="field"><span>곡 (선택)</span><select name="song"><option value="">곡 없이</option>' + songs.map(id => '<option value="' + esc(id) + '"' + (songs.length === 1 ? ' selected' : '') + '>' + esc(VZ.songTitle(id)) + '</option>').join('') + '</select></label>';
+const tagField = p => '<fieldset class="field iss-fieldset"><legend>분류 (선택)</legend>' + radios('tag', [['', '없음'], ...IM.TAGS], p?.tag || '') + '</fieldset>';
 /** onDone(issueId): after the new point is grouped (the 녹음 붙이기 sheet goes on with that problem). */
 function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
   const l = lesson || lessonOf(p?.lessonId), songs = l ? VZ.lessonSongIds(l).filter(id => VZ.song(id)) : [], lines = !p && l ? feedbackLines(l) : [];
@@ -118,10 +120,14 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
     (lines.length ? '<div class="iss-pick" aria-label="피드백에서 고르기"><span class="small muted">피드백에서 고르기 · 고른 줄은 지금 적는 칸에 들어가요</span>' + lines.map(s => '<button type="button" class="chip" data-iss-line>' + esc(s) + '</button>').join('') + '</div>' : '') +
     (SHOW_SEVERITY ? '<fieldset class="field iss-fieldset"><legend>심각도 <span class="badge">내 평가</span></legend>' + radios('severity', [['', '모름'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], p?.severity || '') + '</fieldset>'
       : '<input type="hidden" name="severity" value="' + esc(p?.severity || '') + '">') +
-    (!p ? '<label class="field"><span>곡 (선택)</span><select name="song"><option value="">곡 없이</option>' + songs.map(id => '<option value="' + esc(id) + '"' + (songs.length === 1 ? ' selected' : '') + '>' + esc(VZ.songTitle(id)) + '</option>').join('') + '</select></label>' +
-      '<div class="two"><label class="field"><span>시작 마디 (선택)</span><input type="number" name="from" min="1" max="9999" inputmode="numeric"></label><label class="field"><span>끝 마디</span><input type="number" name="to" min="1" max="9999" inputmode="numeric"></label></div>'
-      : (pointMeta(p) ? '<p class="small muted">' + esc(pointMeta(p)) + ' · 곡과 마디는 악보에서 고쳐요.</p>' : '')) +
-    '<fieldset class="field iss-fieldset"><legend>분류 (선택)</legend>' + radios('tag', [['', '없음'], ...IM.TAGS], p?.tag || '') + '</fieldset>' + samePick(p, songs) + '</form>',
+    // 글만 적어도 돼요 (owner 2026-12-10 "다 해"): 곡 · 마디 · 분류 are folded under one line, so the sheet opens as two
+    // lines to write and 저장. A lesson with several songs keeps the song choice in sight (it changes what is saved).
+    (!p ? (songs.length > 1 ? songField(songs) : '') +
+      '<details class="iss-more" data-iss-more><summary>' + (songs.length > 1 ? '마디 · 분류' : songs.length === 1 ? esc(VZ.songTitle(songs[0])) + ' · 마디 · 분류' : '곡 · 마디 · 분류') + ' <small class="muted">선택</small></summary>' + (songs.length > 1 ? '' : songField(songs)) +
+      '<div class="two"><label class="field"><span>시작 마디 (선택)</span><input type="number" name="from" min="1" max="9999" inputmode="numeric"></label><label class="field"><span>끝 마디</span><input type="number" name="to" min="1" max="9999" inputmode="numeric"></label></div>' + tagField(p) + '</details>'
+      : (pointMeta(p) ? '<p class="small muted">' + esc(pointMeta(p)) + ' · 곡과 마디는 악보에서 고쳐요.</p>' : '') +
+        '<details class="iss-more" data-iss-more' + (p.tag ? ' open' : '') + '><summary>분류 <small class="muted">선택</small></summary>' + tagField(p) + '</details>') +
+    samePick(p, songs) + '</form>',
     foot:'<div class="btn-row">' + (p ? '<button type="button" class="btn danger" data-iss-del-point>삭제</button>' : '') + '<button type="submit" form="iss-point-form" class="btn" style="flex:2">저장</button></div>',
     onMount:(el, close) => {
       const form = el.querySelector('form');
@@ -556,11 +562,11 @@ function prepPanel(form) {
   if (empty) return;
   const panel = document.createElement('details');
   panel.className = 'iss-prep-panel'; panel.dataset.issPrepPanel = '';
-  panel.innerHTML = '<summary>다음 레슨 준비 · 자동으로 모은 것</summary><div class="iss-prep">' + prepList(p) + '<button type="button" class="btn sm secondary block" data-iss-prep-fill>고른 것을 준비 메모에 넣기</button></div>';
+  panel.innerHTML = '<summary>레슨 준비 · 자동으로 모은 것</summary><div class="iss-prep">' + prepList(p) + '<button type="button" class="btn sm secondary block" data-iss-prep-fill>고른 것을 준비 메모에 넣기</button></div>';
   field.closest('.field').before(panel);
   panel.querySelector('[data-iss-prep-fill]').onclick = () => fillMemo(field, prepText(p, prepPick(panel)));
 }
-VZ.route(IM.ROUTES.prep, {title:'다음 레슨 준비', back:true, tab:'calendar', tabFrom:['home'], render(r) {
+VZ.route(IM.ROUTES.prep, {title:'레슨 준비', back:true, tab:'calendar', tabFrom:['home'], render(r) {
   const l = lessonOf(r.params[0]);
   if (!l) return VZ.empty('calendar-x', '레슨을 찾을 수 없어요.', '<a class="btn sm" href="#/lessons">레슨 목록</a>');
   const done = VZ.lessonStatus(l) !== 'scheduled';
@@ -580,13 +586,18 @@ VZ.route(IM.ROUTES.prep, {title:'다음 레슨 준비', back:true, tab:'calendar
 }});
 
 // ---------- small cards (read only) ----------
-/** 오늘: up to three rows {id, title, line, aria, action} (design-system/student-home-app.js draws them). */
+/** 오늘: up to three rows {id, title, line, aria, action} (design-system/student-home-app.js draws them).
+ * Only what is 이번 주 and not 끝 (owner 2026-12-10 "다 해": 오늘 showed every open 디렉션, 이번 주 or not) — the rows of the
+ * 이번 주 segment (app/lesson-tab.js), each with how often it was kept. None this week: no rows. Read only. */
 function homeRows() {
-  const db = VZ.db, rows = IM.home(db, {...opts(), week:weekRow()});
-  return rows.filter(Boolean).map(x => ({id:x.issueId, title:x.title, focus:x.focus,
-    line:[x.focus ? '이번 주 집중' : '레슨 ' + N, SHOW_STATUS ? IM.statusName(x.status) : '', heard(x.count), SHOW_STATUS && x.lastResult ? '최근 ' + IM.resultName(x.lastResult) : ''].filter(Boolean).join(' · '),
-    aria:['레슨 ' + N, x.title, SHOW_STATUS ? IM.statusName(x.status) : '', heard(x.count), SHOW_STATUS && x.lastResult ? '최근 시도 ' + IM.resultName(x.lastResult) : '', '자세히 보기'].filter(Boolean).join(', '),
-    action:() => VZ.nav(hash(x.issueId))}));
+  const db = VZ.db, rows = VZ.lessonDirections?.weekRows?.() || [];
+  return rows.slice(0, 3).map(x => {
+    const group = x.kind === 'issue', wl = VZ.lessonDirections.lessonId();
+    const t = group ? VZ.homework?.weekTaskOfGroup?.(x.id, wl) : (db.assignments || []).find(a => a && String(a.id) === x.id);
+    const pr = t && VZ.homework?.progress ? VZ.homework.progress(t) : null;
+    const line = ['이번 주 ' + N, pr ? '지켰어요 ' + pr.n + '/' + pr.target : ''].filter(Boolean).join(' · '); // short: the row is one line wide
+    return {id:group ? x.id : 'task:' + x.id, title:x.title, focus:false, line, aria:[x.title, line, '자세히 보기'].join(', '), action:() => VZ.nav(group ? hash(x.id) : LIST)};
+  });
 }
 /** 내 곡 › 곡 상세: this song's problems (not hidden when 안정화, shown last), up to five. */
 function songCard(host, songId) {

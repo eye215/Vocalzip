@@ -258,11 +258,14 @@ test('디렉션 목록은 하나: #/issues opens the one list; groups, the ones 
 });
 
 test('the cards on 오늘 · 내 곡 · 기록 · 성장 show the same numbers and open the same problem', async ({page}) => {
-  await boot(page, rich(), {hash:'#/home'});
+  // 오늘 lists only what is 이번 주 (owner 2026-12-10): I1 is (its 디렉션 p4 of the last lesson), I2 is not.
+  const d = rich();
+  d.assignments.push({id:'w1', pointId:'point:p4', lessonId:'L4', lessonIds:['L4'], title:'고음 턱 들림', status:'active', songId:'s1', created:at('2026-11-28'), updatedAt:at('2026-11-28')});
+  await boot(page, d, {hash:'#/home'});
   const home = page.locator('.vz-student-home [data-home-issues]');
-  await expect(home.locator('[data-home-issue]')).toHaveCount(2);
+  await expect(home.locator('[data-home-issue]')).toHaveCount(1);
   await expect(home.locator('[data-home-issue="issue:I1"]')).toContainText('고음에서 턱이 들림');
-  await expect(home.locator('[data-home-issue="issue:I1"] small')).toHaveText('레슨 디렉션 · 같은 디렉션 3번 받았어요');
+  await expect(home.locator('[data-home-issue="issue:I1"] small')).toHaveText('이번 주 디렉션 · 지켰어요 0/3');
   await home.locator('[data-home-issue="issue:I1"]').click();
   await expect(page.locator('[data-iss-numbers]')).toContainText('같은 디렉션 3번 받았어요');
   await expect(page.locator('.v-nav a[data-nav="home"]')).toHaveAttribute('aria-current', 'page');
@@ -282,16 +285,17 @@ test('the cards on 오늘 · 내 곡 · 기록 · 성장 show the same numbers a
   await expect(growth.locator('[data-iss-count="again"] strong')).toHaveText('1');
   await growth.locator('[data-iss-growth-all]').click();
   await expect(page).toHaveURL(/#\/homework$/);                      // the one 디렉션 list (owner 2026-12-10)
+  await page.locator('[data-lt-seg="all"]').click();                 // it opens on 이번 주 (I1 only)
   await expect(page.locator('[data-lt-direction]')).toHaveCount(2);
 });
 
-test('a focus chosen for this week comes first on 오늘', async ({page}) => {
+test('오늘 shows no 디렉션 that is not 이번 주 — not an open one, not one kept as 이번 주 집중 before', async ({page}) => {
   const d = rich();
   IM.setFocus(d, 'week:2026-11-30', 'issue:I2', 2);
   await boot(page, d, {hash:'#/home'});
-  const rows = page.locator('.vz-student-home [data-home-issues] [data-home-issue]');
-  await expect(rows.first()).toHaveAttribute('data-home-issue', 'issue:I2');
-  await expect(rows.first().locator('small')).toHaveText(/^이번 주 집중 · 한 번 받았어요/);
+  await expect(page.locator('.vz-student-home')).toBeVisible();
+  await expect(page.locator('.vz-student-home [data-home-issues]')).toBeHidden();
+  expect(await page.evaluate(() => VZ.db.practicePlans.find(p => p.id === 'week:2026-11-30').issueTargets)).toEqual([{issueId:'issue:I2', times:2}]); // the old choice is kept
   // The week plan row with only issueTargets does not give 주간 연습 a target.
   expect(await page.evaluate(() => VZ.db.practicePlans.find(p => p.id === 'week:2026-11-30').targetMinutes)).toBeUndefined();
 });

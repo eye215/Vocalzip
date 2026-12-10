@@ -99,7 +99,7 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   const before = await stored(page);
   await page.clock.fastForward('20:00:00'); // 12-05 17:00
   await expect(card.locator('h2')).toHaveText('오늘 20:00 레슨 · 곡 2');
-  await expect(card.locator('[data-ld-go]')).toHaveText(['지난 디렉션 보기', '악보 열기']);
+  await expect(card.locator('[data-ld-go]')).toHaveText(['레슨 준비', '악보 열기']);
   await homeShot(page, 'home-card-before');
   await noOldWords(page);
   await page.clock.fastForward('03:30:00'); // 20:30
@@ -163,6 +163,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await wrap(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('고음에서 턱이 또 들려요');
+  await add.locator('[data-iss-more] summary').click(); // 마디 · 분류 are folded (글만 적어도 돼요)
   await add.locator('select[name=song]').selectOption('s1');
   await add.locator('[name=from]').fill('12');
   await page.locator('button[form=iss-point-form]').click();
@@ -281,6 +282,7 @@ test('after the lesson a new 디렉션 asks "지난번이랑 같은 디렉션이
   await wrap(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('턱이 위로 올라가요');
+  await add.locator('[data-iss-more] summary').click(); // 마디 · 분류 are folded (글만 적어도 돼요)
   await add.locator('select[name=song]').selectOption('s1');
   await add.locator('[name=from]').fill('13');
   await add.locator('[name=to]').fill('14');

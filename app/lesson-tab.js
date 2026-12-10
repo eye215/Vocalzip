@@ -181,6 +181,8 @@ VZ.lessonDirections = {
   html:() => directionsHtml('homework'),
   mount:main => mountDirections(main, 'homework'),
   leave:() => { segments.homework = null; },
+  /** 오늘 (app/issues.js homeRows): the rows that are 이번 주 and not 끝, as the 이번 주 segment lists them. Read only. */
+  weekRows:() => directionData().rows.filter(x => x.week && !P.settled(x)),
   /** The lesson a new 할 일 디렉션 is linked to by default (so it is 이번 주), or ''. */
   lessonId:() => P.weekLesson(VZ.db, VZ.today())?.id || ''
 };
@@ -189,7 +191,7 @@ function render() {
   const any = P.hasLessons(db), s = last ? summary(next, last) : null;
   const card = !any && !feesOn() ? VZ.empty('chalkboard-teacher', '아직 레슨 일정이 없어요. 다음 레슨 날을 적어 두면 여기서 준비하고 정리해요.', '<button type="button" class="btn sm" data-lt-add-empty>레슨 일정 추가</button>') : lessonCard(next, null);
   const sum = s ? '<section class="lt-sum" data-lt-summary><small>' + esc(s.kicker) + '</small><strong>' + esc(s.title) + '</strong>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') +
-    '<div class="lt-sum-btns">' + (VZ.lessonDay ? '<a class="lt-sum-btn on" href="#/lesson-wrap/' + encodeURIComponent(last.id) + '" data-lt-wrap>레슨 정리</a>' : '') + (next ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(next.id) + '" data-lt-prep>물어볼 것</a>' : '') + '</div></section>' : '';
+    '<div class="lt-sum-btns">' + (VZ.lessonDay ? '<a class="lt-sum-btn on" href="#/lesson-wrap/' + encodeURIComponent(last.id) + '" data-lt-wrap>레슨 정리</a>' : '') + (next ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(next.id) + '" data-lt-prep>레슨 준비</a>' : '') + '</div></section>' : '';
   const past = any ? '<div class="list lt-past"><a class="item" href="#/lessons" data-lt-past><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-list-bullets"></i></span><span class="item-main"><span class="item-title">지난 레슨</span><span class="item-sub">' + esc(last ? '마지막 ' + VZ.dateLabel(last.date) : '레슨 목록') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a></div>' : '';
   return '<div class="lt" data-lesson-home><div data-lt-card-host>' + card + '</div>' + sum + directionsHtml() + past + '</div>';
 }

@@ -278,7 +278,7 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   await check('보관함', '.vl-reports');
   await to(page, '#/practice-review');
   await check('다음 연습 (AI)', '[data-review]');
-  await expect(page.locator('#top h1')).toHaveText('다음 연습'); // one name per thing (성장 개편 안 B 4단계, owner-approved)
+  await expect(page.locator('#top h1')).toHaveText('다음 연습 · AI 추천'); // 다음 연습's AI part: its own title, so two screens are not both 다음 연습 (2026-12-10)
   // 녹음 분석 is now the 녹음 화면's 자세히 (merge 6): the old address opens it there.
   await to(page, '#/analysis/a6');
   await expect(page).toHaveURL(/#\/take\/a6\?detail=1&from=growth$/);

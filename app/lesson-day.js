@@ -1,7 +1,7 @@
 /* 레슨 날 흐름 (owner 2026-12-06: "ㅇ 그렇게 해", "근데 레슨 중에 정리해", "ㅇ 둘다 해"). VZ.lessonDay.
  * The person sees a 레슨 지적 as "디렉션" (app/point-word.js, N below); data names stay (score-point, issues).
  *   오늘 home            the 홈 레슨 카드, only around a scheduled lesson (app/lesson-day-model.js card()):
- *                        전  "오늘 20:00 레슨 · 곡 2" · [지난 디렉션 보기] (#/lesson-prep/<id>) [악보 열기]
+ *                        전  "오늘 20:00 레슨 · 곡 2" · [레슨 준비] (#/lesson-prep/<id>, the same name everywhere, 2026-12-10) [악보 열기]
  *                        중  [악보 열기] [레슨 정리], the same size
  *                        후  "레슨 정리하기 · 3개 중 n개 했어요" (a reminder while the lesson is still 예정, up to 2 days)
  *   #/lesson-wrap/<id>   레슨 정리, used DURING the lesson (iPad, one hand): + 한 줄 디렉션 first (text, measures optional),
@@ -363,7 +363,7 @@ function cardHtml(c, done) {
       '<div class="ld-home-btns one">' + btn('wrap', '레슨 정리', true) + '</div>';
   }
   return '<div class="ld-home-head"><span class="ld-home-dot" aria-hidden="true"></span><h2 id="ld-home-title">' + esc(when + (time ? ' ' + time : '') + ' 레슨 · 곡 ' + songs.length) + '</h2></div>' + (sub ? '<p>' + esc(sub) + '</p>' : '') +
-    '<div class="ld-home-btns">' + btn('prep', '지난 ' + N + ' 보기') + btn('score', '악보 열기', true) + '</div>';
+    '<div class="ld-home-btns">' + btn('prep', '레슨 준비') + btn('score', '악보 열기', true) + '</div>';
 }
 /** 레슨비 counts as done when it was deducted already, or when 레슨비 정산 is not used (nothing to settle). */
 async function billingDone(l) {
