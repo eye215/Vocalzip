@@ -41,7 +41,7 @@ const row = (page, id) => wrap(page).locator('[data-ld-pt="' + id + '"]');
 test('a new 디렉션 becomes this week\'s homework (0/3); [지켰어요] ×3 finishes it, each tap undoable; opening writes nothing', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   const before = await stored(page);
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(wrap(page)).toBeVisible();
   // Old 디렉션s without a homework stay so (never retroactive); no separate check box anywhere.
   await expect(wrap(page).locator('[data-hw-keep]')).toHaveCount(0);
@@ -127,7 +127,7 @@ test('a 디렉션 for an older lesson gets no homework; a recording or a "missed
 test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션; an ungrouped overlap is only a question; fits 320/390/430 with 44px buttons', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   const before = await stored(page);
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(row(page, 'point:again').locator('[data-hw-again]')).toHaveText('또 나옴 · 2번째 (11/28 · 12/5)');
   await expect(row(page, 'point:again').locator('[data-hw-after-done]')).toHaveText('지켰는데 또 나옴 (12/5)');
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
@@ -141,7 +141,7 @@ test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션
   expect(await stored(page)).toBe(before); // nothing written by opening
   // Make one homework so a [지켰어요] is on screen, then check every width.
   await page.evaluate(() => VZ.change(d => { window.VzipIssueModel.addPoint(d, {text:'아주 긴 디렉션 문장이 좁은 화면에서도 넘치지 않는지 보는 줄이에요', lessonId:'LD', songId:'s1', measures:{from:50, to:52}}, {now:Date.now(), uid:'long'}); }, {silent:true}));
-  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/home'); await go(page, '#/lesson/LD');
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({width, height:844});
     await expect(row(page, 'point:long').locator('[data-hw-keep]')).toBeVisible();

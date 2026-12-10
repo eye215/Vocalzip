@@ -122,7 +122,8 @@ test('홈 레슨 카드: 내일 → 오늘 전 → 중 (악보 열기 · 레슨 
   expect(await billing(page)).toEqual({sync:0, action:0});
   await page.evaluate(() => VZ.closeSheets()); // 오늘의 목표 asks once on a new day's first visit (another feature)
   await card.locator('[data-ld-go="wrap"]').click();
-  await expect(page).toHaveURL(/#\/lesson-wrap\/LD$/);
+  await expect(page).toHaveURL(/#\/lesson\/LD\?at=directions$/); // the one lesson screen, at its 디렉션 (owner 2026-12-10)
+  await expect(wrap(page)).toBeInViewport();
   // Two days after the end: no card any more (the lesson is still 예정; the 지난 레슨 결과 reminders take over).
   await go(page, '#/home');
   await expect(homeCard(page)).toHaveAttribute('data-state', 'after');
@@ -134,26 +135,26 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   await fakeBilling(page);
   const before = await stored(page);
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(wrap(page)).toHaveAttribute('data-state', 'during');
-  await expect(wrap(page).locator('[data-ld-wrap-state]')).toHaveText('레슨 중');
-  // The order of the screen: + 디렉션 · + 할 일 디렉션 · the list (이번 주 on each) · 레슨비 · 레슨 완료. No 숙제 part.
-  const order = await wrap(page).locator('[data-ld-add], [data-ld-todo-new], [data-ld-points], [data-ld-part], [data-ld-complete]')
-    .evaluateAll(els => els.map(e => e.dataset.ldPart || Object.keys(e.dataset)[0]));
-  expect(order).toEqual(['points', 'ldAdd', 'ldTodoNew', 'ldPoints', 'billing', 'ldComplete']);
+  // The lesson screen: 레슨 완료 in its head card, then the 디렉션 part — + 디렉션 · + 할 일 디렉션 · the list (이번 주 on each) —
+  // before 피드백. No 숙제 part, no second screen.
+  const order = await page.locator('#view').locator('[data-set="done"], [data-ld-add], [data-ld-todo-new], [data-ld-points], [data-fb], [data-fb2]')
+    .evaluateAll(els => els.map(e => Object.keys(e.dataset)[0]));
+  expect(order.slice(0, 5)).toEqual(['set', 'ldAdd', 'ldTodoNew', 'ldPoints', 'fb']);
+  await expect(page.locator('[data-lesson-wrap-link]')).toHaveCount(0);
   await expect(wrap(page).locator('[data-ld-add]')).toContainText('한 줄 디렉션');
   await expect(wrap(page).locator('[data-ld-todo-new]')).toHaveText('할 일 디렉션');
   await expect(wrap(page).locator('[data-ld-points] [data-ld-week]')).toHaveText(['이번 주', '이번 주']);
   await expect(wrap(page).locator('[data-ld-week][aria-pressed=true]')).toHaveCount(0);
   await noHomeworkWord(wrap(page));
-  await expect(wrap(page).locator('#ld-points-title')).toContainText('오늘 받은 디렉션');
+  await expect(wrap(page).locator('#ld-points-title')).toHaveText('디렉션');
   // In measure order, each with ● 녹음.
   await expect(wrap(page).locator('[data-ld-points] .ld-pt-text')).toHaveText(['소리가 얇아져요', '숨을 미리 마시기']);
   await expect(wrap(page).locator('[data-ld-points] [data-ld-rec]')).toHaveCount(2);
   // 13마디 overlaps the old 12–14마디 디렉션: a quiet mark, no question.
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
   await expect(row(page, 'point:a').locator('[data-ld-same]')).toHaveCount(0);
-  await expect(page.locator('[data-ld-bill]')).toHaveText('레슨 완료를 누르면 레슨비 정산에서 레슨권 1회가 차감돼요.');
   await expect(page.locator('[data-ld-complete-note]')).toHaveText('완료로 기록할 때 레슨권 1회 차감을 먼저 물어봐요.');
   await expect(wrap(page).locator('[data-ld-progress]')).toHaveAttribute('data-done', '1');
   await shot(page, 'lesson-wrap-during');
@@ -260,7 +261,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await noOldWords(page);
   expect(await billing(page)).toEqual({sync:0, action:0}); // nothing deducted by any of this
   // 레슨 완료: the existing question says what is deducted; 취소 keeps the lesson 예정 and deducts nothing.
-  await wrap(page).locator('[data-ld-complete]').click();
+  await page.locator('[data-set="done"]').click();
   ask = sheet(page, '레슨 완료');
   await expect(ask).toContainText('레슨비 정산에서 레슨권 1회가 차감돼요.');
   await ask.getByRole('button', {name:'취소'}).click();
@@ -269,7 +270,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   await page.waitForTimeout(1500);
   expect(await billing(page)).toEqual({sync:0, action:0});
   // 완료로 기록: only now is 레슨비 정산 asked to deduct (its own automatic rule).
-  await wrap(page).locator('[data-ld-complete]').click();
+  await page.locator('[data-set="done"]').click();
   await sheet(page, '레슨 완료').getByRole('button', {name:'완료로 기록'}).click();
   await expect.poll(async () => (await db(page)).lessons.find(l => l.id === 'LD').status).toBe('done');
   await expect.poll(async () => (await billing(page)).sync).toBe(1);
@@ -278,7 +279,7 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
 
 test('after the lesson a new 디렉션 asks "지난번이랑 같은 디렉션이에요?" (at most 3); 아니에요 writes nothing; the score sheet ticks "이 레슨 디렉션으로" only during the lesson', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '21:30')});
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await wrap(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('턱이 위로 올라가요');
@@ -322,7 +323,7 @@ test('AI로 같은 디렉션 찾기: the question shows exactly what is sent (�
       return window.__ai.length === 1 ? {note:'모르겠어요'} : {note:'```json\n[{"newPointId":"p2","groupId":"g1","reason":"둘 다 턱 이야기"},{"newPointId":"p1","groupId":"g9"},{"newPointId":"point:a","groupId":"issue:G1"}]\n```'};
     };
   });
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   const before = await stored(page);
   await wrap(page).locator('[data-ld-ai-go]').click();
   const ask = sheet(page, 'AI로 같은 디렉션 찾기');
@@ -415,7 +416,8 @@ async function viewerDay(page, time) {
 }
 const keep = page => page.evaluate(() => JSON.stringify(['lessons', 'issues', 'discoveries', 'scoreAnnotations'].map(k => VZ.db[k] || [])));
 
-test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take joins the 디렉션\'s 녹음 기록 with 바꾸기', async ({page}) => {
+test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 panel (this lesson\'s first), ● 이 디렉션 녹음 starts the MR one measure before, the take joins the 디렉션\'s 녹음 기록 with 바꾸기', async ({page, browserName}) => {
+  test.skip(browserName === 'webkit', 'the recorder needs the fake microphone, which only the Chromium projects have');
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-05', '20:30'));
   const before = await keep(page);
@@ -487,7 +489,8 @@ test('악보 during the lesson: [레슨 정리] in the viewer, the 디렉션 pan
   await expect(row(page, 'point:a').locator('.ld-pt-meta')).toContainText('예시 1');
 });
 
-test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson joins the 녹음 기록 without a lesson', async ({page}) => {
+test('악보 after the lesson: no [레슨 정리] in the viewer, ● 녹음 without the lesson joins the 녹음 기록 without a lesson', async ({page, browserName}) => {
+  test.skip(browserName === 'webkit', 'the recorder needs the fake microphone, which only the Chromium projects have');
   test.setTimeout(90000);
   await viewerDay(page, KST('2026-12-08', '11:00'));
   await page.goto('/#/song/s1'); await page.getByRole('tab', {name:'악보', exact:true}).click();
@@ -517,7 +520,7 @@ test('레슨 정리 suggests recordings made in the lesson time only through VZ.
   // Without the function (an app without the suggestion work, #616): nothing shows. Main now has both exports, so take
   // them away here; the stubs below stand in for them.
   await page.evaluate(() => { delete VZ.lessonRecMatches; delete VZ.linkMediaSheet; });
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(wrap(page)).toBeVisible();
   await page.waitForTimeout(300);
   await expect(wrap(page).locator('[data-ld-recs]')).toBeHidden();
@@ -526,24 +529,26 @@ test('레슨 정리 suggests recordings made in the lesson time only through VZ.
     window.__asked = [];
     VZ.lessonRecMatches = async l => { window.__asked.push(typeof l === 'string' ? l : l.id); return {inTime:[{id:'m1', at:1, why:'레슨 시간'}, {id:'m2', at:2, why:'레슨 시간'}], sameDay:[{id:'m3', why:'같은 날'}]}; };
   });
-  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/home'); await go(page, '#/lesson/LD');
   const line = wrap(page).locator('[data-ld-recs]');
   await expect(line).toHaveText('이 레슨 시간에 녹음한 게 2개 있어요 · 연결');
   expect(await page.evaluate(() => window.__asked)).toEqual(['LD']);
   expect(await stored(page)).toBe(before); // opening writes nothing
-  // No exported sheet: 연결 goes to the lesson screen (기존 녹음 연결 lives there). Nothing was linked.
+  // No exported sheet: 연결 presses the lesson screen's own [기존 녹음 연결] (this is that screen now). Nothing was linked.
+  await page.evaluate(() => { window.__pressed = 0; document.querySelector('[data-link-media]').onclick = () => window.__pressed++; });
   await line.getByRole('button', {name:'연결'}).click();
+  expect(await page.evaluate(() => window.__pressed)).toBe(1);
   await expect(page).toHaveURL(/#\/lesson\/LD$/);
   expect(await stored(page)).toBe(before);
   // With the sheet exported: the tap opens it for this lesson; linking is that sheet's own [연결 저장].
   await page.evaluate(() => { window.__sheet = []; VZ.linkMediaSheet = l => window.__sheet.push(l.id); });
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await wrap(page).locator('[data-ld-recs] [data-ld-recs-link]').click();
   expect(await page.evaluate(() => window.__sheet)).toEqual(['LD']);
   expect(await stored(page)).toBe(before);
   // None in the lesson time: nothing shows.
   await page.evaluate(() => { VZ.lessonRecMatches = async () => ({inTime:[], sameDay:[{id:'m3', why:'같은 날'}]}); });
-  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/home'); await go(page, '#/lesson/LD');
   await expect(wrap(page)).toBeVisible();
   await page.waitForTimeout(300);
   await expect(wrap(page).locator('[data-ld-recs]')).toBeHidden();

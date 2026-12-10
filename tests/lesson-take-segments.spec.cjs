@@ -136,7 +136,7 @@ const targets = async loc => { for (const box of await loc.evaluateAll(els => el
 const noOverflow = async page => expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)).toBeLessThanOrEqual(1);
 
 test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ only the section → 다른 곳 → 직접 정하기 → untick → [붙이기 (n)] writes exactly n into the 녹음 기록', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   const before = await store(page), media0 = await mediaBytes(page), d0 = await db(page);
   await expect(page.locator('[data-ld-segs]')).toBeVisible();
   await expect(page.locator('[data-ld-segs]')).toContainText('녹음에서 마디 구간 찾아 붙이기');
@@ -270,7 +270,7 @@ test('레슨 정리 → one recording → 디렉션마다 그 구간 → ▶ onl
 });
 
 test('the same recording again: the place already on a 디렉션 says 이미 붙어 있어요 and is not ticked; another place of it is a new item of the list', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   // First: 4–6's first time from rec-lesson.
   let s = await pickAndFind(page);
   await rowOf(s, 'pd').locator('[data-ts-tick]').check();
@@ -302,7 +302,7 @@ test('the same recording again: the place already on a 디렉션 says 이미 붙
 });
 
 test('a practice recording after the lesson: no 전 / 후 to choose; each 디렉션 gets its section from it in its 녹음 기록, without the lesson', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   const before = await store(page), d0 = await db(page);
   await page.locator('[data-ld-segs]').click();
   const pick = sheet(page, '녹음에서 구간 찾기');
@@ -332,7 +332,7 @@ test('a practice recording after the lesson: no 전 / 후 to choose; each 디렉
 });
 
 test('a run-through: the whole song in order places every 디렉션 (곡 순서로 맞춤), nothing ticked, written only when ticked', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   const d0 = await db(page), before = await store(page);
   const s = await pickAndFind(page, '연습 11.29');
   for (const [id, a, b] of [['pa', 2, 3], ['pd', 4, 6], ['pb', 13, 14]]) {
@@ -358,8 +358,13 @@ test('a run-through: the whole song in order places every 디렉션 (곡 순서�
 });
 
 test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while it listens, 직접 정하기 → 취소, closing the rows', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
+  // The app's own bookkeeping first: 곡 녹음 → 연습 시간 (app/recording-time.js) adds its row a few seconds after the
+  // recordings are read, whatever is on screen. Run it now, so that what is compared below is the cancels alone (on a
+  // slow machine it used to land in the middle of step 3).
+  await page.evaluate(async () => { await VZ.media.list(); await VZ.recordingTime.run(); });
   const before = await store(page), media0 = await mediaBytes(page);
+  expect(JSON.parse(before).practices.map(p => p.id).sort()).toEqual(['rec-time:2026-11-20:s1', 'rec-time:2026-11-29:s1', 'rec-time:2026-11-30:s1']);
   // 1. The 대표 sheet, closed.
   await page.locator('[data-ld-segs]').click();
   const pick = sheet(page, '녹음에서 구간 찾기');
@@ -397,7 +402,7 @@ test('every cancel writes nothing: closing the 대표 sheet, 그만하기 while 
 });
 
 test('the rows sheet fits at 320 / 390 / 430 with 44px targets', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({width, height:844});
     const s = await pickAndFind(page);
@@ -448,7 +453,7 @@ test('compare and the 디렉션 card: a take with a section plays only it (and �
 });
 
 test('the song’s MR synced: a practice over it places each 디렉션 where the MR played its measures (MR로 맞춤), each time; the attach line too', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4', {mr:true});
+  await open(page, '#/lesson/L4', {mr:true});
   const before = await store(page);
   const s = await pickAndFind(page, '반주 연습');
   for (const [id, a, b, times] of [['pa', 2, 3, 2], ['pd', 4, 6, 1]]) {

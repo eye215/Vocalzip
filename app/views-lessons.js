@@ -183,16 +183,19 @@ document.addEventListener('click', e => {
 });
 /** 완료 / 취소 of a lesson with the billing question first (the one completion path with it: the overdue card and
  * 레슨 정리 › 레슨 완료, app/lesson-day.js). → true when saved. */
+/** Completing a lesson can deduct the lesson fee by itself: say what will be deducted and ask first. → false when the
+ * person said no (or another question is open). The lesson screen's [레슨 완료] asks through this too (2026-12-10). */
+async function askFee(id) {
+  if (resolving) return false;
+  resolving = true;
+  try {
+    const l = VZ.db.lessons.find(y => y.id === id), fee = l ? await VZ.billingAutoPreview?.(l).catch(() => null) : null;
+    return !fee || await VZ.confirm('레슨 완료', VZ.dateLabel(l.date) + ' 레슨을 완료로 기록할까요?\n레슨비 정산에서 레슨권 ' + fee.text + '가 차감돼요.', {ok:'완료로 기록'});
+  } finally { resolving = false; }
+}
 VZ.resolveLesson = async (id, to) => {
   if (resolving) return false;
-  if (to === 'done') {
-    // Completing a lesson can deduct the lesson fee by itself: say what will be deducted and ask first.
-    resolving = true;
-    try {
-      const l = VZ.db.lessons.find(y => y.id === id), fee = l ? await VZ.billingAutoPreview?.(l).catch(() => null) : null;
-      if (fee && !await VZ.confirm('레슨 완료', VZ.dateLabel(l.date) + ' 레슨을 완료로 기록할까요?\n레슨비 정산에서 레슨권 ' + fee.text + '가 차감돼요.', {ok:'완료로 기록'})) return false;
-    } finally { resolving = false; }
-  }
+  if (to === 'done' && !await askFee(id)) return false;
   let made = null;
   if (!VZ.change(d => { const x = d.lessons.find(y => y.id === id); if (!x) return; x.status = to; if (to === 'done') x.completedAt = Date.now(); made = repeatNext(d, id); })) return false;
   VZ.toast((to === 'done' ? '레슨을 완료로 기록했어요.' : '레슨을 취소로 기록했어요.') + nextSaid(made));
@@ -239,28 +242,35 @@ VZ.route('lesson', {title:'레슨', back:true, tab:'calendar',
     // the 할 일 디렉션 and any row whose 디렉션 is not this lesson's own (so nothing is listed twice).
     const own = new Set((window.VzipIssueModel?.lessonPoints(VZ.db, l.id) || []).map(p => p.id));
     const tasks = VZ.db.assignments.filter(t => VZ.taskLessons(t).includes(l.id) && !(VZ.lessonIssues && t.pointId && own.has(t.pointId)));
-    const statusActions = st === 'scheduled' ? '<div class="btn-row"><button type="button" class="btn" data-set="done"><i class="ph ph-check"></i>레슨 완료</button><button type="button" class="btn ghost" data-set="cancelled">' + (RP && RP.everyOf(l) ? (RP.everyOf(l) === 7 ? '이번 주 쉬기' : '이번엔 쉬기') : '레슨 취소') + '</button></div>'
+    const statusActions = st === 'scheduled' ? '<div class="btn-row"><button type="button" class="btn" data-set="done"><i class="ph ph-check"></i>레슨 완료</button><button type="button" class="btn ghost" data-set="cancelled">' + (RP && RP.everyOf(l) ? (RP.everyOf(l) === 7 ? '이번 주 쉬기' : '이번엔 쉬기') : '레슨 취소') + '</button></div>' + '<p class="small muted" data-ld-complete-note hidden></p>'
       : '<button type="button" class="btn ghost block" data-set="scheduled">' + (st === 'done' ? '예정으로 되돌리기' : '취소 철회 (예정으로)') + '</button>';
     const perSong = songIds.some(id => l.songFeedback?.[id]);
+    // One lesson screen (owner 2026-12-10): 레슨 정리 is this screen's 디렉션 part (app/lesson-day.js section) — the
+    // songs with [악보 열기] in the head card, then 디렉션 before 피드백 (+ 한 줄 디렉션 is what a lesson is opened for).
+    const LD = st !== 'cancelled' && VZ.lessonDay?.section ? VZ.lessonDay : null, songList = LD ? LD.songs(l) : '';
+    const more = '<div class="lesson-dir-more" data-lesson-dir-more>' + (LD ? '' : '<button type="button" class="btn ghost sm" data-add-task><i class="ph ph-plus" aria-hidden="true"></i>할 일 디렉션</button>') + '<a class="btn ghost sm" href="#/lesson-ai/'+encodeURIComponent(l.id)+'"><i class="ph ph-sparkle" aria-hidden="true"></i>피드백에서 AI로 찾기</a></div>';
+    const directions = LD ? LD.section(l) + more
+      : '<div data-lesson-issues></div>' + (tasks.length ? '<div class="list" data-lesson-tasks style="margin-top:10px">' + tasks.map(VZ.taskRow).join('') + '</div>' : VZ.lessonIssues ? '' : '<p class="small muted" style="margin:0 4px">이 레슨의 디렉션이 없어요.</p>') + more;
     return '<div class="card stack" style="margin-bottom:12px"><div class="row between"><strong style="font-size:19px">' + esc(VZ.dateLabel(l.date)) + '</strong>' + VZ.statusBadge(st) + '</div>' +
-      '<div class="small muted" style="display:grid;gap:4px">' + [VZ.timeRange(l) && '<span><i class="ph ph-clock"></i> ' + esc(VZ.timeRange(l)) + '</span>', l.place && '<span><i class="ph ph-map-pin"></i> ' + esc(l.place) + '</span>', l.teacher && '<span><i class="ph ph-user"></i> ' + esc(l.teacher) + '</span>', songIds.length && '<span><i class="ph ph-music-note"></i> ' + songIds.map(id => '<a href="#/song/' + esc(id) + '">' + esc(VZ.songTitle(id) || '삭제된 곡') + '</a>').join(', ') + '</span>', RP && RP.ruleOf(VZ.db, l) && st === 'scheduled' && '<span data-lesson-repeat-line><i class="ph ph-repeat"></i> ' + esc(RP.repeatName(RP.ruleOf(VZ.db, l))) + ' 반복</span>', l.categoryLabel && '<span><i class="ph ph-tag"></i> ' + esc([l.categoryLabel, l.detail].filter(Boolean).join(' · ')) + '</span>'].filter(Boolean).join('') + '</div>' +
+      '<div class="small muted" style="display:grid;gap:4px">' + [VZ.timeRange(l) && '<span><i class="ph ph-clock"></i> ' + esc(VZ.timeRange(l)) + '</span>', l.place && '<span><i class="ph ph-map-pin"></i> ' + esc(l.place) + '</span>', l.teacher && '<span><i class="ph ph-user"></i> ' + esc(l.teacher) + '</span>', songIds.length && !songList && '<span><i class="ph ph-music-note"></i> ' + songIds.map(id => '<a href="#/song/' + esc(id) + '">' + esc(VZ.songTitle(id) || '삭제된 곡') + '</a>').join(', ') + '</span>', RP && RP.ruleOf(VZ.db, l) && st === 'scheduled' && '<span data-lesson-repeat-line><i class="ph ph-repeat"></i> ' + esc(RP.repeatName(RP.ruleOf(VZ.db, l))) + ' 반복</span>', l.categoryLabel && '<span><i class="ph ph-tag"></i> ' + esc([l.categoryLabel, l.detail].filter(Boolean).join(' · ')) + '</span>'].filter(Boolean).join('') + '</div>' +
+      songList +
       (l.prepMemo ? '<div class="small" style="white-space:pre-wrap;background:var(--surface-2);padding:10px 12px;border-radius:10px">준비: ' + esc(l.prepMemo) + '</div>' : '') +
       (st === 'scheduled' && VZ.lessonIssues ? '<a class="btn ghost block" href="#/lesson-prep/' + encodeURIComponent(l.id) + '" data-lesson-prep><i class="ph ph-list-checks"></i>레슨 준비</a>' : '') +
-      (st !== 'cancelled' && VZ.lessonDay ? '<a class="btn secondary block" href="#/lesson-wrap/' + encodeURIComponent(l.id) + '" data-lesson-wrap-link><i class="ph ph-clipboard-text"></i>레슨 정리</a>' : '') + statusActions + '<div data-billing-status></div></div>' +
-      (st === 'cancelled' ? '' :
+      statusActions + '<div data-billing-status></div></div>' +
+      (st === 'cancelled' ? '' : directions +
       '<h2 class="sec">피드백 <button type="button" data-fb>' + (l.feedback || l.memo || perSong ? '수정' : '작성') + '</button></h2>' +
       (l.feedback || l.memo || perSong ? '<div class="card stack">' + (l.feedback ? '<div style="white-space:pre-wrap">' + esc(l.feedback) + '</div>' : '') + songIds.filter(id => l.songFeedback?.[id]).map(id => '<div><div class="small" style="font-weight:700;color:var(--accent)">' + esc(VZ.songTitle(id)) + '</div><div style="white-space:pre-wrap">' + esc(l.songFeedback[id]) + '</div></div>').join('') + (l.memo ? '<div class="small muted" style="white-space:pre-wrap">메모: ' + esc(l.memo) + '</div>' : '') + '</div>'
         : '<div class="empty compact"><span class="muted">' + (st === 'done' ? '선생님 피드백을 기록해 두세요.' : '레슨 후 피드백을 기록할 수 있어요.') + '</span><button type="button" class="btn sm secondary" data-fb2>작성</button></div>') +
-      '<div data-lesson-issues></div>' + (tasks.length ? '<div class="list" data-lesson-tasks style="margin-top:10px">' + tasks.map(VZ.taskRow).join('') + '</div>' : VZ.lessonIssues ? '' : '<p class="small muted" style="margin:0 4px">이 레슨의 디렉션이 없어요.</p>') +
-      '<div class="lesson-dir-more" data-lesson-dir-more><button type="button" class="btn ghost sm" data-add-task><i class="ph ph-plus" aria-hidden="true"></i>할 일 디렉션</button><a class="btn ghost sm" href="#/lesson-ai/'+encodeURIComponent(l.id)+'"><i class="ph ph-sparkle" aria-hidden="true"></i>피드백에서 AI로 찾기</a></div>' +
       '<h2 class="sec">녹음 <span class="row" style="gap:12px"><button type="button" data-link-media>기존 녹음 연결</button><a href="#/record?lesson=' + esc(l.id) + (songIds[0] ? '&song=' + esc(songIds[0]) : '') + '">+ 녹음</a></span></h2><div data-recs></div>') +
       '<button type="button" class="btn ghost block" data-del-lesson style="margin-top:24px;color:var(--danger)"><i class="ph ph-trash"></i>레슨 삭제</button>';
   },
   async mount(main, r) {
     const id = r.params[0], l = VZ.db.lessons.find(x => x.id === id); if (!l) return;
     document.querySelector('[data-edit-lesson]').onclick = () => VZ.lessonSheet({lesson:l});
-    main.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
+    main.querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
       const to = b.dataset.set;
+      // 레슨 완료 can deduct a 레슨권: the same question as everywhere else, before anything is saved.
+      if (to === 'done') { b.disabled = true; try { if (!await askFee(id)) return; } finally { if (b.isConnected) b.disabled = false; } }
       let made = null;
       if (VZ.change(d => { const x = d.lessons.find(y => y.id === id); x.status = to; if (to === 'done') x.completedAt = Date.now(); if (to !== 'scheduled') made = repeatNext(d, id); }))
         VZ.toast({done:'레슨을 완료로 표시했어요. 피드백을 남겨 보세요.', cancelled:'레슨을 취소로 표시했어요.', scheduled:'예정으로 되돌렸어요.'}[to] + nextSaid(made));
@@ -268,7 +278,10 @@ VZ.route('lesson', {title:'레슨', back:true, tab:'calendar',
     VZ.billingLessonCard?.(main.querySelector('[data-billing-status]'), l);
     main.querySelectorAll('[data-fb],[data-fb2]').forEach(b => b.onclick = () => feedbackSheet(l));
     VZ.scorePoints?.lessonEntry(main, l); // 마디별 지적으로 적기 (app/score-points.js)
-    VZ.lessonIssues?.lessonSection(main.querySelector('[data-lesson-issues]'), l); // 레슨 정리 (app/issues.js)
+    VZ.lessonIssues?.lessonSection(main.querySelector('[data-lesson-issues]'), l); // only without app/lesson-day.js
+    VZ.lessonDay?.mount?.(main, l); // the 디렉션 part and 악보 열기 (app/lesson-day.js)
+    const feeNote = main.querySelector('[data-ld-complete-note]');
+    if (feeNote) VZ.billingAutoPreview?.(l).then(fee => { if (fee && feeNote.isConnected) { feeNote.textContent = '완료로 기록할 때 레슨권 ' + fee.text + ' 차감을 먼저 물어봐요.'; feeNote.hidden = false; } }).catch(() => {});
     main.querySelector('[data-add-task]')?.addEventListener('click', () => VZ.taskSheet({lessonId:id, songId:VZ.lessonSongIds(l)[0] || ''}));
     main.querySelector('[data-del-lesson]').onclick = () => VZ.lessonDeletion.open(id);
     const query=new URLSearchParams(location.hash.split('?')[1]||''),deductionId=query.get('settlementDelete');

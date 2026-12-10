@@ -12,8 +12,9 @@ test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
 const to = (page, hash) => page.evaluate(h => { location.hash = h; }, hash);
 const db = page => page.evaluate(() => JSON.parse(JSON.stringify(VZ.db)));
 const stored = page => page.evaluate(k => (window.VzipAccountScope?.storage || localStorage).getItem(k), KEY);
-const section = page => page.locator('[data-lesson-issues]');
-const point = (page, id) => section(page).locator('[data-iss-point="' + id + '"]');
+// One lesson screen (owner 2026-12-10): its 디렉션 part is app/lesson-day.js's (what 레슨 정리 was).
+const section = page => page.locator('[data-lesson-wrap]');
+const point = (page, id) => section(page).locator('[data-ld-pt="' + id + '"]');
 const sheet = (page, name) => page.getByRole('dialog', {name});
 const rowsOf = (d, prefix) => (d.issues || []).filter(r => r.id.startsWith(prefix));
 const sync = (page, remote) => page.evaluate(remote => {
@@ -35,31 +36,40 @@ async function targets(locator, min = 44) {
   }
 }
 
-test('레슨 정리 shows the lesson points in order, the 악보 필기 point among them, and opening it writes nothing', async ({page}) => {
+test('the lesson screen shows its 디렉션 by measure, the 악보 필기 one among them, and opening it writes nothing', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
   await expect(section(page).getByRole('heading', {name:/디렉션/})).toBeVisible();
   const before = await stored(page);
-  await expect(section(page).locator('.iss-point-text')).toHaveText(['고음 턱 들림', '숨이 부족해 프레이즈 끝이 흔들림', '30마디 숨 미리 마시기']);
-  await expect(point(page, 'point:m1').locator('.iss-point-meta')).toContainText('악보 필기');
-  // 레슨 + 디렉션 only (owner 2026-12-09): the linked one says 또 나옴, no 묶기 · 해결책 · 상태 · 해봤어요 here.
-  await expect(point(page, 'point:p4').locator('[data-iss-issue-chip="issue:I1"]')).toHaveText(/^또 나옴 · \d번$/);
+  await expect(section(page).locator('.ld-pt-text')).toHaveText(['30마디 숨 미리 마시기', '고음 턱 들림', '숨이 부족해 프레이즈 끝이 흔들림']);
+  await expect(point(page, 'point:m1').locator('.ld-pt-meta')).toContainText('악보 필기');
+  // 레슨 + 디렉션 only (owner 2026-12-09): the linked one says 또 나옴 (it opens the 디렉션's own page), no 묶기 · 해결책 · 상태 · 해봤어요 here.
+  await expect(point(page, 'point:p4').locator('[data-ld-history="issue:I1"]')).toHaveText(/또 나옴 · 3번째/);
   await expect(section(page).locator('[data-iss-group],[data-iss-sol-point],[data-iss-sol-group],[data-iss-after],[data-iss-try],.iss-status')).toHaveCount(0);
   await expect(section(page)).not.toContainText(/해결책|해봤어요|묶기|안정화/);
-  // 심각도 (내 평가) is not on screen (owner 2026-12-10); the saved value stays.
-  await expect(section(page).locator('[data-iss-sev]')).toHaveCount(0);
+  // 심각도 (내 평가) and the order arrows are not on screen (owner 2026-12-10); the saved values stay.
+  await expect(section(page).locator('[data-iss-sev],[data-iss-move]')).toHaveCount(0);
   await expect(section(page)).not.toContainText('내 평가');
   expect((await db(page)).scoreAnnotations.find(r => r.id === 'point:p4').severity).toBe(2);
   expect(await stored(page)).toBe(before);
-  await targets(section(page).locator('[data-iss-move],.iss-chip'));
+  await targets(section(page).locator('[data-ld-add],[data-ld-todo-new],[data-ld-rec],[data-ld-up],[data-ld-week],[data-ld-history]'));
   await noOverflow(page);
   // The 악보 필기 point is the score row itself: shown here, never copied.
   expect((await db(page)).scoreAnnotations.filter(r => r.fromMark)).toHaveLength(1);
+  // 또 나옴 opens that 디렉션's page; the old 레슨 정리 address opens this screen.
+  await point(page, 'point:p4').locator('[data-ld-history]').click();
+  await expect(page.locator('[data-iss-numbers]')).toContainText('같은 디렉션 3번 받았어요');
+  await to(page, '#/lesson-wrap/L4');
+  await expect(page).toHaveURL(/#\/lesson\/L4\?at=directions$/);
+  await expect(section(page)).toBeVisible();
+  await expect(page.locator('#top h1')).toHaveText('레슨');
 });
 
-test('the order moves with the arrows; editing a 디렉션 keeps the 심각도 it had (not on screen any more)', async ({page}) => {
+test('editing a 디렉션 keeps the 심각도 and the order it had (neither is on screen any more)', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
+  const ranks = async () => { const d = await db(page); return ['point:p4', 'point:m1', 'point:p5'].map(id => d.scoreAnnotations.find(r => r.id === id).rank); };
+  const before = await ranks();
   // The form has no 심각도 choice; saving other words leaves the saved value as it was.
-  await point(page, 'point:p4').locator('[data-iss-edit-point]').click();
+  await point(page, 'point:p4').locator('[data-ld-edit]').click();
   const form = page.locator('#iss-point-form');
   await expect(form.locator('input[type=radio][name=severity]')).toHaveCount(0);
   await expect(form).not.toContainText('심각도');
@@ -67,16 +77,14 @@ test('the order moves with the arrows; editing a 디렉션 keeps the 심각도 i
   await page.locator('button[form=iss-point-form]').click();
   const kept = (await db(page)).scoreAnnotations.find(r => r.id === 'point:p4');
   expect(kept.severity).toBe(2); expect(kept.how).toBe('하품하듯 열기');
-  await point(page, 'point:m1').locator('[data-iss-move="-1"]').click();
-  await expect(section(page).locator('.iss-point-text')).toHaveText([/^고음 턱 들림/, '30마디 숨 미리 마시기', '숨이 부족해 프레이즈 끝이 흔들림']);
-  const d = await db(page);
-  expect(['point:p4', 'point:m1', 'point:p5'].map(id => d.scoreAnnotations.find(r => r.id === id).rank)).toEqual([1, 2, 3]);
-  expect(d.scoreAnnotations.find(r => r.id === 'point:m1').fromMark).toBe('mark:k1'); // the mark link is kept
+  await expect(point(page, 'point:p4').locator('.pw-how')).toContainText('하품하듯 열기');
+  expect(await ranks()).toEqual(before);
+  expect((await db(page)).scoreAnnotations.find(r => r.id === 'point:m1').fromMark).toBe('mark:k1'); // the mark link is kept
 });
 
 test('a new point: "지난번이랑 같은 디렉션이에요?" only suggests, 아니에요 links nothing', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await section(page).locator('h2 [data-iss-add-point]').click();
+  await section(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('textarea[name=text]').fill('고음에서 턱이 자꾸 들려요');
   await add.locator('select[name=song]').selectOption('s1');
@@ -92,12 +100,12 @@ test('a new point: "지난번이랑 같은 디렉션이에요?" only suggests, �
   await page.locator('[data-iss-same-no]').click();
   await expect(group).toHaveCount(0);
   expect(await stored(page)).toBe(before);
-  await expect(point(page, added.id).locator('[data-iss-same]')).toHaveText('지난번에도 나왔어요? · 확인');
+  await expect(point(page, added.id).locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
 });
 
 test('문제 · 방법: either one is enough, 저장 waits for one, both are kept and shown', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await section(page).locator('h2 [data-iss-add-point]').click();
+  await section(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가'), save = page.locator('button[form=iss-point-form]');
   await expect(add.locator('textarea[name=how]')).toBeVisible();
   await expect(save).toBeDisabled();
@@ -120,16 +128,18 @@ test('문제 · 방법: either one is enough, 저장 waits for one, both are kep
 
 test('confirming 같아요 links the point: 또 나옴 on the lesson, the count grows on the 디렉션 기록', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await section(page).locator('h2 [data-iss-add-point]').click();
+  await section(page).locator('[data-ld-add]').click();
   await sheet(page, '디렉션 추가').locator('textarea[name=text]').fill('고음에서 턱이 자꾸 들려요');
   await sheet(page, '디렉션 추가').locator('select[name=song]').selectOption('s1');
   await page.locator('button[form=iss-point-form]').click();
   await page.locator('[data-iss-same-no]').click();
   const added = (await db(page)).scoreAnnotations.find(r => r.text === '고음에서 턱이 자꾸 들려요');
-  await point(page, added.id).locator('[data-iss-same]').click();
+  await point(page, added.id).locator('[data-ld-same]').click();
   await sheet(page, '지난번이랑 같은 디렉션이에요?').locator('[data-iss-same-id="issue:I1"] [data-iss-same-yes]').click();
   await expect(page.locator('.toast')).toContainText('또 나온 디렉션으로 이었어요.');
-  await expect(point(page, added.id).locator('[data-iss-issue-chip="issue:I1"]')).toHaveText(/^또 나옴 · \d번$/);
+  // Linked: the row now has the 또 나옴 link. It counts lessons (this point is in the 3rd one); the 디렉션 page counts every time.
+  await expect(point(page, added.id).locator('[data-ld-same]')).toHaveCount(0);
+  await expect(point(page, added.id).locator('[data-ld-history="issue:I1"]')).toHaveText(/또 나옴 · 3번째/);
   expect((await db(page)).scoreAnnotations.find(r => r.id === added.id).issueId).toBe('issue:I1');
   await to(page, '#/issue/issue:I1');
   await expect(page.locator('[data-iss-numbers]')).toContainText('같은 디렉션 4번 받았어요');
@@ -169,12 +179,11 @@ test('D8: deleting a lesson keeps its points — the delete sheet says so and th
   await expect(page.locator('.iss-timeline')).toContainText('삭제된 레슨');
 });
 
-test('이번 주에 하기: the sheet starts with the point, the homework keeps pointId and is never completed by a trial or a recording', async ({page}) => {
+test('이번 주: one tap on the lesson screen makes the homework from the point; it keeps pointId and is never completed by a trial or a recording', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await point(page, 'point:p4').locator('[data-iss-homework]').click();
-  const s = sheet(page, '이번 주에 하기');
-  await expect(s.locator('textarea[name=title]')).toHaveValue('고음 턱 들림');
-  await page.locator('button[form=task-form]').click();
+  await expect(point(page, 'point:p4').locator('[data-ld-week]')).toHaveAttribute('aria-pressed', 'false');
+  await point(page, 'point:p4').locator('[data-ld-week]').click();
+  await expect(point(page, 'point:p4').locator('[data-ld-week]')).toHaveAttribute('aria-pressed', 'true');
   await expect(point(page, 'point:p4').locator('[data-hw-keep]')).toHaveText('지켰어요 0/3'); // no check box: 3 taps finish it (owner 2026-12-08)
   let task = (await db(page)).assignments.find(t => t.pointId === 'point:p4');
   expect(task).toMatchObject({title:'고음 턱 들림', status:'active', lessonId:'L4'});
@@ -311,8 +320,8 @@ test('nothing to show: no card on 오늘, 내 곡, 성장 and no link on the les
   await expect(page.locator('[data-growth-month]')).toBeVisible();
   await expect(page.locator('[data-iss-growth]')).toHaveCount(0);
   await to(page, '#/lesson/L1');
-  await expect(section(page)).toContainText('이 레슨에서 들은 디렉션을 적어 볼까요?');
-  await section(page).locator('.empty [data-iss-add-point]').click();
+  await expect(section(page)).toContainText('아직 이 레슨에 적은 디렉션이 없어요.');
+  await section(page).locator('[data-ld-add]').click();
   const add = sheet(page, '디렉션 추가');
   await add.locator('[data-iss-line]').first().click();
   await expect(add.locator('textarea[name=text]')).toHaveValue('고음에서 턱이 들려요.');

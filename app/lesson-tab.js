@@ -191,7 +191,7 @@ function render() {
   const any = P.hasLessons(db), s = last ? summary(next, last) : null;
   const card = !any && !feesOn() ? VZ.empty('chalkboard-teacher', '아직 레슨 일정이 없어요. 다음 레슨 날을 적어 두면 여기서 준비하고 정리해요.', '<button type="button" class="btn sm" data-lt-add-empty>레슨 일정 추가</button>') : lessonCard(next, null);
   const sum = s ? '<section class="lt-sum" data-lt-summary><small>' + esc(s.kicker) + '</small><strong>' + esc(s.title) + '</strong>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') +
-    '<div class="lt-sum-btns">' + (VZ.lessonDay ? '<a class="lt-sum-btn on" href="#/lesson-wrap/' + encodeURIComponent(last.id) + '" data-lt-wrap>레슨 정리</a>' : '') + (next ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(next.id) + '" data-lt-prep>레슨 준비</a>' : '') + '</div></section>' : '';
+    '<div class="lt-sum-btns">' + (VZ.lessonDay ? '<a class="lt-sum-btn on" href="' + esc(VZ.lessonDay.hash ? VZ.lessonDay.hash(last.id) : '#/lesson/' + encodeURIComponent(last.id)) + '" data-lt-wrap>레슨 정리</a>' : '') + (next ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(next.id) + '" data-lt-prep>레슨 준비</a>' : '') + '</div></section>' : '';
   const past = any ? '<div class="list lt-past"><a class="item" href="#/lessons" data-lt-past><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-list-bullets"></i></span><span class="item-main"><span class="item-title">지난 레슨</span><span class="item-sub">' + esc(last ? '마지막 ' + VZ.dateLabel(last.date) : '레슨 목록') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a></div>' : '';
   return '<div class="lt" data-lesson-home><div data-lt-card-host>' + card + '</div>' + sum + directionsHtml() + past + '</div>';
 }
