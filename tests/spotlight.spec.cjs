@@ -30,7 +30,7 @@ test('lights the target rectangle, follows scroll and resize, closes once on ✕
   expect(Math.abs(x.ring.left - (x.target.left - 6))).toBeLessThan(1.5);
   expect(Math.abs(x.ring.top - (x.target.top - 6))).toBeLessThan(1.5);
   expect(Math.abs(x.ring.width - (x.target.width + 12))).toBeLessThan(1.5);
-  await page.mouse.wheel(0, 150);
+  await page.evaluate(() => window.scrollBy(0, 150)); // (not mouse.wheel: mobile WebKit has none)
   await page.waitForTimeout(150);
   x = await rects(page);
   expect(Math.abs(x.ring.top - (x.target.top - 6))).toBeLessThan(1.5);
@@ -107,7 +107,7 @@ test('writes nothing: no storage, no IndexedDB, no request', async ({page}) => {
     const open = indexedDB.open.bind(indexedDB); indexedDB.open = (...a) => { window.__writes.push('idb:' + a[0]); return open(...a); };
   });
   await page.evaluate(() => VZ.spotlight.show({target:'#t', text:'안내'}));
-  await page.mouse.wheel(0, 100);
+  await page.evaluate(() => window.scrollBy(0, 100));
   await page.locator('[data-spot-close]').click();
   expect(await page.evaluate(() => [window.__writes, localStorage.length, sessionStorage.length])).toEqual([[], 0, 0]);
   expect(requests).toEqual([]);

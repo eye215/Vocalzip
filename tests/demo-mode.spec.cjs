@@ -150,7 +150,9 @@ test('체험 모드 leaves the person’s data exactly as it was and sends nothi
   for (const r of during) {
     expect(r.method, r.url).toBe('GET');
     expect(r.url.startsWith(site) || libs.has(r.url), r.url).toBe(true);
-    expect(r.url).not.toMatch(/supabase\.co|workers\.dev|r2\.|upload|storage\/v1|functions\/v1/);
+    // This site's own files are GETs of files (one of them is named r2-resumable-upload.js); anything else must not be a server.
+    if (!r.url.startsWith(site)) expect(r.url).not.toMatch(/supabase\.co|workers\.dev|r2\.|upload|storage\/v1|functions\/v1/);
+    else expect(new URL(r.url).pathname, r.url).not.toMatch(/storage\/v1|functions\/v1|\/upload(\/|$)/);
   }
   // The frame's own traffic was seen (its page and scripts), so the checks above covered it.
   expect(during.some(r => r.url.includes('?vzdemo=1'))).toBe(true);

@@ -297,16 +297,21 @@ function bind(host,report,{rerender,ownerIdentity}={}){
    V.toast('전체 분석에 사용할 녹음이나 청취 기록이 없어요.','error');return;
   }
   // Asked first (큰 정리 3번): what is sent is said, and nothing goes out before 보내기 or after 취소.
+  // The screen can be drawn again while the question is open or the answer is on its way (the recordings list
+  // arriving, a sync): that is still this screen, so the words go to the part drawn now. Only another screen stops it.
+  // (Before, 보내기 after such a redraw did nothing and said nothing — the full run failed on this every time.)
+  const at=location.hash,here=()=>location.hash===at,cur=sel=>(host.isConnected?host:document).querySelector(sel);
   run.disabled=true;
   const ok=await V.confirm('AI 전체 종합 받기',sendText(input),{ok:'보내기'});
-  if(!ok||!host.isConnected){run.disabled=false;return;}
+  if(!ok||!here()){run.disabled=false;return;}
   const identity=ownerIdentity?.()||{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()};
-  const status=host.querySelector('[data-overall-ai-state]');run.disabled=true;run.textContent='분석 중…';
-  if(status)status.textContent='기존 측정값과 청취 기록을 정리하고 있어요.';
+  const say=text=>{const el=cur('[data-overall-ai-state]');if(el)el.textContent=text;};
+  {const b=cur('[data-overall-ai-run]');if(b){b.disabled=true;b.textContent='분석 중…';}}
+  say('기존 측정값과 청취 기록을 정리하고 있어요.');
   try{
    const output=await window.vzipCloudCoach(input);
    const now=ownerIdentity?.()||{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()};
-   if(!host.isConnected||!window.vzipCloudSignedIn?.()||identity.owner!==now.owner||identity.session!==now.session||
+   if(!here()||!window.vzipCloudSignedIn?.()||identity.owner!==now.owner||identity.session!==now.session||
       output?.mode!=='overall'||output.month!=='all')throw Error('화면 또는 계정이 변경되어 결과를 저장하지 않았어요.');
    const note=String(output.note||'').trim().slice(0,1800);
    if(!note)throw Error('AI 분석 결과가 비어 있어요.');
@@ -316,11 +321,11 @@ function bind(host,report,{rerender,ownerIdentity}={}){
     if(at<0)db.overallAiReports.push(row);else db.overallAiReports[at]=row;
    },{silent:true});
    if(!ok)throw Error('AI 분석을 저장하지 못했어요.');
-   if(host.isConnected)rerender?.();
+   if(here())rerender?.();
    V.toast('전체 AI 분석을 저장했어요.');
-  }catch(err){if(status?.isConnected)status.textContent=err.message||'분석에 실패했어요.';V.toast('전체 AI 분석에 실패했어요. 기존 기록은 유지돼요.','error');}
+  }catch(err){if(here())say(err.message||'분석에 실패했어요.');V.toast('전체 AI 분석에 실패했어요. 기존 기록은 유지돼요.','error');}
   // After an error the saved result (if any) is still on screen: keep the matching label.
-  finally{if(run.isConnected){run.disabled=false;run.textContent=aiRunLabel();}}
+  finally{run.disabled=false;const b=here()?cur('[data-overall-ai-run]'):null;if(b){b.disabled=false;b.textContent=aiRunLabel();}}
  };
 }
 function bindChart(host,report){

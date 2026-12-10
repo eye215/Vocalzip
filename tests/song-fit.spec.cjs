@@ -323,7 +323,11 @@ test('the run row keeps its basis; a 기초 set the same day is its own row; son
 test('VzipMyScore (내 버전 · 연습키) is used when it is there; the screen fits at 320 and 390 px', async ({page}) => {
   await boot(page, seed({practicePlans:[{id:'practice-basis', kind:'practice-basis', v:1, mode:'lesson', songId:'s1', updatedAt:5}]}), {myScore:() => {
     window.__my = [];
-    window.VzipMyScore = {partFor(db, songId, scoreId, part) { window.__my.push([songId, scoreId]); return {...part, events:part.events.map(e => ({...e}))}; }, transposeOf(db, songId) { return songId === 's1' ? -2 : 0; }};
+    const stub = {partFor(db, songId, scoreId, part) { window.__my.push([songId, scoreId]); return {...part, events:part.events.map(e => ({...e}))}; }, transposeOf(db, songId) { return songId === 's1' ? -2 : 0; }};
+    // The app's own model (app/my-score-model.js) sets window.VzipMyScore when it loads, after this script: keep what it
+    // has, with these two in front, so the plan is seen to ask whatever VzipMyScore is there.
+    let real = {};
+    Object.defineProperty(window, 'VzipMyScore', {configurable:true, get:() => ({...real, ...stub}), set:v => { real = v || {}; }});
   }});
   await openPlan(page);
   await ready(page);

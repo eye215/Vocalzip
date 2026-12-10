@@ -153,6 +153,18 @@ V.renderSongMR=(host,song,options={})=>{
   window.VzipR2?.prefetch?.(list.filter(x=>x.kind==='file').slice(0,5).map(x=>x.r2Key)).catch(()=>{});
   for(const row of host.querySelectorAll('[data-mr]')){
    const track=list.find(x=>x.id===row.dataset.mr),player=row.querySelector('[data-mr-player]'),button=row.querySelector('[data-mr-open]');
+   // Both kinds: 공유 and 삭제. (Bound first: the YouTube rows stop below, and were left without these two from
+   // 2026-11-29 to 2026-12-10.) File MR: a revocable link like a recording; YouTube MR: send the video link itself.
+   row.querySelector('[data-mr-share]').onclick=()=>track.kind==='youtube'?V.shareUrl?.(track.title||'유튜브 MR',track.url):V.shareSheet?.({id:track.id,name:track.title,r2Key:track.r2Key},{title:(song.title?song.title+' · ':'')+(track.title||'MR')});
+   row.querySelector('[data-mr-remove]').onclick=async()=>{
+    if(!await V.confirm('MR 삭제','이 곡의 MR을 삭제할까요?',{ok:'삭제',danger:true}))return;
+    try{
+     if(identity()!==account||window.VzipAccountScope?.leaving)throw Error('계정이 바뀌어 중단했어요.');
+     if(track.kind==='file')await window.VzipR2.remove(track.r2Key);
+     if(identity()!==account||window.VzipAccountScope?.leaving)throw Error('계정이 바뀌어 중단했어요.');
+     if(save(song.id,all=>{const found=all.find(x=>x.id===track.id);if(found){found.deleted=true;found.updatedAt=Date.now()}})){V.toast('MR을 삭제했어요.');draw();}
+    }catch(error){V.toast(error.message,'error');}
+   };
    // 유튜브 MR: tapping opens YouTube itself (2026-11-29, owner's ask) — no in-app embedded player.
    if(track.kind==='youtube'){
     button.removeAttribute('aria-expanded');button.dataset.mrYoutube='';
@@ -188,17 +200,6 @@ V.renderSongMR=(host,song,options={})=>{
      }});
     }catch(error){if(row.isConnected&&identity()===account&&!window.VzipAccountScope?.leaving)V.toast(error.message,'error');}
     finally{download.disabled=false;download.removeAttribute('aria-busy');}
-   };
-   // File MR: a revocable link like a recording; YouTube MR: send the video link itself.
-   row.querySelector('[data-mr-share]').onclick=()=>track.kind==='youtube'?V.shareUrl?.(track.title||'유튜브 MR',track.url):V.shareSheet?.({id:track.id,name:track.title,r2Key:track.r2Key},{title:(song.title?song.title+' · ':'')+(track.title||'MR')});
-   row.querySelector('[data-mr-remove]').onclick=async()=>{
-    if(!await V.confirm('MR 삭제','이 곡의 MR을 삭제할까요?',{ok:'삭제',danger:true}))return;
-    try{
-     if(identity()!==account||window.VzipAccountScope?.leaving)throw Error('계정이 바뀌어 중단했어요.');
-     if(track.kind==='file')await window.VzipR2.remove(track.r2Key);
-     if(identity()!==account||window.VzipAccountScope?.leaving)throw Error('계정이 바뀌어 중단했어요.');
-     if(save(song.id,all=>{const found=all.find(x=>x.id===track.id);if(found){found.deleted=true;found.updatedAt=Date.now()}})){V.toast('MR을 삭제했어요.');draw();}
-    }catch(error){V.toast(error.message,'error');}
    };
   }
  };

@@ -137,11 +137,11 @@ test.describe('phone 375', () => {
     await boot(page, '');
     // Every take of Defying Gravity chosen: the report line is the recurring zone.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's1')); });
-    await expect(page.locator('[data-growth-row="passaggio"] p')).toHaveText('최근 8개 중 8개에서 E4~F4 근처 · 지속음 흔들림 ±14 cent, 평소 ±6 cent');
+    await expect(page.locator('[data-growth-row="passaggio"] p.sa-weak-line')).toHaveText('최근 8개 중 8개에서 E4~F4 근처 · 지속음 흔들림 ±14 cent, 평소 ±6 cent');
     await expect(page.locator('[data-growth-row="passaggio"] small')).toHaveText('음정 데이터만으로 판별 불가, 선생님 판단 참고');
     // On My Own: a different place every time.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's2')); });
-    await expect(page.locator('[data-growth-row="passaggio"] p')).toHaveText('판정 보류 · 녹음마다 다르게 나와요 (최근 5개 중 가장 많이 겹친 곳도 1개)');
+    await expect(page.locator('[data-growth-row="passaggio"] p.sa-weak-line')).toHaveText('판정 보류 · 녹음마다 다르게 나와요 (최근 5개 중 가장 많이 겹친 곳도 1개)');
     await shot(page, '[data-growth-report]', 'phone-375-lab-passaggio-hold.png');
     // One recording on its own: the value of that recording, and that it is only that.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's2').slice(0, 1)); });
