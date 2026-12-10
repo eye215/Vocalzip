@@ -59,7 +59,7 @@ function withTasks() {
     {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 디렉션', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
   return d;
 }
-test('디렉션: 이번 주 · 남은 것 · 끝 · 전체 (한 번 나온 디렉션 too), the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
+test('디렉션: 이번 주 · 남은 것 · 끝 · 전체 (한 번 나온 디렉션 too), the 이번 주 count in the summary, a 할 일 row finished by [지켰어요] ×3 (no check box)', async ({page}) => {
   await boot(page, withTasks(), {hash:'#/songs'});
   await page.goto('/#/lesson-home');
   const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');
@@ -77,18 +77,18 @@ test('디렉션: 이번 주 · 남은 것 · 끝 · 전체 (한 번 나온 디�
   await expect(page.locator('[data-lt-direction="issue:I2"] [data-iss-homework]')).toHaveCount(1);
   await expect(page.locator('[data-lt-direction="issue:I1"] [data-iss-homework]')).toHaveCount(0);
   await page.locator('[data-lt-seg="week"]').click();
-  // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): a 할 일 row shows [했어요 0/3] (old row: no taps, target 3).
-  await expect(page.locator('[data-lt-task="t1"] [data-hw-keep]')).toHaveText('했어요 0/3');
+  // No check box (owner 2026-12-08 "숙제 체크 버튼은 따로 없어요"): a 할 일 row shows [지켰어요 0/3] too (one word, owner 2026-12-10).
+  await expect(page.locator('[data-lt-task="t1"] [data-hw-keep]')).toHaveText('지켰어요 0/3');
   await expect(page.locator('[data-lt-task-check]')).toHaveCount(0);
   // The summary: 이번 주 디렉션 and how many got a tap (an old 해봤어요 of I1 is not counted), no 숙제 count.
-  await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 2개 중 0개 했어요');
+  await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 2개 중 0개 지켰어요');
   await expect(page.locator('[data-lesson-home]')).not.toContainText('숙제');
   await shot(page, 'lesson-tab-directions');
   const before = JSON.parse(await stored(page)), t1 = before.assignments.find(t => t.id === 't1');
-  // [했어요] three times → 끝 (status 'done', doneAt, doneBy 'kept', the three taps in kept); it leaves 이번 주 and shows green.
+  // [지켰어요] three times → 끝 (status 'done', doneAt, doneBy 'kept', the three taps in kept); it leaves 이번 주 and shows green.
   const keep = () => page.locator('[data-lt-task="t1"] [data-hw-keep]');
-  for (const n of [1, 2]) { await keep().click(); await expect(keep()).toHaveText('했어요 ' + n + '/3'); }
-  await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 2개 중 1개 했어요');
+  for (const n of [1, 2]) { await keep().click(); await expect(keep()).toHaveText('지켰어요 ' + n + '/3'); }
+  await expect(page.locator('[data-lt-summary] strong')).toHaveText('이번 주 디렉션 2개 중 1개 지켰어요');
   await expect(seg).toHaveText(['이번 주 2', '남은 것 5', '끝 1', '전체 6']);
   await keep().click();
   await expect(seg).toHaveText(['이번 주 1', '남은 것 4', '끝 2', '전체 6']);

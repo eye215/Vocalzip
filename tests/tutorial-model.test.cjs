@@ -30,7 +30,7 @@ test('nine chapters, each with cards and one real 직접 해 보기', () => {
     assert.match(ch.try.text, new RegExp(ch.n + '장이 끝나요'));
   }
   // The chapters this branch has: lesson issues (5장), 다이어리 / 컨디션 (6장), 기본기 기준 맞추기 (3장).
-  assert.match(allText(course[4]), /레슨 정리/);
+  assert.match(allText(course[4]), /레슨 화면 › 디렉션/);
   assert.match(allText(course[5]), /일지/);
   assert.equal(course[5].try.done.key, 'conditions');
   assert.match(allText(course[2]), /기준 맞추기/);

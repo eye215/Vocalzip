@@ -241,12 +241,12 @@ test('레슨 정리 during the lesson: + 디렉션 and + 할 일 디렉션 first
   expect(own).toMatchObject({title:'후렴 숨 위치 표시하기', songId:'s2', lessonId:'LD', status:'active'});
   const todoRow = wrap(page).locator('[data-ld-todo="' + own.id + '"]');
   await expect(todoRow.locator('[data-ld-todo-done]')).toHaveCount(0);
-  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 0/3');
+  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('지켰어요 0/3');
   for (const n of [1, 2, 3]) await todoRow.locator('[data-hw-keep]').click();
   await expect(todoRow.locator('[data-hw-done]')).toHaveText('✓ 끝 3/3');
   expect((await tasks()).find(x => x.id === own.id)).toMatchObject({status:'done', doneBy:'kept'});
   await page.locator('.hw-toast [data-hw-undo]').click();
-  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('했어요 2/3');
+  await expect(todoRow.locator('[data-hw-keep]')).toHaveText('지켰어요 2/3');
   expect(await tasks()).toHaveLength(2);
   await expect(wrap(page).locator('[data-ld-week-count]')).toHaveAttribute('data-ld-week-count', '3');
   await noHomeworkWord(wrap(page));

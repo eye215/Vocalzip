@@ -26,6 +26,9 @@ const lessonName = id => { if (!id) return ''; const l = lessonOf(id); return l 
 const STATUS_TONE = {open:'', understanding:'accent', practicing:'accent', improving:'ok', stable:'ok', relapsed:'warn'};
 const RESULT_ICON = {works:['check-circle', 'ok'], partial:['circle-half', 'accent'], 'not-yet':['question', 'warn'], no:['x-circle', 'danger']};
 // 상태 6개 are not shown (owner 2026-12-09: 레슨 + 디렉션 only, [지켰어요] 3번 = 끝); the rows stay in the data.
+// 심각도 (내 평가 1~5) is not on screen either (owner 2026-12-10, left to the app: 레슨 + 디렉션 only — [지켰어요] and 또 나옴
+// say how it goes). The saved values stay; a form keeps the value it had.
+const SHOW_SEVERITY = false;
 const SHOW_STATUS = false, LIST = '#/homework' /* the one 디렉션 list; '#/issues' with SHOW_STATUS */;
 const statusChip = (k, attrs = '') => '<span class="badge iss-status ' + (STATUS_TONE[k] || '') + '" data-status="' + esc(k) + '"' + attrs + '>' + esc(IM.statusName(k)) + '</span>';
 const resultChip = k => k ? '<span class="iss-result ' + RESULT_ICON[k][1] + '" data-result="' + esc(k) + '"><i class="ph-fill ph-' + RESULT_ICON[k][0] + '" aria-hidden="true"></i>' + esc(IM.resultName(k)) + '</span>' : '';
@@ -71,7 +74,7 @@ function pointRow(p, i, all) {
   return '<li class="iss-point" data-iss-point="' + esc(p.id) + '"><div class="iss-point-top"><span class="iss-rank" aria-label="' + (i + 1) + '번째">' + (i + 1) + '</span>' +
     '<button type="button" class="iss-point-text" data-iss-edit-point="' + esc(p.id) + '">' + (PW.lines ? PW.lines(p) : esc(p.text)) + '</button></div>' +
     (pointMeta(p) ? '<div class="iss-point-meta small muted">' + esc(pointMeta(p)) + '</div>' : '') +
-    '<div class="iss-point-sev">' + sevButtons(p) + SELF + '</div><div class="iss-point-actions">' +
+    (SHOW_SEVERITY ? '<div class="iss-point-sev">' + sevButtons(p) + SELF + '</div>' : '') + '<div class="iss-point-actions">' +
     (linked ? '<a class="iss-chip" href="' + hash(linked.issueId) + '" data-iss-issue-chip="' + esc(linked.issueId) + '"><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i><span>' + (again && again.n > 1 ? '또 나옴 · ' + again.n + '번' : '지난 기록') + '</span></a>' + takesChip(db, linked.issueId)
       : same.length ? '<button type="button" class="iss-chip iss-chip-ask" data-iss-same="' + esc(p.id) + '"><i class="ph ph-question" aria-hidden="true"></i><span>지난번에도 나왔어요? · 확인</span></button>' : '') +
     // Its homework: [지켰어요 n/3] (3 taps finish it; no check box, owner 2026-12-08), else 숙제로.
@@ -113,7 +116,8 @@ function pointSheet({lesson, point:p, onDone, silent = false} = {}) {
   const pp = PW.parts ? PW.parts(p) : {problem:p?.text || '', how:''};
   VZ.sheet({title:p ? N + ' 고치기' : N + ' 추가', body:'<form id="iss-point-form" novalidate>' + PW.fields(pp, IM.POINT_MAX) +
     (lines.length ? '<div class="iss-pick" aria-label="피드백에서 고르기"><span class="small muted">피드백에서 고르기 · 고른 줄은 지금 적는 칸에 들어가요</span>' + lines.map(s => '<button type="button" class="chip" data-iss-line>' + esc(s) + '</button>').join('') + '</div>' : '') +
-    '<fieldset class="field iss-fieldset"><legend>심각도 <span class="badge">내 평가</span></legend>' + radios('severity', [['', '모름'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], p?.severity || '') + '</fieldset>' +
+    (SHOW_SEVERITY ? '<fieldset class="field iss-fieldset"><legend>심각도 <span class="badge">내 평가</span></legend>' + radios('severity', [['', '모름'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], p?.severity || '') + '</fieldset>'
+      : '<input type="hidden" name="severity" value="' + esc(p?.severity || '') + '">') +
     (!p ? '<label class="field"><span>곡 (선택)</span><select name="song"><option value="">곡 없이</option>' + songs.map(id => '<option value="' + esc(id) + '"' + (songs.length === 1 ? ' selected' : '') + '>' + esc(VZ.songTitle(id)) + '</option>').join('') + '</select></label>' +
       '<div class="two"><label class="field"><span>시작 마디 (선택)</span><input type="number" name="from" min="1" max="9999" inputmode="numeric"></label><label class="field"><span>끝 마디</span><input type="number" name="to" min="1" max="9999" inputmode="numeric"></label></div>'
       : (pointMeta(p) ? '<p class="small muted">' + esc(pointMeta(p)) + ' · 곡과 마디는 악보에서 고쳐요.</p>' : '')) +
@@ -404,7 +408,7 @@ function timeline(db, id, st, hw = []) {
     for (const t of hw) if (t.status === 'done' && Number(t.doneAt) > 0) ev.push({date:dayOf(Number(t.doneAt)), order:2, html:'<div class="iss-tl-row" data-iss-tl-done><span class="small muted">' + esc(md(dayOf(Number(t.doneAt)))) + '</span> <span class="badge ok">끝</span></div>'});
   }
   for (const g of st.lessons) ev.push({date:g.date, order:0, html:'<div class="iss-tl-lesson"><strong>' + esc(md(g.date)) + ' ' + (g.deleted ? '<span class="badge">' + VZ.MISSING.lesson + '</span>' : g.lessonId ? '<a href="#/lesson/' + encodeURIComponent(g.lessonId) + '">레슨</a>' : '레슨 없이') + '</strong>' +
-    '<ul>' + g.points.map(p => '<li data-iss-tl-point="' + esc(p.id) + '">' + (Number.isInteger(p.rank) ? '<span class="iss-rank sm">' + p.rank + '</span>' : '') + esc(p.text) + (p.severity ? ' <span class="small muted">심각도 ' + p.severity + '</span>' : '') + (p.fromMark ? ' <span class="badge">악보 필기</span>' : '') + '</li>').join('') + '</ul>' +
+    '<ul>' + g.points.map(p => '<li data-iss-tl-point="' + esc(p.id) + '">' + (Number.isInteger(p.rank) ? '<span class="iss-rank sm">' + p.rank + '</span>' : '') + esc(p.text) + (SHOW_SEVERITY && p.severity ? ' <span class="small muted">심각도 ' + p.severity + '</span>' : '') + (p.fromMark ? ' <span class="badge">악보 필기</span>' : '') + '</li>').join('') + '</ul>' +
     sols.filter(s => g.lessonId && s.lessonId === g.lessonId).map(s => '<p class="small">해결책: ' + esc(s.text) + '</p>').join('') + '</div>'});
   for (const s of sols) for (const t of s.rep.list) ev.push({date:t.date, order:1, html:'<div class="iss-tl-row"><span class="small muted">' + esc(md(t.date)) + '</span> 시도 · ' + esc(s.text) + ' ' + resultChip(t.result) + mediaChip(t.mediaId) + '</div>'});
   let prev = '';
@@ -433,8 +437,8 @@ function detail(r) {
     '<div class="card iss-week" data-iss-week>' + (hw.length ? '<p class="small muted">[지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>'
       : '<p class="small muted">아직 이번 주에 넣지 않았어요.</p>' + (pts.length ? '<button type="button" class="btn secondary block" data-iss-homework="' + esc(pts.at(-1).id) + '"><i class="ph ph-plus" aria-hidden="true"></i>이번 주에 하기</button>' : '')) + '</div>' +
     '<div data-ba-card="' + esc(id) + '"></div>' +
-    '<h3 class="iss-h3">레슨별 심각도 ' + SELF + '</h3><div class="card iss-sev-card">' + (st.line.length ? sevSvg(st.line) + (st.line.length < 2 ? '<p class="small muted">레슨이 더 쌓이면 흐름이 보여요.</p>' : '') : '<p class="small muted">심각도를 매긴 ' + PW.of('이/가') + ' 아직 없어요. 레슨 정리에서 점을 눌러 매겨요.</p>') +
-    '<p class="small muted">심각도는 내가 느낀 값이에요. 녹음으로 잰 값과 섞지 않아요.</p></div>' +
+    (!SHOW_SEVERITY ? '' : '<h3 class="iss-h3">레슨별 심각도 ' + SELF + '</h3><div class="card iss-sev-card">' + (st.line.length ? sevSvg(st.line) + (st.line.length < 2 ? '<p class="small muted">레슨이 더 쌓이면 흐름이 보여요.</p>' : '') : '<p class="small muted">심각도를 매긴 ' + PW.of('이/가') + ' 아직 없어요. 레슨 정리에서 점을 눌러 매겨요.</p>') +
+    '<p class="small muted">심각도는 내가 느낀 값이에요. 녹음으로 잰 값과 섞지 않아요.</p></div>') +
     (SHOW_STATUS ? '<h3 class="iss-h3">해결책 <button type="button" class="iss-link" data-iss-add-sol="' + esc(id) + '">+ 추가</button></h3>' +
       (sols.length ? '<ul class="iss-sols card">' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : VZ.empty('lightbulb', '아직 해결책이 없어요.', '<button type="button" class="btn sm" data-iss-add-sol="' + esc(id) + '">해결책 추가</button>'))
       // 해결책 written before stay readable (nothing is deleted); no new ones.
@@ -504,8 +508,8 @@ VZ.route(IM.ROUTES.list, {title:'레슨 ' + N, back:true, tab:'calendar', tabFro
 function prepData() {
   const db = VZ.db, T = window.VzipPracticeTime, H = VZ.homework, DM = window.VzipDirectionHomework;
   const homework = db.assignments.filter(t => t.status !== 'done' && (!(db.deleted?.assignments || []).includes(t.id))).map(t => ({id:t.id, title:t.title, sessions:T ? T.homeworkProgress(db, t.id).sessions : 0,
-    // the same words as its button (owner 2026-12-10): "지켰어요 1/3" (a lesson's 디렉션) · "했어요 1/3" (a 할 일 디렉션)
-    said:DM ? (pr => (t.pointId ? '지켰어요 ' : '했어요 ') + pr.n + '/' + pr.target)(DM.progress(t)) : ''}));
+    // the same words as its button (owner 2026-12-10): "지켰어요 1/3"
+    said:DM ? (pr => '지켰어요 ' + pr.n + '/' + pr.target)(DM.progress(t)) : ''}));
   if (SHOW_STATUS) return IM.prep(db, {...opts(), homework});
   // 지켰는데 또 나온 디렉션 (owner 2026-12-09): finished with [지켰어요], then given again in a later lesson — what to ask about.
   const again = H ? IM.tops(db).map(r => ({r, rep:H.repeatOfGroup(r.id)})).filter(x => x.rep?.afterDone)

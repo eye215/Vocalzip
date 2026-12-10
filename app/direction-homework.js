@@ -17,10 +17,12 @@ const task = id => (VZ.db.assignments || []).find(t => t && String(t.id) === Str
 const live = () => { const dead = new Set((VZ.db.deleted?.assignments || []).map(String)); return (VZ.db.assignments || []).filter(t => t && t.id != null && !dead.has(String(t.id))); };
 const lessonIdsOf = t => H.lessonIdsOf(t);
 
+/** One word on every such button (owner 2026-12-10 "합쳐"): a 할 일 디렉션 said [했어요] before. */
+const WORD = '지켰어요';
 /** The button (or the done line) of one homework row. */
 function keepButton(t) {
   if (!t) return '';
-  const {n, target, done} = H.progress(t), word = t.pointId ? '지켰어요' : '했어요';
+  const {n, target, done} = H.progress(t), word = WORD;
   if (done) return '<span class="hw-done" data-hw-done="' + esc(t.id) + '"><span aria-hidden="true">✓</span> 끝' + (Array.isArray(t.kept) || t.doneBy === 'kept' ? ' <b>' + Math.max(n, target) + '/' + target + '</b>' : '') + '</span>';
   return '<button type="button" class="hw-keep" data-hw-keep="' + esc(t.id) + '" aria-label="' + esc((t.title || '') + ' · ' + word + ', 이번 주 ' + n + '/' + target) + '">' + word + ' <b>' + n + '/' + target + '</b></button>';
 }
@@ -44,7 +46,7 @@ function keepTap(id) {
   if (!ok || !res) return false;
   refresh(id);
   window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, ...res}}));
-  const word = t.pointId ? '지켰어요' : '했어요';
+  const word = WORD;
   undoToast(res.finished ? '끝! ' + res.n + '/' + res.target + ' ' + word : word + ' · 이번 주 ' + res.n + '/' + res.target, () => {
     if (VZ.change(d => { H.unkeep(d, id, res.at); }, {silent:true})) { refresh(id); window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, undo:true}})); if (res.finished) VZ.render(); /* back among the active rows */ VZ.toast('되돌렸어요.'); }
   });

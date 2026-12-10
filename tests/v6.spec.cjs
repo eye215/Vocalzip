@@ -490,7 +490,7 @@ test('Homework has a period; each practice in it asks whether it was done, how m
   // The homework shows the period, the total and each time with its memo (#/homework is the 디렉션 list since 2026-12-06: 하는 중).
   await page.goto('/#/homework');
   await page.locator('[data-lt-seg="doing"]').click();
-  await expect(page.locator('[data-task="' + task.id + '"]')).toContainText('3회 했어요');
+  await expect(page.locator('[data-task="' + task.id + '"]')).toContainText('연습 3회');
   await page.locator('[data-task="' + task.id + '"]').click();
   await expect(sheet(page)).toContainText('연습 1번 · 3회');
   await expect(sheet(page)).toContainText('세 번째에 고음이 편해짐');
@@ -523,7 +523,7 @@ test('Homework row 기록 opens the practice sheet on its song with 했어요, a
   const ps = (await data(page)).practices;
   expect(ps).toHaveLength(1);
   expect(ps[0]).toMatchObject({id:'p0', minutes:20, songId:'s1', completed:['a1'], assignmentReps:{a1:1}});
-  await expect(page.locator('[data-task="a1"]')).toContainText('1회 했어요');
+  await expect(page.locator('[data-task="a1"]')).toContainText('연습 1회');
   // Saving a new record from the row instead adds a separate one (nothing is merged unasked).
   await page.getByRole('button', {name:'2절 고음 5회 연습 기록'}).click();
   await sheet(page).locator('[name=minutes]').fill('15');
@@ -1125,7 +1125,7 @@ test('Lesson delete keeps homework and practice history; legacy page still reads
   page.__errors = page.__errors.filter(e => !/supabase|tus/i.test(e));
 });
 
-test('Homework: add with song, finish from home by [했어요] ×3, practice log records it separately', async ({page}) => {
+test('Homework: add with song, finish from home by [지켰어요] ×3, practice log records it separately', async ({page}) => {
   await boot(page);
   await page.goto('/#/homework');
   await page.locator('[data-add-task]').click();
@@ -1148,10 +1148,10 @@ test('Homework: add with song, finish from home by [했어요] ×3, practice log
   const task = d.assignments.find(a => a.title === 'On My Own 브릿지 10번');
   expect(task).toMatchObject({status:'active', songId:'s2'});
   expect(d.practices.at(-1)).toMatchObject({minutes:15, songId:'s2', practiceMode:'song', rating:4, completed:[task.id], date:day(0)});
-  // The practice log never finishes it; [했어요] three times does (owner 2026-12-08: no separate homework check box).
+  // The practice log never finishes it; [지켰어요] three times does (owner 2026-12-08: no separate homework check box).
   await expect(page.getByRole('checkbox', {name:'On My Own 브릿지 10번 완료'})).toHaveCount(0);
   const keep = page.locator('[data-hw-keep="' + task.id + '"]').first();
-  for (const n of [1, 2, 3]) { await keep.click(); if (n < 3) await expect(keep).toHaveText('했어요 ' + n + '/3'); }
+  for (const n of [1, 2, 3]) { await keep.click(); if (n < 3) await expect(keep).toHaveText('지켰어요 ' + n + '/3'); }
   await expect.poll(async () => (await data(page)).assignments.find(a => a.id === task.id).status).toBe('done');
   d = await data(page);
   expect(d.assignments.find(a => a.id === task.id).doneAt).toBeGreaterThan(0);
@@ -2390,12 +2390,14 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   // 알림 (app/push-handoff.js) shows only on the sites its server answers (tests/push-handoff.spec.cjs covers it).
   const headings = await page.locator('.vz-settings-section h2').allTextContents();
   // 도움말 (app/tutorial.js, 2026-12-05): 앱 사용법 and 체험 모드, before 연습.
-  expect(headings.map(h => h.trim())).toEqual(['도움말', '연습', '분석', '파일·저장', '공유·점검']);
+  // 피아노가 들리는 곳 (app/piano-ui.js): where the practice piano sounds, right under 연습.
+  expect(headings.map(h => h.trim())).toEqual(['도움말', '연습', '피아노가 들리는 곳', '분석', '파일·저장', '공유·점검']);
   // v5 settings groups: each row sits in the one group it belongs to (docs/design/VOCALZIP_DESIGN_SYSTEM_V5_2026-11-20.md).
   const rows = async g => (await page.locator('[data-settings-group="' + g + '"] .item-title').allTextContents()).map(s => s.trim());
   // 노래 연습실 opens from 오늘 › 연습하기 only (one door for the things you do), not from 설정 too.
   // 시간대 (2026-11-30, owner decision T1-12): the one row that sets which day "today" is.
-  expect(await rows('practice')).toEqual(['하루 연습 목표 시간', '시간대', '트레이닝 항목']);
+  // 기준음 소리 (app/daily-set-run.js) and 레슨 받아요 · 레슨비 기록 (app/lesson-tab.js, 2026-12-06) joined the group.
+  expect(await rows('practice')).toEqual(['하루 연습 목표 시간', '시간대', '트레이닝 항목', '기준음 소리', '레슨 받아요', '레슨비 기록']);
   await expect(page.locator('.vz-settings a[href="#/practice-room"]')).toHaveCount(0);
   expect((await rows('files')).filter(s => !s.startsWith('굿노트'))).toEqual(['처리 내역', '저장 공간', '녹음 정리', '녹음 찾기 (이 기기)', '내 데이터 내보내기']);
   expect(await rows('more')).toEqual(['공유 중인 링크', '녹음 중 블루투스 시험']);

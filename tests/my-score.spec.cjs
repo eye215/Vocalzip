@@ -395,7 +395,7 @@ test('score viewer: no chips on the score; ⋯ › 마디 골라서 디렉션·�
   await pk.locator('[data-ms-pick="2"]').click(); await fixBtn(pk).click();
   const ed = page.getByRole('dialog', {name:'2마디 고치기'}); await expect(ed).toBeVisible(); await expect(pk).toHaveCount(0);
   await expect(ed.locator('[data-ms-ink] figcaption')).toHaveText('내 필기 (참고로 보여 줘요)');
-  expect(await ed.locator('[data-ms-ink] img').evaluate(img => img.src.startsWith('data:image/jpeg') && img.naturalWidth > 0)).toBe(true);
+  expect(await ed.locator('[data-ms-ink] img').evaluate(img => /^data:image\/(png|jpeg)/.test(img.src) && img.naturalWidth > 0)).toBe(true); // PNG from app/ink-vision.js, JPEG without it
   await expect(ed.locator('[data-ms-orig]')).toHaveCount(1); // the conversion's whole C5
   // The writing is never changed; opening wrote nothing.
   expect(await annotations(page)).toBe(before);

@@ -70,9 +70,9 @@ async function passInfo() {
   return P.passes(doc, VZ.billingRemaining?.(doc) ?? null);
 }
 /** The summary's counts and its lines. → {kicker, title, sub} or null. */
-/** "이번 주 디렉션 3개 중 1개 했어요" ('' without 이번 주 rows): 했어요 = a [지켰어요] / [했어요] tap, a recording on it, or a
+/** "이번 주 디렉션 3개 중 1개 지켰어요" ('' without 이번 주 rows): a [지켰어요] tap, a recording on it, or a
  * practice record that did it (app/lesson-profile-model.js progress). */
-const weekLine = p => p?.week ? '이번 주 ' + noun() + ' ' + p.week.total + '개 중 ' + p.week.tried + '개 했어요' : '';
+const weekLine = p => p?.week ? '이번 주 ' + noun() + ' ' + p.week.total + '개 중 ' + p.week.tried + '개 지켰어요' : '';
 const progressOf = last => P.progress(VZ.db, {IM:IM(), T:T(), D:D(), last, today:VZ.today(), dayOf});
 function summary(next, last) {
   const p = progressOf(last);
@@ -115,7 +115,7 @@ function taskSub(x, t) {
   const period = t && (t.startDate || t.dueDate) ? '기간 ' + (t.startDate ? md2(t.startDate) : '') + ' ~ ' + (t.dueDate ? md2(t.dueDate) : '') : '';
   const lids = t ? VZ.taskLessons(t) : [], lesson = lids.map(id => (VZ.db.lessons || []).find(l => l && l.id === id)).filter(Boolean)[0];
   const song = x.songId && VZ.song?.(x.songId) ? VZ.songTitle(x.songId) : '', reps = VZ.taskTally && t ? VZ.taskTally(t).reps : 0;
-  return [period, song, !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && lids.length ? VZ.MISSING?.lesson || '' : '', reps ? reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '할 일';
+  return [period, song, !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && lids.length ? VZ.MISSING?.lesson || '' : '', reps ? '연습 ' + reps + '회' : ''].filter(Boolean).join(' · ') || '할 일';
 }
 /** A row of the list. actions (#/homework): an active assignment-only row keeps its 기록 · 따라 하기 (the 숙제 row's own). */
 function directionRow(x, {actions = false, chip = true} = {}) {

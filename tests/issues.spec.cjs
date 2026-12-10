@@ -45,24 +45,30 @@ test('레슨 정리 shows the lesson points in order, the 악보 필기 point am
   await expect(point(page, 'point:p4').locator('[data-iss-issue-chip="issue:I1"]')).toHaveText(/^또 나옴 · \d번$/);
   await expect(section(page).locator('[data-iss-group],[data-iss-sol-point],[data-iss-sol-group],[data-iss-after],[data-iss-try],.iss-status')).toHaveCount(0);
   await expect(section(page)).not.toContainText(/해결책|해봤어요|묶기|안정화/);
-  await expect(point(page, 'point:p4').locator('[data-iss-sev][aria-pressed="true"]')).toHaveCount(2);
+  // 심각도 (내 평가) is not on screen (owner 2026-12-10); the saved value stays.
+  await expect(section(page).locator('[data-iss-sev]')).toHaveCount(0);
+  await expect(section(page)).not.toContainText('내 평가');
+  expect((await db(page)).scoreAnnotations.find(r => r.id === 'point:p4').severity).toBe(2);
   expect(await stored(page)).toBe(before);
-  await targets(section(page).locator('[data-iss-sev],[data-iss-move],.iss-chip'));
+  await targets(section(page).locator('[data-iss-move],.iss-chip'));
   await noOverflow(page);
   // The 악보 필기 point is the score row itself: shown here, never copied.
   expect((await db(page)).scoreAnnotations.filter(r => r.fromMark)).toHaveLength(1);
 });
 
-test('severity: a dot sets it, the same dot again clears it, the order moves with the arrows', async ({page}) => {
+test('the order moves with the arrows; editing a 디렉션 keeps the 심각도 it had (not on screen any more)', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await point(page, 'point:p5').locator('[data-iss-sev="3"]').click();
-  await expect(point(page, 'point:p5').locator('[data-iss-sev][aria-pressed="true"]')).toHaveCount(3);
-  expect((await db(page)).scoreAnnotations.find(r => r.id === 'point:p5').severity).toBe(3);
-  await point(page, 'point:p5').locator('[data-iss-sev="3"]').click();
-  await expect(point(page, 'point:p5').locator('[data-iss-sev][aria-pressed="true"]')).toHaveCount(0);
-  expect((await db(page)).scoreAnnotations.find(r => r.id === 'point:p5')).not.toHaveProperty('severity');
+  // The form has no 심각도 choice; saving other words leaves the saved value as it was.
+  await point(page, 'point:p4').locator('[data-iss-edit-point]').click();
+  const form = page.locator('#iss-point-form');
+  await expect(form.locator('input[type=radio][name=severity]')).toHaveCount(0);
+  await expect(form).not.toContainText('심각도');
+  await form.locator('[name=how]').fill('하품하듯 열기');
+  await page.locator('button[form=iss-point-form]').click();
+  const kept = (await db(page)).scoreAnnotations.find(r => r.id === 'point:p4');
+  expect(kept.severity).toBe(2); expect(kept.how).toBe('하품하듯 열기');
   await point(page, 'point:m1').locator('[data-iss-move="-1"]').click();
-  await expect(section(page).locator('.iss-point-text')).toHaveText(['고음 턱 들림', '30마디 숨 미리 마시기', '숨이 부족해 프레이즈 끝이 흔들림']);
+  await expect(section(page).locator('.iss-point-text')).toHaveText([/^고음 턱 들림/, '30마디 숨 미리 마시기', '숨이 부족해 프레이즈 끝이 흔들림']);
   const d = await db(page);
   expect(['point:p4', 'point:m1', 'point:p5'].map(id => d.scoreAnnotations.find(r => r.id === id).rank)).toEqual([1, 2, 3]);
   expect(d.scoreAnnotations.find(r => r.id === 'point:m1').fromMark).toBe('mark:k1'); // the mark link is kept
@@ -137,8 +143,8 @@ test('디렉션 기록: numbers, the severity line marked 내 평가, the timeli
   await expect(page.locator('[data-iss-old-sols] .iss-sol')).toHaveCount(2);
   await expect(page.locator('[data-iss-old-sols]')).toContainText('턱 아래 손가락 대고 롱톤');
   await expect(page.locator('[data-iss-numbers]')).toHaveText('같은 디렉션 3번 받았어요 · 처음 11월 7일 · 최근 11월 28일');
-  await expect(page.locator('.iss-sev-svg circle')).toHaveCount(3);
-  await expect(page.locator('.iss-sev-svg')).toHaveAttribute('aria-label', /내 평가/);
+  await expect(page.locator('.iss-sev-svg,.iss-sev-card')).toHaveCount(0);        // 심각도 is not on screen (owner 2026-12-10)
+  await expect(page.locator('[data-iss-detail]')).not.toContainText('심각도');
   await expect(page.locator('.iss-timeline .iss-tl-lesson')).toHaveCount(3);
   await expect(page.locator('[data-iss-analysis]')).toContainText('측정');
   await expect(page.locator('[data-iss-week]')).toContainText('아직 이번 주에 넣지 않았어요.');
