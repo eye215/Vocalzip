@@ -97,7 +97,7 @@ test('Lesson wizard keeps fields in form and stores homework', async ({page}) =>
   await page.locator('#lesson-form [name="feedback"]').fill('호흡을 길게 연결하기');
   await page.locator('#lesson-form [name="homework"]').fill('후렴 프레이즈 연습');
   await page.getByRole('button',{name:'다음 단계 →',exact:true}).click();
-  await page.getByRole('button',{name:'레슨 및 숙제 저장',exact:true}).click();
+  await page.getByRole('button',{name:'레슨 및 디렉션 저장',exact:true}).click();
   await expect(page.locator('#lesson-list')).toContainText('호흡을 길게 연결하기');
   await expect(page.locator('#assignment-history')).toContainText('후렴 프레이즈 연습');
 });
@@ -365,7 +365,7 @@ test('Growth periods aggregate stored totals without double-counting media or cl
   await expect(page.locator('[data-metric="minutes"] strong')).toHaveText('42분');
   await expect(page.locator('[data-metric="rating"] strong')).toHaveText('3 / 5');
   await expect(page.locator('[data-metric="homework"] strong')).toHaveText('3회');
-  await expect(page.locator('[data-metric="homework"] small')).toHaveText('2개 숙제에 수행 기록');
+  await expect(page.locator('[data-metric="homework"] small')).toHaveText('2개 디렉션에 수행 기록');
   await expect(page.locator('#vzip-growth-modes')).toContainText('보컬 트레이닝15분');
   await expect(page.locator('#vzip-growth-modes')).toContainText('곡 연습20분');
   await expect(page.locator('#vzip-growth-modes')).toContainText('미분류 · 이전 기록7분');
@@ -582,11 +582,11 @@ test('Failed lesson save preserves homework and retries without duplicate lesson
   await page.locator('#carryover-checks input[value="carry"]').check();
   await page.getByRole('button',{name:'다음 단계 →',exact:true}).click();
   await failRecordWrites(page);
-  await page.getByRole('button',{name:'레슨 및 숙제 저장',exact:true}).click();
+  await page.getByRole('button',{name:'레슨 및 디렉션 저장',exact:true}).click();
   await expect(page.locator('#lesson-form')).toBeVisible();
   await expect(page.locator('.wizard-summary')).toContainText('저장 실패 후 유지할 피드백');
   await restoreRecordWrites(page);
-  await page.getByRole('button',{name:'레슨 및 숙제 저장',exact:true}).click();
+  await page.getByRole('button',{name:'레슨 및 디렉션 저장',exact:true}).click();
   const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('vocal-zip_mvp_v1')));
   expect(state.lessons).toHaveLength(2);expect(state.assignments).toHaveLength(2);
   expect(state.assignments.find(item=>item.id==='carry').lessonIds).toHaveLength(2);
@@ -824,7 +824,7 @@ test('Lesson edit cancel and failed save preserve recordings, carried homework a
   await page.locator('.nav [data-tab="lessons"]').click();await page.locator('[data-edit-lesson]').click();const dialog=page.getByRole('dialog',{name:'레슨 수정'});
   await dialog.locator('[name="memo"]').fill('취소 메모');await dialog.getByRole('button',{name:'취소',exact:true}).click();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('vocal-zip_mvp_v1')).lessons[0])).toEqual(lesson);
-  await page.locator('[data-edit-lesson]').click();await dialog.locator('[name="date"]').fill('2026-11-03');await dialog.locator('[name="song"]').selectOption('next');await dialog.locator('[name="feedback"]').fill('수정 피드백');await dialog.locator('[name="memo"]').fill('수정 메모');await dialog.getByLabel('숙제 내용').fill('수정 숙제');await dialog.getByLabel('숙제 상태').selectOption('done');
+  await page.locator('[data-edit-lesson]').click();await dialog.locator('[name="date"]').fill('2026-11-03');await dialog.locator('[name="song"]').selectOption('next');await dialog.locator('[name="feedback"]').fill('수정 피드백');await dialog.locator('[name="memo"]').fill('수정 메모');await dialog.getByLabel('디렉션 내용').fill('수정 숙제');await dialog.getByLabel('디렉션 상태').selectOption('done');
   await page.screenshot({path:testInfo.outputPath('lesson-edit.png'),fullPage:true});
   await failRecordWrites(page);await dialog.getByRole('button',{name:'수정 저장'}).click();await expect(dialog).toContainText('입력은 유지');await expect(dialog.locator('[name="memo"]')).toHaveValue('수정 메모');
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('vocal-zip_mvp_v1')).lessons[0])).toEqual(lesson);
@@ -1088,7 +1088,7 @@ test('Lesson uses the same capture controls, pauses, marks and saves its own rec
  await expect(page.locator('#vzip-lesson-media-items textarea')).toHaveCount(1);
  await page.locator('#vzip-lesson-media-items textarea').fill('레슨 녹음별 메모');
  await page.getByRole('button',{name:'다음 단계 →',exact:true}).click();
- await page.getByRole('button',{name:'레슨 및 숙제 저장',exact:true}).click();
+ await page.getByRole('button',{name:'레슨 및 디렉션 저장',exact:true}).click();
  const result=await page.evaluate(async()=>({lesson:JSON.parse(localStorage.getItem('vocal-zip_mvp_v1')).lessons[0],media:await window.vzipReadMedia()}));
  expect(result.lesson.recordings).toHaveLength(1);
  expect(result.lesson.recordings[0]).toMatchObject({id:result.media[0].id,note:'레슨 녹음별 메모'});

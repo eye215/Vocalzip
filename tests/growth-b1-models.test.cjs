@@ -52,6 +52,8 @@ test('the snapshot of every 결과 리포트 number is byte-for-byte what it was
   // numbers otherwise did not move (checked value by value). Both hashes retaken.
   // 연습한 날 by the same rule as the count (D2, 2026-11-30): a day counts with a session of at least 1 minute. 주간 요약 of
   // 11/9 – 15 (both zones): 연습한 날 4 → 2 and 연속 6 → 4 (11/11 and 11/12 hold only a 30-second 보이스 체크). Both hashes retaken.
+  // 숙제 → 디렉션 (2026-12-10): the 결과 리포트 row label '숙제 연결 연습' became '디렉션 연결 연습'. Label only: stripped like
+  // the phase 4 labels, the file before and after give the same `numbers`. Both hashes retaken.
   const file = fs.readFileSync(path.join(__dirname, 'growth-characterization.snapshot.json'));
   const SONG_TAB = ['analysisTab', 'analysisRows'], PHASE4_SECTIONS = ['trainingTab', 'labStates', 'practiceNumbers'];
   const PHASE4_LABELS = new Set(['다음에 연습할 것', '추천 연습', '추천·계획', '다음 연습',
@@ -59,18 +61,18 @@ test('the snapshot of every 결과 리포트 number is byte-for-byte what it was
     '매일 보이스 체크', '오늘 아직 · 30초 · 연속 3일', '연습실에서 시작하기',
     '곡으로 지정된 연습실 녹음에 AI 코멘트를 요청하면 여기에도 연결돼요. 트레이닝 과제의 코멘트는 제외해요.',
     '곡으로 지정된 연습실 녹음이나 오늘의 연습 녹음에 AI 코멘트를 요청하면 여기에도 연결돼요. 트레이닝 과제의 코멘트는 제외해요.',
-    '노래 연습실에서 연습하기', '이 달 측정으로 고른 연습 3개', '이 리포트 측정으로 고른 연습 3개']);
+    '노래 연습실에서 연습하기', '숙제 연결 연습', '디렉션 연결 연습', '이 달 측정으로 고른 연습 3개', '이 리포트 측정으로 고른 연습 3개']);
   const strip = v => Array.isArray(v) ? v.filter(x => !(typeof x === 'string' && PHASE4_LABELS.has(x))).map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v;
   const parsed = JSON.parse(file);
   const numbers = JSON.stringify(strip(Object.fromEntries(Object.entries(parsed).map(([zone, v]) => [zone, Object.fromEntries(Object.entries(v).filter(([k]) => !SONG_TAB.includes(k) && !PHASE4_SECTIONS.includes(k)))]))), null, 1);
-  assert.equal(crypto.createHash('sha256').update(numbers).digest('hex'), '2cfa2a50c29a818c381a4187ebf0752dbfa92b96e890847ed2f97b2ac5907495');
+  assert.equal(crypto.createHash('sha256').update(numbers).digest('hex'), '608756ea94b386b278ed07d56996c835bd8caf354d6f78637baaf979d715ba03');
   // The numbers the removed 보컬 트레이닝 section showed, as they were: the two measured exercises, 연습실 submissions,
   // 보이스 체크 records, the practice set line and the 트레이닝 recordings (newest first) — the same in both time zones.
   for (const zone of Object.keys(parsed)) assert.deepEqual(parsed[zone].practiceNumbers, {
     tips:[['음정 안정성 (롱톤) 연습', '지속음 흔들림 ±11 cent · 최근 8개 중간값 · 권장 8분'], ['음정 정확도 연습', '음정 오차 ±14.5 cent · 최근 8개 중간값 · 권장 10분']],
     roomSubmissions:1, voiceChecks:3, practiceSet:'8개 · 약 29분', trainingTakes:['vc3', 'vc2', 'vc1', 't1', 'et', 'ex', 't2']});
   for (const zone of Object.keys(parsed)) assert.equal(JSON.stringify(parsed[zone]).includes('보컬 연구소'), false);
-  assert.equal(crypto.createHash('sha256').update(file).digest('hex'), '6d694ec9fd10e1e0b30f3a6b13081623c8e75f3c15ba4275b7b56e7e79b5b4d0');
+  assert.equal(crypto.createHash('sha256').update(file).digest('hex'), 'dc99ef795a29997c52b0e6b759c2c187bafe7e48be5020135415c22d767b1fe9');
 });
 
 test('"늘었나" take filter: switch off = 결과 리포트 rule verdict; on = 연습실 · 트레이닝 연습 takes too', () => {

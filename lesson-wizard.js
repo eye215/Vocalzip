@@ -10,7 +10,7 @@ const todayBtn=document.querySelector('#lesson-today');if(todayBtn)todayBtn.oncl
 const steps=[
  {title:'기본 정보',hint:'언제, 어떤 곡을 배웠나요?',nodes:children.slice(0,children.indexOf(category.parentElement))},
  {title:'녹음',hint:'레슨 중 여러 번 녹음하고, 이름은 나중에 수정해요.',nodes:[]},
- {title:'레슨 기록 · 숙제',hint:'녹음별 메모, 레슨 내용과 숙제를 정리해요.',nodes:children.slice(children.indexOf(category.parentElement),children.indexOf(save))},
+ {title:'레슨 기록 · 디렉션',hint:'녹음별 메모, 레슨 내용과 디렉션을 정리해요.',nodes:children.slice(children.indexOf(category.parentElement),children.indexOf(save))},
  {title:'최종 확인',hint:'입력한 내용을 확인하고 기록을 저장해요.',nodes:[]}
 ];
 /* First stage ends before the category label, not after it. */
@@ -45,12 +45,12 @@ form.addEventListener('change',queueDraft);
 clearDraft.onclick=()=>{if(!confirm('작성 중인 레슨 내용을 초기화할까요?'))return;sessionStorage.removeItem(draftKey);clearTimeout(draftTimer);form.reset();date.value=new Date().toLocaleDateString('sv-SE');draftText.textContent='작성 내용은 자동 임시 저장돼요';show(0)};
 
 const txt=el=>el?.selectedOptions?.[0]?.textContent||'선택 안 함';
-function renderSummary(){const selected=[...carry.querySelectorAll('input:checked')].map(x=>x.closest('label')?.innerText.trim()||'숙제');const lines=homework.value.split('\n').map(s=>s.trim()).filter(Boolean);summary.replaceChildren();const rows=[['레슨 날짜',date.value||'미입력'],['레슨곡',txt(song)],['연습 항목',txt(category)+' / '+txt(byName('detail'))],['선생님 피드백',feedback.value||'미입력'],['레슨 메모',memo.value||'미입력'],['이어갈 숙제',selected.join(', ')||'없음'],['새 숙제',lines.join(', ')||'없음']];rows.forEach(([label,value])=>{const row=document.createElement('div');row.className='wizard-summary-row';const k=document.createElement('span');k.textContent=label;const v=document.createElement('strong');v.textContent=value;row.append(k,v);summary.append(row)})}
+function renderSummary(){const selected=[...carry.querySelectorAll('input:checked')].map(x=>x.closest('label')?.innerText.trim()||'디렉션');const lines=homework.value.split('\n').map(s=>s.trim()).filter(Boolean);summary.replaceChildren();const rows=[['레슨 날짜',date.value||'미입력'],['레슨곡',txt(song)],['연습 항목',txt(category)+' / '+txt(byName('detail'))],['선생님 피드백',feedback.value||'미입력'],['레슨 메모',memo.value||'미입력'],['이어갈 디렉션',selected.join(', ')||'없음'],['새 디렉션',lines.join(', ')||'없음']];rows.forEach(([label,value])=>{const row=document.createElement('div');row.className='wizard-summary-row';const k=document.createElement('span');k.textContent=label;const v=document.createElement('strong');v.textContent=value;row.append(k,v);summary.append(row)})}
 function show(i){index=Math.min(3,Math.max(0,i));panels.forEach((p,n)=>{p.hidden=n!==index;p.classList.toggle('current',n===index)});progress.replaceChildren();steps.forEach((step,n)=>{const b=document.createElement('button');b.type='button';b.className='wizard-progress-item'+(n===index?' active':'')+(n<index?' done':'');b.textContent=(n+1)+'. '+step.title;b.disabled=n>index;b.onclick=()=>show(n);progress.append(b)});prev.hidden=index===0;next.hidden=index===3;save.hidden=index!==3;if(index===3)renderSummary();progress.setAttribute('aria-label','레슨 기록 '+(index+1)+'단계 / 4단계')}
 prev.onclick=()=>{show(index-1);queueDraft()};
 next.onclick=()=>{if(index===0&&!date.value){date.reportValidity();return}show(index+1);queueDraft()};
 const editButtons=document.createElement('div');editButtons.className='wizard-review-edit';
-[['기본 정보 수정',0],['녹음 확인',1],['레슨 내용·숙제 수정',2]].forEach(([label,n])=>{const button=document.createElement('button');button.type='button';button.className='smallbtn';button.textContent='✎ '+label;button.onclick=()=>{show(n);queueDraft()};editButtons.append(button)});
+[['기본 정보 수정',0],['녹음 확인',1],['레슨 내용·디렉션 수정',2]].forEach(([label,n])=>{const button=document.createElement('button');button.type='button';button.className='smallbtn';button.textContent='✎ '+label;button.onclick=()=>{show(n);queueDraft()};editButtons.append(button)});
 panels[3].insertBefore(editButtons,summary);
 form.addEventListener('submit',e=>{if(index!==3){e.preventDefault();e.stopImmediatePropagation();show(3);return}},true);
 window.addEventListener('vzip:lesson-saved',()=>{clearTimeout(draftTimer);sessionStorage.removeItem(draftKey);draftText.textContent='작성 내용은 자동 임시 저장돼요';show(0)});

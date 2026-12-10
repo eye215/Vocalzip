@@ -18,7 +18,7 @@ const localStorage=window.VzipAccountScope?.storage||window.localStorage;
   card.innerHTML = `<div class="vzip-calendar-heading"><button type="button" data-month-step="-1" aria-label="이전 달"><i class="ph ph-caret-left" aria-hidden="true"></i></button><label><span class="vzip-calendar-month-label"></span><input type="month" aria-label="기록 월 선택"></label><button type="button" data-month-step="1" aria-label="다음 달"><i class="ph ph-caret-right" aria-hidden="true"></i></button></div><div class="vzip-calendar-week" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div><div class="vzip-calendar-days" role="group" aria-label="기록 날짜 선택"></div><div class="vzip-calendar-footer"><span>점이 있는 날에 기록이 있어요</span><button type="button" data-today>오늘</button></div><div role="region" class="vzip-calendar-selected" aria-label="선택한 날짜 기록"><h3></h3><div class="vzip-calendar-records"></div></div>`;
   history.prepend(card);
   const heading = document.querySelector('#practice-heading'); if (heading) heading.textContent = '기록';
-  const description = document.querySelector('#practice .vzip-page-head p'); if (description) description.textContent = '날짜별로 녹음과 연습, 레슨, 수행한 숙제를 돌아봐요.';
+  const description = document.querySelector('#practice .vzip-page-head p'); if (description) description.textContent = '날짜별로 녹음과 연습, 레슨, 수행한 디렉션을 돌아봐요.';
   const navLabel = document.querySelector('.nav [data-tab=practice] span:last-child'); if (navLabel) navLabel.textContent = '기록';
   const monthInput = card.querySelector('input'), grid = card.querySelector('.vzip-calendar-days');
   const make = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; if (text !== undefined) el.textContent = text; return el; };
@@ -77,10 +77,10 @@ const localStorage=window.VzipAccountScope?.storage||window.localStorage;
       // completedGone: removed 숙제 moved aside by 끊긴 연결 고치기 (app/link-repair-model.js), listed as before.
       const done = kind==='practice' ? [...(Array.isArray(record.completed)?record.completed:[]),...(Array.isArray(record.completedGone)?record.completedGone:[])] : [];
       if (kind==='practice' && done.length) {
-        const tasks = [...new Set(done)].map(id=>(db.assignments||[]).find(task=>task.id===id)?.title||'이전 숙제');
+        const tasks = [...new Set(done)].map(id=>(db.assignments||[]).find(task=>task.id===id)?.title||'이전 디렉션');
         const homework=make('button','vzip-calendar-record vzip-calendar-homework');homework.type='button';
         const taskIcon=make('i','ph ph-check-square');taskIcon.setAttribute('aria-hidden','true');
-        const info=make('span','vzip-calendar-record-text');info.append(make('strong','',`숙제 수행 ${tasks.length}개`),make('span','',tasks.join(' · ')));
+        const info=make('span','vzip-calendar-record-text');info.append(make('strong','',`디렉션 수행 ${tasks.length}개`),make('span','',tasks.join(' · ')));
         homework.append(taskIcon,info);homework.onclick=()=>openRecord(kind,record.id);list.append(homework);
       }
     }

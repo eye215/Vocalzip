@@ -45,7 +45,7 @@ const localStorage=window.VzipAccountScope?.storage||window.localStorage;
   $('#vzip-growth-totals').replaceChildren(
    metric('minutes','총 연습 시간',fmt(sum(records))+'분',records.length+'개 기록 · '+new Set(records.map(record=>record.date)).size+'일'),
    metric('rating','평균 만족도',average(records),'자가 평가 기록 기준'),
-   metric('homework','숙제 수행',count+'회',completed.size+'개 숙제에 수행 기록'));
+   metric('homework','디렉션 수행',count+'회',completed.size+'개 디렉션에 수행 기록'));
   $('#vzip-growth-empty').hidden=records.length>0;
   const modes=new Map([['training',0],['song',0],['unknown',0]]);
   records.forEach(record=>{const mode=modes.has(record.practiceMode)?record.practiceMode:'unknown';modes.set(mode,modes.get(mode)+amount(record.minutes))});
