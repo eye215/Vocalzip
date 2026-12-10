@@ -359,7 +359,7 @@ export function createGoalChecklist({goals=[],onGoalToggle=()=>{},onGoals=()=>{}
     const check=el("input","vz-home-goal-check");check.type="checkbox";check.checked=goal.completed;
     check.setAttribute("aria-label",goal.title||"목표");
     const title=el("span","vz-home-goal-title",goal.title||"목표");
-    const source=el("span","vz-home-goal-source",({homework:"숙제",personal:"개인",recommendation:"추천"})[goal.source]||"");
+    const source=el("span","vz-home-goal-source",({homework:"디렉션",personal:"개인",recommendation:"추천"})[goal.source]||"");
     row.append(check,title,source);list.append(row);
     check.addEventListener("change",async()=>{
       const previous=goal.completed,next=check.checked;

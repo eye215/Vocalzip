@@ -56,10 +56,10 @@ function withTasks() {
   const d = weekly(), at = Date.parse('2026-11-28T12:00:00+09:00');
   d.assignments = [{id:'w1', pointId:'point:p4', lessonId:'L4', lessonIds:['L4'], title:'고음 턱 들림', status:'active', songId:'s1', created:at, updatedAt:at},
     {id:'t1', lessonId:'L4', lessonIds:['L4'], title:'2절 가사 외우기', status:'active', songId:'s1', startDate:'2026-11-28', dueDate:'2026-12-12', created:at + 1, updatedAt:at + 1, keepMe:'unknown field'},
-    {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 숙제', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
+    {id:'t2', lessonId:'L1', lessonIds:['L1'], title:'예전 디렉션', status:'done', doneAt:at - 864e5 * 14, created:at - 864e5 * 20, updatedAt:at - 864e5 * 14}];
   return d;
 }
-test('디렉션 = 숙제 · 디렉션 · 문제: 이번 주 · 하는 중 · 끝 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
+test('디렉션: 이번 주 · 하는 중 · 끝 · 전체, the 이번 주 count in the summary, a 할 일 row finished by [했어요] ×3 (no check box)', async ({page}) => {
   await boot(page, withTasks(), {hash:'#/songs'});
   await page.goto('/#/lesson-home');
   const seg = page.locator('[data-lt-seg]'), rows = page.locator('.lt-dir-list > *');

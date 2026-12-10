@@ -158,9 +158,9 @@ test('(c) both devices plan the same days offline: one row per routine day',()=>
 test('reconcile leaves ordinary goals and data without routines alone',()=>{
   const {id,a,b}=synced();
   change(a,db=>R.rename(db,id,'바뀐 이름',D3,100),100);
-  b.dailyGoals.push({id:'own',date:D3,title:'개인',source:'personal',completed:false},{id:'hw',date:D3,title:'숙제',source:'homework',sourceId:'zz'});
+  b.dailyGoals.push({id:'own',date:D3,title:'개인',source:'personal',completed:false},{id:'hw',date:D3,title:'디렉션',source:'homework',sourceId:'zz'});
   const out=sync(b,a);
-  assert.deepEqual(out.dailyGoals.filter(g=>['own','hw'].includes(g.id)).map(g=>g.title),['개인','숙제']);
+  assert.deepEqual(out.dailyGoals.filter(g=>['own','hw'].includes(g.id)).map(g=>g.title),['개인','디렉션']);
   assert.equal(out.dailyGoals.find(g=>g.id===id+':'+D4).title,'바뀐 이름');
   const plain=empty();plain.dailyGoals.push({id:'x',date:D3,title:'x'});assert.equal(R.reconcile(plain),false);
 });

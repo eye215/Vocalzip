@@ -471,7 +471,7 @@ test('the bell holds only what needs a check (곡 확인 · 분석 실패), with
  // Nothing to check: no dot, and the sheet says so (다음 레슨 · 무대 are in 요약 and 숙제 in 오늘의 연습, not here).
  await expect(rows).toHaveCount(1);await expect(dot).toBeHidden();await expect(bell).toHaveAttribute('aria-label','알림'); // 무대 (the lesson is the row above since 2026-12-06)
  await bell.click();await expect(sheet).toBeVisible();await expect(sheet).toContainText('확인할 게 없어요');
- await expect(sheet).not.toContainText('다음 레슨');await expect(sheet).not.toContainText('숙제');
+ await expect(sheet).not.toContainText('다음 레슨');await expect(sheet).not.toContainText('디렉션');
  await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);
  const counts=(review,songFail,vocalFail)=>({vocal:{done:0,wait:0,fail:vocalFail,total:vocalFail},song:{auto:0,review,wait:0,fail:songFail,total:review+songFail}});
  await page.evaluate(c=>{VZ.serverAnalysisCounts=()=>c;VZ.render();},counts(2,1,1));await ready(page);
@@ -628,7 +628,7 @@ test('routine progress on home, record later, adjust remaining days, missed days
  sheet=page.getByRole('dialog',{name:'오늘의 목표',exact:true});
  await expect(sheet.locator('[data-routine="routine:old"]')).toContainText('2/8일 완료');
  await sheet.getByRole('button',{name:'호흡을 길게 유지하기 매일 반복으로',exact:true}).click();
- await expect(sheet.getByLabel('숙제 반복 일수',{exact:true})).toHaveValue('5');
+ await expect(sheet.getByLabel('디렉션 반복 일수',{exact:true})).toHaveValue('5');
  await sheet.getByRole('button',{name:'저장',exact:true}).click();
  await expect.poll(async()=>(await db(page)).practicePlans.some(p=>p.source==='homework'&&p.sourceId==='a1')).toBe(true);
  data=await db(page);
@@ -1201,7 +1201,7 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
  const value=seed(),long='가을 정기 뮤지컬 갈라 콘서트 오디션 최종 라운드 LongEnglishStageTitle'.repeat(2),song='LongEnglishSongTitleAnd한글곡명'.repeat(4);
  value.performances[0].title=long;value.performances[0].kind='audition';value.songs[0].title=song;
  value.lessons[0].place='아주 긴 연습실 이름 '.repeat(4);
- value.assignments.push(...[2,3,4,5,6,7,8,9,10,11].map(n=>({id:'a'+n,lessonId:'l1',title:'숙제 '+n,status:'active',startDate:'2026-11-01'})));
+ value.assignments.push(...[2,3,4,5,6,7,8,9,10,11].map(n=>({id:'a'+n,lessonId:'l1',title:'디렉션 '+n,status:'active',startDate:'2026-11-01'})));
  await boot(page,value);const before=await db(page);
  const cards=page.locator('[data-home-upcoming] .vz-up-card');
  await expect(cards.locator('.vz-up-line')).toHaveText([long]); // the lesson is the compact row since 2026-12-06

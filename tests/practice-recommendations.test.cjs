@@ -20,7 +20,7 @@ test('invalid AI task falls back and demos never become recommendations',()=>{
  assert.equal(M.recommend({...base,demo:true}),null);
 });
 test('saving is explicit, keeps proposal details, and never alters teacher homework',()=>{
- const task={id:'teacher',title:'선생님 숙제 그대로',status:'todo'},db={assignments:[task]};
+ const task={id:'teacher',title:'선생님 디렉션 그대로',status:'todo'},db={assignments:[task]};
  M.record(db,{id:base.id,task:base.task,seconds:20,room:base},'2026-11-11');
  assert.equal(db.dailyGoals,undefined);
  assert.throws(()=>M.goal(db,{...base,nextTask:'scene'},'2026-11-11'));
@@ -30,7 +30,7 @@ test('saving is explicit, keeps proposal details, and never alters teacher homew
 });
 test('home reuses the proposal and keeps teacher assignments immutable, including rest days',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
- const db={assignments:[1,2,3].map(id=>({id:String(id),title:'숙제 '+id})),practices:[]};
+ const db={assignments:[1,2,3].map(id=>({id:String(id),title:'디렉션 '+id})),practices:[]};
  M.record(db,{id:base.id,task:base.task,seconds:20,room:base},'2026-11-11');
  const before=JSON.stringify(db.assignments),V={db,media:{list:async()=>[]},esc:String,today:()=> '2026-11-11',taskInPeriod:()=>true,taskLessons:()=>[],taskSongId:()=>'',practiceTips:()=>({tips:[]}),route:()=>{}};
  const window={VZ:V,VocalzipPracticeRoomModel:M,addEventListener:()=>{}};

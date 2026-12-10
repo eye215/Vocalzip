@@ -27,9 +27,9 @@ test('설정: 하루 연습 목표 시간을 저장하면 목록의 값도 바�
  await row.click();await expect(sheet.locator('input[name=minutes]')).toHaveValue('45');
 });
 
-test('달력(성장 › 달력, 전 기록 탭) 첫 화면: 레슨·숙제·연습 기록·나의 공연으로 가는 한 줄 메뉴',async({page})=>{
+test('달력(성장 › 달력, 전 기록 탭) 첫 화면: 레슨·디렉션·연습 기록·나의 공연으로 가는 한 줄 메뉴',async({page})=>{
  await boot(page);const links=page.locator('.vz-record-links a');
- await expect(links).toHaveText(['레슨','숙제','연습 기록','나의 공연']);
+ await expect(links).toHaveText(['레슨','디렉션','연습 기록','나의 공연']);
  expect(await links.evaluateAll(list=>list.map(a=>a.getAttribute('href')))).toEqual(['#/lessons','#/homework','#/practices','#/performances']);
  for(const width of [320,375]){
   await page.setViewportSize({width,height:812});

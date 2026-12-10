@@ -52,7 +52,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   // The next lesson is ONE compact row at the top now (레슨 탭, owner 2026-12-06: app/lesson-tab.js VZ.lessonHomeRow);
   // only an old cached lesson-tab script leaves it here.
   if(l&&!V.lessonHomeRow){
-   const time=l.startTime||'',n=lessonHomework(l),work=n?'숙제 '+n+'개':'';
+   const time=l.startTime||'',n=lessonHomework(l),work=n?'디렉션 '+n+'개':'';
    cards.push({key:'lesson',date:l.date,label:'레슨',badge:dday(l.date),line:[time,work||l.place||l.teacher||''].filter(Boolean).join(' · ')||lessonDay(l.date),
     aria:['다음 레슨',lessonDay(l.date)+(time?' '+time:''),dday(l.date),work].filter(Boolean).join(', '),action:()=>nav('#/lesson/'+encodeURIComponent(l.id))});
   }
@@ -175,13 +175,13 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   // Completed goals and goals with a 수행 기록 are shown as kept (locked): unticking must never drop a check or its minutes.
   const choices=[...existing.map(g=>({key:'existing:'+g.id,goal:g,checked:true,kept:M.keptGoal(V.db,g)})),...suggestions.map((g,i)=>({key:'candidate:'+i,goal:g,checked:false}))];
   const routine=g=>!!window.VzipGoalRoutines?.routineOf(g);
-  const label=g=>g.item?'다음 연습 · '+(V.nextPractice.label(g.item.source)||'추천'):g.source==='homework'?(routine(g)?'숙제·반복':'숙제'):g.source==='recommendation'?'추천':routine(g)?'반복':'개인';
+  const label=g=>g.item?'다음 연습 · '+(V.nextPractice.label(g.item.source)||'추천'):g.source==='homework'?(routine(g)?'디렉션·반복':'디렉션'):g.source==='recommendation'?'추천':routine(g)?'반복':'개인';
   let dirty=false,approved=false,beforeUnload=null;
   // Prefill only explicit day/week plans; the settings default (onboarding) must not be written back as an override.
   const explicit=state(undefined,null,{withDefault:false}).week,dayTarget=explicit.days.find(d=>d.today)?.targetMinutes,weekTarget=explicit.targetMinutes;
   const defaultTarget=dailyTarget();
   const body='<form id="student-home-plan"><p class="vz-plan-intro">오늘 연습할 항목을 골라주세요.'+(automatic?' 하루 연습 시간은 설정에서 바꿀 수 있어요.':'')+'</p>'+
-   (choices.length?'<fieldset class="vz-plan-section"><legend>오늘 할 목표 <span data-plan-count>'+existing.length+'개 선택</span></legend><div class="vz-plan-options">'+choices.map(c=>'<label class="vz-plan-option'+(c.kept?' is-kept':'')+'"><input type="checkbox" name="goal" value="'+esc(c.key)+'"'+(c.checked?' checked':'')+(c.kept?' disabled':'')+'><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(c.goal.title)+'</span><small class="vz-plan-source">'+(c.kept?'<b>'+(c.kept==='done'?'완료':'기록 있음')+'</b> · ':'')+label(c.goal)+'</small></label>').join('')+'</div><p class="vz-plan-help">수행 체크는 숙제 완료나 연습 시간과 별도로 기록돼요.'+(choices.some(c=>c.kept)?' 완료했거나 수행 기록이 있는 목표는 오늘 목록에 그대로 남아요.':'')+'</p></fieldset>':'')+
+   (choices.length?'<fieldset class="vz-plan-section"><legend>오늘 할 목표 <span data-plan-count>'+existing.length+'개 선택</span></legend><div class="vz-plan-options">'+choices.map(c=>'<label class="vz-plan-option'+(c.kept?' is-kept':'')+'"><input type="checkbox" name="goal" value="'+esc(c.key)+'"'+(c.checked?' checked':'')+(c.kept?' disabled':'')+'><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(c.goal.title)+'</span><small class="vz-plan-source">'+(c.kept?'<b>'+(c.kept==='done'?'완료':'기록 있음')+'</b> · ':'')+label(c.goal)+'</small></label>').join('')+'</div><p class="vz-plan-help">수행 체크는 디렉션 완료나 연습 시간과 별도로 기록돼요.'+(choices.some(c=>c.kept)?' 완료했거나 수행 기록이 있는 목표는 오늘 목록에 그대로 남아요.':'')+'</p></fieldset>':'')+
    (next?.items.length?'<a class="vz-plan-next-all" href="#/next-practice" data-plan-next-all>다음 연습 전체 보기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>':'')+
    '<label class="field vz-plan-personal"><span>개인 목표 <small>추가</small></span><textarea name="personal" aria-label="개인 목표" rows="2" maxlength="10000" placeholder="예: 후렴 고음에서 힘 빼기" aria-describedby="vz-plan-personal-help"></textarea><small id="vz-plan-personal-help" class="vz-plan-help">여러 목표는 한 줄에 하나씩 적어주세요.</small></label>'+
    (V.routineFields?.()||'')+
@@ -218,7 +218,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
       const times={};
       if(form.dayMinutes&&form.dayMinutes.value!==String(dayTarget??''))times.targetMinutes=n(form.dayMinutes.value,1440);
       if(form.weekMinutes&&form.weekMinutes.value!==String(weekTarget??''))times.weekTargetMinutes=n(form.weekMinutes.value,10080);
-      if(!goals.length&&!repeatDays&&!existing.length&&!Object.keys(times).length)throw Error('숙제나 추천 목표를 선택하거나 목표를 직접 입력해 주세요.');
+      if(!goals.length&&!repeatDays&&!existing.length&&!Object.keys(times).length)throw Error('디렉션이나 추천 목표를 선택하거나 목표를 직접 입력해 주세요.');
       // Unticking an existing goal removes it from today: ask once for all of them before saving.
       const removed=choices.filter(c=>c.checked&&!selected.has(c.key)).map(c=>c.goal);
       if(removed.length&&!await V.confirm('목표 빼기','목표 '+removed.length+'개를 오늘 목록에서 뺄까요?\n'+removed.slice(0,3).map(g=>'· '+g.title).join('\n')+(removed.length>3?'\n· 그 밖에 '+(removed.length-3)+'개':'')+

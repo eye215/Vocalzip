@@ -109,7 +109,7 @@ test('그 사이에 한 것: under a song pair and a verdict, closed; what was r
   const song = page.locator('[data-gc-song="s3"] [data-gc-between="song:s3"]');
   await expect(song).toHaveCount(1);
   await expect(song).not.toHaveAttribute('open', '');
-  await expect(song.locator('summary')).toHaveText(/그 사이에 한 것\s*레슨 2번 · 연습 3일 · 숙제·목표 3번 · 녹음 1개/);
+  await expect(song.locator('summary')).toHaveText(/그 사이에 한 것\s*레슨 2번 · 연습 3일 · 디렉션·목표 3번 · 녹음 1개/);
   expect((await song.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
   await expect(song.locator('[data-gc-between-row]').first()).toBeHidden();
   await song.locator('summary').click();
@@ -118,7 +118,7 @@ test('그 사이에 한 것: under a song pair and a verdict, closed; what was r
   expect(await song.locator('[data-gc-between-row]').allInnerTexts()).toEqual([
     '레슨 2번 · 4월 10일 (호흡 · 롱톤), 11월 16일 (턱 힘 빼기)',
     '연습 기록 3일 · 적은 시간 45분 (이 곡 2일 · 30분, 다른 연습 1일 · 15분)',
-    '한 숙제·목표 3번 · 롱톤 5분 2번, 립트릴 1번',
+    '한 디렉션·목표 3번 · 롱톤 5분 2번, 립트릴 1번',
     '이 곡 녹음 1개 (비교한 두 녹음 빼고)']);
   // The verdicts are on 듣고 고르기 (성장 하위 화면 합치기 3번), with the same line under each.
   const songCard = page.locator('[data-growth-changes-card]');
@@ -127,7 +127,7 @@ test('그 사이에 한 것: under a song pair and a verdict, closed; what was r
   await listen(page);
   // Under the verdict m2 (2026-03-02) → m3: the same records; the pair's own takes are not counted.
   const verdict = page.locator('[data-gc-verdict="listen:m23"] [data-gc-between="verdict:listen:m23"]');
-  await expect(verdict.locator('summary')).toHaveText(/그 사이에 한 것\s*레슨 2번 · 연습 3일 · 숙제·목표 3번$/);
+  await expect(verdict.locator('summary')).toHaveText(/그 사이에 한 것\s*레슨 2번 · 연습 3일 · 디렉션·목표 3번$/);
   await verdict.locator('summary').click();
   await expect(verdict.locator('.gc-between-range')).toHaveText('3월 2일 다음 날부터 11월 16일까지');
   await expect(verdict.locator('[data-gc-between-row="recordings"]')).toHaveCount(0);

@@ -12,8 +12,8 @@ const all = (extra = {}) => N.build({db:DB, today:TODAY, overall:OVERALL, tips:T
 test('homework ranks first, the one due soonest first; done, past-due and checked-off homework is not listed', () => {
   const m = all();
   assert.deepEqual(m.items.slice(0, 2).map(x => x.id), ['homework:hw-soon', 'homework:hw-late']);
-  assert.equal(m.items[0].why, '숙제 · 내일까지');
-  assert.equal(m.items[1].why, '숙제 · 11월 28일까지 (D-9)');
+  assert.equal(m.items[0].why, '디렉션 · 내일까지');
+  assert.equal(m.items[1].why, '디렉션 · 11월 28일까지 (D-9)');
   assert.deepEqual(m.items[0].action, {kind:'homework', assignmentId:'hw-soon'});
   assert.equal(m.items[1].due, '2026-11-28');
   assert.equal(m.items.some(x => /hw-done|hw-past/.test(x.id)), false);
@@ -33,7 +33,7 @@ test('homework ranks first, the one due soonest first; done, past-due and checke
   assert.equal(N.build({db:logged(TODAY), today:TODAY, limit:50}).items.some(x => x.id === 'homework:hw-soon'), false);
 });
 
-test('the order of the sources: 숙제 > 놓친 레슨 디렉션 > 기본기 > 측정 기반 > 정밀 측정 > 목표·계획 > AI 초안', () => {
+test('the order of the sources: 디렉션 > 놓친 레슨 디렉션 > 기본기 > 측정 기반 > 정밀 측정 > 목표·계획 > AI 초안', () => {
   const m = all({precision:{results:[]}});
   const tiers = m.items.map(x => N.TIER[x.source]);
   assert.deepEqual(tiers, tiers.slice().sort((a, b) => a - b));

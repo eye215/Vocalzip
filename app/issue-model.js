@@ -284,7 +284,7 @@ function prepText(p, pick = null) {
   for (const q of p.questions) if (on('questions', q.solutionId)) lines.push('- 질문: ' + quote(q.text) + '가 아직 잘 안 돼요. 다른 방법이 있을까요? (' + q.title + ')');
   for (const i of p.problems) if (on('problems', i.issueId)) lines.push('- ' + PW.NOUN + ': ' + i.title + ' · ' + statusName(i.status) + ' · ' + i.count + '번 받았어요');
   for (const w of p.works) if (on('works', w.solutionId)) lines.push('- 보여 드리기: ' + quote(w.text) + (w.rate == null ? ' · 시도 ' + w.n + '회' : ' · 효과 있음 ' + w.rate + '%'));
-  for (const h of p.homework) if (on('homework', h.id)) lines.push('- 숙제: ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
+  for (const h of p.homework) if (on('homework', h.id)) lines.push('- 디렉션: ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
   return lines.join('\n');
 }
 

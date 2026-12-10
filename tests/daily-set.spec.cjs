@@ -136,7 +136,7 @@ test('오늘 › 오늘의 연습: the steps as a bar and a row of tiles, the on
   await expect(line(page)).toHaveCount(5);
   expect(await line(page).evaluateAll(els => els.map(e => [e.dataset.state, e.dataset.look, e.style.flexGrow]))).toEqual([['next', 'next', '3'], ['left', 'rest', '3'], ['left', 'rest', '3'], ['left', 'rest', '3'], ['left', 'rest', '3']]);
   await expect(tiles(page)).toHaveCount(5);
-  expect(await labels(page)).toEqual(['목 풀기', '호흡', '발성', '음감 · 추천', '숙제']);
+  expect(await labels(page)).toEqual(['목 풀기', '호흡', '발성', '음감 · 추천', '디렉션']);
   await expect(tiles(page).locator('.vz-pc-title')).toHaveText(['목·어깨 풀기', '“스~” 길게 내쉬기', '허밍 롱톤', '음 따라 부르기', '립트릴로 고음 연결하기']);
   await expect(tiles(page).locator('.vz-pc-meta')).toHaveText(['3분 · 눌러서 시작', '3분', '3분', '3분', '3분']);
   expect(await tiles(page).evaluateAll(els => els.map(e => e.dataset.look))).toEqual(['now', 'step', 'step', 'step', 'step']);

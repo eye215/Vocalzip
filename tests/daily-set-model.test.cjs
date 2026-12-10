@@ -90,7 +90,7 @@ test('the catalogue is data: every exercise has what the runner and later versio
   const ear=D.exercise('ear-follow');assert.equal(ear.count,5);assert.equal(ear.hold,4);
 });
 
-test('숙제 and a missed lesson point come after the 기본기 groups, two at most; a homework that is one of today\'s goals is that goal\'s step',()=>{
+test('디렉션 and a missed lesson point come after the 기본기 groups, two at most; a homework that is one of today\'s goals is that goal\'s step',()=>{
   const db=seed();db.assignments.pop(); // only a1, which is one of today's goals
   db.scoreAnnotations=[{id:'point:pt1',kind:'score-point',songId:'s1',text:'호흡을 끊지 않기',measures:{from:3,to:4},created:1},
     {id:'point-run:r1',kind:'score-point-run',songId:'s1',date:'2026-11-03',at:2,results:{'point:pt1':'missed'}}];
@@ -98,7 +98,7 @@ test('숙제 and a missed lesson point come after the 기본기 groups, two at m
   assert.ok(next.length<=D.NEXT_MAX);
   const at=b.steps.findIndex(s=>s.lead),lead=b.steps.slice(at,at+next.length);
   // a1 is in today's goals: the goal's own step leads (finishing it checks the goal and links the homework).
-  assert.equal(lead[0].kind,'goal');assert.equal(lead[0].goalId,'g1');assert.equal(lead[0].lead,true);assert.equal(D.labelOf(lead[0]),'숙제');
+  assert.equal(lead[0].kind,'goal');assert.equal(lead[0].goalId,'g1');assert.equal(lead[0].lead,true);assert.equal(D.labelOf(lead[0]),'디렉션');
   assert.deepEqual(next.map(x=>x.source),['homework','lesson-point']);
   assert.deepEqual([lead[1].kind,lead[1].source,lead[1].pointId,lead[1].songId,D.labelOf(lead[1])],['next','lesson-point','point:pt1','s1','레슨 디렉션']);
   assert.deepEqual(groupsOf(b.steps),['loosen','breath','voice','ear','rhythm']);
@@ -115,7 +115,7 @@ test('숙제 and a missed lesson point come after the 기본기 groups, two at m
   assert.ok(!D.build(done,{today:TODAY}).steps.some(s=>s.assignmentId==='a1'));
 });
 
-test('the person\'s own steps stay, after the built-in ones and before 숙제 · 레슨 디렉션',()=>{
+test('the person\'s own steps stay, after the built-in ones and before 디렉션 · 레슨 디렉션',()=>{
   const b=D.build(seed(),{today:TODAY});
   assert.deepEqual(b.steps.map(s=>s.kind==='exercise'?s.group:s.kind+':'+(s.goalId||s.assignmentId||'')),['loosen','breath','voice','ear','rhythm','goal:g3','next:a2','goal:g1']);
   assert.equal(b.steps.find(s=>s.goalId==='g3').routine,true);
@@ -536,7 +536,7 @@ test('따라 하기 is a set of one guide step: the run row counts the homework 
   const step={kind:'next',source:'homework',id:'guide:homework:a1',title:'호흡을 길게 유지하기',minutes:5,assignmentId:'a1',
     guide:{key:'homework:a1',lines:[],video:{id:'Kl85hKuMP5Y',title:'영상'},reference:null,scale:null,tuner:false,metronome:null}};
   assert.equal(D.modeOf(step),'guide');assert.equal(D.modeOf({kind:'next',source:'homework'}),'free');
-  assert.equal(D.labelOf(step),'숙제');
+  assert.equal(D.labelOf(step),'디렉션');
   const s=P.start([step],{id:'g-run',date:TODAY,now});
   P.play(s,now);P.tick(s,now+90000);
   D.finishItem(s,{state:'done',result:{mode:'guide'},now:now+90000});
@@ -697,7 +697,7 @@ const full=()=>{
 };
 const shape=steps=>steps.map(s=>s.kind==='exercise'?s.group:s.kind==='voice-check'?'voice-check':s.apply?'apply:'+s.songId:s.kind==='record'?'record:'+s.songId:s.lead?'lead:'+D.leadKey(s):s.kind+':'+(s.goalId||''));
 
-test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a song goal too) → 숙제 · 레슨 디렉션 → 곡에 적용하기 → 녹음',()=>{
+test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a song goal too) → 디렉션 · 레슨 디렉션 → 곡에 적용하기 → 녹음',()=>{
   const db=full();
   const b=D.build(db,{today:TODAY,voiceCheck:true});
   assert.deepEqual(shape(b.steps),['voice-check','loosen','breath','voice','ear','rhythm','goal:g3','goal:g4','lead:hw:a1','lead:lp:point:pt1','apply:s2','record:s2']);
@@ -715,7 +715,7 @@ test('order: ① 보이스 체크 → every 기본기 group → 내 목표 (a so
   assert.deepEqual(shape(D.build(db,{today:TODAY}).steps).slice(0,3),['loosen','goal:g3','voice']);
 });
 
-test('편집 of 숙제 · 레슨 디렉션 for today: moved, retimed and taken out (오늘은 빼기) through the edited list; the homework stays',()=>{
+test('편집 of 디렉션 · 레슨 디렉션 for today: moved, retimed and taken out (오늘은 빼기) through the edited list; the homework stays',()=>{
   const db=full(),b=D.build(db,{today:TODAY});
   // Moved up above 내 목표 and given 5 minutes: the edited list keeps both.
   const own=b.own.slice(),i=own.findIndex(s=>D.leadKey(s)==='lp:point:pt1');
@@ -734,7 +734,7 @@ test('편집 of 숙제 · 레슨 디렉션 for today: moved, retimed and taken o
   assert.equal(db.assignments[0].status,'active');assert.equal(db.dailyGoals.find(g=>g.id==='g1').completed,false);
   // A lead step of the stored list that is no longer today's (the point was checked since) leaves; a new one comes in
   // before the 곡 part.
-  db.scoreAnnotations=[];db.assignments.push({id:'a3',title:'새 숙제',status:'active',startDate:'2026-11-01',dueDate:'2026-11-09'});
+  db.scoreAnnotations=[];db.assignments.push({id:'a3',title:'새 디렉션',status:'active',startDate:'2026-11-01',dueDate:'2026-11-09'});
   const later=D.build(db,{today:TODAY,own:moved.own});
   assert.deepEqual(shape(later.steps).slice(5),['goal:g3','goal:g4','lead:hw:a1','lead:hw:a3','apply:s2','record:s2']);
 });

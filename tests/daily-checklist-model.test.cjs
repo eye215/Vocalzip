@@ -5,7 +5,7 @@ const K = require('../app/daily-checklist-model.js');
 const J = require('../app/journal-model.js');
 const F = require('./helpers/planner-fixture.cjs');
 
-test('order: 숙제, 반복, 오늘 목표, 내 메모; the homework title comes from the homework; writes nothing', () => {
+test('order: 디렉션, 반복, 오늘 목표, 내 메모; the homework title comes from the homework; writes nothing', () => {
   const {db} = F.build();
   db.dailyGoals.push(
     {id:'g-own', date:'2026-11-23', title:'후렴 두 번', source:'personal', completed:false, order:2},
@@ -30,7 +30,7 @@ test('a linked recording or practice row is a chip, never a tick (FR-J-13)', () 
 
 test('deleted goals stay out; a goal whose homework was deleted or finished says so', () => {
   const {db} = F.build();
-  db.dailyGoals.push({id:'g-x', date:'2026-11-23', title:'지운 숙제 목표', source:'homework', sourceId:'asg-gone', completed:false},
+  db.dailyGoals.push({id:'g-x', date:'2026-11-23', title:'지운 디렉션 목표', source:'homework', sourceId:'asg-gone', completed:false},
     {id:'g-done', date:'2026-11-23', title:'고음', source:'homework', sourceId:'asg-oom-high', completed:false},
     {id:'g-del', date:'2026-11-23', title:'지운 목표', source:'personal', completed:false});
   db.deleted.dailyGoals = ['g-del'];

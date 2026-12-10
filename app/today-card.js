@@ -95,7 +95,7 @@ function build(db={},{today,songTitle=()=>''}={}){
   const routines=R.routines(db).map(r=>r.id);
   const plan=goals.map(g=>{
     const rid=R.routineOf(g),info=rid&&routines.includes(rid)?R.progress(db,rid,today):null;
-    const tag=info?(g.source==='homework'?'숙제 반복 ':'반복 ')+info.done+'/'+info.total:g.source==='homework'?'숙제':'계획';
+    const tag=info?(g.source==='homework'?'디렉션 반복 ':'반복 ')+info.done+'/'+info.total:g.source==='homework'?'디렉션':'계획';
     return {id:g.id,title:String(g.title||'목표'),done:g.completed===true,source:g.source||'personal',tag,minutes:Math.round(byGoal.get(g.id)||0),routine:!!info};
   });
   for(const x of extra)x.minutes=Math.round(x.minutes);

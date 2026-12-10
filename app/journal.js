@@ -70,9 +70,9 @@ function tapFace(date, n) {
 function checklistHtml(date, {add = true} = {}) {
   if (!K) return '';
   const list = K.build(VZ.db, date), off = !writesOn();
-  const chipWord = {recording:'녹음 연결됨', record:'기록 연결됨'}, kindWord = {homework:'숙제', routine:'반복', goal:'', note:'내 메모'};
+  const chipWord = {recording:'녹음 연결됨', record:'기록 연결됨'}, kindWord = {homework:'디렉션', routine:'반복', goal:'', note:'내 메모'};
   const rows = list.items.map(x => {
-    const state = x.state === 'deleted' ? '삭제된 숙제' : x.state === 'finished' ? '끝난 숙제' : '';
+    const state = x.state === 'deleted' ? '삭제된 디렉션' : x.state === 'finished' ? '끝난 디렉션' : '';
     const disabled = x.kind === 'note' && off;
     return '<li class="vz-check' + (x.done ? ' is-done' : '') + (state ? ' is-faded' : '') + '" data-check-kind="' + x.kind + '" data-check="' + esc(x.id) + '">' +
       '<button type="button" class="vz-check-box" role="checkbox" aria-checked="' + x.done + '" data-toggle' + (disabled ? ' disabled' : '') + ' aria-label="' + esc(x.title) + '"><i class="ph ph-check" aria-hidden="true"></i></button>' +

@@ -320,7 +320,7 @@ test('empty account: each tab says what is missing instead of showing numbers', 
   await tabs(page).nth(0).click();
   await expect(page).toHaveURL(/#\/vocal-growth$/);
   await expect(current(page)).toHaveText('요약');
-  await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
+  await expect(page.locator('[data-gm-section="next"] [data-gm-chip="디렉션"]')).toHaveCount(0);   // nothing made up
   await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
   // 지표 says it too, per song.
   await tabs(page).nth(2).click();

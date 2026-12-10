@@ -27,7 +27,7 @@ V.guideHref=(key,songId='')=>'#/practice-set?guide='+encodeURIComponent(key)+(so
 V.guidedRecommendations=async({date=V.today(),songId='',media=null}={})=>{
   const homework=V.db.assignments.filter(t=>V.taskInPeriod?.(t,date)&&(!songId||!V.taskSongId(t)||V.taskSongId(t)===songId))
     .sort((a,b)=>Number(!!V.taskLessons(b).length)-Number(!!V.taskLessons(a).length)||(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||(b.created||0)-(a.created||0))
-    .map(t=>({kind:'homework',key:'homework:'+t.id,label:V.taskLessons(t).length?'레슨 숙제':'숙제',title:t.title,subtitle:(t.dueDate?V.dateLabel(t.dueDate)+'까지':'오늘 할 숙제'),songId:V.taskSongId(t)||'',assignmentId:t.id,steps:[t.title],minutes:5}));
+    .map(t=>({kind:'homework',key:'homework:'+t.id,label:V.taskLessons(t).length?'레슨 디렉션':'디렉션',title:t.title,subtitle:(t.dueDate?V.dateLabel(t.dueDate)+'까지':'오늘 할 디렉션'),songId:V.taskSongId(t)||'',assignmentId:t.id,steps:[t.title],minutes:5}));
   const files=media||await M.list().catch(()=>M.cached?.()||[]), result=V.practiceTips(files,{songId});
   const tips=(result.tips||[]).filter(t=>t.frequency>=2).sort((a,b)=>b.frequency-a.frequency||b.score-a.score)
     .map(t=>({kind:'analysis',key:'analysis:'+t.key,tipKey:t.key,title:t.name,subtitle:'최근 녹음 '+t.frequency+'회 · '+t.metric+' '+t.value,songId,steps:t.steps,minutes:t.minutes,goal:t.goal,range:t.range||''}));
@@ -161,7 +161,7 @@ V.guidedCategory=(d,c)=>{
 };
 /** The exercise a 따라 하기 key names: a homework, an AI 초안 of a song, or an analysis recommendation. null when gone. */
 async function itemFor(key,songId=''){
-  if(key?.startsWith('homework:')){const t=(V.db.assignments||[]).find(x=>'homework:'+x.id===key);return t?{kind:'homework',key,title:t.title,subtitle:'레슨 숙제',songId:V.taskSongId(t)||'',assignmentId:t.id,steps:[t.title],minutes:5}:null;}
+  if(key?.startsWith('homework:')){const t=(V.db.assignments||[]).find(x=>'homework:'+x.id===key);return t?{kind:'homework',key,title:t.title,subtitle:'레슨 디렉션',songId:V.taskSongId(t)||'',assignmentId:t.id,steps:[t.title],minutes:5}:null;}
   if(key?.startsWith('ai:')){const plan=(V.db.practicePlans||[]).find(x=>x.period==='ai-exercise'&&'ai:'+x.id===key&&x.songId===songId&&!(V.db.deleted?.practicePlans||[]).includes(x.id));const t=plan?.tip;return t?{kind:'ai',key,title:t.name,subtitle:t.reason,songId,steps:t.steps,minutes:t.minutes,goal:t.goal,nonVocal:!!t.nonVocal}:null;}
   if(key?.startsWith('analysis:')){
     const media=await M.list().catch(()=>M.cached?.()||[]),tip=V.practiceTips(media,{songId}).tips.find(t=>'analysis:'+t.key===key);

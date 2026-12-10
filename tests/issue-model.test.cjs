@@ -215,7 +215,7 @@ test('next-lesson prep: open problems, solutions that worked by rate, not-yet as
   assert.match(text, /질문: ‘빨대 발성 30초 후 롱톤’가 아직 잘 안 돼요/);
   assert.match(text, /보여 드리기: ‘턱 아래 손가락 대고 롱톤’ · 효과 있음 75%/);
   assert.match(text, /보여 드리기: ‘빨대 발성 30초 후 롱톤’ · 시도 2회/);
-  assert.match(text, /숙제: 롱톤 10초 × 5 · 2번 했어요/);
+  assert.match(text, /디렉션: 롱톤 10초 × 5 · 2번 했어요/);
   assert.equal(M.prepText(p, {questions:[s4.id]}).split('\n').length, 1);
   assert.equal(JSON.stringify(d), before);
   // A 안정화 problem leaves the list.

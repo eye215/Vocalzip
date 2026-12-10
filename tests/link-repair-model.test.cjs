@@ -6,7 +6,7 @@ const TODAY = '2026-12-06';
 const freeze = v => { if (v && typeof v === 'object') { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };
 const fixture = () => ({
   songs:[{id:'s1', title:'On My Own'}],
-  assignments:[{id:'a1', title:'롱톤 10초 × 5'}, {id:'aTomb', title:'지운 표시만 남은 숙제'}],
+  assignments:[{id:'a1', title:'롱톤 10초 × 5'}, {id:'aTomb', title:'지운 표시만 남은 디렉션'}],
   practices:[
     {id:'p1', date:'2026-11-02', songId:'s1', minutes:20, manualMinutes:20, completed:['a1', 'aGone', 'aTomb'], assignmentReps:{aGone:3, a1:2}, assignmentNotes:{aGone:'잘 됨'}, mystery:{keep:true}, updatedAt:5},
     {id:'p2', date:'2026-11-03', practiceMode:'training', minutes:10, completed:['a1']},
@@ -17,7 +17,7 @@ const fixture = () => ({
   dailyGoals:[
     {id:'g1', date:'2026-11-02', title:'롱톤', source:'homework', sourceId:'aGone', completed:true, order:0, routineId:'routine:hw:aGone:2026-11-01', routine:true, extra:1},
     {id:'g2', date:'2026-12-20', title:'호흡', source:'homework', sourceId:'a1', completed:false},
-    {id:'g3', date:'2026-12-20', title:'미래 숙제', source:'homework', sourceId:'aGone', completed:false},
+    {id:'g3', date:'2026-12-20', title:'미래 디렉션', source:'homework', sourceId:'aGone', completed:false},
     {id:'monthly-plan:gone:2026-12-10', date:'2026-12-10', title:'1절 10분', source:'personal', sourceId:'monthly-plan:gone', completed:false},
     {id:'monthly-plan:ended:2026-12-10', date:'2026-12-10', title:'2절 10분', source:'personal', sourceId:'monthly-plan:ended', completed:false},
     {id:'monthly-plan:gone:2026-12-01', date:'2026-12-01', title:'지난 날', source:'personal', sourceId:'monthly-plan:gone', completed:false}
@@ -38,8 +38,8 @@ test('plan: lists what is broken, matches the audit, and changes nothing', () =>
   assert.equal(p.counts.shown, p.counts.total - p.counts.fixable);
   const show = p.items.filter(i => i.fix === 'show').map(i => i.id + ':' + i.why);
   assert.deepEqual(show, ['pDup:duplicate', 'pDup:duplicate', 'monthly-plan:ended:2026-12-10:ended-plan', 'l1:song']);
-  assert.equal(R.text(p.items[0]), '11월 2일 연습 · 지워진 숙제 2개를 ‘완료’로 가리켜요');
-  assert.match(R.text(p.items.find(i => i.id === 'g1')), /^11월 2일 목표 ‘롱톤’ · 지워진 숙제를 가리켜요$/);
+  assert.equal(R.text(p.items[0]), '11월 2일 연습 · 지워진 디렉션 2개를 ‘완료’로 가리켜요');
+  assert.match(R.text(p.items.find(i => i.id === 'g1')), /^11월 2일 목표 ‘롱톤’ · 지워진 디렉션을 가리켜요$/);
 });
 
 test('apply: moves dangling ids only, keeps every other field, and the audit drops to what is only shown', () => {

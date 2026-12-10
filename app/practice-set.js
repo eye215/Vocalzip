@@ -317,7 +317,7 @@ function planHtml(){
     '<div class="pset-plan-head"><p class="pset-help" id="pset-plan-title">위에서부터 차례로 해요. 줄을 누르면 바꾸거나 뺄 수 있어요.</p><span class="pset-total" data-pset-total>'+steps.length+'개 · 약 '+total(steps)+'분</span></div>'+
     (draft.slot&&draft.slot!=='default'?'<p class="pset-help pset-slot" data-pset-slot>'+day+'요일에 쓰는 구성이에요. 여기서 고치면 '+day+'요일 구성이 바뀌어요.</p>':'')+
     (steps.length?'<ol class="pset-list">'+steps.map(row).join('')+'</ol>':'<p class="pset-empty">연습할 항목이 없어요. 아래에서 연습을 추가해 주세요.</p>')+
-    (draft.song?'<p class="pset-note sfit-note" data-basis-help>곡에 맞춘 세트예요. 연습을 켜고 끄는 건 기초와 함께 바뀌고, 내 목표·숙제는 기초에서 해요.</p>':'<button type="button" class="pset-add-btn" data-add><i class="ph ph-plus" aria-hidden="true"></i>연습 추가</button>')+
+    (draft.song?'<p class="pset-note sfit-note" data-basis-help>곡에 맞춘 세트예요. 연습을 켜고 끄는 건 기초와 함께 바뀌고, 내 목표·디렉션은 기초에서 해요.</p>':'<button type="button" class="pset-add-btn" data-add><i class="ph ph-plus" aria-hidden="true"></i>연습 추가</button>')+
     '<p role="alert" class="pset-error" data-pset-error></p>'+
     '<button type="button" class="btn block pset-start" data-start'+(steps.length?'':' disabled')+'><i class="ph ph-play" aria-hidden="true"></i>시작하기</button></section>';
 }
@@ -408,7 +408,7 @@ function stepSheet(o){
     }});
 }
 /** Words for taking a 숙제 · 레슨 지적 out of today. */
-const leadOut=st=>'오늘만 빼요. '+(st.source==='homework'?'숙제':'레슨 디렉션')+'는 그대로 남아서 다음에 또 나와요.';
+const leadOut=st=>'오늘만 빼요. '+(st.source==='homework'?'디렉션':'레슨 디렉션')+'은 그대로 남아서 다음에 또 나와요.';
 /** The song of 곡에 적용하기 for today (a select of the person's songs). */
 const songPick=st=>st.apply?V.songSelect('applySong',st.songId,{label:'오늘 부를 곡',none:'곡 선택'}):'';
 /** The song chosen in the sheet: '' unchanged, null when it cannot be read, else the new song's id. */
@@ -531,7 +531,7 @@ function addSheet(){
   // 숙제 · 레슨 지적 taken out today (오늘은 빼기) and still today's: back in with one tap.
   const out=D.nextItems(V.db,draft.today).map(x=>({x,key:x.source==='homework'?'hw:'+x.action.assignmentId:'lp:'+x.action.pointId})).filter(o=>draft.skip.includes(o.key));
   const options=[...resting.map(g=>({key:'group:'+g.id,label:g.id===D.VOICE.id?'보이스 체크 30초':g.title,meta:g.id===D.VOICE.id?'첫 단계 · 다시 넣기':'기본 연습 · 다시 넣기',group:g.id})),
-    ...out.map(o=>({key:'lead:'+o.key,label:o.x.title,meta:(o.x.source==='homework'?'숙제':'레슨 디렉션')+' · 다시 넣기',lead:o.key})),
+    ...out.map(o=>({key:'lead:'+o.key,label:o.x.title,meta:(o.x.source==='homework'?'디렉션':'레슨 디렉션')+' · 다시 넣기',lead:o.key})),
     ...goals.map(s=>({key:'goal:'+s.goalId,label:s.title,meta:kindLabel(s),step:s})),
     ...(!kinds.has('warmup')?[{key:'warmup',label:warm.title,meta:'웜업 · 내 방식대로',step:warm}]:[]),
     ...(!kinds.has('record')&&lastSong&&V.song(lastSong)?[{key:'record',label:'녹음 · '+songTitle(lastSong),meta:'녹음 · 선택',step:{kind:'record',songId:lastSong,title:'녹음 · '+songTitle(lastSong),optional:true,minutes:3}}]:[]),
@@ -739,7 +739,7 @@ function whyOf(st){
   if(st.why)return st.why;
   if(st.kind==='goal'){
     const g=(V.db.dailyGoals||[]).find(x=>x.id===st.goalId);
-    return g?.recommendation?.reason||(st.source==='homework'?'마치면 오늘의 목표가 체크되고 숙제에 연습이 연결돼요':'마치면 오늘의 목표가 체크돼요');
+    return g?.recommendation?.reason||(st.source==='homework'?'마치면 오늘의 목표가 체크되고 디렉션에 연습이 연결돼요':'마치면 오늘의 목표가 체크돼요');
   }
   return st.kind==='record'?'오늘 한 것을 한 번 남겨 두면 다음에 들어 볼 수 있어요':st.apply?'방금 푼 목과 숨을 그대로 곡에서 써 봐요':st.kind==='song'?'정한 구간을 천천히 반복해요':'';
 }

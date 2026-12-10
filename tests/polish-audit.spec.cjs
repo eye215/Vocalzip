@@ -12,7 +12,7 @@ const seed = () => ({categories:[], comparisonReports:[],
   songs:[{id:'a', title:'아주 긴 노래 제목 '.repeat(8)}, {id:'b', title:'노래 B'}],
   lessons:[{id:'bill', date:day(0), startTime:'00:00', endTime:'01:00', status:'done', importedFrom:'billing', billingDeductionId:'d1', recordings:[]},
     {id:'timed', date:day(0), startTime:'10:00', endTime:'11:00', status:'scheduled', recordings:[]}],
-  assignments:[{id:'late', title:'숙제', status:'active', songId:'a', startDate:day(-9), dueDate:day(-2)}],
+  assignments:[{id:'late', title:'디렉션', status:'active', songId:'a', startDate:day(-9), dueDate:day(-2)}],
   practices:[{id:'p0', date:day(0), songId:'', minutes:90}, {id:'p1', date:day(0), songId:'b', minutes:10}],
   performances:[{id:'show1', ownerId:'ui-test-user', title:'지킬 앤 하이드', start:'2026-10-23', end:'2026-10-25', status:'done', sessions:[{id:'s1', date:'2026-10-23', time:'19:30', number:'1회', appeared:true}], songLinks:[], assets:[]}]});
 async function boot(page, hash = '#/calendar') {
@@ -103,7 +103,7 @@ test('6. the + 직접 적기 button is clear of the floating mic, and 나의 공
   const style = l => l.evaluate(n => { const s = getComputedStyle(n); return [s.textDecorationLine, s.color, s.fontSize, s.fontWeight, s.minHeight, s.paddingLeft].join('|'); });
   const rows = page.locator('.sheet .vz-choice');
   // 나의 공연 · 레슨 일정 · 연습 기록 · 숙제 (숙제 added in v5).
-  await expect(rows).toHaveText([/나의 공연/, /레슨 일정/, /연습 기록/, /숙제/]);
+  await expect(rows).toHaveText([/나의 공연/, /레슨 일정/, /연습 기록/, /디렉션/]);
   expect(await style(rows.nth(0))).toBe(await style(rows.nth(1)));
   expect(await rows.nth(0).evaluate(n => getComputedStyle(n).textDecorationLine)).toBe('none');
 });
@@ -128,7 +128,7 @@ test('8. copy: neutral AI wording, one name for 처리 내역, a plain 로그아
   expect(read('app/views-lessons.js')).not.toContain('전체 녹음에 녹음이 없어요');
 });
 
-test('9. 레슨·숙제 tabs have no enclosing card', async ({page}) => {
+test('9. 레슨·디렉션 tabs have no enclosing card', async ({page}) => {
   await boot(page, '#/lessons');
   for (const hash of ['#/lessons', '#/homework']) {
     await go(page, hash); await expect(page).toHaveURL(new RegExp(hash + '$'));

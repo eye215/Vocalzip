@@ -106,7 +106,7 @@ test('a 글자 memo offers 목표로 넣기: its lines are listed without bullet
  expect((await goals(page)).map(g=>[g.title,g.order])).toEqual([[LINES[0],0],[LINES[2],1],[LINES[3],2],[LINES[1],3]]);
 });
 
-test('숙제 can be chosen instead: the lines become this song\'s homework with the usual period, and the choice is remembered',async({page})=>{
+test('디렉션 can be chosen instead: the lines become this song\'s homework with the usual period, and the choice is remembered',async({page})=>{
  await setup(page);const dialog=await open(page);
  // A goal typed by hand earlier today with the same words (no song) counts as already there for 오늘의 목표 only.
  await page.evaluate(()=>window.VZ.change(db=>{window.VzipStudentHomeModel.savePlan(db,{date:window.VZ.today(),goals:[{id:'hand',title:'박자 주의',source:'personal',sourceId:'',completed:false}]});},{silent:true}));
@@ -115,12 +115,12 @@ test('숙제 can be chosen instead: the lines become this song\'s homework with 
  await expect(rows(sheet).locator('[data-goal-state]:visible')).toHaveText(['이미 있어요']);await expect(rows(sheet).nth(1).locator('input')).toBeDisabled();
  await sheet.locator('[name=target][value=homework]').check();
  const [day,due]=await page.evaluate(()=>[window.VZ.today(),window.VZ.taskDefaultDue()]),[,m,d]=due.split('-');
- await expect(sheet.locator('[data-goal-help]')).toHaveText('이 곡의 숙제로 들어가요. 기간은 오늘부터 '+Number(m)+'/'+Number(d)+'까지예요.');
+ await expect(sheet.locator('[data-goal-help]')).toHaveText('이 곡의 디렉션으로 들어가요. 기간은 오늘부터 '+Number(m)+'/'+Number(d)+'까지예요.');
  await expect(rows(sheet).locator('[data-goal-state]:visible')).toHaveCount(0);
  for(const box of await rows(sheet).locator('input').all())await expect(box).toBeChecked();
  expect(await tasks(page)).toEqual([]);
  await page.getByRole('button',{name:'목표 4개 넣기',exact:true}).click();
- await expect(sheetOf(page)).toHaveCount(0);await expect(page.locator('.toast')).toHaveText('숙제에 4개를 넣었어요.');
+ await expect(sheetOf(page)).toHaveCount(0);await expect(page.locator('.toast')).toHaveText('디렉션에 4개를 넣었어요.');
  const added=await tasks(page);expect(added.map(t=>t.title)).toEqual(LINES);
  // Exactly what 숙제 추가 saves for a homework of this song.
  const byHand=await page.evaluate(([day,due])=>{let made;window.VZ.change(db=>{made=JSON.parse(JSON.stringify(window.VZ.addTask(db,{title:'손으로',songId:'s1',startDate:day,dueDate:due})));db.assignments.pop();},{silent:true});return made;},[day,due]);

@@ -78,9 +78,9 @@ test('lessons: their days and short words (the tag, else a short feedback line);
   assert.equal(B.lines(r).rows[0].text, '레슨 4번 · 9월 20일 (턱 힘 빼기), 10월 8일 (호흡 · 롱톤), 10월 20일 (후렴 숨 자리), 10월 30일');
 });
 
-test('숙제·목표: completed goals and homework sessions by title, top 3; a goal\'s own practice row is not counted twice', () => {
+test('디렉션·목표: completed goals and homework sessions by title, top 3; a goal\'s own practice row is not counted twice', () => {
   const db = base();
-  db.assignments.push({id:'t1', title:'립트릴 5분'}, {id:'t-gone', title:'지운 숙제'});
+  db.assignments.push({id:'t1', title:'립트릴 5분'}, {id:'t-gone', title:'지운 디렉션'});
   db.deleted.assignments = ['t-gone'];
   const goal = (id, date, title, completed = true) => ({id, date, title, completed});
   db.dailyGoals.push(goal('g1', '2026-10-01', '롱톤'), goal('g2', '2026-10-02', '롱톤'), goal('g3', '2026-10-03', '롱톤'), goal('g4', '2026-10-01', '스케일'),
@@ -94,7 +94,7 @@ test('숙제·목표: completed goals and homework sessions by title, top 3; a g
   assert.equal(r.done.count, 9);
   assert.deepEqual(r.done.top, [{title:'롱톤', count:3}, {title:'립트릴 5분', count:3}, {title:'스케일', count:2}]);
   assert.equal(r.done.more, 1);
-  assert.equal(B.lines(r).rows.find(x => x.key === 'done').text, '한 숙제·목표 9번 · 롱톤 3번, 립트릴 5분 3번, 스케일 2번 외 1가지');
+  assert.equal(B.lines(r).rows.find(x => x.key === 'done').text, '한 디렉션·목표 9번 · 롱톤 3번, 립트릴 5분 3번, 스케일 2번 외 1가지');
 });
 
 test('recordings: the song\'s in the window, the pair\'s two takes and other songs left out', () => {

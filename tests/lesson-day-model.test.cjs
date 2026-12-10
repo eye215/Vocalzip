@@ -242,7 +242,7 @@ test('point-word: one noun, 디렉션, with the particles of a word ending in a 
   assert.throws(() => IM.attachTake({issues:[], discoveries:[]}, {issueId:'issue:none', mediaId:'m', date:'2026-12-08'}), /^Error: 디렉션을 찾을 수 없어요\.$/);
 });
 
-test('이번 주 (숙제 · 디렉션 · 문제 shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
+test('이번 주 (shown as one 디렉션): an active assignments row linked to the lesson, read without new storage', () => {
   const row = (id, extra = {}) => ({id, title:'t-' + id, status:'active', ...extra});
   const data = {assignments:[
     row('a', {pointId:'point:a', lessonId:'L1', lessonIds:['L1']}),

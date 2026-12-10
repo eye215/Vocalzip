@@ -74,8 +74,8 @@ function build(src = {}) {
   const ch2 = {n:2, id:'daily', title:'오늘의 연습 하는 법', minutes:2, lead:'오늘 화면의 오늘의 연습이 무엇을, 어떤 순서로, 왜 고르는지 봐요.',
     cards:[
       card('순서에는 이유가 있어요', ['① ' + D.VOICE.title + ': ' + D.VOICE.line + '.', '② 기본기 ' + G.length + '갈래: ' + G.map(g => g.title).join(' → ') + '.', '③ 내 목표: 오늘 정한 목표와 반복 목표.',
-        '④ 숙제 · 레슨 디렉션: 몸과 목을 푼 뒤에, 최대 ' + D.NEXT_MAX + '개.', '⑤ ' + D.SONG.title + ': ' + D.SONG.line + '.'],
-        {kind:'steps', items:[D.VOICE.title, '기본기 ' + G.length + '갈래', '내 목표', '숙제 · 레슨 디렉션', D.SONG.title]}, [G.length, D.NEXT_MAX, numbersIn(D.VOICE.line), numbersIn(D.SONG.line)]),
+        '④ 디렉션: 몸과 목을 푼 뒤에, 최대 ' + D.NEXT_MAX + '개.', '⑤ ' + D.SONG.title + ': ' + D.SONG.line + '.'],
+        {kind:'steps', items:[D.VOICE.title, '기본기 ' + G.length + '갈래', '내 목표', '디렉션', D.SONG.title]}, [G.length, D.NEXT_MAX, numbersIn(D.VOICE.line), numbersIn(D.SONG.line)]),
       card('운동이 스스로 재요', ['마이크가 듣는 운동 ' + mic.length + '가지는 끝나면 숫자를 남겨요. 예: ' + mum.title + '은 음이 얼마나 흔들렸는지.', '기본기 칸은 이 숫자로만 차요. 마이크를 쓰지 않으면 시간만 남아요.'],
         {kind:'icon', icon:'gauge'}, [mic.length]),
       card('편집과 고르기', ['편집: 오늘 할 순서를 바꾸거나 오늘만 빼요.', '고르기: 갈래마다 켤 운동을 정해요. 꺼 둔 갈래는 세트에 나오지 않아요.', '시작하면 한 단계씩 안내하고, 끝나면 한 번에 저장해요.'],
@@ -136,12 +136,12 @@ function build(src = {}) {
     ],
     try:{label:'디렉션 하나 적어 보기', text:'“+ 디렉션 추가”를 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
 
-  /* ---- 6. 숙제와 주간 목표 (+ 일지 · 컨디션) ---- */
+  /* ---- 6. 디렉션과 주간 목표 (+ 일지 · 컨디션) ---- */
   const faces = C.FACES;
-  const ch6 = {n:6, id:'homework', title:'숙제와 주간 목표', minutes:1, lead:'숙제가 언제 끝나는지, 이번 주를 어떻게 보는지, 하루를 어떻게 남기는지 봐요.',
+  const ch6 = {n:6, id:'homework', title:'디렉션과 주간 목표', minutes:1, lead:'디렉션이 언제 끝나는지, 이번 주를 어떻게 보는지, 하루를 어떻게 남기는지 봐요.',
     cards:[
-      card('디렉션에서 숙제로', ['레슨 정리의 “숙제로”를 누르면 그 디렉션이 숙제가 돼요.', '숙제는 기간 동안 매일 목표로 들어가요. 오늘의 연습에도 숙제가 나와요.'], {kind:'icon', icon:'notebook'}),
-      card('숙제가 끝나는 때', ['연습을 기록할 때마다 숙제를 했는지 묻고 횟수를 세요.', '녹음이 있다고, 목표를 체크했다고 숙제가 끝나지 않아요. 숙제 화면에서 “숙제 완료”를 직접 눌러야 끝나요.'], {kind:'icon', icon:'check-square'}),
+      card('레슨 디렉션은 이번 주 디렉션으로', ['레슨 정리에 적은 디렉션은 바로 이번 주 디렉션이 돼요. 예전 레슨의 디렉션은 “이번 주에 하기”로 넣어요.', '마디 없는 할 일(“매일 립트릴”)도 디렉션으로 적어요. 오늘의 연습에도 이번 주 디렉션이 나와요.'], {kind:'icon', icon:'notebook'}),
+      card('디렉션이 끝나는 때', ['연습하면서 지켰으면 [지켰어요]를 눌러요. ' + keepN + '번이면 끝나요.', '녹음이 있다고, 목표를 체크했다고 끝나지 않아요.'], {kind:'icon', icon:'check-square'}, [keepN]),
       card('이번 주 목표', ['오늘 맨 위 링이 오늘과 이번 주를 목표와 견줘 보여 줘요.', '주 목표는 설정의 하루 연습 목표를 한 주 동안 더한 시간이에요. 이번 주 목표를 따로 정했다면 그 시간이에요.',
         '못 채운 주가 이어지면 하루 목표를 직접 낮춰도 돼요. 앱이 저절로 바꾸지는 않아요.'], {kind:'icon', icon:'target'}),
       card('하루 돌아보기: 일지 · 컨디션', ['오늘 화면의 얼굴 ' + faces.length + '개(' + faces.join(' · ') + ') 중 하나를 누르면 오늘의 컨디션이 남아요.',

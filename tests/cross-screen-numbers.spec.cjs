@@ -122,20 +122,20 @@ test('설정 › 시간대: Los Angeles moves today, the week and a timestamp-on
   expect(JSON.stringify(rest3)).toBe(JSON.stringify(rest1));
 });
 
-test('T1-22: a deleted homework, lesson or song reads 삭제된 숙제 · 삭제된 레슨 · 곡 미지정 — the references stay', async ({page}) => {
+test('T1-22: a deleted homework, lesson or song reads 삭제된 디렉션 · 삭제된 레슨 · 곡 미지정 — the references stay', async ({page}) => {
   await boot(page, '#/calendar?date=2026-11-28', '2026-11-29T20:00:00+09:00', db => {
     // Gone as the app removes them (row out, id in the deleted list); the references to them are left as they are.
     for (const [key, id] of [['assignments', 'asg-long'], ['lessons', 'les-1121'], ['songs', F.SPRING]]) {
       db[key] = db[key].filter(x => x.id !== id); db.deleted[key] = [id];
     }
   });
-  expect(await page.evaluate(() => VZ.MISSING)).toEqual({homework:'삭제된 숙제', lesson:'삭제된 레슨', song:'곡 미지정'});
+  expect(await page.evaluate(() => VZ.MISSING)).toEqual({homework:'삭제된 디렉션', lesson:'삭제된 레슨', song:'곡 미지정'});
   // 기록 day: the record of the deleted song
   await expect(page.locator('[data-section=practice] .rt-main[data-practice="p-spring-1128"] .rt-title')).toHaveText('곡 미지정');
   // its detail: a homework session of the deleted homework keeps its line
   await page.locator('[data-d="2026-11-23"]').click();
   await page.locator('.rt-main[data-practice="p-long-1123"]').click();
-  await expect(page.locator('[role=dialog]').last()).toContainText('삭제된 숙제 5회');
+  await expect(page.locator('[role=dialog]').last()).toContainText('삭제된 디렉션 5회');
   await page.keyboard.press('Escape');
   // 숙제: a homework of the deleted lesson
   await page.evaluate(() => { location.hash = '#/homework'; });

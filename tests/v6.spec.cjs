@@ -151,7 +151,7 @@ test('Import hub takes you to the next steps after an upload: choose songs, then
 });
 
 // v5 flows: 기록 › 날짜 › + offers every record kind of that tab, homework too (it was only on 숙제 and the lesson page).
-test('Calendar add menu offers 숙제 next to 레슨 일정 and 연습 기록 and opens the homework sheet', async ({page}) => {
+test('Calendar add menu offers 디렉션 next to 레슨 일정 and 연습 기록 and opens the homework sheet', async ({page}) => {
   await boot(page);
   await page.goto('/#/calendar');
   // The day's + says what it opens: the 기록 추가 menu (it was labelled 일정 추가).
@@ -466,7 +466,7 @@ test('Homework has a period; each practice in it asks whether it was done, how m
   // A practice inside the period asks about it.
   await page.goto('/#/home'); await page.locator('[data-log]').click();
   const ask = sheet(page).locator('.hw-ask');
-  await expect(ask).toContainText('이번 연습에서 숙제 했나요?');
+  await expect(ask).toContainText('이번 연습에서 디렉션을 했나요?');
   await expect(ask).toContainText('립트릴 스케일');
   await ask.getByRole('button', {name:'했어요', exact:true}).click();
   await ask.getByRole('button', {name:'횟수 늘리기'}).click(); await ask.getByRole('button', {name:'횟수 늘리기'}).click();
@@ -514,7 +514,7 @@ test('Homework row 기록 opens the practice sheet on its song with 했어요, a
   await s.locator('[name=song]').selectOption('s2');
   await expect(same).toBeHidden();
   await s.locator('[name=song]').selectOption('s1');
-  await same.getByRole('button', {name:'그 기록 고치기 · 숙제 함께'}).click();
+  await same.getByRole('button', {name:'그 기록 고치기 · 디렉션 함께'}).click();
   // The existing record opens with the homework answered; saving keeps one record of 20분 with the homework on it.
   await expect(sheet(page).locator('[data-same-day]')).toBeHidden();
   await expect(sheet(page).locator('[name=minutes]')).toHaveValue('20');
@@ -1892,7 +1892,7 @@ test('Growth month filters, file-count units and every-week horizontal chart rem
   const now = new Date(), month = offset => { const d = new Date(now.getFullYear(), now.getMonth() + offset, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0'); };
   const previous = month(-1), current = month(0), old = month(-6), pd = previous + '-10';
   const seed = {categories:[], lessons:[], comparisonReports:[], songs:[{id:'s1',title:'아주 긴 곡 이름 '.repeat(20)},{id:'s2',title:'두 번째 곡'}],
-    assignments:[{id:'done',title:'완료 숙제',status:'done',doneAt:new Date(pd+'T12:00:00').getTime()}],
+    assignments:[{id:'done',title:'완료 디렉션',status:'done',doneAt:new Date(pd+'T12:00:00').getTime()}],
     practices:[{id:'prev',date:pd,minutes:30,mediaIds:['gm1'],songId:'s1',rating:4},{id:'current',date:current+'-01',minutes:20,songId:'s2',rating:2},{id:'old',date:old+'-01',minutes:10,songId:'s1'}]};
   await boot(page,{seed,media:false});
   await page.evaluate(async ({pd,current}) => {

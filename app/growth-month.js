@@ -193,7 +193,7 @@ function nextHtml(v) {
   // v.next is undefined while the list is still being read: said as loading.
   const n = v.next, items = n?.items || [];
   const body = n === undefined ? '<p class="gm-empty" role="status" data-gm-next-wait>불러오는 중…</p>' : !n ? '<p class="gm-empty">다음 연습 목록을 만들지 못했어요.</p>' : !items.length
-    ? '<p class="gm-empty" data-gm-next-empty>지금은 모아 보여 줄 다음 연습이 없어요. 숙제, 레슨 디렉션, 분석한 녹음이 생기면 여기에 모여요.</p>'
+    ? '<p class="gm-empty" data-gm-next-empty>지금은 모아 보여 줄 다음 연습이 없어요. 디렉션이나 분석한 녹음이 생기면 여기에 모여요.</p>'
     : '<ol class="gm-next">' + items.slice(0, SHOWN).map((it, i) => '<li class="gm-next-item" data-gm-next="' + e(it.id) + '" data-source="' + e(it.source) + '"><span class="gm-next-num" aria-hidden="true">' + (i + 1) + '</span>' +
       '<div class="gm-next-main"><p class="gm-chips">' + chipsOf(it).map(c => '<span class="gm-chip" data-gm-chip="' + e(c) + '">' + e(c) + '</span>').join('') + '</p><strong>' + e(it.title) + '</strong>' +
       (reasonOf(it) ? '<small>' + e(reasonOf(it)) + '</small>' : '') + '</div><div class="gm-next-actions">' + npAction(it) + '</div></li>').join('') + '</ol>';

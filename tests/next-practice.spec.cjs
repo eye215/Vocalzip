@@ -50,11 +50,11 @@ test('#/next-practice: one ranked list — every source on one row, 담김, 목�
   await expect(a.locator('.np-num')).toHaveText('1');
   await expect(a.locator('.np-title')).toHaveText('립트릴로 고음 연결하기');
   await expect(a.locator('.np-why')).toContainText('On My Own');
-  await expect(a.locator('[data-np-chip]')).toHaveText(['숙제']);
+  await expect(a.locator('[data-np-chip]')).toHaveText(['디렉션']);
   await expect(a.locator('[data-np-go]')).toHaveText('따라 하기');
   await expect(a.locator('[data-np-go]')).toHaveAttribute('href', '#/practice-set?guide=homework%3AhwA');
   // The homework that is already today's goal: ONE row with both sources, shown as 담김.
-  await expect(b.locator('[data-np-chip]')).toHaveText(['숙제', '오늘 목표']);
+  await expect(b.locator('[data-np-chip]')).toHaveText(['디렉션', '오늘 목표']);
   await expect(b.locator('[data-np-added]')).toHaveText('목표에 담김 ✓');
   await expect(b.locator('[data-np-add]')).toHaveCount(0);
   await expect(rows(page).filter({hasText:'모음 고르게 읽기'})).toHaveCount(0);      // done today: not among the rows
