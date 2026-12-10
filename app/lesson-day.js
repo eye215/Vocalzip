@@ -587,8 +587,8 @@ function confirmSend(ask, lesson) {
       }});
   });
 }
-const AI_TASK = '새 레슨 지적(디렉션)과 같은 내용의 지난 지적 찾기';
-const AI_SUMMARY = 'answers[0]의 points(이번 레슨 지적, id p1…)마다 groups(지난 지적 이름, id g1…) 중 같은 내용을 말하는 것이 있으면 짝지어 주세요. 확실한 것만, 한 지적에 하나만. ' +
+const AI_TASK = '새 레슨 디렉션(디렉션)과 같은 내용의 지난 디렉션 찾기';
+const AI_SUMMARY = 'answers[0]의 points(이번 레슨 디렉션, id p1…)마다 groups(지난 디렉션 이름, id g1…) 중 같은 내용을 말하는 것이 있으면 짝지어 주세요. 확실한 것만, 한 디렉션에 하나만. ' +
   '주어진 id만 쓰세요. 다른 말 없이 JSON 배열만 출력하세요: [{"newPointId":"p1","groupId":"g1","reason":"20자 안의 이유"}]. 같은 것이 없으면 [].';
 async function aiSame(lessonId, status) {
   const lesson = lessonById(lessonId); if (!lesson) return;

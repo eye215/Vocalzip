@@ -141,7 +141,7 @@ test('디렉션 기록: numbers, the severity line marked 내 평가, the timeli
   await expect(page.locator('.iss-sev-svg')).toHaveAttribute('aria-label', /내 평가/);
   await expect(page.locator('.iss-timeline .iss-tl-lesson')).toHaveCount(3);
   await expect(page.locator('[data-iss-analysis]')).toContainText('측정');
-  await expect(page.locator('.iss-links')).toContainText('이 디렉션으로 만든 숙제가 없어요.');
+  await expect(page.locator('.iss-links')).toContainText('아직 이번 주에 한 적이 없어요.');
   expect(await stored(page)).toBe(before);
   await noOverflow(page);
 });
@@ -161,10 +161,10 @@ test('D8: deleting a lesson keeps its points — the delete sheet says so and th
   await expect(page.locator('.iss-timeline')).toContainText('삭제된 레슨');
 });
 
-test('숙제로: the sheet starts with the point, the homework keeps pointId and is never completed by a trial or a recording', async ({page}) => {
+test('이번 주에 하기: the sheet starts with the point, the homework keeps pointId and is never completed by a trial or a recording', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
   await point(page, 'point:p4').locator('[data-iss-homework]').click();
-  const s = sheet(page, '숙제 추가');
+  const s = sheet(page, '이번 주 디렉션 추가');
   await expect(s.locator('textarea[name=title]')).toHaveValue('고음 턱 들림');
   await page.locator('button[form=task-form]').click();
   await expect(point(page, 'point:p4').locator('[data-hw-keep]')).toHaveText('지켰어요 0/3'); // no check box: 3 taps finish it (owner 2026-12-08)

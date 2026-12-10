@@ -79,11 +79,11 @@ test('a new 디렉션 becomes this week\'s homework (0/3); [지켰어요] ×3 fi
   // Three taps: done, by the taps.
   for (const n of [1, 2]) { await keep().click(); await expect(keep()).toHaveText('지켰어요 ' + n + '/3'); }
   await keep().click();
-  await expect(page.locator('.hw-toast')).toContainText('숙제 끝! 3/3');
+  await expect(page.locator('.hw-toast')).toContainText('끝! 3/3');
   d = await db(page);
   expect(d.assignments.find(t => t.id === id)).toMatchObject({status:'done', doneBy:'kept'});
   expect(d.assignments.find(t => t.id === id).kept).toHaveLength(3);
-  await expect(row(page, p.id).locator('[data-hw-done]')).toContainText('숙제 끝 3/3');
+  await expect(row(page, p.id).locator('[data-hw-done]')).toContainText('끝 3/3');
   await shot(page, 'hw-done-3of3');
   // 되돌리기 on the finishing tap: back to 2/3 and active.
   await page.locator('.hw-toast [data-hw-undo]').click();
@@ -128,7 +128,7 @@ test('또 나옴 · n번째 and 숙제 끝낸 뒤 또 나옴 on the 디렉션; a
   const before = await stored(page);
   await go(page, '#/lesson-wrap/LD');
   await expect(row(page, 'point:again').locator('[data-hw-again]')).toHaveText('또 나옴 · 2번째 (11/28 · 12/5)');
-  await expect(row(page, 'point:again').locator('[data-hw-after-done]')).toHaveText('숙제 끝낸 뒤 또 나옴 (12/5)');
+  await expect(row(page, 'point:again').locator('[data-hw-after-done]')).toHaveText('지켰는데 또 나옴 (12/5)');
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
   await expect(row(page, 'point:b').locator('[data-hw-again]')).toHaveCount(0);
   await expect(row(page, 'point:a').locator('[data-hw-again], [data-ld-same]')).toHaveCount(0);

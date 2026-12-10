@@ -124,10 +124,10 @@ async function open(page,count){
 /** 더보기 › 필기를 지적으로 가져오기 › 이 페이지. */
 async function bulk(page,dialog,{scope='이 페이지'}={}){
  await dialog.locator('[data-ink-more]').click();
- const item=dialog.getByRole('button',{name:'필기를 지적으로 가져오기',exact:true});
+ const item=dialog.getByRole('button',{name:'필기를 디렉션으로 가져오기',exact:true});
  await expect(item).toBeVisible();const box=await item.boundingBox();expect(box.height).toBeGreaterThanOrEqual(44);
  await item.click();
- const menu=page.getByRole('dialog',{name:'필기를 지적으로 가져오기',exact:true}).filter({has:page.locator('[data-bulk-scope]')});
+ const menu=page.getByRole('dialog',{name:'필기를 디렉션으로 가져오기',exact:true}).filter({has:page.locator('[data-bulk-scope]')});
  await expect(menu.locator('[data-bulk-scope=page]')).toHaveText('이 페이지 (1쪽) · 손글씨 4곳 · 표기 2개');
  await expect(menu.locator('[data-bulk-scope=all]')).toHaveText('모든 페이지 · 손글씨 4곳 · 표기 2개');
  await menu.locator(scope==='이 페이지'?'[data-bulk-scope=page]':'[data-bulk-scope=all]').click();
@@ -170,7 +170,7 @@ test('this page: three notes recognized and checked, the arrow not; marks listed
  await expect(row(marks(page),1).text).toHaveValue('반복 (5–6마디)');await expect(row(marks(page),1).from).toHaveValue('5');await expect(row(marks(page),1).to).toHaveValue('6');
  for(const i of [0,1])await expect(row(marks(page),i).check).not.toBeChecked();
  await expect(sheet.locator('[data-bulk-lesson]')).toHaveValue('l-new');
- const save=page.locator('[data-bulk-save]');await expect(save).toHaveText('선택한 3개 지적으로 저장');await expect(save).toBeEnabled();
+ const save=page.locator('[data-bulk-save]');await expect(save).toHaveText('선택한 3개 디렉션으로 저장');await expect(save).toBeEnabled();
  for(const width of [390,820]){await page.setViewportSize({width,height:844});expect(await noOverflow(page)).toBe(true);await targets(sheet);}
  await page.setViewportSize({width:390,height:844});
  if(process.env.VZ_SHOTS)await page.screenshot({path:process.env.VZ_SHOTS+'/bulk-review-390.png',fullPage:false});
@@ -202,7 +202,7 @@ test('취소 on the question: nothing is sent; the marks can still be chosen (�
  expect(await page.evaluate(()=>window.__vision.length)).toBe(0);
  // Again: the marks are points already and are skipped.
  await bulk(page,dialog);await consent(page,'취소');
- await expect(review(page).locator('[data-bulk-status]')).toContainText('표기 2개는 이미 지적으로 있어 건너뛰었어요.');
+ await expect(review(page).locator('[data-bulk-status]')).toContainText('표기 2개는 이미 디렉션으로 있어 건너뛰었어요.');
  await expect(marks(page)).toHaveCount(0);
 });
 
@@ -216,15 +216,15 @@ test('a second run skips notes that are points already: from memory without send
  await expect(review(page)).toBeVisible();
  await expect(page.getByRole('dialog',{name:'선택 영역 인식',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>window.__vision.length)).toBe(4);
- await expect(review(page).locator('[data-bulk-status]')).toContainText('손글씨 3곳은 이미 지적으로 있어 건너뛰었어요.');
+ await expect(review(page).locator('[data-bulk-status]')).toContainText('손글씨 3곳은 이미 디렉션으로 있어 건너뛰었어요.');
  await expect(notes(page)).toHaveCount(1);await expect(row(notes(page),0).flag).toHaveText('글자가 아니에요');
- await expect(page.locator('[data-bulk-save]')).toHaveText('선택한 0개 지적으로 저장');await expect(page.locator('[data-bulk-save]')).toBeDisabled();
+ await expect(page.locator('[data-bulk-save]')).toHaveText('선택한 0개 디렉션으로 저장');await expect(page.locator('[data-bulk-save]')).toBeDisabled();
  await page.keyboard.press('Escape');await expect(review(page)).toHaveCount(0);
  // After a reload the notes are read again and the duplicates are still skipped.
  // WebKit treats goto() to the very same URL as a reload, which would drop the stub: leave the song page first.
  await page.reload();await page.evaluate(()=>{location.hash='#/';});await stub(page);dialog=await open(page,count);
  await bulk(page,dialog);await consent(page,'인식하기');
- await expect(review(page).locator('[data-bulk-status]')).toContainText('손글씨 3곳은 이미 지적으로 있어 건너뛰었어요.');
+ await expect(review(page).locator('[data-bulk-status]')).toContainText('손글씨 3곳은 이미 디렉션으로 있어 건너뛰었어요.');
  await expect(notes(page)).toHaveCount(1);
  expect(await points(page)).toHaveLength(3);
 });

@@ -143,7 +143,7 @@ function lessonHtml(l) {
   const fb = String(l.feedback || Object.values(l.songFeedback || {}).find(Boolean) || '').trim().replace(/\s+/g, ' ');
   const gone = new Set(VZ.db.deleted?.scoreAnnotations || []);
   const points = (VZ.db.scoreAnnotations || []).filter(a => a && a.kind === 'score-point' && a.lessonId === l.id && !gone.has(a.id));
-  return '<a class="vz-jr-row" href="#/lesson/' + encodeURIComponent(l.id) + '" data-day-lesson><span>' + esc([l.teacher ? l.teacher + ' 레슨' : '레슨', VZ.timeRange?.(l) || ''].filter(Boolean).join(' · ')) + '</span><small>' + esc([fb.slice(0, 60), points.length ? '지적 ' + points.length + '개' : ''].filter(Boolean).join(' · ') || '피드백 없음') + '</small></a>';
+  return '<a class="vz-jr-row" href="#/lesson/' + encodeURIComponent(l.id) + '" data-day-lesson><span>' + esc([l.teacher ? l.teacher + ' 레슨' : '레슨', VZ.timeRange?.(l) || ''].filter(Boolean).join(' · ')) + '</span><small>' + esc([fb.slice(0, 60), points.length ? '디렉션 ' + points.length + '개' : ''].filter(Boolean).join(' · ') || '피드백 없음') + '</small></a>';
 }
 function journalSummary(j) {
   if (!j) return '<p class="vz-jr-muted">아직 일지가 없어요.</p>';

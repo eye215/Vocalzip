@@ -408,7 +408,7 @@ function stepSheet(o){
     }});
 }
 /** Words for taking a 숙제 · 레슨 지적 out of today. */
-const leadOut=st=>'오늘만 빼요. '+(st.source==='homework'?'숙제':'레슨 지적')+'는 그대로 남아서 다음에 또 나와요.';
+const leadOut=st=>'오늘만 빼요. '+(st.source==='homework'?'숙제':'레슨 디렉션')+'는 그대로 남아서 다음에 또 나와요.';
 /** The song of 곡에 적용하기 for today (a select of the person's songs). */
 const songPick=st=>st.apply?V.songSelect('applySong',st.songId,{label:'오늘 부를 곡',none:'곡 선택'}):'';
 /** The song chosen in the sheet: '' unchanged, null when it cannot be read, else the new song's id. */
@@ -531,7 +531,7 @@ function addSheet(){
   // 숙제 · 레슨 지적 taken out today (오늘은 빼기) and still today's: back in with one tap.
   const out=D.nextItems(V.db,draft.today).map(x=>({x,key:x.source==='homework'?'hw:'+x.action.assignmentId:'lp:'+x.action.pointId})).filter(o=>draft.skip.includes(o.key));
   const options=[...resting.map(g=>({key:'group:'+g.id,label:g.id===D.VOICE.id?'보이스 체크 30초':g.title,meta:g.id===D.VOICE.id?'첫 단계 · 다시 넣기':'기본 연습 · 다시 넣기',group:g.id})),
-    ...out.map(o=>({key:'lead:'+o.key,label:o.x.title,meta:(o.x.source==='homework'?'숙제':'레슨 지적')+' · 다시 넣기',lead:o.key})),
+    ...out.map(o=>({key:'lead:'+o.key,label:o.x.title,meta:(o.x.source==='homework'?'숙제':'레슨 디렉션')+' · 다시 넣기',lead:o.key})),
     ...goals.map(s=>({key:'goal:'+s.goalId,label:s.title,meta:kindLabel(s),step:s})),
     ...(!kinds.has('warmup')?[{key:'warmup',label:warm.title,meta:'웜업 · 내 방식대로',step:warm}]:[]),
     ...(!kinds.has('record')&&lastSong&&V.song(lastSong)?[{key:'record',label:'녹음 · '+songTitle(lastSong),meta:'녹음 · 선택',step:{kind:'record',songId:lastSong,title:'녹음 · '+songTitle(lastSong),optional:true,minutes:3}}]:[]),
@@ -713,9 +713,9 @@ function helperHtml(st){
     // 곡에 적용하기 · 곡 구간: the song's own screen (악보 · MR · 녹음), and its 레슨 지적 when it has some to check while singing.
     let points=0;try{const M=window.VzipScorePointsModel;points=M?M.active(M.points(V.db,st.songId)).length:0;}catch{}
     html+='<p class="pset-links"><a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-open><i class="ph ph-music-notes" aria-hidden="true"></i>곡 열기</a>'+
-      (points?'<a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-points><i class="ph ph-check-square" aria-hidden="true"></i>레슨 지적 '+points+'개 · 부르면서 체크</a>':'')+'</p>';
+      (points?'<a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-points><i class="ph ph-check-square" aria-hidden="true"></i>레슨 디렉션 '+points+'개 · 부르면서 체크</a>':'')+'</p>';
   }
-  if(st.kind==='next'&&st.href)html+='<a class="pset-chip" href="'+esc(st.href)+'" data-point-open><i class="ph ph-music-notes" aria-hidden="true"></i>곡에서 지적 보기</a>';
+  if(st.kind==='next'&&st.href)html+='<a class="pset-chip" href="'+esc(st.href)+'" data-point-open><i class="ph ph-music-notes" aria-hidden="true"></i>곡에서 디렉션 보기</a>';
   if(st.kind==='record'){
     const n=st.mediaIds.length;
     html+='<button type="button" class="btn secondary block pset-record" data-record><i class="ph ph-microphone" aria-hidden="true"></i>'+(n?'한 번 더 녹음하기':'녹음하기')+'</button>'+

@@ -323,18 +323,18 @@ test('오늘의 연습 keeps what 단계 reads: the wobble and octave of a held 
   assert.equal(L.level(data, env()).today.points, 30);
 });
 
-test('선생님 지적 배지 and the 기준표 text', () => {
+test('선생님 디렉션 배지 and the 기준표 text', () => {
   const data = db([day(1), day(2), day(3), day(19)].map(d => set(d, [pitch(4), sustain(13, 6)])), {scoreAnnotations:[
     {id:'point:a', kind:'score-point', songId:'s1', measures:{from:1, to:2}, text:'숨 미리 마시기', retired:new Date(2026, 10, 14, 9).getTime()},
     {id:'point:b', kind:'score-point', songId:'gone', measures:{from:3, to:3}, text:'턱 내리기', retired:new Date(2026, 10, 18, 9).getTime()},
     {id:'point:c', kind:'score-point', songId:'s1', measures:{from:5, to:6}, text:'아직 보는 중'},
-    {id:'point:d', kind:'score-point', songId:'s1', measures:{from:7, to:8}, text:'지운 지적', retired:5}]});
+    {id:'point:d', kind:'score-point', songId:'s1', measures:{from:7, to:8}, text:'지운 디렉션', retired:5}]});
   data.deleted.scoreAnnotations = ['point:d'];
   assert.deepEqual(L.badges(data), [{id:'point:b', text:'턱 내리기', songId:'gone', song:'', date:'2026-11-18'}, {id:'point:a', text:'숨 미리 마시기', songId:'s1', song:'곡 하나', date:'2026-11-14'}]);
   L.award(data, env());
   const text = L.sheetText(data, env());
   for (const part of ['큰 단계', 'Lv 2 · ' + L.LEVELS[1].name + ' · 120점', '하루 최대 60점', 'Lv10 4500', '[음정] 1단계 · 요즘도 유지 중', '[지속음] 2단계 · 요즘도 유지 중', '[호흡] 아직 재지 않았어요',
-    '[음역] 아직 재지 않았어요', '2단계: 들은 음 5개를 모두 ±35 cent 안에서 3초씩 유지해요', '다음 2단계: 2번 중 0번 했어요', '내 기록: 11.19 5개 중 4개 유지', '11.19 흔들림 13 cent · 6초', '서로 다른 2일', '선생님 지적 배지: 2개'])
+    '[음역] 아직 재지 않았어요', '2단계: 들은 음 5개를 모두 ±35 cent 안에서 3초씩 유지해요', '다음 2단계: 2번 중 0번 했어요', '내 기록: 11.19 5개 중 4개 유지', '11.19 흔들림 13 cent · 6초', '서로 다른 2일', '선생님 디렉션 배지: 2개'])
     assert.ok(text.includes(part), part + '\n' + text);
   // Numbers only: no ids, song titles or badge words.
   for (const hidden of ['practice-set:', 'point:', 's1', '곡 하나', '턱 내리기', 'level-state', 'skill-step']) assert.ok(!text.includes(hidden), hidden);

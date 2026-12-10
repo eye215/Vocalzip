@@ -91,7 +91,7 @@ test('오늘: the "Lv · 이름" chip leads the 단계 chips and opens 단계; t
   expect((await plans(page, 'level-state'))).toHaveLength(1);
 });
 
-test('단계: the level with today\'s points and how to earn them, 기본기 tiles in every state, 선생님 지적 배지', async ({page}) => {
+test('단계: the level with today\'s points and how to earn them, 기본기 tiles in every state, 선생님 디렉션 배지', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   const value = rich();
   await boot(page, value, {hash:'#/levels'});
@@ -106,7 +106,7 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   await expect(host(page).locator('[data-lv-held]')).toHaveCount(0);
   // Today, with what gave the points.
   await expect(host(page).locator('[data-lv-today] h3')).toHaveText('오늘 받은 점수 59점');
-  await expect(host(page).locator('[data-lv-today] li')).toHaveText(['오늘의 연습을 끝까지 했어요+30', '연습 기록을 남겼어요+10', '보이스 체크를 했어요+5', '레슨 지적을 체크했어요+10', '레슨 지적 2개를 지켰어요+4']);
+  await expect(host(page).locator('[data-lv-today] li')).toHaveText(['오늘의 연습을 끝까지 했어요+30', '연습 기록을 남겼어요+10', '보이스 체크를 했어요+5', '레슨 디렉션을 체크했어요+10', '레슨 디렉션 2개를 지켰어요+4']);
   // How to earn: the table, and what is NOT points.
   await expect(host(page).locator('[data-lv-how] li')).toHaveCount(6);
   await expect(host(page).locator('[data-lv-how] li').first()).toHaveText('오늘의 연습 한 세트를 끝까지30점');
@@ -159,7 +159,7 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   expect((await plans(page, 'skill-step')).map(p => p.id)).toEqual(['skill-step:pitch:1']);
   // A record with nothing in it: no badge yet, said plainly.
   await page.evaluate(() => VZ.change(d => { d.scoreAnnotations = []; }));
-  await expect(host(page).locator('[data-lv-badges] .lv-empty')).toHaveText('아직 없어요. 곡 화면의 레슨 지적에서 “이제 됐어요”를 고르면 여기에 모여요.');
+  await expect(host(page).locator('[data-lv-badges] .lv-empty')).toHaveText('아직 없어요. 곡 화면의 레슨 디렉션에서 “이제 됐어요”를 고르면 여기에 모여요.');
 });
 
 test('an area: the next step in plain words, "2번 중 n번 했어요", how close today is, recent values, what measures it — in each state', async ({page}) => {

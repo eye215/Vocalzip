@@ -55,8 +55,8 @@ const findTask = (d, id) => (Array.isArray(d?.assignments) ? d.assignments : [])
  * → {at, n, target, finished}. Throws when the row is gone or already done. */
 function keep(d, id, {now = Date.now()} = {}) {
   const t = findTask(d, id);
-  if (!t || gone(d, 'assignments').has(String(t.id))) throw new Error('숙제를 찾을 수 없어요.');
-  if (isDone(t)) throw new Error('이미 끝낸 숙제예요.');
+  if (!t || gone(d, 'assignments').has(String(t.id))) throw new Error('디렉션을 찾을 수 없어요.');
+  if (isDone(t)) throw new Error('이미 끝낸 디렉션이에요.');
   let at = Math.round(Number(now)) || Date.now();
   const had = allKept(t); while (had.includes(at)) at++;
   t.kept = [...had, at].slice(-KEPT_MAX);
@@ -166,7 +166,7 @@ function repeatText(r, {lessonId = ''} = {}) {
   const shown = r.lessons.slice(-4).map(l => md(l.date)).join(' · ');
   return '또 나옴 · ' + (i >= 0 ? (i + 1) + '번째' : r.n + '번') + ' (' + (r.lessons.length > 4 ? '… ' : '') + shown + ')';
 }
-const afterDoneText = r => r?.afterDone ? '숙제 끝낸 뒤 또 나옴 (' + md(r.afterDone.date) + ')' : '';
+const afterDoneText = r => r?.afterDone ? '지켰는데 또 나옴 (' + md(r.afterDone.date) + ')' : '';
 
 return {TARGET, TARGET_MAX, KEPT_MAX, targetOf, allKept, keptOf, progress, keep, unkeep, setTarget, again, isLatest, autoFor, pre, post, repeats, repeatText, afterDoneText, lessonIdsOf};
 });

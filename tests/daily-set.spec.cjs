@@ -609,7 +609,7 @@ test('연습 전후 30초 녹음: turned on in 고르기, saved as practice reco
   await expect(lc.locator('[data-lc-label="A"]')).toHaveText('어느 녹음인지 가려 뒀어요');
 });
 
-test('곡: the set ends with 곡에 적용하기 and an optional 녹음, the doing screen opens the song and its 레슨 지적, 편집 can take it out', async ({page}) => {
+test('곡: the set ends with 곡에 적용하기 and an optional 녹음, the doing screen opens the song and its 레슨 디렉션, 편집 can take it out', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   await boot(page, seed({practices:[{id:'p0', date:'2026-11-03', minutes:10, manualMinutes:10, songId:'s1', practiceMode:'song'}],
     scoreAnnotations:[{id:'point:pt1', kind:'score-point', songId:'s1', text:'호흡을 끊지 않기', measures:{from:3, to:4}, created:1}]}));
@@ -633,7 +633,7 @@ test('곡: the set ends with 곡에 적용하기 and an optional 녹음, the doi
   await expect(run(page).locator('[data-run-why]')).toHaveText(task.text);
   await expect(run(page).locator('[data-run-task="' + task.key + '"]')).toHaveText('가사·표현 과제 5개가 돌아가며 나와요 · 원래 노래 연습실 과제');
   await expect(run(page).locator('[data-song-open]')).toHaveText('곡 열기');
-  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 지적 1개 · 부르면서 체크');
+  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 디렉션 1개 · 부르면서 체크');
   await targets(run(page).locator('.pset-links a'));
   await noOverflow(page);
   await primary(page).click();

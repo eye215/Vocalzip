@@ -77,13 +77,13 @@ const levelOf=points=>{let n=1;while(n<LEVELS.length&&points>=levelStart(n+1))n+
 /** What a line of a day's points says. */
 const PART_WORDS={
   set:'오늘의 연습을 끝까지 했어요','set-started':'오늘의 연습을 시작했어요',record:'연습 기록을 남겼어요','voice-check':'보이스 체크를 했어요',
-  recording:'곡을 녹음했어요','point-run':'레슨 지적을 체크했어요','point-kept':'레슨 지적을 지켰어요'
+  recording:'곡을 녹음했어요','point-run':'레슨 디렉션을 체크했어요','point-kept':'레슨 디렉션을 지켰어요'
 };
 /** How points are earned, as lines for the screen and the 기준표. */
 const HOW=[
   ['오늘의 연습 한 세트를 끝까지',POINTS.set+'점'],['오늘의 연습을 시작만 했을 때 (하나 이상)',POINTS.setStarted+'점'],['그날 직접 남긴 연습 기록',POINTS.record+'점'],
   ['보이스 체크',POINTS.voiceCheck+'점'],['곡 녹음 (몇 개든 하루 한 번)',POINTS.recording+'점'],
-  ['레슨 지적 체크',POINTS.pointRun+'점 + 지켰어요 하나에 '+POINTS.pointKept+'점 (최대 '+POINTS.pointKeptMax+'점)']
+  ['레슨 디렉션 체크',POINTS.pointRun+'점 + 지켰어요 하나에 '+POINTS.pointKept+'점 (최대 '+POINTS.pointKeptMax+'점)']
 ];
 const blankDay=()=>({set:0,record:false,voice:false,recording:false,run:false,kept:0});
 /**
@@ -125,7 +125,7 @@ function dayPoints(x){
     if(x.record)add('record',POINTS.record);
     if(x.voice)add('voice-check',POINTS.voiceCheck);
     if(x.recording)add('recording',POINTS.recording);
-    if(x.run){add('point-run',POINTS.pointRun);add('point-kept',Math.min(POINTS.pointKeptMax,x.kept*POINTS.pointKept),'레슨 지적 '+x.kept+'개를 지켰어요');}
+    if(x.run){add('point-run',POINTS.pointRun);add('point-kept',Math.min(POINTS.pointKeptMax,x.kept*POINTS.pointKept),'레슨 디렉션 '+x.kept+'개를 지켰어요');}
   }
   const raw=parts.reduce((n,p)=>n+p.points,0);
   return {parts,raw,points:Math.min(POINTS.dayCap,raw),capped:raw>POINTS.dayCap};
@@ -608,7 +608,7 @@ function sheetText(db={},env={}){
     if(a.recent.length)L.push('  내 기록: '+a.recent.map(r=>shortDay(r.date)+' '+r.text).join(' / '));
     L.push('');
   }
-  L.push('선생님 지적 배지: '+badges(db).length+'개');
+  L.push('선생님 디렉션 배지: '+badges(db).length+'개');
   return L.join('\n');
 }
 

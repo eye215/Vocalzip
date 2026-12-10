@@ -57,7 +57,7 @@ function mount(v) {
   layer.setAttribute('hidden', ''); canvas.after(layer);
   let toggle = null, list = null, sync = null;
   let fix = null, fixKnown; // 마디 골라서 지적·음표 고치기: the menu item, and the converted measure numbers (Set) once read
-  const FIX = '마디 골라서 지적·음표 고치기';
+  const FIX = '마디 골라서 디렉션·음표 고치기';
 
   /** Geometry of a page: on the staves seen in its picture when it was shown, else from the file. */
   const geometry = n => {
@@ -212,9 +212,9 @@ function mount(v) {
     const no = hit ? numberOf(hit) : '', fix = hit ? fixFor(hit) : null, P = window.VZ?.scorePoints;
     const title = no ? no + '마디' : '마디', choice = (name, icon, text) => '<button type="button" class="vz-choice" data-hold-' + name + '><i class="ph ph-' + icon + '" aria-hidden="true"></i> ' + text + '</button>';
     const body = '<p class="score-sync-menu-title">' + esc(title) + '</p>' + (no
-      ? '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '이 마디에 지적 추가') : '') + (fix ? choice('fix', 'music-notes-simple', '이 마디 음표 고치기 (내 버전)') : '') + '</div>'
+      ? '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '이 마디에 디렉션 추가') : '') + (fix ? choice('fix', 'music-notes-simple', '이 마디 음표 고치기 (내 버전)') : '') + '</div>'
       : '<p class="small muted score-sync-menu-text" data-hold-why>' + (layout ? '여기는 마디 밖이에요. 번호를 직접 적거나 마디를 골라 주세요.' : '이 악보는 마디 위치를 아직 몰라서 번호를 직접 적어요.') + '</p>' +
-        '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '지적 추가 (마디 번호 직접 입력)') : '') + (window.VZ?.myScore ? choice('pick', 'hand-pointing', '마디 고르기…') : '') + '</div>');
+        '<div class="vz-choice-list">' + (P?.editor ? choice('point', 'plus', '디렉션 추가 (마디 번호 직접 입력)') : '') + (window.VZ?.myScore ? choice('pick', 'hand-pointing', '마디 고르기…') : '') + '</div>');
     const n = Number(no);
     VZ.menu({title, label:title + ' 메뉴', anchor:{getBoundingClientRect:() => ({left:x, right:x, top:y, bottom:y, width:0, height:0})}, body, onMount:(host, close) => {
       host.classList.add('score-sync-menu');

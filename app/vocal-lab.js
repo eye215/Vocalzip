@@ -708,11 +708,11 @@ function paintPoints(s){
   const kept=rows.reduce((n,x)=>n+x.r.kept,0),total=rows.reduce((n,x)=>n+x.r.total,0);
   // The points missed most in the last checks first: those are the weak places.
   const shown=rows.slice().sort((x,y)=>(y.r.total-y.r.kept)-(x.r.total-x.r.kept)||y.r.total-x.r.total);
-  host.innerHTML='<header class="sa-card-head"><h2>레슨 지적</h2><small data-weak-points-sum>'+(on.length?'지적 '+on.length+'개 · '+(total?'최근 체크 '+total+'번 중 '+kept+'번 지켰어요':'아직 체크 전'):'적어 둔 지적 없음')+'</small></header>'+
+  host.innerHTML='<header class="sa-card-head"><h2>레슨 디렉션</h2><small data-weak-points-sum>'+(on.length?'디렉션 '+on.length+'개 · '+(total?'최근 체크 '+total+'번 중 '+kept+'번 지켰어요':'아직 체크 전'):'적어 둔 디렉션 없음')+'</small></header>'+
     (shown.length?'<ul class="sa-points">'+shown.map(({p,r})=>'<li data-weak-point="'+esc(p.id)+'"><button type="button" class="sa-point" data-sa-point-edit="'+esc(p.id)+'" aria-label="'+esc(P.label(p.measures)+' '+p.text+' · '+P.recordText(r)+' · 고치기')+'"><span class="sa-point-where">'+esc(P.label(p.measures))+'</span><span class="sa-point-text">'+esc(p.text)+'</span>'+
       '<b'+(r.total?'':' class="is-none"')+' title="'+esc(P.recordText(r))+'">'+(r.total?'지켰어요 '+r.kept+'/'+r.total:'아직')+'</b></button></li>').join('')+'</ul>'
-      :'<p class="sa-note">레슨에서 들은 지적을 마디에 적어 두면 부를 때 체크할 수 있어요.</p>')+
-    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>체크 시작</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 지적 추가</button>'+
+      :'<p class="sa-note">레슨에서 들은 디렉션을 마디에 적어 두면 부를 때 체크할 수 있어요.</p>')+
+    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>체크 시작</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 디렉션 추가</button>'+
     '<button type="button" class="sa-text-btn" data-pts-manage>전체 보기</button></div>';
   host.querySelector('[data-pts-start]')?.addEventListener('click',()=>(SP.begin||SP.start)(s.song.id));
   host.querySelector('[data-pts-add]').onclick=()=>SP.editor(s.song.id);
@@ -794,7 +794,7 @@ function paintEmpty(s){
     '<nav class="sa-card sa-rows" aria-label="이 곡의 다른 곳">'+
     (n?'<button type="button" class="sa-row" data-sa-go="takes"><span><strong>녹음 '+n+'개</strong><small>들어 보기</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>':'')+
     (V.listenSession&&n>=2?'<a class="sa-row" href="#/listen?song='+encodeURIComponent(s.song.id)+'" data-sa-listen><span><strong>듣고 고르기</strong><small>두 녹음 중 더 나은 쪽</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a>':'')+
-    '<button type="button" class="sa-row" data-sa-go="weak"><span><strong>레슨 지적</strong><small>이 곡 지적 '+points+'개</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'+
+    '<button type="button" class="sa-row" data-sa-go="weak"><span><strong>레슨 디렉션</strong><small>이 곡 디렉션 '+points+'개</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>'+
     '<button type="button" class="sa-row" data-sa-deep><span><strong>깊이 보기</strong><small>정밀 리포트 · 보관함</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button></nav>';
   intro.querySelector('[data-sa-analyse]')?.addEventListener('click',()=>analyseMany(s));
   intro.querySelectorAll('[data-sa-go]').forEach(b=>b.onclick=()=>{s.explored=true;setTab(s,b.dataset.saGo,{focus:true});});
@@ -1014,7 +1014,7 @@ function deepHtml(s,m){
     deepLink('reports','#/lab-reports','보관함',reports?'저장한 리포트 '+reports+'개':'저장한 리포트가 아직 없어요')+
     deepLink('basis','#/growth-basis','분석 기준','어떤 녹음을 세고, 무엇을 왜 비교에서 뺐는지 봐요')+
     deepLink('library','#/library','녹음을 직접 골라 분석','전체 녹음에서 선택한 뒤 분석을 눌러요')+
-    deepLink('song','#/song/'+encodeURIComponent(s.song.id),'곡 상세','악보 · MR · 레슨 지적 · 녹음 목록');
+    deepLink('song','#/song/'+encodeURIComponent(s.song.id),'곡 상세','악보 · MR · 레슨 디렉션 · 녹음 목록');
 }
 /** 두 녹음 비교: the two selects, 첫 녹음 ↔ 최근 녹음, the A/B switch on the player above, the table and the memo. */
 function bindCompare(s){

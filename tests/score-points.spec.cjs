@@ -1,4 +1,4 @@
-/* 레슨 지적 체크 (app/score-points.js, app/score-points-model.js): points tied to measures on the song page, 부르면서
+/* 레슨 디렉션 체크 (app/score-points.js, app/score-points-model.js): points tied to measures on the song page, 부르면서
  * 체크 as a big list (no matched MR) and over the score with the MR matched to the measures, the summary and the
  * history dots, the rows following the account through a sync (data-merge.js, as cloud-sync.js does), and the score
  * viewer leaving them alone (they are not strokes). All data here is made up.
@@ -102,7 +102,7 @@ const sync=(page,remote)=>page.evaluate(remote=>{
  storage.setItem('vocal-zip_mvp_v1',JSON.stringify(merged));window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));
 },remote);
 const card=page=>page.locator('[data-pts-card]');
-const manageSheet=page=>page.getByRole('dialog',{name:'레슨 지적',exact:true});
+const manageSheet=page=>page.getByRole('dialog',{name:'레슨 디렉션',exact:true});
 const editorSheet=(page,name)=>page.getByRole('dialog',{name,exact:true});
 const run=page=>page.locator('[data-pts-run]');
 /** No page-wide sideways scroll, nothing wider than a sheet or the run. */
@@ -116,57 +116,57 @@ async function fillPoint(sheet,{from,to='',text,lesson,tag}){
 }
 test.afterEach(async({page})=>expect(page.__errors||[]).toEqual([]));
 
-test('지적: add, edit, 이제 됐어요 and delete from the song page; the card follows; no overflow at 390 and 820',async({page})=>{
+test('디렉션: add, edit, 이제 됐어요 and delete from the song page; the card follows; no overflow at 390 and 820',async({page})=>{
  await setup(page);await page.goto('/#/song/s1');
  await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('마디에 적어 두고 부를 때 체크해요');
- await card(page).getByRole('button',{name:'지적 추가'}).click();
- let sheet=editorSheet(page,'지적 추가');await expect(sheet).toBeVisible();
+ await card(page).getByRole('button',{name:'디렉션 추가'}).click();
+ let sheet=editorSheet(page,'디렉션 추가');await expect(sheet).toBeVisible();
  // The latest lesson that took place is chosen to begin with.
  await expect(sheet.getByLabel('어느 레슨에서')).toHaveValue('l-new');
  await fillPoint(sheet,{from:5,to:3,text:'여기서 숨 미리'});await sheet.getByRole('button',{name:'저장'}).click();
  await expect(sheet.locator('[data-pts-error]')).toHaveText('끝 마디는 시작 마디와 같거나 뒤여야 해요.');
  await fillPoint(sheet,{from:12,to:'',text:'여기서 숨 미리',tag:'호흡'});
  await targets(sheet);expect(await noOverflow(page)).toBe(true);
- await sheet.getByRole('button',{name:'저장'}).click();await expect(page.locator('.toast')).toHaveText('지적을 추가했어요 · 이번 주 숙제로 넣었어요.');
+ await sheet.getByRole('button',{name:'저장'}).click();await expect(page.locator('.toast')).toHaveText('디렉션을 추가했어요 · 이번 주 디렉션에 넣었어요.');
  let [p]=await rows(page,'score-point');
  expect(p).toMatchObject({kind:'score-point',songId:'s1',measures:{from:12,to:12},text:'여기서 숨 미리',lessonId:'l-new',tag:'breath'});expect(p.id).toMatch(/^point:/);expect(p.updatedAt).toBeGreaterThan(0);
- await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('지적 1개 · 아직 체크 전');
+ await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('디렉션 1개 · 아직 체크 전');
  if(process.env.VZ_SHOTS)await page.screenshot({path:process.env.VZ_SHOTS+'/points-card-390.png'});
  // A second one, then the list: measure order.
  await card(page).locator('[data-pts-manage]').click();const list=manageSheet(page);
- await list.getByRole('button',{name:'지적 추가'}).click();sheet=editorSheet(page,'지적 추가');
+ await list.getByRole('button',{name:'디렉션 추가'}).click();sheet=editorSheet(page,'디렉션 추가');
  await fillPoint(sheet,{from:3,to:4,text:'턱 내리기',lesson:''});await sheet.getByRole('button',{name:'저장'}).click();
  await expect(list.locator('[data-pts-row] .vz-pts-where')).toHaveText(['3–4마디','12마디']);
  await expect(list.locator('[data-pts-row]').nth(1).locator('small')).toHaveText(/11월 10일 .* 레슨 · 호흡/);
  await expect(list.locator('[data-pts-row]').first().locator('.vz-pts-record')).toHaveText('아직 체크한 적이 없어요');
  await targets(list);expect(await noOverflow(page)).toBe(true);
  // Edit: measures and text change, created stays.
- await list.getByRole('button',{name:'12마디 여기서 숨 미리 수정'}).click();sheet=editorSheet(page,'지적 수정');
+ await list.getByRole('button',{name:'12마디 여기서 숨 미리 수정'}).click();sheet=editorSheet(page,'디렉션 수정');
  await expect(sheet.getByLabel('시작 마디')).toHaveValue('12');await expect(sheet.getByLabel('끝 마디')).toHaveValue('');
  await fillPoint(sheet,{from:11,to:12,text:'11마디 끝에서 숨 미리'});await sheet.getByRole('button',{name:'저장'}).click();
- await expect(page.locator('.toast')).toHaveText('지적을 고쳤어요.');
+ await expect(page.locator('.toast')).toHaveText('디렉션을 고쳤어요.');
  const edited=(await rows(page,'score-point')).find(r=>r.id===p.id);
  expect(edited).toMatchObject({measures:{from:11,to:12},text:'11마디 끝에서 숨 미리',created:p.created,tag:'breath'});
  // 이제 됐어요: kept, out of the runs, under 그만 보는 지적; and back.
- await list.getByRole('button',{name:'11–12마디 11마디 끝에서 숨 미리 수정'}).click();sheet=editorSheet(page,'지적 수정');
+ await list.getByRole('button',{name:'11–12마디 11마디 끝에서 숨 미리 수정'}).click();sheet=editorSheet(page,'디렉션 수정');
  await sheet.getByRole('button',{name:/이제 됐어요/}).click();
  await expect(list.locator('.vz-pts-rows').first().locator('[data-pts-row]')).toHaveCount(1);
- await expect(list.locator('.vz-pts-retired summary')).toHaveText('그만 보는 지적 1');
+ await expect(list.locator('.vz-pts-retired summary')).toHaveText('그만 보는 디렉션 1');
  expect((await rows(page,'score-point')).find(r=>r.id===p.id).retired).toBeGreaterThan(0);
- await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('지적 1개 · 아직 체크 전');
+ await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('디렉션 1개 · 아직 체크 전');
  await list.locator('.vz-pts-retired summary').click();await list.getByRole('button',{name:'다시 체크하기'}).click();
  expect((await rows(page,'score-point')).find(r=>r.id===p.id).retired).toBeUndefined();
  // Delete: asks, then the row goes and leaves a tombstone.
- await list.getByRole('button',{name:'3–4마디 턱 내리기 수정'}).click();sheet=editorSheet(page,'지적 수정');
+ await list.getByRole('button',{name:'3–4마디 턱 내리기 수정'}).click();sheet=editorSheet(page,'디렉션 수정');
  const gone=(await rows(page,'score-point')).find(r=>r.text==='턱 내리기').id;
- await sheet.getByRole('button',{name:'지적 삭제'}).click();await page.locator('.sheet-alert [data-ok]').click();
- await expect(page.locator('.toast')).toHaveText('지적을 삭제했어요.');
+ await sheet.getByRole('button',{name:'디렉션 삭제'}).click();await page.locator('.sheet-alert [data-ok]').click();
+ await expect(page.locator('.toast')).toHaveText('디렉션을 삭제했어요.');
  expect((await rows(page,'score-point')).map(r=>r.id)).toEqual([p.id]);
  expect(await page.evaluate(id=>window.VZ.db.deleted.scoreAnnotations.includes(id),gone)).toBe(true);
  // 820 wide (iPad portrait): the card and the list fit.
  await page.setViewportSize({width:820,height:1180});expect(await noOverflow(page)).toBe(true);await targets(list);
  // Rows survive a reload.
- await page.reload();await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('지적 1개 · 아직 체크 전');
+ await page.reload();await expect(card(page).locator('[data-pts-card-sub]')).toHaveText('디렉션 1개 · 아직 체크 전');
 });
 
 test('부르면서 체크 without a matched MR: a big list in measure order, one tap each, summary and history dots, 그만 볼까요?',async({page})=>{
@@ -174,7 +174,7 @@ test('부르면서 체크 without a matched MR: a big list in measure order, one
  // b was kept the last four runs: one more makes five in a row.
  const before=[1,2,3,4].map(i=>runRow('r'+i,now-(5-i)*DAY,{[b.id]:'kept',[a.id]:i%2?'missed':'kept'}));
  await setup(page,{points:[a,b,c,old],runs:before});await page.goto('/#/song/s1');
- await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^지적 3개 · 마지막 체크 /);
+ await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^디렉션 3개 · 마지막 체크 /);
  await card(page).getByRole('button',{name:'부르면서 체크'}).click();
  const r=run(page);await expect(r).toBeVisible();await expect(r).toHaveAttribute('aria-label','부르면서 체크');
  await expect(r.locator('[data-pts-item] .vz-pts-where')).toHaveText(['1마디','3–4마디','8–9마디']); // retired one left out
@@ -213,7 +213,7 @@ test('부르면서 체크 without a matched MR: a big list in measure order, one
  expect(saved.date).toBe(await page.evaluate(()=>window.VZ.today()));
  // No practice time is counted from a run.
  expect(await page.evaluate(()=>window.VZ.db.practices.length)).toBe(0);
- await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^지적 3개 · 마지막 체크 .*/);
+ await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^디렉션 3개 · 마지막 체크 .*/);
  // The list shows the suggestion too; 계속 볼래요 keeps it and the next five count again.
  await card(page).locator('[data-pts-manage]').click();const list=manageSheet(page);
  const brow=list.locator('[data-pts-row="'+b.id+'"]');
@@ -235,16 +235,16 @@ test('points and runs follow the account: added on one device, edited on the oth
  const phone=await context.newPage();await setup(phone);await phone.goto('/#/song/s1');
  await expect(card(phone).locator('[data-pts-card-sub]')).toHaveText(/^마디에 적어 두고/);
  await sync(phone,await record(page));
- await expect(card(phone).locator('[data-pts-card-sub]')).toHaveText('지적 1개 · 아직 체크 전');
+ await expect(card(phone).locator('[data-pts-card-sub]')).toHaveText('디렉션 1개 · 아직 체크 전');
  // The phone adds one and checks a run; the iPad gets both.
- await card(phone).locator('[data-pts-manage]').click();await manageSheet(phone).getByRole('button',{name:'지적 추가'}).click();
- const sheet=editorSheet(phone,'지적 추가');await fillPoint(sheet,{from:7,text:'턱 내리기'});await sheet.getByRole('button',{name:'저장'}).click();
- await expect(phone.locator('.toast')).toHaveText('지적을 추가했어요 · 이번 주 숙제로 넣었어요.');
+ await card(phone).locator('[data-pts-manage]').click();await manageSheet(phone).getByRole('button',{name:'디렉션 추가'}).click();
+ const sheet=editorSheet(phone,'디렉션 추가');await fillPoint(sheet,{from:7,text:'턱 내리기'});await sheet.getByRole('button',{name:'저장'}).click();
+ await expect(phone.locator('.toast')).toHaveText('디렉션을 추가했어요 · 이번 주 디렉션에 넣었어요.');
  await manageSheet(phone).getByRole('button',{name:'부르면서 체크'}).click();
  await run(phone).locator('[data-pts-item]').first().getByRole('button',{name:'지켰어요'}).click();
  await run(phone).getByRole('button',{name:'끝내기'}).click();await run(phone).getByRole('button',{name:'저장',exact:true}).click();
  await sync(page,await record(phone));
- await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^지적 2개 · 마지막 체크 /);
+ await expect(card(page).locator('[data-pts-card-sub]')).toHaveText(/^디렉션 2개 · 마지막 체크 /);
  expect((await rows(page,'score-point-run'))).toHaveLength(1);
  // Edited on the iPad, deleted on the phone; the deletion holds both ways.
  const added=(await rows(page,'score-point')).find(x=>x.text==='턱 내리기');
@@ -257,10 +257,10 @@ test('points and runs follow the account: added on one device, edited on the oth
  expect(phone.__errors).toEqual([]);await context.close();
 });
 
-test('마디별 지적으로 적기 from a lesson: that lesson, its feedback shown for reference',async({page})=>{
+test('마디별 디렉션으로 적기 from a lesson: that lesson, its feedback shown for reference',async({page})=>{
  await setup(page);await page.goto('/#/lesson/l-old');
- await page.getByRole('button',{name:'마디별 지적으로 적기'}).click();
- const sheet=editorSheet(page,'지적 추가');
+ await page.getByRole('button',{name:'마디별 디렉션으로 적기'}).click();
+ const sheet=editorSheet(page,'디렉션 추가');
  await expect(sheet.locator('.vz-pts-feedback p')).toHaveText('호흡이 짧아요');await expect(sheet.getByLabel('어느 레슨에서')).toHaveValue('l-old');
  await fillPoint(sheet,{from:2,to:3,text:'숨 깊게'});await sheet.getByRole('button',{name:'저장'}).click();
  expect((await rows(page,'score-point'))[0]).toMatchObject({lessonId:'l-old',measures:{from:2,to:3}});
@@ -279,10 +279,10 @@ test('over the score with the MR matched: the point shows a measure ahead, then 
  const ledger=await page.evaluate(()=>JSON.parse(localStorage.getItem('vzip_score_ink_v1:ui-test-user')||'{"records":[]}').records.map(r=>r.id));
  expect(ledger.filter(id=>/^point/.test(id))).toEqual([]);
  if(await dialog.getAttribute('data-ink-more-open')!=='true')await dialog.locator('[data-ink-more]').click();
- const item=dialog.locator('[data-ink-points-run]');await expect(item).toHaveAttribute('aria-label','부르면서 체크 · 지적 2개');
+ const item=dialog.locator('[data-ink-points-run]');await expect(item).toHaveAttribute('aria-label','부르면서 체크 · 디렉션 2개');
  await item.click();
  const r=run(page);await expect(r).toHaveClass(/is-panel/);await expect(r.locator('[data-pts-wait="idle"]')).toBeVisible();
- await expect(r.locator('.vz-pts-next')).toHaveText('첫 지적 · 3–4마디 · 여기서 숨 미리');
+ await expect(r.locator('.vz-pts-next')).toHaveText('첫 디렉션 · 3–4마디 · 여기서 숨 미리');
  // The play bar stays usable below the panel.
  const panel=await r.locator('.vz-pts-panel').boundingBox(),playButton=dialog.locator('[data-score-audio]').getByRole('button',{name:'재생',exact:true});
  const pb=await playButton.boundingBox();expect(pb.y).toBeGreaterThanOrEqual(panel.y+panel.height);
@@ -330,8 +330,8 @@ test('in the viewer without a matched MR the run is the list; a measure box can 
  await dialog.getByRole('button',{name:'이동',exact:true}).click();
  const r=await dialog.locator('[data-ink-box]').boundingBox(),s=SYSTEMS[1],w=(s.x1-s.x0)/4,x=r.x+(s.x0+w*1.5)/PW*r.width,y=r.y+(s.y+STAFF/2)/PH*r.height;
  await page.mouse.move(x,y);await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
- const menu=page.getByRole('dialog',{name:'6마디 메뉴'});await menu.getByRole('button',{name:'이 마디에 지적 추가'}).click();
- const sheet=editorSheet(page,'지적 추가');await expect(sheet.getByLabel('시작 마디')).toHaveValue('6');
+ const menu=page.getByRole('dialog',{name:'6마디 메뉴'});await menu.getByRole('button',{name:'이 마디에 디렉션 추가'}).click();
+ const sheet=editorSheet(page,'디렉션 추가');await expect(sheet.getByLabel('시작 마디')).toHaveValue('6');
  await sheet.locator('textarea[name=text]').fill('소리 크기 줄이기');await sheet.getByRole('button',{name:'저장'}).click();
  expect((await rows(page,'score-point')).find(p=>p.text==='소리 크기 줄이기')).toMatchObject({measures:{from:6,to:6},scoreId:SCORE});
  if(await dialog.getAttribute('data-ink-more-open')!=='true')await dialog.locator('[data-ink-more]').click();
@@ -341,7 +341,7 @@ test('in the viewer without a matched MR the run is the list; a measure box can 
  await run(page).getByRole('button',{name:'끝내기'}).click();await run(page).getByRole('button',{name:'저장 안 하고 닫기'}).click();
 });
 
-test('지적 수정 right from the score: a measure lists its points to fix; ⋯ › 레슨 지적 고치기 opens the list',async({page})=>{
+test('디렉션 수정 right from the score: a measure lists its points to fix; ⋯ › 레슨 디렉션 고치기 opens the list',async({page})=>{
  await setup(page,{score:true,points:[point('a',5,6,'여기서 숨 미리')]});
  await page.evaluate(()=>window.VZ.change(d=>{delete d.songs[0].scores[0].mrSync;},{silent:true}));
  await page.evaluate(()=>localStorage.setItem('vzip_score_measures_v1:ui-test-user',JSON.stringify({on:true,noted:true})));
@@ -359,13 +359,13 @@ test('지적 수정 right from the score: a measure lists its points to fix; ⋯
  await expect(menu.locator('[data-sync-point-edit]')).toContainText('여기서 숨 미리');
  await expect(menu.locator('[data-sync-point-edit]')).toContainText('5–6마디 · 고치기');
  await menu.locator('[data-sync-point-edit]').click();
- const sheet=editorSheet(page,'지적 수정');await expect(sheet.locator('textarea[name=text]')).toHaveValue('여기서 숨 미리');
+ const sheet=editorSheet(page,'디렉션 수정');await expect(sheet.locator('textarea[name=text]')).toHaveValue('여기서 숨 미리');
  await sheet.locator('textarea[name=text]').fill('숨 미리 채우기');await sheet.getByRole('button',{name:'저장'}).click();
  expect((await rows(page,'score-point')).map(p=>p.text)).toEqual(['숨 미리 채우기']);
  // ⋯ › 레슨 지적 고치기: the list, each row opens 지적 수정.
  if(await dialog.getAttribute('data-ink-more-open')!=='true')await dialog.locator('[data-ink-more]').click();
  await dialog.locator('[data-ink-points-list]').click();
- const list=page.getByRole('dialog',{name:'레슨 지적'});await expect(list.locator('[data-pts-edit]')).toHaveCount(1);
- await list.locator('[data-pts-edit]').click();await expect(editorSheet(page,'지적 수정').locator('textarea[name=text]')).toHaveValue('숨 미리 채우기');
+ const list=page.getByRole('dialog',{name:'레슨 디렉션'});await expect(list.locator('[data-pts-edit]')).toHaveCount(1);
+ await list.locator('[data-pts-edit]').click();await expect(editorSheet(page,'디렉션 수정').locator('textarea[name=text]')).toHaveValue('숨 미리 채우기');
  expect(await noOverflow(page)).toBe(true);
 });

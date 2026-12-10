@@ -97,7 +97,7 @@ function where(ch) {
     const today = VZ.today?.() || '';
     const lessons = live('lessons').filter(l => VZ.lessonStatus?.(l) !== 'cancelled' && (!l.date || !today || String(l.date) <= today));
     const lesson = lessons.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
-    return lesson ? {...base, hash:'#/lesson/' + encodeURIComponent(lesson.id)} : {hash:'#/lessons', sel:'[data-add-lesson]', root:'', text:'먼저 받은 레슨을 하나 적어 보세요. 그 레슨 화면에서 지적을 남기면 ' + ch.n + '장이 끝나요.'};
+    return lesson ? {...base, hash:'#/lesson/' + encodeURIComponent(lesson.id)} : {hash:'#/lessons', sel:'[data-add-lesson]', root:'', text:'먼저 받은 레슨을 하나 적어 보세요. 그 레슨 화면에서 디렉션을 남기면 ' + ch.n + '장이 끝나요.'};
   }
   return base;
 }

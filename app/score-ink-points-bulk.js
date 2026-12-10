@@ -19,7 +19,7 @@
 const VZ = window.VZ, B = window.VzipInkBulkModel, P = window.VzipScorePointsModel, Ink = window.VzipScoreInk;
 if (!VZ || !B || !P || !Ink) return;
 const esc = VZ.esc, T = B.T, IMAGE_MAX = 600000, CACHE_MAX = 400;
-const TITLE = '필기를 지적으로 가져오기';
+const TITLE = '필기를 디렉션으로 가져오기';
 /** What recognition answered for a note, by score and stroke ids (this app session only). */
 const cache = new Map();
 const keyOf = (score, c) => score.id + ':' + c.ids.join(',');
@@ -33,7 +33,7 @@ function attach(v) {
   b.innerHTML = '<i class="ph ph-list-checks" aria-hidden="true"></i><span class="score-ink-menu-label">' + TITLE + '</span>';
   v.menu.append(b);
   let running = false;
-  b.onclick = async () => { if (running) return; running = true; try { await begin(v); } catch (e) { v.say('지적으로 가져오지 못했어요: ' + e.message, true); VZ.toast('지적으로 가져오지 못했어요: ' + e.message, 'error'); } finally { running = false; } };
+  b.onclick = async () => { if (running) return; running = true; try { await begin(v); } catch (e) { v.say('디렉션으로 가져오지 못했어요: ' + e.message, true); VZ.toast('디렉션으로 가져오지 못했어요: ' + e.message, 'error'); } finally { running = false; } };
 }
 
 /** Which pages: this one or all of them. Resolves 'page' | 'all' | null. */
@@ -63,7 +63,7 @@ async function begin(v) {
   if (v.closed()) return;
   const on = scope => x => scope === 'all' || x.page === here;
   const counts = {page:{notes:notes.filter(on('page')).length, marks:marked.filter(on('page')).length}, all:{notes:notes.length, marks:marked.length}};
-  if (!counts.all.notes && !counts.all.marks) { v.say('지적으로 가져올 손글씨나 악보 표기를 찾지 못했어요.', true); VZ.toast('지적으로 가져올 손글씨나 악보 표기를 찾지 못했어요.'); return; }
+  if (!counts.all.notes && !counts.all.marks) { v.say('디렉션으로 가져올 손글씨나 악보 표기를 찾지 못했어요.', true); VZ.toast('디렉션으로 가져올 손글씨나 악보 표기를 찾지 못했어요.'); return; }
   await v.outside(); if (v.closed()) return;
   const scope = await chooseScope(v, here, v.pages?.() || Math.max(1, ...aspects.keys()), counts);
   if (!scope || v.closed()) return;
@@ -116,9 +116,9 @@ function review(v, {send, known, marks, later, why, aspects}) {
     '<p class="vz-pts-hint">악보의 손글씨와 표기는 그대로 남아요. 틀린 글자나 마디는 고쳐서 저장해 주세요.</p>' +
     '<section class="vz-bulk-section" data-bulk-notes aria-label="손글씨"' + (notes.length ? '' : ' hidden') + '><h3>손글씨</h3><div class="vz-bulk-list" data-bulk-note-list></div></section>' +
     '<section class="vz-bulk-section" data-bulk-marks aria-label="악보 표기"' + (markList.length ? '' : ' hidden') + '><div class="vz-bulk-section-head"><h3>악보 표기</h3>' +
-    '<label class="vz-bulk-all"><input type="checkbox" data-bulk-marks-all>모두 선택</label></div><p class="vz-pts-hint">AI로 보내지 않아요. 지적으로 넣을 표기만 골라 주세요.</p><div class="vz-bulk-list" data-bulk-mark-list></div></section>' +
+    '<label class="vz-bulk-all"><input type="checkbox" data-bulk-marks-all>모두 선택</label></div><p class="vz-pts-hint">AI로 보내지 않아요. 디렉션으로 넣을 표기만 골라 주세요.</p><div class="vz-bulk-list" data-bulk-mark-list></div></section>' +
     '<p class="archive-error" role="alert" data-bulk-error></p></div>';
-  VZ.sheet({title:TITLE, label:TITLE, body, foot:'<button type="button" class="btn block" data-bulk-save disabled>선택한 0개 지적으로 저장</button>', confirmClose:false,
+  VZ.sheet({title:TITLE, label:TITLE, body, foot:'<button type="button" class="btn block" data-bulk-save disabled>선택한 0개 디렉션으로 저장</button>', confirmClose:false,
     onClose:() => { stopAll(); v.signal?.removeEventListener('abort', stopAll); },
     onMount:(el, close) => {
       el.classList.add('vz-bulk-sheet');
@@ -128,7 +128,7 @@ function review(v, {send, known, marks, later, why, aspects}) {
       const count = () => items.filter(it => it.node.isConnected && it.node.querySelector('[data-bulk-check]').checked).length;
       const sync = () => {
         const n = count(), hidden = notes.filter(c => c.dup).length;
-        save.textContent = '선택한 ' + n + '개 지적으로 저장'; save.disabled = running || !n;
+        save.textContent = '선택한 ' + n + '개 디렉션으로 저장'; save.disabled = running || !n;
         const parts = [];
         if (running) parts.push('손글씨 인식 중 ' + done + ' / ' + send.length);
         else {
@@ -138,8 +138,8 @@ function review(v, {send, known, marks, later, why, aspects}) {
         if (failure) parts.push('인식하지 못했어요 (' + failure + '). 끝난 결과만 보여요.');
         if (why) parts.push(why);
         if (later) parts.push('나머지 ' + later + '곳은 다시 가져오기를 누르면 이어서 보내요.');
-        if (hidden || markSkipped) parts.push([hidden ? '손글씨 ' + hidden + '곳' : '', markSkipped ? '표기 ' + markSkipped + '개' : ''].filter(Boolean).join(', ') + (markSkipped ? '는' : '은') + ' 이미 지적으로 있어 건너뛰었어요.');
-        if (!running && !items.length) parts.push('저장할 지적이 없어요. 저장한 것도 없어요.');
+        if (hidden || markSkipped) parts.push([hidden ? '손글씨 ' + hidden + '곳' : '', markSkipped ? '표기 ' + markSkipped + '개' : ''].filter(Boolean).join(', ') + (markSkipped ? '는' : '은') + ' 이미 디렉션으로 있어 건너뛰었어요.');
+        if (!running && !items.length) parts.push('저장할 디렉션이 없어요. 저장한 것도 없어요.');
         status.textContent = parts.join(' ');
         $('[data-bulk-progress]').value = done; $('[data-bulk-progress]').hidden = !running;
         $('[data-bulk-stop]').hidden = !running;
@@ -150,9 +150,9 @@ function review(v, {send, known, marks, later, why, aspects}) {
       const row = (it, label) => {
         const m = it.measures, node = document.createElement('div');
         node.className = 'vz-bulk-item'; node.dataset.bulkItem = it.kind; if (it.flag) node.dataset.flag = it.flag;
-        node.innerHTML = '<label class="vz-bulk-check"><input type="checkbox" data-bulk-check aria-label="' + esc(label + ' 지적으로 저장') + '"' + (it.checked ? ' checked' : '') + '></label>' +
+        node.innerHTML = '<label class="vz-bulk-check"><input type="checkbox" data-bulk-check aria-label="' + esc(label + ' 디렉션으로 저장') + '"' + (it.checked ? ' checked' : '') + '></label>' +
           (it.image ? '<img class="vz-bulk-thumb" alt="' + esc(label) + '" src="' + esc(it.image) + '">' : '<span class="vz-bulk-icon" aria-hidden="true"><i class="ph ph-bookmark-simple"></i></span>') +
-          '<div class="vz-bulk-main"><textarea data-bulk-text rows="2" maxlength="' + P.TEXT_MAX + '" aria-label="' + esc(label + ' 지적 내용') + '" placeholder="지적 내용을 적어 주세요">' + esc(it.text) + '</textarea>' +
+          '<div class="vz-bulk-main"><textarea data-bulk-text rows="2" maxlength="' + P.TEXT_MAX + '" aria-label="' + esc(label + ' 디렉션 내용') + '" placeholder="디렉션 내용을 적어 주세요">' + esc(it.text) + '</textarea>' +
           '<div class="vz-bulk-measures"><input type="text" data-bulk-from inputmode="numeric" maxlength="4" autocomplete="off" aria-label="' + esc(label + ' 시작 마디') + '" value="' + esc(m?.from ?? '') + '"><span>–</span>' +
           '<input type="text" data-bulk-to inputmode="numeric" maxlength="4" autocomplete="off" aria-label="' + esc(label + ' 끝 마디') + '" value="' + esc(m && m.to !== m.from ? m.to : '') + '" placeholder="끝"><span>마디 · ' + it.page + '쪽</span></div>' +
           (it.flag ? '<small class="vz-bulk-flag" data-bulk-flag>' + esc(it.flag) + '</small>' : '') + '<p class="vz-bulk-row-error" role="alert" data-bulk-row-error></p></div>';
@@ -190,12 +190,12 @@ function review(v, {send, known, marks, later, why, aspects}) {
         }
         if (bad) { error.textContent = '고칠 곳이 있어요. 표시한 줄을 확인해 주세요.'; bad.scrollIntoView({block:'nearest'}); return; }
         try { v.current(); } catch (e) { error.textContent = e.message; return; }
-        if (!out.length) { error.textContent = '모두 이미 있는 지적이라 저장할 게 없어요.'; return; }
+        if (!out.length) { error.textContent = '모두 이미 있는 디렉션이라 저장할 게 없어요.'; return; }
         if (!VZ.scorePoints.addMany(out)) { error.textContent = '저장하지 못했어요. 다시 시도해 주세요.'; return; }
         // Words corrected in a recognised note go into 내 단어장 (app/ink-vision.js), on this 저장 only.
         if (window.VzipInkVision) { const before = [], after = []; for (const it of picked) if (typeof it.recognized === 'string') { before.push(it.recognized); after.push(it.node.querySelector('[data-bulk-text]').value); } if (before.length) window.VzipInkVision.learn(before.join('\n'), after.join('\n')); }
         close();
-        const message = '지적 ' + out.length + '개를 저장했어요.' + (dup ? ' 이미 있던 ' + dup + '개는 건너뛰었어요.' : '');
+        const message = '디렉션 ' + out.length + '개를 저장했어요.' + (dup ? ' 이미 있던 ' + dup + '개는 건너뛰었어요.' : '');
         VZ.toast(message); v.say(message + ' 악보의 필기는 그대로 있어요.');
       };
       sync();
@@ -220,7 +220,7 @@ function review(v, {send, known, marks, later, why, aspects}) {
       }, () => ctl.signal.aborted).finally(() => {
         running = false;
         for (const c of send) if (!c.result && !c.error) slots.get(c)?.remove();
-        if (el.isConnected) { sync(); v.say(failure ? '손글씨를 인식하지 못했어요: ' + failure : '지적으로 넣을 것을 골라 주세요.', !!failure); }
+        if (el.isConnected) { sync(); v.say(failure ? '손글씨를 인식하지 못했어요: ' + failure : '디렉션으로 넣을 것을 골라 주세요.', !!failure); }
       });
     }});
 }

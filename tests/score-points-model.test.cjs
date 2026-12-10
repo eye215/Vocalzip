@@ -19,7 +19,7 @@ test('a point is checked: measures, text, lesson, tag; an edit keeps fields it d
   assert.throws(() => P.measures({from:'', to:''}), /시작 마디/);
   assert.throws(() => P.measures({from:5, to:3}), /끝 마디는/);
   assert.throws(() => P.measures({from:2.5}), /시작 마디/);
-  assert.throws(() => mk({text:'   '}), /지적 내용/);
+  assert.throws(() => mk({text:'   '}), /디렉션 내용/);
   assert.throws(() => mk({text:'가'.repeat(P.TEXT_MAX + 1)}), /80자/);
   assert.throws(() => mk({tag:'volume'}), /분류/);
   const later = {...p, future:{x:1}};
@@ -104,7 +104,7 @@ test('rows are not strokes, and a deleted point stays deleted when another devic
   assert.equal(Ink.valid(p), false); assert.equal(Ink.valid(r), false);
   // Device A deleted the point (core.js leaves the id in deleted + deletedAt); device B still has it and edited it before.
   const a = {songs:[], lessons:[], practices:[], assignments:[], categories:[], scoreAnnotations:[r], deleted:{scoreAnnotations:[p.id]}, deletedAt:{scoreAnnotations:{[p.id]:{at:2000, seen:1000}}}};
-  const b = {songs:[], lessons:[], practices:[], assignments:[], categories:[], scoreAnnotations:[{...p, text:'고쳐 씀', updatedAt:1500}, r, {...mk({text:'새 지적'}), id:'point:new', updatedAt:1600}]};
+  const b = {songs:[], lessons:[], practices:[], assignments:[], categories:[], scoreAnnotations:[{...p, text:'고쳐 씀', updatedAt:1500}, r, {...mk({text:'새 디렉션'}), id:'point:new', updatedAt:1600}]};
   for (const [x, y] of [[a, b], [b, a]]) {
     const out = Merge.merge(x, y).data;
     assert.deepEqual(out.scoreAnnotations.map(row => row.id).sort(), ['point-run:r50', 'point:new']);
@@ -159,7 +159,7 @@ test('문제 · 방법: a 방법 is kept (and checked); a 방법 only is the lin
   assert.equal(both.how, '하품하듯 열고 롱톤'); assert.deepEqual(PW.parts(both), {problem:'고음에서 턱이 들려요', how:'하품하듯 열고 롱톤'});
   const only = mk({text:'', how:'립트릴 5분'});
   assert.equal(only.text, '립트릴 5분'); assert.deepEqual(PW.parts(only), {problem:'', how:'립트릴 5분'});
-  assert.throws(() => mk({text:'', how:''}), /지적 내용/);
+  assert.throws(() => mk({text:'', how:''}), /디렉션 내용/);
   assert.throws(() => mk({how:'가'.repeat(P.TEXT_MAX + 1)}), /방법은/);
   assert.equal(P.edit(both, {measures:{from:5}}).how, '하품하듯 열고 롱톤', 'an edit that does not touch it keeps it');
   assert.ok(!('how' in P.edit(both, {how:''})), 'how \'\' takes it away');

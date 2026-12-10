@@ -216,11 +216,11 @@ function paint(v) {
     (v.filter === 'song' && songs.length ? '<div class="np-songs" id="np-songs" role="group" aria-label="곡 고르기">' + songs.map(([id, title]) =>
       '<button type="button" class="np-song" data-np-song="' + e(id) + '" aria-pressed="' + (v.song === id) + '">' + e(title) + '</button>').join('') + '</div>' : '');
   const body = !open.length
-    ? '<p class="gm-empty np-empty" data-np-empty>' + (v.filter === 'song' && !v.song ? '위에서 곡을 골라 주세요.' : all.length ? '지금 할 다음 연습을 모두 했어요.' : '지금은 모아 보여 줄 다음 연습이 없어요. 숙제, 레슨 지적, 분석한 녹음이 생기면 여기에 모여요.') + '</p>'
+    ? '<p class="gm-empty np-empty" data-np-empty>' + (v.filter === 'song' && !v.song ? '위에서 곡을 골라 주세요.' : all.length ? '지금 할 다음 연습을 모두 했어요.' : '지금은 모아 보여 줄 다음 연습이 없어요. 숙제, 레슨 디렉션, 분석한 녹음이 생기면 여기에 모여요.') + '</p>'
     : '<ol class="np-list" data-np-list>' + open.map((it, i) => rowHtml(it, i + 1)).join('') + '</ol>';
   const doneHtml = done.length ? '<details class="np-done" data-np-done' + (v.open ? ' open' : '') + '><summary>오늘 한 것 ' + done.length + '개<small>' + e(done.slice(0, 2).map(x => x.title + ' ✓').join(' · ')) + '</small></summary>' +
     '<ol class="np-list">' + done.map(it => rowHtml(it, 0)).join('') + '</ol></details>' : '';
-  v.host.innerHTML = '<p class="np-basis" data-np-basis>숙제 → 레슨 지적 → 기본기 → 측정 → 계획 → AI 순서예요. 같은 연습은 한 줄로 모았어요.</p>' + filters + body + doneHtml +
+  v.host.innerHTML = '<p class="np-basis" data-np-basis>숙제 → 레슨 디렉션 → 기본기 → 측정 → 계획 → AI 순서예요. 같은 연습은 한 줄로 모았어요.</p>' + filters + body + doneHtml +
     '<section class="np-ai" aria-labelledby="np-ai-title"><h2 id="np-ai-title" class="np-ai-h">하나 더 필요하면</h2><button type="button" class="np-ai-btn" data-np-ai' + (v.asking ? ' disabled' : '') + '>AI에게 하나 더 받기</button>' +
     '<p class="np-ai-note">보내기 전에 무엇을 보내는지 먼저 보여 드려요. 받은 것은 초안으로 이 목록에 들어가요.</p><p class="np-ai-status" role="status" data-np-ai-status>' + e(v.status || '') + '</p></section>';
   bind(v);

@@ -87,9 +87,9 @@ function fromMark(songId, {text, measures, fromMark: mark, scoreId} = {}) {
     if (P.duplicate(pointsOf(songId), text, measures)) return 'duplicate';
     const latest = P.latestLesson(VZ.db.lessons, songId, VZ.today());
     row = P.point({songId, text, measures, fromMark:mark, ...(scoreId ? {scoreId} : {}), ...(latest ? {lessonId:latest.id} : {})}, {uid:VZ.uid()});
-  } catch (e) { VZ.toast('지적으로 넣지 못했어요: ' + e.message, 'error'); return ''; }
+  } catch (e) { VZ.toast('디렉션으로 넣지 못했어요: ' + e.message, 'error'); return ''; }
   if (!addMany([row])) return '';
-  undoToast('지적으로 넣었어요' + (VZ.homework?.said() || ''), () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast('지적에서 뺐어요. 악보의 표기는 그대로예요.'); } });
+  undoToast('디렉션으로 넣었어요' + (VZ.homework?.said() || ''), () => { if (pointById(row.id) && drop(row.id)) { announce(); VZ.toast('디렉션에서 뺐어요. 악보의 표기는 그대로예요.'); } });
   return 'added';
 }
 /** 글자로 쓰기 (app/score-ink.js): the lessons a new 디렉션 of the song can say it comes from, and the one chosen at
@@ -158,9 +158,9 @@ function editor(songId, preset = {}, onDone) {
     (old ? '<div class="vz-pts-edit-actions">' + (old.retired
       ? '<button type="button" class="btn secondary block" data-pts-unretire><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>다시 체크하기</button>'
       : '<button type="button" class="btn secondary block" data-pts-retire><i class="ph ph-check-circle" aria-hidden="true"></i>이제 됐어요 (기록은 남겨요)</button>') +
-      '<button type="button" class="btn ghost block vz-pts-danger" data-pts-delete><i class="ph ph-trash" aria-hidden="true"></i>지적 삭제</button></div>' : '') +
+      '<button type="button" class="btn ghost block vz-pts-danger" data-pts-delete><i class="ph ph-trash" aria-hidden="true"></i>디렉션 삭제</button></div>' : '') +
     '</form>';
-  VZ.sheet({title:old ? '지적 수정' : '지적 추가', body, foot:'<button type="submit" form="vz-pts-form" class="btn block">저장</button>', onMount:(el, close) => {
+  VZ.sheet({title:old ? '디렉션 수정' : '디렉션 추가', body, foot:'<button type="submit" form="vz-pts-form" class="btn block">저장</button>', onMount:(el, close) => {
     el.classList.add('vz-pts-editor');
     const form = el.querySelector('form'), error = el.querySelector('[data-pts-error]');
     PWD.wire?.(form);
@@ -172,19 +172,19 @@ function editor(songId, preset = {}, onDone) {
       const raw = {songId, measures:{from:form.elements.from.value, to:form.elements.to.value}, text:w.text, how:w.how, lessonId:form.elements.lessonId.value || null, tag:form.querySelector('[name=tag]:checked')?.value || null};
       let row;
       try {
-        if (old) { const cur = pointById(old.id); if (!cur) throw Error('다른 기기에서 지운 지적이에요.'); row = P.edit(cur, raw); }
+        if (old) { const cur = pointById(old.id); if (!cur) throw Error('다른 기기에서 지운 디렉션이에요.'); row = P.edit(cur, raw); }
         else row = P.point({...raw, ...(preset.scoreId ? {scoreId:preset.scoreId} : {}), ...(preset.fromMark ? {fromMark:preset.fromMark} : {})}, {uid:VZ.uid()});
       } catch (err) { error.textContent = err.message; return; }
       if (!put(row)) return;
-      done(old ? '지적을 고쳤어요.' : '지적을 추가했어요' + (VZ.homework?.said() || '') + '.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
+      done(old ? '디렉션을 고쳤어요.' : '디렉션을 추가했어요' + (VZ.homework?.said() || '') + '.', row, {removeInk:form.querySelector('[name=ink]:checked')?.value === 'remove'});
       if (!old) VZ.lessonDay?.offerSame?.(row.id); // 지난번이랑 같은 디렉션이에요? (not during the lesson: a quiet mark instead)
     };
-    const change = (patch, message) => { const cur = pointById(old.id); if (!cur) { error.textContent = '다른 기기에서 지운 지적이에요.'; return; } let row; try { row = P.edit(cur, patch); } catch (err) { error.textContent = err.message; return; } if (put(row)) done(message); };
+    const change = (patch, message) => { const cur = pointById(old.id); if (!cur) { error.textContent = '다른 기기에서 지운 디렉션이에요.'; return; } let row; try { row = P.edit(cur, patch); } catch (err) { error.textContent = err.message; return; } if (put(row)) done(message); };
     el.querySelector('[data-pts-retire]')?.addEventListener('click', () => change({retired:Date.now()}, '이제 체크에서 빼 둘게요. 기록은 남아 있어요.'));
     el.querySelector('[data-pts-unretire]')?.addEventListener('click', () => change({retired:null, stay:Date.now()}, '다시 체크할게요.'));
     el.querySelector('[data-pts-delete]')?.addEventListener('click', async () => {
-      if (!await VZ.confirm('지적 삭제', '"' + old.text + '" 지적을 삭제할까요? 지난 체크에 남은 이 지적의 결과도 더 보이지 않고, 되돌릴 수 없어요.', {ok:'삭제', danger:true})) return;
-      if (drop(old.id)) done('지적을 삭제했어요.');
+      if (!await VZ.confirm('디렉션 삭제', '"' + old.text + '" 디렉션을 삭제할까요? 지난 체크에 남은 이 디렉션의 결과도 더 보이지 않고, 되돌릴 수 없어요.', {ok:'삭제', danger:true})) return;
+      if (drop(old.id)) done('디렉션을 삭제했어요.');
     });
   }});
 }
@@ -208,16 +208,16 @@ function quick(id, patch, message) {
   VZ.toast(message); announce(); return true;
 }
 function manage(songId) {
-  VZ.sheet({title:'레슨 지적', label:'레슨 지적', body:'<div class="vz-pts-manage" data-pts-manage></div>', foot:'<button type="button" class="btn block" data-pts-run><i class="ph ph-play" aria-hidden="true"></i>부르면서 체크</button>', onMount:(el, close) => {
+  VZ.sheet({title:'레슨 디렉션', label:'레슨 디렉션', body:'<div class="vz-pts-manage" data-pts-manage></div>', foot:'<button type="button" class="btn block" data-pts-run><i class="ph ph-play" aria-hidden="true"></i>부르면서 체크</button>', onMount:(el, close) => {
     el.classList.add('vz-pts-sheet-page');
     const host = el.querySelector('[data-pts-manage]');
     const paint = () => {
       if (!host.isConnected) { window.removeEventListener('vzip:score-points', paint); window.removeEventListener('vzip:data-changed', paint); return; }
       const list = pointsOf(songId), runs = runsOf(songId), on = P.active(list), off = list.filter(p => p.retired);
-      host.innerHTML = '<p class="vz-pts-hint">레슨에서 들은 지적을 마디에 붙여 두면, 부를 때마다 지켰는지 체크할 수 있어요.</p>' +
-        '<button type="button" class="btn secondary block" data-pts-add><i class="ph ph-plus" aria-hidden="true"></i>지적 추가</button>' +
-        (on.length ? '<div class="vz-pts-rows">' + on.map(p => row(p, runs)).join('') + '</div>' : '<p class="vz-pts-empty" data-pts-empty>체크할 지적이 없어요.</p>') +
-        (off.length ? '<details class="vz-pts-retired"><summary>그만 보는 지적 ' + off.length + '</summary><div class="vz-pts-rows">' + off.map(p => row(p, runs)).join('') + '</div></details>' : '');
+      host.innerHTML = '<p class="vz-pts-hint">레슨에서 들은 디렉션을 마디에 붙여 두면, 부를 때마다 지켰는지 체크할 수 있어요.</p>' +
+        '<button type="button" class="btn secondary block" data-pts-add><i class="ph ph-plus" aria-hidden="true"></i>디렉션 추가</button>' +
+        (on.length ? '<div class="vz-pts-rows">' + on.map(p => row(p, runs)).join('') + '</div>' : '<p class="vz-pts-empty" data-pts-empty>체크할 디렉션이 없어요.</p>') +
+        (off.length ? '<details class="vz-pts-retired"><summary>그만 보는 디렉션 ' + off.length + '</summary><div class="vz-pts-rows">' + off.map(p => row(p, runs)).join('') + '</div></details>' : '');
       el.querySelector('[data-pts-run]').disabled = !on.length;
       host.querySelector('[data-pts-add]').onclick = () => editor(songId, {}, paint);
       host.querySelectorAll('[data-pts-row]').forEach(r => {
@@ -245,12 +245,12 @@ function card(host, songId) {
   const paint = () => {
     if (!host.isConnected || !VZ.song(songId)) { window.removeEventListener('vzip:data-changed', paint); window.removeEventListener('vzip:score-points', paint); return; }
     const on = P.active(pointsOf(songId)), runs = runsOf(songId), last = runs.at(-1);
-    const sub = on.length ? '지적 ' + on.length + '개' + (last ? ' · 마지막 체크 ' + VZ.dateLabel(last.date) : ' · 아직 체크 전') : '마디에 적어 두고 부를 때 체크해요';
-    host.innerHTML = '<section class="vz-pts-card" data-pts-card aria-label="레슨 지적 체크">' +
-      '<button type="button" class="vz-pts-card-head" data-pts-manage aria-label="레슨 지적 체크 · ' + esc(sub) + '"><span class="vz-pts-card-icon"><i class="ph ph-chat-circle-text" aria-hidden="true"></i></span>' +
-      '<span class="vz-pts-card-main"><strong>레슨 지적 체크</strong><small data-pts-card-sub>' + esc(sub) + '</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
+    const sub = on.length ? '디렉션 ' + on.length + '개' + (last ? ' · 마지막 체크 ' + VZ.dateLabel(last.date) : ' · 아직 체크 전') : '마디에 적어 두고 부를 때 체크해요';
+    host.innerHTML = '<section class="vz-pts-card" data-pts-card aria-label="레슨 디렉션 체크">' +
+      '<button type="button" class="vz-pts-card-head" data-pts-manage aria-label="레슨 디렉션 체크 · ' + esc(sub) + '"><span class="vz-pts-card-icon"><i class="ph ph-chat-circle-text" aria-hidden="true"></i></span>' +
+      '<span class="vz-pts-card-main"><strong>레슨 디렉션 체크</strong><small data-pts-card-sub>' + esc(sub) + '</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +
       (on.length ? '<button type="button" class="vz-pts-start" data-pts-start><i class="ph-fill ph-play" aria-hidden="true"></i>부르면서 체크</button>'
-        : '<button type="button" class="vz-pts-start is-soft" data-pts-add><i class="ph ph-plus" aria-hidden="true"></i>지적 추가</button>') + '</section>';
+        : '<button type="button" class="vz-pts-start is-soft" data-pts-add><i class="ph ph-plus" aria-hidden="true"></i>디렉션 추가</button>') + '</section>';
     host.querySelector('[data-pts-manage]').onclick = () => manage(songId);
     host.querySelector('[data-pts-start]')?.addEventListener('click', () => begin(songId));
     host.querySelector('[data-pts-add]')?.addEventListener('click', () => editor(songId));
@@ -278,12 +278,12 @@ function lessonEntry(main, lesson) {
   if (!songs.length || !anchor) return;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'btn secondary block vz-pts-lesson'; b.dataset.ptsFromLesson = '';
-  b.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i>마디별 지적으로 적기';
+  b.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i>마디별 디렉션으로 적기';
   anchor.before(b);
   const open = id => editor(id, {lessonId:lesson.id, feedback:String(lesson.songFeedback?.[id] || lesson.feedback || '').trim()});
   b.onclick = () => {
     if (songs.length === 1) { open(songs[0]); return; }
-    VZ.menu({title:'어느 곡의 지적인가요?', body:'<div class="vz-choice-list">' + songs.map(id => '<button type="button" class="vz-choice" data-pts-song="' + esc(id) + '">' + esc(VZ.songTitle(id) || '곡') + '</button>').join('') + '</div>', onMount:(el, close) => {
+    VZ.menu({title:'어느 곡의 디렉션인가요?', body:'<div class="vz-choice-list">' + songs.map(id => '<button type="button" class="vz-choice" data-pts-song="' + esc(id) + '">' + esc(VZ.songTitle(id) || '곡') + '</button>').join('') + '</div>', onMount:(el, close) => {
       el.querySelectorAll('[data-pts-song]').forEach(x => x.onclick = () => { close(); open(x.dataset.ptsSong); });
     }});
   };
@@ -303,7 +303,7 @@ function line() {
 function start(songId, {ctx = null, wait = false} = {}) {
   if (live) { if (live.songId === songId) { show(); return; } VZ.toast('지금 하는 체크를 먼저 끝내 주세요.', 'error'); return; }
   const list = P.active(pointsOf(songId));
-  if (!list.length) { VZ.toast('먼저 체크할 지적을 추가해 주세요.'); editor(songId); return; }
+  if (!list.length) { VZ.toast('먼저 체크할 디렉션을 추가해 주세요.'); editor(songId); return; }
   const c = ctx || (viewerCtx?.songId === songId ? viewerCtx : null);
   live = {songId, scoreId:c?.scoreId || '', list, results:{}, started:Date.now(), recorded:false, recordingId:'', timed:false, ctx:null, view:'list', t:NaN, sig:'', line:null, lineFor:null, el:null, offs:[]};
   awake(true);
@@ -387,9 +387,9 @@ function panel() {
   const card = (e, kind) => { const p = byId(e.id); return p ? '<div class="vz-pts-cue" data-pts-cue="' + kind + '" data-point="' + esc(p.id) + '"><span class="vz-pts-cue-when">' + (kind === 'now' ? '지금' : '곧') + ' · ' + esc(P.label(p.measures)) + '</span><strong class="vz-pts-cue-text' + (p.fromMark ? ' has-mark' : '') + '">' + withMark(p) + '</strong></div>' : ''; };
   let body;
   if (!ln) body = '<p class="vz-pts-wait" data-pts-wait="nosync">MR과 맞춘 마디를 아직 찾지 못했어요. 악보의 ⋯ › 마디와 MR 맞추기를 하면 재생할 때 마디에 맞춰 알려줘요. 지금은 목록으로 체크할 수 있어요.</p>';
-  else if (!on) body = '<p class="vz-pts-wait" data-pts-wait="idle">재생이나 재생+녹음을 누르면 마디에 맞춰 알려줘요.</p>' + (next ? '<p class="vz-pts-next">' + (Number.isFinite(live.t) ? '다음' : '첫') + ' 지적 · ' + esc(P.label(byId(next.id).measures)) + ' · ' + esc(byId(next.id).text) + '</p>' : '');
+  else if (!on) body = '<p class="vz-pts-wait" data-pts-wait="idle">재생이나 재생+녹음을 누르면 마디에 맞춰 알려줘요.</p>' + (next ? '<p class="vz-pts-next">' + (Number.isFinite(live.t) ? '다음' : '첫') + ' 디렉션 · ' + esc(P.label(byId(next.id).measures)) + ' · ' + esc(byId(next.id).text) + '</p>' : '');
   else {
-    body = (remind ? card(remind, c.now[0] === remind ? 'now' : 'soon') : next ? '<p class="vz-pts-next" data-pts-next>다음 · ' + esc(P.label(byId(next.id).measures)) + ' · ' + esc(byId(next.id).text) + '</p>' : '<p class="vz-pts-next">남은 지적이 없어요.</p>');
+    body = (remind ? card(remind, c.now[0] === remind ? 'now' : 'soon') : next ? '<p class="vz-pts-next" data-pts-next>다음 · ' + esc(P.label(byId(next.id).measures)) + ' · ' + esc(byId(next.id).text) + '</p>' : '<p class="vz-pts-next">남은 디렉션이 없어요.</p>');
     if (ask) { const p = byId(ask.id); body += '<div class="vz-pts-ask" data-pts-ask="' + esc(p.id) + '"><span class="vz-pts-ask-when' + (p.fromMark ? ' has-mark' : '') + '">방금 ' + esc(P.label(p.measures)) + ' · ' + withMark(p) + '</span>' + markButtons(p.id, P.label(p.measures) + ' ' + p.text) + '</div>'; }
   }
   el.innerHTML = '<div class="vz-pts-panel"><div class="vz-pts-panel-top"><strong>부르면서 체크</strong><span class="vz-pts-panel-progress" data-pts-progress>' + progress() + '</span>' +
@@ -481,16 +481,16 @@ function viewer(ctx) {
       // 레슨 지적: the list with 수정 · 이제 됐어요 · 삭제, without leaving the score (2026-11-29).
       if (!listButton) {
         listButton = document.createElement('button'); listButton.type = 'button'; listButton.className = 'icon-btn'; listButton.setAttribute('data-ink-points-list', '');
-        listButton.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i><span class="score-ink-menu-label">레슨 지적 고치기</span>';
-        listButton.setAttribute('aria-label', '레슨 지적 고치기'); listButton.title = '레슨 지적 고치기';
+        listButton.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i><span class="score-ink-menu-label">레슨 디렉션 고치기</span>';
+        listButton.setAttribute('aria-label', '레슨 디렉션 고치기'); listButton.title = '레슨 디렉션 고치기';
         listButton.onclick = () => { Promise.resolve(c.outside?.()).catch(() => {}).then(() => manage(c.songId)); };
       }
       if (!listButton.isConnected) button.after(listButton);
       listButton.hidden = !pointsOf(c.songId).length;
       const n = P.active(pointsOf(c.songId)).length, text = '부르면서 체크';
-      button.setAttribute('aria-label', text + (n ? ' · 지적 ' + n + '개' : ' · 지적 추가')); button.title = text;
+      button.setAttribute('aria-label', text + (n ? ' · 디렉션 ' + n + '개' : ' · 디렉션 추가')); button.title = text;
       const l = button.querySelector('.score-ink-menu-label'); l.textContent = text;
-      const small = document.createElement('small'); small.className = 'score-sync-menu-note'; small.textContent = n ? '지적 ' + n + '개' : '지적 추가'; l.append(small);
+      const small = document.createElement('small'); small.className = 'score-sync-menu-note'; small.textContent = n ? '디렉션 ' + n + '개' : '디렉션 추가'; l.append(small);
       try { day?.menu?.(actions, listButton); } catch {}
     },
     /** 이 마디에 지적 추가 (measure: a box of VzipScoreMeasures.sequence). */
@@ -507,7 +507,7 @@ function viewer(ctx) {
     },
     /** 지적 수정 right from the score: the same form as the song page (text · measures · 이제 됐어요 · 삭제). */
     edit(id) {
-      Promise.resolve(c.outside?.()).catch(() => {}).then(() => { const p = pointById(id); if (p) editor(c.songId, {point:p}); else VZ.toast('다른 기기에서 지운 지적이에요.'); });
+      Promise.resolve(c.outside?.()).catch(() => {}).then(() => { const p = pointById(id); if (p) editor(c.songId, {point:p}); else VZ.toast('다른 기기에서 지운 디렉션이에요.'); });
     },
     /** 레슨 지적 (the whole list, each row opens 지적 수정) from the score's ⋯ menu. */
     list() { Promise.resolve(c.outside?.()).catch(() => {}).then(() => manage(c.songId)); },
