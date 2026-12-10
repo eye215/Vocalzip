@@ -163,7 +163,7 @@ test('Calendar add menu offers 디렉션 next to 레슨 일정 and 연습 기록
   expect(kinds, JSON.stringify(kinds)).toEqual(['stage', 'lesson', 'practice', 'homework']);
   await page.locator('[data-calendar-add="homework"]').click();
   await expect(sheet(page)).toBeVisible();
-  await expect(sheet(page)).toContainText('이번 주 디렉션');
+  await expect(sheet(page)).toContainText('할 일 디렉션 추가');
 });
 
 // 연습 기록: by day, a source label instead of the memo tag, and the empty step rows of 오늘의 연습 left out (data unchanged).

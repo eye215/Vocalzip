@@ -95,7 +95,7 @@ test('체험 모드 leaves the person’s data exactly as it was and sends nothi
     await expect(band).toBeVisible();
   }
   const lesson = await inFrame(page, () => window.VZ.db.lessons.find(l => l.status !== 'scheduled').id);
-  for (const hash of ['#/song/demo-s-oom', '#/issues', '#/issue/issue:demo-jaw', '#/lessons', '#/lesson/' + lesson, '#/levels', '#/performances', '#/journal/' + F.TODAY,
+  for (const hash of ['#/song/demo-s-oom', '#/homework', '#/issue/issue:demo-jaw', '#/lessons', '#/lesson/' + lesson, '#/levels', '#/performances', '#/journal/' + F.TODAY,
     '#/growth-report/month/2026-11', '#/settings', '#/guide', '#/guide/5', '#/homework']) {
     await frameGo(page, hash);
     await expect(band).toBeVisible();

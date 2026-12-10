@@ -48,7 +48,7 @@ test('lesson feedback: X asks once, 계속 작성 keeps the text, 닫기 discard
 test('browser back with an edited homework sheet stays, asks once, then leaves on 닫기',async({page})=>{
  // #/homework is the 디렉션 list on 이번 주 since 2026-12-06: a1 is under 하는 중.
  await boot(page,'#/homework');await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
+ const sheet=page.getByRole('dialog',{name:'할 일 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
  await page.goBack();
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');
  await expect(page.getByRole('dialog',{name:'작성 중인 내용이 있어요'})).toHaveCount(1);
@@ -69,7 +69,7 @@ test('browsers without the Navigation API: back still stays and asks',async({pag
  await page.addInitScript(()=>{try{Object.defineProperty(window,'navigation',{value:undefined,configurable:true})}catch{}});
  await boot(page,'#/homework');expect(await page.evaluate(()=>window.navigation)).toBeUndefined();
  await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
+ const sheet=page.getByRole('dialog',{name:'할 일 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
  await page.evaluate(()=>{location.hash='#/lessons'});
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');
  await ask(page).getByRole('button',{name:'닫기',exact:true}).click();

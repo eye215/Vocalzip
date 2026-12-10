@@ -59,5 +59,11 @@
 .lt-task-sub .ellipsis{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-late{flex:none;color:var(--vz-color-ink-secondary);font-weight:700;white-space:nowrap}
 .lt-task-acts{display:flex;flex-wrap:wrap;gap:6px}
+/* 목록은 하나 (2026-12-10): a 디렉션's words may take two lines; 기록 · 따라 하기 sit on a line of their own under the row;
+   a 한 번 나온 디렉션 offers + 이번 주. */
+.lt-dir-row .item-title{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.lt-dir-row.lt-has-acts{flex-wrap:wrap}
+.lt-dir-row.lt-has-acts>.lt-task-acts{flex:0 0 100%;padding-left:52px;box-sizing:border-box}
+.lt-week-add{background:none;font-weight:700;white-space:nowrap}
 html body .lt-seg button{flex:1 1 auto;padding-inline:6px;white-space:nowrap}
 @media(max-width:360px){html body .lt-seg button{padding-inline:3px;font-size:13px}}

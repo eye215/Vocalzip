@@ -277,8 +277,9 @@ function lessonEntry(main, lesson) {
   const songs = VZ.lessonSongIds(lesson).filter(id => VZ.song(id)), anchor = main.querySelector('a[href^="#/lesson-ai/"]');
   if (!songs.length || !anchor) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'btn secondary block vz-pts-lesson'; b.dataset.ptsFromLesson = '';
-  b.innerHTML = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i>마디별 디렉션으로 적기';
+  // One of the small ways under the lesson's 디렉션 (owner 2026-12-10: one section, one main 추가).
+  b.type = 'button'; b.className = 'btn ghost sm vz-pts-lesson'; b.dataset.ptsFromLesson = '';
+  b.innerHTML = '<i class="ph ph-music-notes" aria-hidden="true"></i>악보 마디에 적기';
   anchor.before(b);
   const open = id => editor(id, {lessonId:lesson.id, feedback:String(lesson.songFeedback?.[id] || lesson.feedback || '').trim()});
   b.onclick = () => {

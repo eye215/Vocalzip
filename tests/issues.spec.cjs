@@ -37,7 +37,7 @@ async function targets(locator, min = 44) {
 
 test('레슨 정리 shows the lesson points in order, the 악보 필기 point among them, and opening it writes nothing', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
-  await expect(section(page).getByRole('heading', {name:/레슨 정리/})).toBeVisible();
+  await expect(section(page).getByRole('heading', {name:/디렉션/})).toBeVisible();
   const before = await stored(page);
   await expect(section(page).locator('.iss-point-text')).toHaveText(['고음 턱 들림', '숨이 부족해 프레이즈 끝이 흔들림', '30마디 숨 미리 마시기']);
   await expect(point(page, 'point:m1').locator('.iss-point-meta')).toContainText('악보 필기');
@@ -141,7 +141,9 @@ test('디렉션 기록: numbers, the severity line marked 내 평가, the timeli
   await expect(page.locator('.iss-sev-svg')).toHaveAttribute('aria-label', /내 평가/);
   await expect(page.locator('.iss-timeline .iss-tl-lesson')).toHaveCount(3);
   await expect(page.locator('[data-iss-analysis]')).toContainText('측정');
-  await expect(page.locator('.iss-links')).toContainText('아직 이번 주에 한 적이 없어요.');
+  await expect(page.locator('[data-iss-week]')).toContainText('아직 이번 주에 넣지 않았어요.');
+  await expect(page.locator('[data-iss-week] [data-iss-homework]')).toHaveText(/이번 주에 하기/);
+  await expect(page.locator('.iss-timeline')).not.toContainText(/상태|해결책|시도/);
   expect(await stored(page)).toBe(before);
   await noOverflow(page);
 });
@@ -164,7 +166,7 @@ test('D8: deleting a lesson keeps its points — the delete sheet says so and th
 test('이번 주에 하기: the sheet starts with the point, the homework keeps pointId and is never completed by a trial or a recording', async ({page}) => {
   await boot(page, rich(), {hash:'#/lesson/L4'});
   await point(page, 'point:p4').locator('[data-iss-homework]').click();
-  const s = sheet(page, '이번 주 디렉션 추가');
+  const s = sheet(page, '이번 주에 하기');
   await expect(s.locator('textarea[name=title]')).toHaveValue('고음 턱 들림');
   await page.locator('button[form=task-form]').click();
   await expect(point(page, 'point:p4').locator('[data-hw-keep]')).toHaveText('지켰어요 0/3'); // no check box: 3 taps finish it (owner 2026-12-08)
@@ -222,24 +224,31 @@ test('the lesson sheet offers the same list above 준비 메모, folded', async 
   await expect(page.locator('[data-iss-prep-panel]')).toHaveCount(0);
 });
 
-test('디렉션 목록: no status filter, sort, the ones given once (악보 필기 included) and the focus suggestion', async ({page}) => {
+test('디렉션 목록은 하나: #/issues opens the one list; groups, the ones given once (악보 필기 included) with + 이번 주; no sort, focus or status', async ({page}) => {
   await boot(page, rich(), {hash:'#/issues'});
-  await expect(page.locator('[data-iss-row]')).toHaveCount(2);
-  await expect(page.locator('[data-iss-filter],.iss-status,[data-iss-group]')).toHaveCount(0);
-  await expect(page.locator('main')).not.toContainText(/해결책|안정화|묶/);
-  await page.locator('[data-iss-sort="count"]').click();
-  await expect(page.locator('[data-iss-row] .item-title')).toHaveText(['고음에서 턱이 들림', '롱톤 끝 음 처짐']);
-  await expect(page.locator('[data-iss-loose] .item-title')).toHaveText(['숨이 부족해 프레이즈 끝이 흔들림', '30마디 숨 미리 마시기']);
-  await expect(page.locator('[data-iss-loose]')).toContainText('악보 필기');
+  await expect(page).toHaveURL(/#\/homework$/);
+  await expect(page.locator('#top h1')).toHaveText('디렉션');
   const before = await stored(page);
-  await expect(page.locator('[data-iss-focus-row="issue:I1"]')).toContainText('최근 4번 중 3번');
+  // Nothing is 이번 주 yet: the list opens on 남은 것 (both groups and the two given once).
+  await expect(page.locator('[data-lt-seg]')).toHaveText(['이번 주 0', '남은 것 4', '끝 0', '전체 4']);
+  await expect(page.locator('[data-lt-seg="doing"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-lt-direction] .item-title')).toHaveText(['고음에서 턱이 들림', '롱톤 끝 음 처짐']);
+  await expect(page.locator('[data-lt-point] .item-title')).toHaveText(['숨이 부족해 프레이즈 끝이 흔들림', '30마디 숨 미리 마시기']);
+  await expect(page.locator('[data-iss-filter],[data-iss-sort],[data-iss-focus-card],.iss-status,[data-iss-group],[data-iss-row]')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/해결책|안정화|묶|집중해 볼|확인을 눌러/);
   expect(await stored(page)).toBe(before);
-  await page.locator('[data-iss-focus="week"][data-issue="issue:I1"]').click();
-  await expect(page.locator('[data-iss-focus-row="issue:I1"]')).toContainText('이번 주 집중');
-  const plan = (await db(page)).practicePlans.find(p => p.id === 'week:2026-11-30');
-  expect(plan).toMatchObject({period:'week', date:'2026-11-30'});
-  expect(plan.issueTargets.map(t => t.issueId)).toEqual(['issue:I1']);
+  // + 이번 주 on a 한 번 나온 디렉션: the 이번 주에 하기 sheet with its words; saved, it is 이번 주 with [지켰어요 0/3].
+  await page.locator('[data-lt-point="point:p5"] [data-iss-homework]').click();
+  const s = sheet(page, '이번 주에 하기');
+  await expect(s.locator('textarea[name=title]')).toHaveValue('숨이 부족해 프레이즈 끝이 흔들림');
+  await page.locator('button[form=task-form]').click();
+  await expect(page.locator('[data-lt-seg]')).toHaveText(['이번 주 1', '남은 것 4', '끝 0', '전체 4']);
+  const task = (await db(page)).assignments.find(t => t.pointId === 'point:p5');
+  expect(task).toMatchObject({status:'active', lessonId:'L4'});
+  await expect(page.locator('[data-lt-task="' + task.id + '"] [data-hw-keep]')).toHaveText('지켰어요 0/3');
+  await expect(page.locator('[data-lt-point="point:p5"]')).toHaveCount(0);
   await noOverflow(page);
+  expect(page.__errors).toEqual([]);
 });
 
 test('the cards on 오늘 · 내 곡 · 기록 · 성장 show the same numbers and open the same problem', async ({page}) => {
@@ -266,8 +275,8 @@ test('the cards on 오늘 · 내 곡 · 기록 · 성장 show the same numbers a
   await expect(growth.locator('[data-iss-count="all"] strong')).toHaveText('4');
   await expect(growth.locator('[data-iss-count="again"] strong')).toHaveText('1');
   await growth.locator('[data-iss-growth-all]').click();
-  await expect(page.locator('[data-iss-row]')).toHaveCount(2);
-  await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/#\/homework$/);                      // the one 디렉션 list (owner 2026-12-10)
+  await expect(page.locator('[data-lt-direction]')).toHaveCount(2);
 });
 
 test('a focus chosen for this week comes first on 오늘', async ({page}) => {
@@ -306,7 +315,7 @@ test('the rows follow the account through a sync both ways: no row twice, nothin
   const phone = await context.newPage();
   await boot(phone, base(), {hash:'#/issues'});
   await sync(phone, await db(page));
-  await expect(phone.locator('[data-iss-row]')).toHaveCount(2);
+  await expect(phone.locator('[data-lt-direction]')).toHaveCount(2);
   // The phone adds a trial and a status; the iPad adds a solution, meanwhile.
   await to(phone, '#/issue/issue:I1');
   // 해봤어요 is not on the screens any more (owner 2026-12-09): the rows written before still sync as they are.
@@ -323,6 +332,8 @@ test('the rows follow the account through a sync both ways: no row twice, nothin
     expect(d.scoreAnnotations.filter(r => r.issueId === 'issue:I1').map(r => r.id).sort()).toEqual(['point:p1', 'point:p3', 'point:p4']);
   }
   await to(page, '#/issue/issue:I1');
-  await expect(page.locator('[data-iss-sol="sol:S1"] [data-iss-rate]')).toHaveText('효과 있음 1/3 · 33%');
+  // The old 해결책 reads as its words only (no 효과 verdict on screen, owner 2026-12-10); its rows are all there (above).
+  await expect(page.locator('[data-iss-sol="sol:S1"] .iss-sol-text')).toHaveText('턱 아래 손가락 대고 롱톤');
+  await expect(page.locator('[data-iss-sol="sol:S1"] [data-iss-rate]')).toHaveCount(0);
   await context.close();
 });

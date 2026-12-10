@@ -70,8 +70,9 @@ async function passInfo() {
   return P.passes(doc, VZ.billingRemaining?.(doc) ?? null);
 }
 /** The summary's counts and its lines. → {kicker, title, sub} or null. */
-/** "이번 주 디렉션 1/3 해 봤어요" (null without 이번 주 rows). */
-const weekLine = p => p?.week ? '이번 주 ' + noun() + ' ' + p.week.tried + '/' + p.week.total + ' 해 봤어요' : '';
+/** "이번 주 디렉션 3개 중 1개 했어요" ('' without 이번 주 rows): 했어요 = a [지켰어요] / [했어요] tap, a recording on it, or a
+ * practice record that did it (app/lesson-profile-model.js progress). */
+const weekLine = p => p?.week ? '이번 주 ' + noun() + ' ' + p.week.total + '개 중 ' + p.week.tried + '개 했어요' : '';
 const progressOf = last => P.progress(VZ.db, {IM:IM(), T:T(), D:D(), last, today:VZ.today(), dayOf});
 function summary(next, last) {
   const p = progressOf(last);
@@ -79,7 +80,7 @@ function summary(next, last) {
   const parts = [];
   if (p.practices) parts.push('연습 ' + p.practices + '번');
   if (p.takes) parts.push(noun() + ' 녹음 ' + p.takes + '개');
-  const title = weekLine(p) || (p.directions ? noun() + ' ' + p.directions.total + '개 중 ' + p.directions.tried + '개 해 봤어요'
+  const title = weekLine(p) || (p.directions ? noun() + ' ' + p.directions.total + '개 중 ' + p.directions.tried + '개 녹음했어요'
     : parts.length ? '지난 레슨 뒤로 한 것' : '지난 레슨 뒤로 아직 남긴 기록이 없어요');
   return {kicker:md(last.date) + ' 레슨 → ' + (next ? md(next.date) + ' 레슨' : '오늘'), title, sub:parts.join(' · '), p};
 }
@@ -117,7 +118,17 @@ function taskSub(x, t) {
   return [period, song, !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && lids.length ? VZ.MISSING?.lesson || '' : '', reps ? reps + '회 했어요' : ''].filter(Boolean).join(' · ') || '할 일';
 }
 /** A row of the list. actions (#/homework): an active assignment-only row keeps its 기록 · 따라 하기 (the 숙제 row's own). */
-function directionRow(x, {actions = false} = {}) {
+function directionRow(x, {actions = false, chip = true} = {}) {
+  const WEEK = chip ? WEEK_CHIP : ''; // on the 이번 주 segment every row is 이번 주: the chip only takes the title's room
+  if (x.kind === 'point') {
+    // 한 번 나온 디렉션: not yet 이번 주. The words open its own sheet, the button puts it into 이번 주 (app/issues.js).
+    const p = IM()?.point(VZ.db, x.id), parts = p && PW().parts ? PW().parts(p) : null, title = parts?.problem || x.title, how = parts?.how || '';
+    const lesson = x.lessonId ? (VZ.db.lessons || []).find(l => l && l.id === x.lessonId) : null;
+    const sub = [lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : '', x.songId && VZ.song?.(x.songId) ? VZ.songTitle(x.songId) : ''].filter(Boolean).join(' · ') || '한 번 나온 ' + noun();
+    return '<div class="item lt-dir-row lt-dir-point" data-lt-point="' + esc(x.id) + '" data-status="doing"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-target"></i></span>' +
+      '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-iss-edit-point="' + esc(x.id) + '"><span class="item-title">' + esc(title) + '</span>' + (how && how !== title ? '<span class="pw-how"><b>방법</b> ' + esc(how) + '</span>' : '') + '<span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(sub) + '</span></span></button></span>' +
+      '<button type="button" class="hw-keep lt-week-add" data-iss-homework="' + esc(x.id) + '" aria-label="' + esc(title + ' · 이번 주에 하기') + '"><i class="ph ph-plus" aria-hidden="true"></i> 이번 주</button></div>';
+  }
   if (x.kind === 'task') {
     const t = (VZ.db.assignments || []).find(a => a && String(a.id) === x.id) || null;
     const done = x.status === 'done', word = D()?.taskWord ? D().taskWord({status:x.status}) : done ? '끝' : '하는 중';
@@ -127,9 +138,9 @@ function directionRow(x, {actions = false} = {}) {
     const again = x.pointId && HW() ? HW().repeatHtml(HW().repeatOf(IM()?.point(VZ.db, x.pointId))) : '';
     // 방법 (app/point-word.js): the 디렉션's own, under its words.
     const how = x.pointId && PW().parts ? PW().parts(IM()?.point(VZ.db, x.pointId)).how : '';
-    return '<div class="item lt-dir-row" data-lt-task="' + esc(x.id) + '" data-status="' + (done ? 'stable' : 'doing') + '"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (done ? 'check' : 'target') + '"></i></span>' +
-      '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-task="' + esc(x.id) + '"><span class="item-title">' + esc(x.title) + '</span>' + (how && how !== x.title ? '<span class="pw-how"><b>방법</b> ' + esc(how) + '</span>' : '') + '<span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(taskSub(x, t)) + '</span>' + (late ? '<span class="lt-late">기간 지남</span>' : '') + '</span></button>' + (again ? '<span class="hw-agains">' + again + '</span>' : '') + acts + '</span>' +
-      (x.week ? WEEK_CHIP : '') + (t && HW() ? HW().keepButton(t) : '<span class="lt-st" data-status="' + (done ? 'stable' : 'doing') + '">' + esc(word) + '</span>') + '</div>';
+    return '<div class="item lt-dir-row' + (acts ? ' lt-has-acts' : '') + '" data-lt-task="' + esc(x.id) + '" data-status="' + (done ? 'stable' : 'doing') + '"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (done ? 'check' : 'target') + '"></i></span>' +
+      '<span class="lt-task-body"><button type="button" class="item-main lt-task-main" data-task="' + esc(x.id) + '"><span class="item-title">' + esc(x.title) + '</span>' + (how && how !== x.title ? '<span class="pw-how"><b>방법</b> ' + esc(how) + '</span>' : '') + '<span class="item-sub lt-task-sub"><span class="ellipsis">' + esc(taskSub(x, t)) + '</span>' + (late ? '<span class="lt-late">기간 지남</span>' : '') + '</span></button>' + (again ? '<span class="hw-agains">' + again + '</span>' : '') + '</span>' +
+      (x.week ? WEEK : '') + (t && HW() ? HW().keepButton(t) : '<span class="lt-st" data-status="' + (done ? 'stable' : 'doing') + '">' + esc(word) + '</span>') + acts + '</div>';
   }
   const song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';
   // 또 나옴 (owner 2026-12-08): the lessons the 디렉션 was given in, from its points — "n번 받음" before.
@@ -138,22 +149,28 @@ function directionRow(x, {actions = false} = {}) {
   const after = rep && HW() ? window.VzipDirectionHomework.afterDoneText(rep) : '';
   // This week's homework of the 디렉션: its [지켰어요 n/3] beside the link (a button cannot sit inside the link).
   const wt = x.week && HW() ? HW().weekTaskOfGroup(x.id, directionData().wl?.id || '') : null;
-  const inner = '<span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (P.settled(x) ? 'check' : 'target') + '"></i></span><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">' + esc(sub) + '</span>' + (after ? '<span class="hw-agains"><span class="hw-again hw-after" data-hw-after-done>' + esc(after) + '</span></span>' : '') + '</span>' + (x.week ? WEEK_CHIP : '') + (P.settled(x) ? '<span class="lt-st" data-status="stable">끝</span>' : '');
+  const inner = '<span class="lt-row-ico" aria-hidden="true"><i class="ph ph-' + (P.settled(x) ? 'check' : 'target') + '"></i></span><span class="item-main"><span class="item-title">' + esc(x.title) + '</span><span class="item-sub">' + esc(sub) + '</span>' + (after ? '<span class="hw-agains"><span class="hw-again hw-after" data-hw-after-done>' + esc(after) + '</span></span>' : '') + '</span>' + (x.week ? WEEK : '') + (P.settled(x) ? '<span class="lt-st" data-status="stable">끝</span>' : '');
+  // Not 이번 주 and nothing of it being done: + 이번 주 (its newest time), as a 한 번 나온 디렉션 has.
+  if (!wt && !x.week && !P.settled(x) && IM()?.pointsOf) {
+    const pts = IM().pointsOf(VZ.db, x.id, dayOf), busy = IM().homeworkOf(VZ.db, pts.map(p => p.id)).some(t => t.status !== 'done');
+    if (pts.length && !busy) return '<div class="item lt-dir-row lt-dir-hw" data-lt-direction="' + esc(x.id) + '" data-status="doing"><a class="lt-dir-link" href="#/issue/' + encodeURIComponent(x.id) + '">' + inner + '</a>' +
+      '<button type="button" class="hw-keep lt-week-add" data-iss-homework="' + esc(pts.at(-1).id) + '" aria-label="' + esc(x.title + ' · 이번 주에 하기') + '"><i class="ph ph-plus" aria-hidden="true"></i> 이번 주</button></div>';
+  }
   if (wt) return '<div class="item lt-dir-row lt-dir-hw" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '"><a class="lt-dir-link" href="#/issue/' + encodeURIComponent(x.id) + '">' + inner + '</a>' + HW().keepButton(wt) + '</div>';
   return '<a class="item lt-dir-row" href="#/issue/' + encodeURIComponent(x.id) + '" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '">' + inner + '</a>';
 }
 const NONE = {week:() => '이번 주 ' + nounJ('이/가') + ' 없어요. 레슨 정리에서 이번 주를 고르거나 할 일 ' + noun() + '을 적으면 여기 모여요.',
-  doing:() => '지금 하는 중인 ' + nounJ('이/가') + ' 없어요.', stable:() => '아직 끝난 ' + nounJ('이/가') + ' 없어요. [지켰어요]를 다 채우면 여기 모여요.', all:() => '아직 ' + nounJ('이/가') + ' 없어요.'};
+  doing:() => '남은 ' + nounJ('이/가') + ' 없어요.', stable:() => '아직 끝난 ' + nounJ('이/가') + ' 없어요. [지켰어요]를 다 채우면 여기 모여요.', all:() => '아직 ' + nounJ('이/가') + ' 없어요.'};
 /** The 디렉션 section (segments and rows) for the 레슨 tab ('home') or #/homework ('homework'). */
 function directionsHtml(key = 'home') {
   if (!IM()) return '';
   const {rows} = directionData();
   if (!rows.length && key === 'home') return '<section class="lt-dir" data-lt-directions><h2 class="sec">' + esc(noun()) + '</h2>' + VZ.empty('target', '아직 ' + nounJ('이/가') + ' 없어요. 레슨에서 받은 말을 레슨 화면이나 악보에 적으면 여기 모여요.') + '</section>';
   const n = k => rows.filter(x => P.inSegment(k, x)).length;
-  if (!segments[key]) segments[key] = key === 'homework' || n('week') ? 'week' : 'doing';
+  if (!segments[key]) segments[key] = n('week') ? 'week' : 'doing'; // 이번 주 when it has rows, else 남은 것
   const seg = segments[key], shown = rows.filter(x => P.inSegment(seg, x));
   return '<section class="lt-dir" data-lt-directions aria-label="' + esc(noun()) + '"><div class="seg lesson-tabs lt-seg" role="group" aria-label="' + esc(noun()) + ' 나눠 보기">' + P.SEGMENTS.map(([k, label]) => '<button type="button" data-lt-seg="' + k + '" aria-pressed="' + (seg === k) + '">' + label + ' ' + n(k) + '</button>').join('') + '</div>' +
-    (shown.length ? '<div class="list lt-dir-list">' + shown.map(x => directionRow(x, {actions:key === 'homework'})).join('') + '</div>' : '<p class="small muted lt-dir-none">' + esc((NONE[seg] || NONE.all)()) + '</p>') + '</section>';
+    (shown.length ? '<div class="list lt-dir-list">' + shown.map(x => directionRow(x, {actions:key === 'homework', chip:seg !== 'week'})).join('') + '</div>' : '<p class="small muted lt-dir-none">' + esc((NONE[seg] || NONE.all)()) + '</p>') + '</section>';
 }
 function mountDirections(main, key) {
   main.querySelectorAll('[data-lt-seg]').forEach(b => b.onclick = () => { segments[key] = b.dataset.ltSeg; VZ.render(); });
@@ -183,6 +200,14 @@ VZ.route('lesson-home', {title:'레슨', tab:'lesson', noSettings:true, leave() 
     document.getElementById('top')?.querySelector('[data-lt-add]')?.addEventListener('click', add);
     main.querySelector('[data-lt-add-empty]')?.addEventListener('click', add);
     mountDirections(main, 'home');
+    // A [지켰어요] / [했어요] tap redraws only its button (app/direction-homework.js): the summary's count follows here.
+    const onTap = () => {
+      const line = main.querySelector('[data-lt-summary] strong');
+      if (!line?.isConnected) { window.removeEventListener('vzip:homework', onTap); return; }
+      const today = VZ.today(), last = P.lastLesson(VZ.db, today), s = last ? summary(P.nextLesson(VZ.db, today), last) : null;
+      if (s) line.textContent = s.title;
+    };
+    window.addEventListener('vzip:homework', onTap);
     const host = main.querySelector('[data-lt-card-host]');
     // 레슨권 (read only) once the ledger is read; the billing answer too (an account with only a ledger counts as fees = yes).
     const was = feesOn();
@@ -218,7 +243,7 @@ function homeRowModel(info) {
   try { const D = window.VzipLessonDay; if (D?.card && D.card(VZ.db, {now:Date.now(), zone:window.VzipLocalDay?.zone?.() || ''})) return null; } catch {}
   const title = ['다음 레슨', [dow(next.date), next.startTime].filter(Boolean).join(' '), afterText(next)].filter(Boolean).join(' · ');
   const last = P.lastLesson(VZ.db, today), p = last ? progressOf(last) : null;
-  const line = weekLine(p) || (p?.directions ? noun() + ' ' + p.directions.total + '개 중 ' + p.directions.tried + '개 해 봤어요'
+  const line = weekLine(p) || (p?.directions ? noun() + ' ' + p.directions.total + '개 중 ' + p.directions.tried + '개 녹음했어요'
     : p?.practices ? '지난 레슨 뒤로 연습 ' + p.practices + '번' : '');
   const chip = P.feesOn(st) && info ? (info.left <= 0 ? '레슨권 0회' : '레슨권 ' + count(info.left) + '회') : '';
   return {title, line, chip, level:info?.level || '', aria:[title, line, chip, '레슨 탭 열기'].filter(Boolean).join(', ')};

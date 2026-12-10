@@ -178,7 +178,7 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   assert.deepEqual(p.week, {tried:1, total:1});
   assert.equal(P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'}).week, null); // without the lesson-day model: nothing made up
   assert.equal(P.progress(d, {last:null}), null);
-  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['이번 주', '하는 중', '끝', '전체']);
+  assert.deepEqual(P.SEGMENTS.map(s => s[1]), ['이번 주', '남은 것', '끝', '전체']);
   assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
 });
 
@@ -216,6 +216,17 @@ test('디렉션 on screen: groups and assignment-only rows in one list, 이번 �
   // The summary: 이번 주 디렉션 counted once per group (w1 → g1) and per own row (w2, t1).
   const p = P.progress(d, {IM, D, T:require('../app/practice-time-model.js'), last:P.lastLesson(d, today), today, dayOf});
   assert.deepEqual(p.week, {tried:0, total:3});
+  // 했어요 = a [지켰어요] / [했어요] tap that counts now (one before `since` does not).
+  const k = structuredClone(d); k.assignments.find(t => t.id === 'w1').kept = [made + 1000];
+  Object.assign(k.assignments.find(t => t.id === 't1'), {kept:[made + 1000], since:made + 5000});
+  assert.deepEqual(P.progress(k, {IM, D, last:P.lastLesson(k, today), today, dayOf}).week, {tried:1, total:3});
+  // 한 번 나온 디렉션: a point in no group and with no row yet is listed too (not 이번 주, never 끝), newest first after 이번 주.
+  const q = structuredClone(d); q.scoreAnnotations.push({kind:'score-point', id:'point:3', text:'턱 내리기', created:made + 5, lessonId:'b', songId:'s1'});
+  const more = P.directionRows(q, {IM, D, lessonId:'b', today, dayOf}), loose = more.find(r => r.id === 'point:3');
+  assert.equal(more.length, 6);
+  assert.deepEqual([loose.kind, loose.title, loose.status, loose.week, loose.lessonId], ['point', '턱 내리기', 'open', false, 'b']);
+  assert.equal(P.settled(loose), false); assert.equal(P.inSegment('doing', loose), true); assert.equal(P.inSegment('week', loose), false);
+  assert.deepEqual(more.slice(0, 3).map(r => r.week), [true, true, true]);
   // A done row leaves 이번 주 (lesson-day-model: 이번 주 is an active row), as on 레슨 정리.
   const e = structuredClone(d); e.assignments.find(t => t.id === 't1').status = 'done';
   assert.deepEqual(P.progress(e, {IM, D, last:P.lastLesson(e, today), today, dayOf}).week, {tried:0, total:2});

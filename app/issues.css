@@ -162,3 +162,13 @@ a.iss-chip{border-color:transparent;background:var(--accent-soft);color:var(--ac
 .iss-list-link{margin-top:12px}
 [data-iss-delete-note]{margin:8px 0 0;font-size:14px;line-height:21px;word-break:keep-all}
 @media (min-width:768px){.iss-counts{grid-template-columns:repeat(6,minmax(0,1fr))}}
+/* 목록은 하나 · 레슨의 디렉션은 한 칸 (2026-12-10): the small ways to add under the lesson's 디렉션; the 이번 주 card of a
+   디렉션 (its words on a line of their own, the buttons under them). */
+.lesson-dir-more{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.lesson-dir-more .btn{min-height:44px}
+.lesson-dir-more .vz-pts-lesson{margin-bottom:0}
+.iss-week{display:grid;gap:8px;margin-top:12px}
+.iss-week>p{margin:0}
+.iss-week .list{box-shadow:none;border:1px solid var(--line)}
+[data-iss-hw] .item,[data-lesson-tasks] .item{flex-wrap:wrap}
+[data-iss-hw] .item>.item-main,[data-lesson-tasks] .item>.item-main{flex:1 0 100%}

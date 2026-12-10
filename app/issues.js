@@ -26,7 +26,7 @@ const lessonName = id => { if (!id) return ''; const l = lessonOf(id); return l 
 const STATUS_TONE = {open:'', understanding:'accent', practicing:'accent', improving:'ok', stable:'ok', relapsed:'warn'};
 const RESULT_ICON = {works:['check-circle', 'ok'], partial:['circle-half', 'accent'], 'not-yet':['question', 'warn'], no:['x-circle', 'danger']};
 // 상태 6개 are not shown (owner 2026-12-09: 레슨 + 디렉션 only, [지켰어요] 3번 = 끝); the rows stay in the data.
-const SHOW_STATUS = false;
+const SHOW_STATUS = false, LIST = '#/homework' /* the one 디렉션 list; '#/issues' with SHOW_STATUS */;
 const statusChip = (k, attrs = '') => '<span class="badge iss-status ' + (STATUS_TONE[k] || '') + '" data-status="' + esc(k) + '"' + attrs + '>' + esc(IM.statusName(k)) + '</span>';
 const resultChip = k => k ? '<span class="iss-result ' + RESULT_ICON[k][1] + '" data-result="' + esc(k) + '"><i class="ph-fill ph-' + RESULT_ICON[k][0] + '" aria-hidden="true"></i>' + esc(IM.resultName(k)) + '</span>' : '';
 const SELF = '<span class="badge iss-src" data-src="self">내 평가</span>';
@@ -82,7 +82,7 @@ function pointRow(p, i, all) {
 }
 function solutionRow(s, {lessonId = '', readOnly = !SHOW_STATUS} = {}) {
   const r = s.rep;
-  if (readOnly) return '<li class="iss-sol" data-iss-sol="' + esc(s.id) + '"><span class="iss-sol-text">' + esc(s.text) + '</span>' + (r.n ? '<span class="small muted" data-iss-rate>' + esc(IM.rateText(r)) + '</span>' : '') + '</li>';
+  if (readOnly) return '<li class="iss-sol" data-iss-sol="' + esc(s.id) + '"><span class="iss-sol-text">' + esc(s.text) + '</span></li>'; // the words only: no 효과 verdict (owner 2026-12-10)
   return '<li class="iss-sol" data-iss-sol="' + esc(s.id) + '"><div class="iss-sol-head"><span class="badge ' + (s.source === 'self' ? '' : 'accent') + '" data-src="' + esc(s.source) + '">' + esc(sourceName(s)) + '</span>' +
     (s.from ? '<span class="badge">합친 ' + N + '에서</span>' : '') + (s.lessonId && s.lessonId !== lessonId ? '<span class="small muted">' + esc(lessonName(s.lessonId)) + '</span>' : '') + '</div>' +
     '<button type="button" class="iss-sol-text" data-iss-edit-sol="' + esc(s.id) + '">' + esc(s.text) + '</button>' +
@@ -96,7 +96,7 @@ function lessonSection(host, lesson) {
   if (!host || !lesson) return;
   if (VZ.lessonStatus(lesson) === 'cancelled') { host.innerHTML = ''; return; }
   const db = VZ.db, pts = IM.lessonPoints(db, lesson.id);
-  host.innerHTML = '<section class="iss-lesson" data-iss-lesson aria-labelledby="iss-lesson-title"><h2 class="sec" id="iss-lesson-title">레슨 정리 <button type="button" data-iss-add-point>+ ' + N + ' 추가</button></h2>' +
+  host.innerHTML = '<section class="iss-lesson" data-iss-lesson aria-labelledby="iss-lesson-title"><h2 class="sec" id="iss-lesson-title">' + N + ' <button type="button" data-iss-add-point>+ 추가</button></h2>' +
     (pts.length ? '<p class="small muted iss-hint">많이 들은 순서대로 정리해요. 악보에 적은 ' + N + '도 여기 모여요.</p><ol class="iss-points">' + pts.map(pointRow).join('') + '</ol>'
       : VZ.empty('chat-circle-text', '이 레슨에서 들은 ' + PW.of('을/를') + ' 적어 볼까요?', '<button type="button" class="btn sm" data-iss-add-point>' + N + ' 추가</button>')) + '</section>';
   host.querySelectorAll('[data-iss-add-point]').forEach(b => b.onclick = () => pointSheet({lesson}));
@@ -334,7 +334,7 @@ function editIssueSheet(issueId) {
       el.parentNode.querySelector('[data-iss-del-issue]').onclick = async () => {
         const plan = IM.deletePlan(VZ.db, issueId);
         if (!await VZ.confirm(N + ' 기록 삭제', '‘' + r.title + '’를 삭제할까요?\n' + N + ' ' + plan.points.length + '건은 남기고 묶음만 풀어요.\n해결책 ' + plan.solutions.length + '개, 상태 기록 ' + plan.statuses.length + '개, 시도 ' + plan.trials.length + '개는 지워져요.' + (plan.takes.length ? ' 녹음 표시 ' + plan.takes.length + '개도 떼요.' : '') + ' 녹음·레슨·곡은 그대로예요.' + (plan.unmerge.length ? '\n여기에 합친 ' + N + ' ' + plan.unmerge.length + '개는 다시 따로 보여요.' : '') + backup('\n'), {ok:'삭제', danger:true})) return;
-        if (save(d => IM.removeIssue(d, issueId), N + ' 기록을 삭제했어요.')) { close(); location.replace('#/issues'); }
+        if (save(d => IM.removeIssue(d, issueId), N + ' 기록을 삭제했어요.')) { close(); location.replace(SHOW_STATUS ? '#/issues' : LIST); }
       };
       form.onsubmit = e => {
         e.preventDefault();
@@ -394,8 +394,15 @@ function sevSvg(line) {
     (pts.length > 1 ? '<polyline points="' + pts.map(p => p.join(',')).join(' ') + '" fill="none" stroke="#7A32F5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
     pts.map((p, i) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="5" fill="#fff" stroke="#7A32F5" stroke-width="2.5"/><text x="' + p[0] + '" y="' + (H - 4) + '" font-size="10" text-anchor="middle" fill="#667085">' + esc(md(line[i].date).replace(/월 /, '/').replace('일', '')) + '</text>').join('') + '</svg>';
 }
-function timeline(db, id, st) {
-  const sols = IM.solutionsOf(db, id), statusRows = IM.current(db, id).history, ev = [];
+function timeline(db, id, st, hw = []) {
+  const sols = SHOW_STATUS ? IM.solutionsOf(db, id) : [], statusRows = SHOW_STATUS ? IM.current(db, id).history : [], ev = [];
+  // 상태·해결책·해봤어요 are not shown (owner 2026-12-09): the lessons it was given in, and the days of [지켰어요].
+  if (!SHOW_STATUS) {
+    const days = new Map();
+    for (const t of hw) for (const ms of Array.isArray(t.kept) ? t.kept : []) if (Number(ms) > 0) { const d = dayOf(Number(ms)); days.set(d, (days.get(d) || 0) + 1); }
+    for (const [d, n] of days) ev.push({date:d, order:1, html:'<div class="iss-tl-row" data-iss-tl-kept><span class="small muted">' + esc(md(d)) + '</span> 지켰어요' + (n > 1 ? ' ' + n + '번' : '') + '</div>'});
+    for (const t of hw) if (t.status === 'done' && Number(t.doneAt) > 0) ev.push({date:dayOf(Number(t.doneAt)), order:2, html:'<div class="iss-tl-row" data-iss-tl-done><span class="small muted">' + esc(md(dayOf(Number(t.doneAt)))) + '</span> <span class="badge ok">끝</span></div>'});
+  }
   for (const g of st.lessons) ev.push({date:g.date, order:0, html:'<div class="iss-tl-lesson"><strong>' + esc(md(g.date)) + ' ' + (g.deleted ? '<span class="badge">' + VZ.MISSING.lesson + '</span>' : g.lessonId ? '<a href="#/lesson/' + encodeURIComponent(g.lessonId) + '">레슨</a>' : '레슨 없이') + '</strong>' +
     '<ul>' + g.points.map(p => '<li data-iss-tl-point="' + esc(p.id) + '">' + (Number.isInteger(p.rank) ? '<span class="iss-rank sm">' + p.rank + '</span>' : '') + esc(p.text) + (p.severity ? ' <span class="small muted">심각도 ' + p.severity + '</span>' : '') + (p.fromMark ? ' <span class="badge">악보 필기</span>' : '') + '</li>').join('') + '</ul>' +
     sols.filter(s => g.lessonId && s.lessonId === g.lessonId).map(s => '<p class="small">해결책: ' + esc(s.text) + '</p>').join('') + '</div>'});
@@ -406,7 +413,7 @@ function timeline(db, id, st) {
 }
 function detail(r) {
   const db = VZ.db, id = r.params[0], row = IM.issue(db, id);
-  if (!row) return VZ.empty('stack', PW.of('을/를') + ' 찾을 수 없어요.', '<a class="btn sm" href="#/issues">' + N + ' 목록</a>');
+  if (!row) return VZ.empty('stack', PW.of('을/를') + ' 찾을 수 없어요.', '<a class="btn sm" href="' + (SHOW_STATUS ? '#/issues' : LIST) + '">' + N + ' 목록</a>');
   const top = IM.resolve(db, id);
   if (top !== id) return '<div class="card iss-merged" data-iss-merged><p>이 ' + PW.of('은/는') + ' ‘' + esc(IM.issue(db, top).title) + '’에 합쳐졌어요.</p><div class="btn-row"><a class="btn sm" href="' + hash(top) + '" data-iss-go-top>그 ' + PW.of('으로/로') + ' 가기</a><button type="button" class="btn sm ghost" data-iss-unmerge="' + esc(id) + '">되돌리기</button></div></div>';
   const st = IM.stats(db, id, opts()), cur = IM.current(db, id), sols = IM.solutionsOf(db, id), ask = IM.proposals(db, id, {dayOf});
@@ -422,24 +429,26 @@ function detail(r) {
     // 또 나옴 (owner 2026-12-08): the lessons it was given in, and "숙제 끝낸 뒤 또 나옴" (app/direction-homework.js).
     (VZ.homework ? (r => r ? '<p class="hw-agains" data-iss-again>' + r + '</p>' : '')(VZ.homework.repeatHtml(VZ.homework.repeatOfGroup(id))) : '') + '</div>' +
     (SHOW_STATUS && ask.length ? '<div class="card iss-ask" data-iss-relapse role="status"><p>이 ' + PW.of('은/는') + ' ‘' + esc(IM.statusName(cur.status)) + '’였는데 새 ' + PW.of('이/가') + ' 묶였어요. 재발일까요?</p><div class="btn-row"><button type="button" class="btn sm" data-iss-relapse-yes>재발로 기록</button><button type="button" class="btn sm ghost" data-iss-relapse-no>아니요</button></div></div>' : '') +
+    // 이번 주: its [지켰어요 n/3] rows, or the way to put it into 이번 주 (the newest time it was given).
+    '<div class="card iss-week" data-iss-week>' + (hw.length ? '<p class="small muted">[지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>'
+      : '<p class="small muted">아직 이번 주에 넣지 않았어요.</p>' + (pts.length ? '<button type="button" class="btn secondary block" data-iss-homework="' + esc(pts.at(-1).id) + '"><i class="ph ph-plus" aria-hidden="true"></i>이번 주에 하기</button>' : '')) + '</div>' +
     '<div data-ba-card="' + esc(id) + '"></div>' +
     '<h3 class="iss-h3">레슨별 심각도 ' + SELF + '</h3><div class="card iss-sev-card">' + (st.line.length ? sevSvg(st.line) + (st.line.length < 2 ? '<p class="small muted">레슨이 더 쌓이면 흐름이 보여요.</p>' : '') : '<p class="small muted">심각도를 매긴 ' + PW.of('이/가') + ' 아직 없어요. 레슨 정리에서 점을 눌러 매겨요.</p>') +
     '<p class="small muted">심각도는 내가 느낀 값이에요. 녹음으로 잰 값과 섞지 않아요.</p></div>' +
     (SHOW_STATUS ? '<h3 class="iss-h3">해결책 <button type="button" class="iss-link" data-iss-add-sol="' + esc(id) + '">+ 추가</button></h3>' +
       (sols.length ? '<ul class="iss-sols card">' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : VZ.empty('lightbulb', '아직 해결책이 없어요.', '<button type="button" class="btn sm" data-iss-add-sol="' + esc(id) + '">해결책 추가</button>'))
       // 해결책 written before stay readable (nothing is deleted); no new ones.
-      : sols.length ? '<h3 class="iss-h3">예전에 적은 해결책</h3><ul class="iss-sols card" data-iss-old-sols>' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : '') +
-    '<h3 class="iss-h3">레슨별 변화</h3><div class="card iss-timeline">' + timeline(db, id, st) + '</div>' +
-    '<h3 class="iss-h3">연결</h3><div class="card iss-links">' +
-    (hw.length ? '<p class="small muted">[지켰어요] 3번이면 끝나요. 녹음은 세지 않아요.</p><div class="list" data-iss-hw>' + hw.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted">아직 이번 주에 한 적이 없어요.</p>') +
-    (takes.length ? '<p class="small muted">시도 녹음</p><div class="iss-media-row">' + takes.map(mediaChip).join('') + '</div>' : '') +
+      : sols.length ? '<h3 class="iss-h3">예전에 적은 방법</h3><ul class="iss-sols card" data-iss-old-sols>' + sols.slice(0, 20).map(s => solutionRow(s)).join('') + '</ul>' : '') +
+    '<h3 class="iss-h3">레슨별 변화</h3><div class="card iss-timeline">' + timeline(db, id, st, hw) + '</div>' +
+    ((takes.length || songIds.length) ? '<h3 class="iss-h3">연결</h3><div class="card iss-links">' : '<div hidden>') +
+    (takes.length ? '<p class="small muted">예전에 붙인 녹음</p><div class="iss-media-row">' + takes.map(mediaChip).join('') + '</div>' : '') +
     (songIds.length ? '<p class="small muted">녹음으로 잰 값(측정)은 곡 분석에서 따로 봐요.</p><div class="iss-media-row">' + songIds.map(s => '<a class="iss-media" href="#/growth-song/' + encodeURIComponent(s) + '" data-iss-analysis><i class="ph ph-chart-line-up" aria-hidden="true"></i>' + esc(VZ.songTitle(s)) + ' 곡 분석 <span class="badge">측정</span></a>').join('') + '</div>' : '') + '</div>' +
     (merged.length ? '<h3 class="iss-h3">합친 ' + N + '</h3><div class="list">' + merged.map(m => '<div class="item"><span class="item-main"><span class="item-title">' + esc(m.title) + '</span></span><button type="button" class="btn sm ghost" data-iss-unmerge="' + esc(m.id) + '">되돌리기</button></div>').join('') + '</div>' : '') +
     (SHOW_STATUS ? '<div class="iss-manage"><button type="button" class="btn ghost" data-iss-merge><i class="ph ph-arrows-merge" aria-hidden="true"></i>다른 ' + PW.of('과/와') + ' 합치기</button>' + (pts.length > 1 ? '<button type="button" class="btn ghost" data-iss-split><i class="ph ph-arrows-split" aria-hidden="true"></i>나누기</button>' : '') + '</div>' : '') + '</section>';
 }
 // #/issue/<id>/compare: 전 ↔ 후 비교 듣기 (app/issue-takes.js) — the same route, so 뒤로 and the tab rules stay as they are.
 const compare = r => r.params[1] === 'compare' && VZ.issueTakes;
-VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '녹음 비교' : '레슨 ' + N, back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'],
+VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '녹음 비교' : N, back:true, tab:'calendar', tabFrom:['home', 'songs', 'growth'],
   render:r => compare(r) ? VZ.issueTakes.compareView(r) : detail(r), mount(main, r) {
   if (compare(r)) { VZ.issueTakes.compareMount(main, r); return; }
   const id = r.params[0];
@@ -455,6 +464,8 @@ VZ.route(IM.ROUTES.detail, {title:r => compare(r) ? '녹음 비교' : '레슨 ' 
 }, leave() { VZ.issueTakes?.leave(); }});
 
 // ---------- 지적 목록 #/issues ----------
+// 목록은 하나 (owner 2026-12-10): with 상태 off, #/issues opens the one 디렉션 list (#/homework, app/lesson-tab.js
+// VZ.lessonDirections), where a 한 번 나온 디렉션 is listed too. The old list below stays for SHOW_STATUS.
 let listStatus = 'all', listSort = 'recent', showMerged = false;
 function listView(r) {
   const db = VZ.db, song = r.query?.get('song') || '';
@@ -481,7 +492,8 @@ function listView(r) {
     (loose.length ? '<h2 class="sec">한 번 나온 ' + N + ' <span class="small muted">' + loose.length + '개</span></h2><p class="small muted">악보에 적은 ' + N + '도 레슨 ' + PW.of('이에요/예요') + '. 지난번에도 나온 ' + PW.of('이면/면') + ' 확인을 눌러 이어 주세요.</p><div class="list" data-iss-loose>' +
       loose.slice(0, 30).map(p => '<div class="item"><span class="item-main"><span class="item-title">' + esc(p.text) + '</span><span class="item-sub">' + esc([md(IM.occDate(db, p, dayOf)), p.lessonId ? lessonName(p.lessonId) : '레슨 없이', pointMeta(p)].filter(Boolean).join(' · ')) + '</span></span>' + (SHOW_STATUS ? '<button type="button" class="btn sm secondary" data-iss-group="' + esc(p.id) + '">묶기</button>' : IM.sameAs(db, p.id, {dayOf}).length ? '<button type="button" class="btn sm secondary" data-iss-same="' + esc(p.id) + '">확인</button>' : '') + '</div>').join('') + '</div>' : '');
 }
-VZ.route(IM.ROUTES.list, {title:'레슨 ' + N, back:true, tab:'calendar', tabFrom:['growth'], render:listView, mount(main) {
+VZ.route(IM.ROUTES.list, {title:'레슨 ' + N, back:true, tab:'calendar', tabFrom:['growth'], render:r => SHOW_STATUS ? listView(r) : '', mount(main) {
+  if (!SHOW_STATUS) { location.replace(LIST); return; }
   main.querySelectorAll('[data-iss-filter]').forEach(b => b.onclick = () => { listStatus = b.dataset.issFilter; VZ.render(); });
   main.querySelectorAll('[data-iss-sort]').forEach(b => b.onclick = () => { listSort = b.dataset.issSort; VZ.render(); });
   main.querySelector('[data-iss-show-merged]')?.addEventListener('click', () => { showMerged = !showMerged; VZ.render(); });
@@ -491,7 +503,9 @@ VZ.route(IM.ROUTES.list, {title:'레슨 ' + N, back:true, tab:'calendar', tabFro
 // ---------- 다음 레슨 준비 ----------
 function prepData() {
   const db = VZ.db, T = window.VzipPracticeTime, H = VZ.homework, DM = window.VzipDirectionHomework;
-  const homework = db.assignments.filter(t => t.status !== 'done' && (!(db.deleted?.assignments || []).includes(t.id))).map(t => ({id:t.id, title:t.title, sessions:T ? T.homeworkProgress(db, t.id).sessions : 0}));
+  const homework = db.assignments.filter(t => t.status !== 'done' && (!(db.deleted?.assignments || []).includes(t.id))).map(t => ({id:t.id, title:t.title, sessions:T ? T.homeworkProgress(db, t.id).sessions : 0,
+    // the same words as its button (owner 2026-12-10): "지켰어요 1/3" (a lesson's 디렉션) · "했어요 1/3" (a 할 일 디렉션)
+    said:DM ? (pr => (t.pointId ? '지켰어요 ' : '했어요 ') + pr.n + '/' + pr.target)(DM.progress(t)) : ''}));
   if (SHOW_STATUS) return IM.prep(db, {...opts(), homework});
   // 지켰는데 또 나온 디렉션 (owner 2026-12-09): finished with [지켰어요], then given again in a later lesson — what to ask about.
   const again = H ? IM.tops(db).map(r => ({r, rep:H.repeatOfGroup(r.id)})).filter(x => x.rep?.afterDone)
@@ -508,7 +522,7 @@ function prepList(p) {
     ['works', '효과 있던 해결책 · 보여 드리기', p.works.map(w => box('works', w.solutionId, esc(w.text) + ' <small class="muted">' + (w.rate == null ? '시도 ' + w.n + '회' : '효과 있음 ' + w.rate + '%') + '</small>'))],
     ['homework', '디렉션 진행', p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + h.sessions + '번 했어요</small>'))]] : [
     ['again', '지켰는데 또 나온 ' + N, (p.again || []).map(x => box('again', x.issueId, esc(x.title) + ' <small class="muted">' + esc(x.text) + '</small>'))],
-    ['homework', '아직 안 끝난 ' + N, p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + h.sessions + '번 했어요</small>'))]];
+    ['homework', '아직 안 끝난 ' + N, p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + esc(h.said || h.sessions + '번 했어요') + '</small>'))]];
   const any = groups.some(g => g[2].length);
   return any ? groups.filter(g => g[2].length).map(([k, t, rows]) => '<div class="iss-prep-group" data-iss-prep-group="' + k + '"><strong>' + t + '</strong>' + rows.join('') + '</div>').join('') : '<p class="small muted" data-iss-prep-empty>아직 모을 내용이 없어요.</p>';
 }
@@ -519,7 +533,7 @@ function prepText(p, pick) {
   if (SHOW_STATUS) return IM.prepText(p, pick);
   const on = (k, id) => !pick || (pick[k] || []).includes(id), lines = [];
   for (const x of p.again || []) if (on('again', x.issueId)) lines.push('- 질문: ‘' + x.title + '’ 지켰는데 또 나왔어요 (' + md(x.date) + ')');
-  for (const h of p.homework) if (on('homework', h.id)) lines.push('- ' + N + ': ' + h.title + ' · ' + (h.sessions || 0) + '번 했어요');
+  for (const h of p.homework) if (on('homework', h.id)) lines.push('- ' + N + ': ' + h.title + ' · ' + (h.said || (h.sessions || 0) + '번 했어요'));
   return lines.join('\n');
 }
 /** Puts the chosen lines into a 준비 메모 field (the sheet saves it): appended under what is there, never replacing it. */
@@ -580,14 +594,14 @@ function songCard(host, songId) {
   }
   const list = IM.ofSong(VZ.db, songId, opts());
   if (!list.length) { host.innerHTML = ''; return; }
-  host.innerHTML = '<section class="card iss-song" data-iss-song aria-labelledby="iss-song-title"><div class="iss-card-head"><h2 id="iss-song-title">이 곡에서 받은 ' + N + '</h2>' + (list.length > 5 ? '<a href="#/issues?song=' + encodeURIComponent(songId) + '">모두 ' + list.length + '</a>' : '') + '</div>' +
+  host.innerHTML = '<section class="card iss-song" data-iss-song aria-labelledby="iss-song-title"><div class="iss-card-head"><h2 id="iss-song-title">이 곡에서 받은 ' + N + '</h2>' + (list.length > 5 ? '<a href="' + (SHOW_STATUS ? '#/issues?song=' + encodeURIComponent(songId) : LIST) + '">모두 ' + list.length + '</a>' : '') + '</div>' +
     '<div class="iss-card-rows">' + list.slice(0, 5).map(x => '<a class="iss-card-row" href="' + hash(x.issueId) + '" data-iss-song-row="' + esc(x.issueId) + '"><span><strong>' + esc(x.title) + '</strong><small>' + esc(heard(x.count) + (SHOW_STATUS && x.best ? ' · 효과 있던 방법: ' + x.best.text : '')) + '</small></span>' + (SHOW_STATUS ? statusChip(x.status) : '') + '</a>').join('') + '</div></section>';
 }
 /** 성장 › 요약: how many problems are in each status, and the way to the list. */
 function growthCard() {
   const db = VZ.db; if (!IM.tops(db).length) return '';
   const c = IM.counts(db);
-  return '<section class="gm-card iss-growth" data-gm-section="lesson-issues" data-iss-growth aria-labelledby="iss-growth-title"><header class="gm-card-head"><h2 id="iss-growth-title">레슨 ' + N + '</h2><a class="gm-link" href="#/issues" data-iss-growth-all>' + N + '별 보기</a></header>' +
+  return '<section class="gm-card iss-growth" data-gm-section="lesson-issues" data-iss-growth aria-labelledby="iss-growth-title"><header class="gm-card-head"><h2 id="iss-growth-title">레슨 ' + N + '</h2><a class="gm-link" href="' + (SHOW_STATUS ? '#/issues' : LIST) + '" data-iss-growth-all>' + N + '별 보기</a></header>' +
     (SHOW_STATUS ? '<ul class="iss-counts">' + IM.STATUSES.map(([k, n]) => '<li data-iss-count="' + k + '"><strong>' + c[k] + '</strong><span>' + esc(n) + '</span></li>').join('') + '</ul>' +
       '<p class="gm-basis">상태는 내가 고른 것이에요. ' + PW.of('이/가') + ' 없었다고 해결로 보지 않아요.</p>'
       // 또 나온 디렉션: the ones given in two or more lessons, from the lessons themselves (app/direction-homework-model.js).
@@ -596,7 +610,7 @@ function growthCard() {
           '<p class="gm-basis">같은 ' + N + '인지는 내가 확인한 것만 세요.</p>'; })()) + '</section>';
 }
 /** 기록 › 레슨 목록: the way to the problems. */
-const listLink = () => IM.tops(VZ.db).length || IM.unlinked(VZ.db).length ? '<a class="btn ghost block iss-list-link" href="#/issues" data-iss-list-link><i class="ph ph-stack" aria-hidden="true"></i>레슨 ' + N + ' ' + IM.tops(VZ.db).length + '개</a>' : '';
+const listLink = () => IM.tops(VZ.db).length || IM.unlinked(VZ.db).length ? '<a class="btn ghost block iss-list-link" href="' + (SHOW_STATUS ? '#/issues' : LIST) + '" data-iss-list-link><i class="ph ph-stack" aria-hidden="true"></i>레슨 ' + N + ' ' + IM.tops(VZ.db).length + '개</a>' : '';
 /** The lesson delete sheet (D8): the lesson's points stay. */
 const deleteNote = lessonId => { const n = IM.lessonPoints(VZ.db, lessonId).length; return n ? '<p class="muted" data-iss-delete-note>이 레슨의 ' + N + ' ' + n + '건은 지우지 않고 남겨요. ' + N + ' 기록에서는 ‘' + VZ.MISSING.lesson + '’으로 보여요.</p>' : ''; };
 

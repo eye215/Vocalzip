@@ -1449,7 +1449,7 @@ test('Homework integrity counts unique sessions in tally and detail without chan
  const before=await db(page);
  expect(await page.evaluate(()=>VZ.taskTally(VZ.db.assignments[0]))).toEqual({sessions:2,reps:5,last:TODAY});
  await page.evaluate(()=>VZ.taskSheet({task:VZ.db.assignments[0]}));
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});
+ const sheet=page.getByRole('dialog',{name:'할 일 디렉션',exact:true});
  await expect(sheet.locator('[data-practice]')).toHaveCount(2);
  await expect(sheet).toContainText('연습 2번 · 5회');
  await sheet.getByRole('button',{name:'돌아가기',exact:true}).click();

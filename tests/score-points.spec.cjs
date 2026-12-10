@@ -259,7 +259,7 @@ test('points and runs follow the account: added on one device, edited on the oth
 
 test('마디별 디렉션으로 적기 from a lesson: that lesson, its feedback shown for reference',async({page})=>{
  await setup(page);await page.goto('/#/lesson/l-old');
- await page.getByRole('button',{name:'마디별 디렉션으로 적기'}).click();
+ await page.getByRole('button',{name:'악보 마디에 적기'}).click();
  const sheet=editorSheet(page,'디렉션 추가');
  await expect(sheet.locator('.vz-pts-feedback p')).toHaveText('호흡이 짧아요');await expect(sheet.getByLabel('어느 레슨에서')).toHaveValue('l-old');
  await fillPoint(sheet,{from:2,to:3,text:'숨 깊게'});await sheet.getByRole('button',{name:'저장'}).click();
