@@ -125,7 +125,7 @@ function build(src = {}) {
   const keepN = HW.TARGET, takeSteps = ['디렉션에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기'];
   const ch5 = {n:5, id:'lesson', title:'레슨 뽕뽑기', minutes:2, lead:'예시 하나를 끝까지 따라가요: 선생님께 들은 “고음에서 턱에 힘이 들어가요”.',
     cards:[
-      card('들은 디렉션을 문제 · 방법으로', ['레슨 화면 › 디렉션 › + 추가: 문제 “고음에서 턱에 힘이 들어가요”, 방법 “하품하듯 열고 롱톤”. 둘 중 하나만 적어도 돼요.', '많이 들은 순서대로 위아래로 옮겨요. 레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
+      card('들은 디렉션을 문제 · 방법으로', ['레슨 화면 › 디렉션 › + 한 줄 디렉션: 문제 “고음에서 턱에 힘이 들어가요”, 방법 “하품하듯 열고 롱톤”. 둘 중 하나만 적어도 돼요.', '레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
       card('[지켰어요] ' + keepN + '번이면 끝', ['디렉션을 적으면 이번 주에 할 디렉션이 돼요. 연습하면서 지켰으면 [지켰어요]를 눌러요.', keepN + '번 누르면 끝이에요. 녹음은 세지 않아요.'],
         {kind:'chain', items:[...Array(keepN).fill('지켰어요'), '끝']}, [keepN]),
       card('또 나오면 이어 붙이기', ['다음 레슨에서 같은 말을 또 들으면 “지난번이랑 같은 디렉션이에요?”라고 물어요. 앱은 추천만 하고, 같아요를 누른 것만 이어져요.', '“또 나옴”과 함께 몇 번 들었는지 보여요.'], {kind:'icon', icon:'clock-counter-clockwise'}),
@@ -134,7 +134,7 @@ function build(src = {}) {
       card('디렉션마다 녹음 기록', ['레슨 화면의 녹음 줄에서 “디렉션에 붙이기”를 눌러 그 디렉션의 녹음 기록에 붙여요. 레슨 녹음도 연습 녹음도 돼요. 녹음한 때 순서로 쌓이고, 선생님 시범은 예시로 표시해요. 녹음 파일은 그대로예요.', '디렉션 기록 화면의 “두 개 비교 듣기”로 고른 두 녹음의 같은 자리를 번갈아 들어요.'],
         {kind:'steps', items:takeSteps})
     ],
-    try:{label:'디렉션 하나 적어 보기', text:'“+ 디렉션 추가”를 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
+    try:{label:'디렉션 하나 적어 보기', text:'“+ 한 줄 디렉션”을 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-ld-add]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
 
   /* ---- 6. 디렉션과 주간 목표 (+ 일지 · 컨디션) ---- */
   const faces = C.FACES;

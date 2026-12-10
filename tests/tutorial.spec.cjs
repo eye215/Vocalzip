@@ -101,11 +101,15 @@ test('직접 해 보기: the spotlight lights the real button; only the real act
   expect(page.__errors).toEqual([]);
 });
 
-test('직접 해 보기 for 5장 opens the latest lesson with “+ 디렉션 추가” lit', async ({page}) => {
+test('직접 해 보기 for 5장 opens the latest lesson with “+ 한 줄 디렉션” lit', async ({page}) => {
   await F.boot(page, F.rich(), {hash:'#/guide/5'});
   await page.locator('[data-guide-try-go]').click();
   await expect(page).toHaveURL(/#\/lesson\/L4/);
-  await expect(page.locator('[data-spot-bubble]')).toContainText('디렉션 추가');
+  await expect(page.locator('[data-spot-bubble]')).toContainText('한 줄 디렉션');
+  // The light is on the button itself (the lesson screen's own add button since the two lesson screens became one).
+  await expect(page.locator('[data-spot-ring]')).toBeVisible();
+  const lit = await page.evaluate(() => { const r = document.querySelector('[data-spot-ring]').getBoundingClientRect(), b = document.querySelector('[data-ld-add]').getBoundingClientRect(); return Math.abs(r.left - (b.left - 6)) < 2 && Math.abs(r.top - (b.top - 6)) < 2; });
+  expect(lit).toBe(true);
   await page.locator('[data-spot-close]').click();
   await expect(page.locator('[data-spotlight]')).toHaveCount(0);
   // Leaving the lit screen takes the line away with it.
