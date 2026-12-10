@@ -38,7 +38,7 @@ test('기록 opens on this week: header pills, rings and dots, the chosen day wi
  await expect(page.locator('#top h1')).toHaveText('성장'); // 성장 › 달력 since 2026-12-06 (기록 left the dock)
  await expect(page.locator('#top [data-cal-chart]')).toHaveAttribute('aria-label','이번 달 연습 요약');
  await expect(page.locator('#top [data-add]')).toHaveText('직접 적기');
- await expect(page.locator('.vz-record-links a')).toHaveText(['레슨','숙제','연습 기록','나의 공연']);
+ await expect(page.locator('.vz-record-links a')).toHaveText(['레슨','디렉션','연습 기록','나의 공연']);
  const cal=page.locator('.rt-cal');await expect(cal).toHaveAttribute('data-view','week');
  await expect(cal.locator('[data-title]')).toHaveText(/^(\d{4}년 )?\d+월 (첫째|둘째|셋째|넷째|다섯째) 주$/);
  await expect(cal.locator('.rt-dows span')).toHaveText(['월','화','수','목','금','토','일']); // Monday–Sunday since 2026-11-30 (D2)
@@ -89,7 +89,7 @@ test('a lesson day: 레슨 before 연습, gradient mark, length, time · song, f
  await expect(lesson.locator('.rt-sub')).toHaveText('18:30 · This Is the Moment');
  await expect(lesson.locator('.rt-note')).toHaveText('숨을 미리 채우고, 고음은 턱을 내려서');
  await expect(lesson.locator('.rt-badge')).toHaveCSS('background-image',/linear-gradient/);
- await expect(lesson.locator('.rt-chip')).toHaveText(['레슨 녹음','숙제 2']);
+ await expect(lesson.locator('.rt-chip')).toHaveText(['레슨 녹음','디렉션 2']);
  await expect(lesson.locator('a.rt-chip')).toHaveAttribute('href','#/homework');
  await lesson.locator('.rt-main').click();await expect(page).toHaveURL(/#\/lesson\/l1$/);
 });
