@@ -49,7 +49,7 @@ function pick(db,{today,media=[],limit=3}={}){
     if(isDay(t.startDate)&&today<t.startDate)continue;
     if(isDay(t.dueDate)&&today>t.dueDate)continue;
     const songId=t.songId||[...list(t.lessonIds),t.lessonId].map(id=>lessonOf.get(id)?.songId).find(Boolean);
-    add(songId,'homework',70,'숙제 · '+String(t.title||'').trim());
+    add(songId,'homework',70,'디렉션 · '+String(t.title||'').trim());
   }
   // When each song was last sung (up to today): practice rows, recordings, finished lessons.
   const last=new Map(),bump=(id,date)=>{if(ids.has(id)&&isDay(date)&&date<=today&&!(last.get(id)>=date))last.set(id,date);};

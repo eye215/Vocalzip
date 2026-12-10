@@ -412,7 +412,7 @@ const totalMinutes=steps=>list(steps).reduce((n,s)=>n+(Number(s.minutes)||0),0);
 const modeOf=s=>s.guide&&typeof s.guide==='object'?'guide':s.kind==='exercise'?exercise(s.exercise)?.mode||'free':s.kind==='take'?'take':s.kind==='voice-check'?'voice':'free';
 /** A run row that is a 따라 하기 (a set of one step), not today's set: 오늘's 오늘의 연습 card does not read it as done. */
 const isGuideRun=row=>{const items=list(row?.dailySet?.items);return items.length===1&&String(items[0]?.id||'').startsWith('guide:');};
-const SOURCE={homework:'숙제',personal:'개인',recommendation:'추천','lesson-point':'레슨 디렉션'};
+const SOURCE={homework:'디렉션',personal:'개인',recommendation:'추천','lesson-point':'레슨 디렉션'};
 const KIND={warmup:'웜업',goal:'오늘의 목표',song:'곡 구간',record:'녹음',take:'녹음'};
 /** The small word in front of a step: its group, where it came from, or its kind. */
 function labelOf(s){
@@ -421,7 +421,7 @@ function labelOf(s){
   if(s.kind==='voice-check')return VOICE.title;
   if(s.kind==='next')return SOURCE[s.source]||'다음 연습';
   if(s.first)return '시작 체크';
-  if(s.kind==='goal')return s.routine?(s.source==='homework'?'숙제 · 매일 반복':'매일 반복'):SOURCE[s.source]||'목표';
+  if(s.kind==='goal')return s.routine?(s.source==='homework'?'디렉션 · 매일 반복':'매일 반복'):SOURCE[s.source]||'목표';
   return KIND[s.kind]||'연습';
 }
 /** "곡 구간 · X" reads as "X" next to its label. */

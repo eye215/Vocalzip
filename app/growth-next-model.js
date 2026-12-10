@@ -57,7 +57,7 @@
 'use strict';
 const SOURCES = ['homework', 'lesson-point', 'skill', 'measure', 'precision', 'goal', 'plan', 'ai'];
 /** Chip words for each source. */
-const LABEL = {homework:'숙제', 'lesson-point':'레슨 디렉션', skill:'기본기', measure:'측정 기반', precision:'정밀 측정', goal:'오늘 목표', plan:'연습 계획', ai:'AI 초안'};
+const LABEL = {homework:'디렉션', 'lesson-point':'레슨 디렉션', skill:'기본기', measure:'측정 기반', precision:'정밀 측정', goal:'오늘 목표', plan:'연습 계획', ai:'AI 초안'};
 /** Rank of each source: lower first. 정밀 측정 goes with 측정 기반, after it; 목표 and 계획 share a place. */
 const TIER = {homework:0, 'lesson-point':1, skill:1.5, measure:2, precision:2.5, goal:3, plan:3, ai:4};
 const LIMIT = 5, AI_DAYS = 30, POINT_DAYS = 30;
@@ -80,8 +80,8 @@ const item = (source, {id, title, why = '', songId = '', measures = null, due = 
 /* ---------- homework ---------- */
 function dueText(due, today) {
   const d = daysBetween(today, due);
-  if (!Number.isFinite(d)) return '선생님 숙제';
-  return '숙제 · ' + (d <= 0 ? '오늘까지' : d === 1 ? '내일까지' : md(due) + '까지 (D-' + d + ')');
+  if (!Number.isFinite(d)) return '선생님 디렉션';
+  return '디렉션 · ' + (d <= 0 ? '오늘까지' : d === 1 ? '내일까지' : md(due) + '까지 (D-' + d + ')');
 }
 /** Open assignments as 다음 연습 추천 reads them (practice-review-model context: started, not past due, not done). */
 function fromHomework(db, {today, keepDone = false} = {}) {
@@ -208,7 +208,7 @@ function fromGoals(db, {today} = {}) {
   if (!H || !isDay(today)) return [];
   return H.build(db || {}, {today}).goals.filter(g => g.completed !== true && clean(g.title)).map((g, i) => {
     const songId = g.songId || '';
-    return item('goal', {id:g.id, title:g.title, why:g.source === 'homework' ? '오늘 목표 · 숙제' : R?.routineOf?.(g) ? '오늘 목표 · 반복 목표' : '오늘 목표',
+    return item('goal', {id:g.id, title:g.title, why:g.source === 'homework' ? '오늘 목표 · 디렉션' : R?.routineOf?.(g) ? '오늘 목표 · 반복 목표' : '오늘 목표',
       songId, action:{kind:'goal', goalId:g.id, ...(songId ? {songId} : {})}, links:goalLinks(g, R), order:i});
   });
 }

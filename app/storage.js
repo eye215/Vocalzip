@@ -38,7 +38,7 @@ async function moveOne(item, signal) {
  * small storage (localStorage — about 5MB on iPhone/iPad Safari, separate from the recordings), key by key, and inside
  * the records themselves section by section. Read only: nothing here deletes or changes anything. */
 const DB_KEY = 'vocal-zip_mvp_v1';
-const SECTION = {songs:'곡', lessons:'레슨', assignments:'숙제', practices:'연습 기록', comparisonReports:'비교·듣고 고르기',
+const SECTION = {songs:'곡', lessons:'레슨', assignments:'디렉션', practices:'연습 기록', comparisonReports:'비교·듣고 고르기',
   performances:'공연', dailyGoals:'오늘의 목표', practicePlans:'연습 계획·설정', scoreAnnotations:'악보 표시', videoFeedback:'영상 피드백',
   monthlyGrowthReports:'월별 리포트', monthlyAiReports:'AI 월간 리포트', overallAiReports:'AI 전체 리포트', categories:'트레이닝 분류',
   journals:'연습 일지', conditions:'컨디션', discoveries:'발성 감각', skillRatings:'역량 평가', issues:'레슨 디렉션 문제',

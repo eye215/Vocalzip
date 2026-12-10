@@ -1747,9 +1747,9 @@ VZ.openScoreInk=(songId,scoreId)=>{
    today:line=>Home.build(VZ.db,{today}).goals.some(g=>same(g.title)===line&&(!g.songId||g.songId===songId)),
    homework:line=>(VZ.db.assignments||[]).some(t=>t.status!=='done'&&same(t.title)===line&&VZ.taskSongId(t)===songId)
   };
-  const help={today:'오늘의 목표에 개인 목표로 들어가요.',homework:'이 곡의 숙제로 들어가요. 기간은 오늘부터 '+md(due)+'까지예요.'};
+  const help={today:'오늘의 목표에 개인 목표로 들어가요.',homework:'이 곡의 디렉션으로 들어가요. 기간은 오늘부터 '+md(due)+'까지예요.'};
   const body='<form id="ink-goal-form"><p class="vz-plan-intro">메모 한 줄이 목표 하나가 돼요. 넣을 줄을 골라 주세요.</p>'+
-   '<fieldset class="vz-plan-section ink-goal-target"><legend>넣을 곳</legend><div class="ink-marker-choices ink-marker-types"><label><input type="radio" name="target" value="today"'+(profiles.goalTarget==='homework'?'':' checked')+'><span>오늘의 목표</span></label><label><input type="radio" name="target" value="homework"'+(profiles.goalTarget==='homework'?' checked':'')+'><span>숙제</span></label></div>'+
+   '<fieldset class="vz-plan-section ink-goal-target"><legend>넣을 곳</legend><div class="ink-marker-choices ink-marker-types"><label><input type="radio" name="target" value="today"'+(profiles.goalTarget==='homework'?'':' checked')+'><span>오늘의 목표</span></label><label><input type="radio" name="target" value="homework"'+(profiles.goalTarget==='homework'?' checked':'')+'><span>디렉션</span></label></div>'+
    '<p class="vz-plan-help" data-goal-help></p></fieldset>'+
    '<fieldset class="vz-plan-section"><legend>'+esc(VZ.songTitle?.(songId)||'이 곡')+' <span data-goal-count></span></legend><div class="vz-plan-options">'+lines.map((line,i)=>'<label class="vz-plan-option"><input type="checkbox" name="line" value="'+i+'" checked><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(line)+'</span><small class="vz-plan-source" data-goal-state hidden></small></label>').join('')+'</div></fieldset>'+
    '<p class="ink-marker-error" role="alert" data-goal-error></p></form>';
@@ -1783,7 +1783,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
     }catch(e){error.textContent=e.message;return;}
     if(!ok){error.textContent='목표를 넣지 못했어요. 다시 시도해 주세요.';return;}
     try{profiles=prefs.write('goal',{target});}catch{}
-    close();VZ.softRender?.();VZ.toast((target==='today'?'오늘의 목표에 ':'숙제에 ')+picked.length+'개를 넣었어요.');
+    close();VZ.softRender?.();VZ.toast((target==='today'?'오늘의 목표에 ':'디렉션에 ')+picked.length+'개를 넣었어요.');
    };
   }});
  }

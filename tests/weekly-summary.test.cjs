@@ -190,13 +190,13 @@ test('lessons this week with feedback snippet and new homework; cancelled lesson
  const db=base();
  db.lessons=[{id:'l1',date:'2026-11-11',startTime:'19:00',songIds:['s1'],feedback:'  턱 힘 빼기.\n후렴 첫 음 미리 준비하기 '+'가'.repeat(100)},
   {id:'l2',date:'2026-11-12',status:'cancelled'},{id:'l3',date:'2026-11-02'}];
- db.assignments=[{id:'t1',title:'후렴 5회',lessonIds:['l1'],created:kst('2026-11-11','21:00')},{id:'t2',title:'따로 만든 숙제',created:kst('2026-11-13','08:00')},{id:'t3',title:'예전 숙제',created:kst('2026-10-01','08:00')}];
+ db.assignments=[{id:'t1',title:'후렴 5회',lessonIds:['l1'],created:kst('2026-11-11','21:00')},{id:'t2',title:'따로 만든 디렉션',created:kst('2026-11-13','08:00')},{id:'t3',title:'예전 디렉션',created:kst('2026-10-01','08:00')}];
  const s=W.build(db,[],{today:'2026-11-15',weekStart:'2026-11-09'});
  assert.equal(s.lessons.list.length,1);
  const l=s.lessons.list[0];
  assert.deepEqual(l.songs,['This Is Me']);assert.ok(l.feedback.startsWith('턱 힘 빼기. 후렴'));assert.ok(l.feedback.length<=80);
  assert.deepEqual(l.homework,['후렴 5회']);
- assert.deepEqual(s.lessons.newHomework.map(t=>t.title),['후렴 5회','따로 만든 숙제']);
+ assert.deepEqual(s.lessons.newHomework.map(t=>t.title),['후렴 5회','따로 만든 디렉션']);
 });
 
 test('optional sections are absent without their data and present with it; set minutes are never added twice',()=>{

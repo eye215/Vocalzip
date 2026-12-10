@@ -84,13 +84,13 @@ function fill(db,r,from,to,t,now){
 function create(db,{titles,days:count,today,uid,now=Date.now(),source='personal',sourceId='',songId=''}){
   if(!isDate(today))throw Error('날짜를 확인해 주세요.');
   const list=(Array.isArray(titles)?titles:[titles]).map(title),n=days(count),homework=source==='homework';
-  if(homework&&(!sourceId||list.length!==1))throw Error('반복할 숙제를 확인해 주세요.');
+  if(homework&&(!sourceId||list.length!==1))throw Error('반복할 디렉션을 확인해 주세요.');
   db.practicePlans||=[];db.dailyGoals||=[];
-  if(homework&&routines(db).some(r=>r.source==='homework'&&r.sourceId===sourceId&&active(r,today)))throw Error('이미 매일 반복 중인 숙제예요.');
+  if(homework&&routines(db).some(r=>r.source==='homework'&&r.sourceId===sourceId&&active(r,today)))throw Error('이미 매일 반복 중인 디렉션이에요.');
   return list.map(t=>{
     // A homework routine has a stable id per assignment and start day, so two devices starting it offline make one routine.
     const id=homework?'routine:hw:'+sourceId+':'+today:'routine:'+uid();
-    if(db.practicePlans.some(p=>p.id===id))throw Error(homework?'오늘 이미 반복을 시작했던 숙제예요.':'목표 ID가 겹쳤어요. 다시 시도해 주세요.');
+    if(db.practicePlans.some(p=>p.id===id))throw Error(homework?'오늘 이미 반복을 시작했던 디렉션이에요.':'목표 ID가 겹쳤어요. 다시 시도해 주세요.');
     const r={id,kind:'routine',title:t,days:n,startDate:today,endDate:shift(today,n-1),created:now,archived:false,changes:[],
       ...(homework?{source:'homework',sourceId:String(sourceId),...(songId?{songId:String(songId)}:{})}:{})};
     db.practicePlans.push(r);
@@ -373,7 +373,7 @@ setTimeout(settle,0);
 V.routineInfo=goal=>{
   const id=R.routineOf(goal);if(!id||!R.routines(V.db).some(r=>r.id===id))return null;
   const p=R.progress(V.db,id,V.today());
-  return {label:goal.source==='homework'?'숙제 반복':'반복',done:p.done,total:p.total};
+  return {label:goal.source==='homework'?'디렉션 반복':'반복',done:p.done,total:p.total};
 };
 const homeworkDays=(t,today)=>t.dueDate>=today?Math.min(R.MAX_DAYS,Math.max(2,R.span(today,t.dueDate)+1)):7;
 const repeatable=today=>{
@@ -387,11 +387,11 @@ V.routineFields=()=>{
   const end=r=>R.goalsOf(V.db,r.id).at(-1)?.date||r.endDate;
   return '<div class="vz-routine-new"><label class="vz-routine-toggle"><input type="checkbox" name="repeat"><span>매일 반복</span></label>'+
     '<label class="vz-routine-days" data-routine-days hidden><input type="number" name="repeatDays" min="2" max="'+R.MAX_DAYS+'" value="7" inputmode="numeric" aria-label="반복 일수"><span>일 동안</span></label></div>'+
-    (homework.length?'<fieldset class="vz-plan-section vz-routines"><legend>숙제를 매일 반복</legend>'+homework.map(t=>
-      '<div class="vz-routine" data-homework-routine="'+esc(t.id)+'"><span class="vz-routine-main"><strong>'+esc(t.title||'숙제')+'</strong><small>숙제'+(t.dueDate?' · '+esc(md(t.dueDate))+' 마감':'')+'</small></span>'+
-      '<button type="button" class="vz-routine-action" data-homework-repeat aria-label="'+esc(t.title||'숙제')+' 매일 반복으로">매일 반복으로</button></div>').join('')+'</fieldset>':'')+
+    (homework.length?'<fieldset class="vz-plan-section vz-routines"><legend>디렉션을 매일 반복</legend>'+homework.map(t=>
+      '<div class="vz-routine" data-homework-routine="'+esc(t.id)+'"><span class="vz-routine-main"><strong>'+esc(t.title||'디렉션')+'</strong><small>디렉션'+(t.dueDate?' · '+esc(md(t.dueDate))+' 마감':'')+'</small></span>'+
+      '<button type="button" class="vz-routine-action" data-homework-repeat aria-label="'+esc(t.title||'디렉션')+' 매일 반복으로">매일 반복으로</button></div>').join('')+'</fieldset>':'')+
     (active.length?'<fieldset class="vz-plan-section vz-routines"><legend>반복 중인 목표</legend>'+active.map(r=>{const p=R.progress(V.db,r.id,today);
-      return '<div class="vz-routine" data-routine="'+esc(r.id)+'"><span class="vz-routine-main"><strong>'+esc(r.title)+'</strong><small>'+(r.source==='homework'?'숙제 · ':'')+p.done+'/'+p.total+'일 완료'+(p.missed?' · <b>'+p.missed+'일 놓침</b>':'')+' · '+esc(md(r.endDate))+'까지</small></span>'+
+      return '<div class="vz-routine" data-routine="'+esc(r.id)+'"><span class="vz-routine-main"><strong>'+esc(r.title)+'</strong><small>'+(r.source==='homework'?'디렉션 · ':'')+p.done+'/'+p.total+'일 완료'+(p.missed?' · <b>'+p.missed+'일 놓침</b>':'')+' · '+esc(md(r.endDate))+'까지</small></span>'+
         '<button type="button" class="icon-btn" data-routine-edit aria-label="'+esc(r.title)+' 고치기"><i class="ph ph-pencil-simple"></i></button>'+
         '<button type="button" class="icon-btn" data-routine-end aria-label="'+esc(r.title)+' 끝내기"><i class="ph ph-stop-circle"></i></button></div>';}).join('')+
       '<p class="vz-plan-help">고치거나 끝내면 오늘 이후만 바뀌어요. 지난 기록과 완료 체크는 그대로예요.</p></fieldset>':'')+
@@ -447,11 +447,11 @@ V.routineBind=(el,onChange)=>{
     const t=(V.db.assignments||[]).find(x=>x.id===row.dataset.homeworkRoutine);if(!t)return;
     row.querySelector('[data-homework-repeat]').onclick=()=>{
       const today=V.today();let count=0;
-      const edit=editor(row,'<label class="vz-routine-days"><input type="number" name="homeworkDays" min="2" max="'+R.MAX_DAYS+'" value="'+homeworkDays(t,today)+'" inputmode="numeric" aria-label="숙제 반복 일수"><span>일 동안 매일</span></label>'+
-        '<p class="vz-plan-help">매일 숙제 목표로 들어가요. 체크해도 숙제 완료는 따로 정해요.</p>',
+      const edit=editor(row,'<label class="vz-routine-days"><input type="number" name="homeworkDays" min="2" max="'+R.MAX_DAYS+'" value="'+homeworkDays(t,today)+'" inputmode="numeric" aria-label="디렉션 반복 일수"><span>일 동안 매일</span></label>'+
+        '<p class="vz-plan-help">매일 디렉션 목표로 들어가요. 체크해도 디렉션 완료는 따로 정해요.</p>',
       box=>{count=Number(box.querySelector('[name=homeworkDays]').value);
-        return db=>R.create(db,{titles:[t.title||'숙제'],days:count,today,uid:V.uid,source:'homework',sourceId:t.id,songId:t.songId||''});});
-      saved(edit,()=>'오늘부터 '+count+'일 동안 숙제를 매일 반복해요.');
+        return db=>R.create(db,{titles:[t.title||'디렉션'],days:count,today,uid:V.uid,source:'homework',sourceId:t.id,songId:t.songId||''});});
+      saved(edit,()=>'오늘부터 '+count+'일 동안 디렉션을 매일 반복해요.');
     };
   });
 };
@@ -593,7 +593,7 @@ V.goalPerformanceSheet=(goalId,options={})=>{
 };
 /** Today's goal a recording can be made for (the recorder's "목표: …" line); null for an unknown or another day's goal. */
 V.recordGoal=id=>{const g=(V.db.dailyGoals||[]).find(g=>g?.id===id);return g&&g.date===V.today()?g:null;};
-const sourceLabel=g=>g.source==='homework'?'숙제':g.source==='recommendation'?'추천':R.routineOf(g)?'반복':'개인';
+const sourceLabel=g=>g.source==='homework'?'디렉션':g.source==='recommendation'?'추천':R.routineOf(g)?'반복':'개인';
 /** Today's unfinished goals for "어느 목표의 연습인가요?": at most five, the ones for the recording's song first. */
 V.unfinishedGoals=songId=>{
   const today=V.today(),Home=window.VzipStudentHomeModel;

@@ -248,7 +248,7 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
         form.detail.value = existing?.items?.includes(mapped.detail) ? mapped.detail : '__new';
         form.elements.detail__new.value = form.detail.value === '__new' ? mapped.detail : '';
         showNew(form.detail); fillDetail2(); form.detail2.value = '';
-        recInfo.innerHTML = '<strong>' + esc(item.title) + '</strong><span>' + esc(item.source === 'lesson' ? '레슨 숙제' : '분석 추천') + ' · ' + esc(mapped.category) + '으로 자동 분류</span>' + (item.description ? '<small>' + esc(item.description) + '</small>' : '');
+        recInfo.innerHTML = '<strong>' + esc(item.title) + '</strong><span>' + esc(item.source === 'lesson' ? '레슨 디렉션' : '분석 추천') + ' · ' + esc(mapped.category) + '으로 자동 분류</span>' + (item.description ? '<small>' + esc(item.description) + '</small>' : '');
       };
       recSelect.onchange = () => {
         if (recSelect.value === '__custom' && chosenRecommendation) {
@@ -269,7 +269,7 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
         } catch (_) { /* Recommendations are optional; manual entry remains available. */ }
         recommendations = [...homework, ...analysis.filter(t => !homework.some(h => h.title === t.title))].slice(0, 3);
         const previous = recSelect.value;
-        recSelect.innerHTML = '<option value="">다음 연습 또는 직접 입력 선택</option>' + recommendations.map(t => '<option value="' + esc(t.id) + '">' + esc(t.title) + ' · ' + (t.source === 'lesson' ? '레슨 숙제' : '분석 추천') + '</option>').join('') + '<option value="__custom">직접 입력</option>';
+        recSelect.innerHTML = '<option value="">다음 연습 또는 직접 입력 선택</option>' + recommendations.map(t => '<option value="' + esc(t.id) + '">' + esc(t.title) + ' · ' + (t.source === 'lesson' ? '레슨 디렉션' : '분석 추천') + '</option>').join('') + '<option value="__custom">직접 입력</option>';
         const savedId = p?.recommendationSource && p?.recommendationSourceId ? p.recommendationSource + ':' + p.recommendationSourceId : '';
         const wanted = task && !taskSong ? 'lesson:' + task.id : '';
         recSelect.value = previous === '__custom' || recommendations.some(t => t.id === previous) ? previous : recommendations.some(t => t.id === savedId) ? savedId : recommendations.some(t => t.id === wanted) ? wanted : p ? '__custom' : '';
@@ -282,7 +282,7 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
       const drawHw = () => {
         const list = tasksFor(form.date.value);
         if (!list.length) { hwHost.innerHTML = ''; return; }
-        hwHost.innerHTML = '<fieldset class="field hw-ask" style="border:0;padding:0"><legend>이번 연습에서 숙제 했나요?</legend><div class="list">' + list.map(t => {
+        hwHost.innerHTML = '<fieldset class="field hw-ask" style="border:0;padding:0"><legend>이번 연습에서 디렉션을 했나요?</legend><div class="list">' + list.map(t => {
           const st = hw.get(t.id), tally = VZ.taskTally?.(t, p?.id) || {reps:0}, period = VZ.taskPeriod?.(t);
           return '<div class="hw-item" data-hw-id="' + esc(t.id) + '"><div class="row" style="gap:10px;align-items:flex-start"><div class="grow" style="min-width:0"><strong style="display:block">' + esc(t.title) + '</strong><span class="small muted">' + esc([period ? '기간 ' + period : '', VZ.songTitle(VZ.taskSongId(t)), tally.reps ? '지금까지 ' + tally.reps + '회' : '아직 기록 없음'].filter(Boolean).join(' · ')) + '</span></div>' +
             '<div class="seg hw-seg" role="group" aria-label="' + esc(t.title) + ' 했나요"><button type="button" data-hw-did="1" aria-pressed="' + !!st?.did + '">했어요</button><button type="button" data-hw-did="0" aria-pressed="' + (st?.did === false) + '">안 했어요</button></div></div>' +
@@ -326,7 +326,7 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
         const when = form.date.value === VZ.today() ? '오늘' : VZ.dateLabel(form.date.value);
         const total = use.reduce((n, x) => n + VZ.practiceMinutes(x), 0);
         sameHost.innerHTML = '<p><i class="ph ph-info" aria-hidden="true"></i><span>' + esc(when + ' 이 곡 연습이 이미 ' + VZ.minutes(total) + (mine.length ? '' : ' (녹음 길이로)') + ' 기록돼 있어요. 같은 연습이면 새로 적지 말고 그 기록을 고쳐요.') + '</span></p>' +
-          (use.length === 1 ? '<button type="button" class="chip" data-same-open>그 기록 고치기' + (task ? ' · 숙제 함께' : '') + '</button>' : '');
+          (use.length === 1 ? '<button type="button" class="chip" data-same-open>그 기록 고치기' + (task ? ' · 디렉션 함께' : '') + '</button>' : '');
         sameHost.querySelector('[data-same-open]')?.addEventListener('click', () => { close(); VZ.practiceSheet({practice:use[0], homeworkId:task?.id || ''}); });
       };
       form.elements.song?.addEventListener('change', drawSame); form.date.addEventListener('change', drawSame);
@@ -469,7 +469,7 @@ VZ.practiceDetail = id => {
   // 오늘의 연습: the AI 청취 코멘트 kept on a step of the set (app/practice-set.js, its 녹음 step), shown with the step's name.
   const coach = (Array.isArray(p.dailySet?.items) ? p.dailySet.items : []).filter(x => x && typeof x.aiCoach === 'string' && x.aiCoach.trim());
   const coachHtml = coach.length ? '<div class="small" style="margin-top:8px" data-practice-coach><strong>AI 청취 코멘트</strong>' + coach.map(x => '<div class="muted" style="margin-top:4px">' + esc(x.title || '') + '</div><p style="white-space:pre-wrap;margin:2px 0 0">' + esc(x.aiCoach.trim()) + '</p>').join('') + '<p class="muted" style="margin:4px 0 0">AI 답변은 진단이 아닌 연습 참고용이에요.</p></div>' : '';
-  VZ.sheet({title:VZ.dateLabel(p.date) + ' 연습', body:'<div class="stack"><div class="card flat"><div class="row between"><strong>' + esc(VZ.practiceTitle(p)) + '</strong><span class="badge">' + (p.practiceTimeSource === 'unconfirmed' ? '시간 미입력' : VZ.minutes(VZ.practiceMinutes(p))) + '</span></div>' + (p.practiceTimeSource === 'recording' ? '<p class="small muted" style="margin:4px 0 0" data-practice-recording-time>이 곡 녹음 길이로 셌어요. 수정에서 시간을 적으면 그 시간만 세요.</p>' : '') + (src.label ? '<p class="small muted" style="margin:4px 0 0" data-practice-source>' + esc(src.label) + '에서 기록</p>' : '') + (p.rating ? '<p class="small muted">만족도 ' + '★'.repeat(p.rating) + '</p>' : '') + (src.memo ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(src.memo) + '</p>' : '') + (tasks.length ? '<div class="small" style="margin-top:8px"><strong>한 숙제</strong>' + tasks.map(x => '<div class="muted">· ' + esc(x) + '</div>').join('') + '</div>' : '') + coachHtml + '</div><div class="list" data-list></div></div>',
+  VZ.sheet({title:VZ.dateLabel(p.date) + ' 연습', body:'<div class="stack"><div class="card flat"><div class="row between"><strong>' + esc(VZ.practiceTitle(p)) + '</strong><span class="badge">' + (p.practiceTimeSource === 'unconfirmed' ? '시간 미입력' : VZ.minutes(VZ.practiceMinutes(p))) + '</span></div>' + (p.practiceTimeSource === 'recording' ? '<p class="small muted" style="margin:4px 0 0" data-practice-recording-time>이 곡 녹음 길이로 셌어요. 수정에서 시간을 적으면 그 시간만 세요.</p>' : '') + (src.label ? '<p class="small muted" style="margin:4px 0 0" data-practice-source>' + esc(src.label) + '에서 기록</p>' : '') + (p.rating ? '<p class="small muted">만족도 ' + '★'.repeat(p.rating) + '</p>' : '') + (src.memo ? '<p style="white-space:pre-wrap;margin:8px 0 0">' + esc(src.memo) + '</p>' : '') + (tasks.length ? '<div class="small" style="margin-top:8px"><strong>한 디렉션</strong>' + tasks.map(x => '<div class="muted">· ' + esc(x) + '</div>').join('') + '</div>' : '') + coachHtml + '</div><div class="list" data-list></div></div>',
     foot:'<div class="btn-row"><button type="button" class="btn danger" data-del>삭제</button><button type="button" class="btn secondary" data-edit>수정</button></div>',
     onMount:async (el, close) => {
       const wrap = el.parentNode;
@@ -500,7 +500,7 @@ VZ.route('home', {title:'홈', render() {
   const nextHtml = next ? '<a class="card accent lesson-hero" href="#/lesson/' + esc(next.id) + '" style="text-decoration:none"><div class="row between"><span class="small" style="font-weight:700;opacity:.9">다음 레슨</span><span class="dday">' + VZ.dday(next.date) + '</span></div><div class="when">' + esc(VZ.dateLabel(next.date)) + (next.startTime ? ' ' + esc(VZ.timeRange(next)) : '') + '</div><div class="meta muted">' + (next.place ? '<span><i class="ph ph-map-pin"></i>' + esc(next.place) + '</span>' : '') + (next.teacher ? '<span><i class="ph ph-user"></i>' + esc(next.teacher) + '</span>' : '') + (songs.length ? '<span><i class="ph ph-music-note"></i>' + esc(songs.join(', ')) + '</span>' : '') + '</div>' + (next.prepMemo ? '<div class="small muted ellipsis">준비: ' + esc(next.prepMemo) + '</div>' : '') + '<div data-billing-left></div></a>'
     : '<div class="empty compact"><span>예정된 레슨이 없어요</span><button type="button" class="btn sm secondary" data-add-lesson>일정 추가</button></div>';
   const tasks = db.assignments.filter(t => t.status !== 'done');
-  const taskHtml = tasks.length ? '<h2 class="sec">해야 할 숙제 <a href="#/homework">전체 ' + tasks.length + '</a></h2><div class="list">' + tasks.slice(0, 4).map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:16px 4px 0"><i class="ph ph-check-circle"></i> 남은 숙제가 없어요 · <a href="#/homework">숙제 관리</a></p>';
+  const taskHtml = tasks.length ? '<h2 class="sec">해야 할 디렉션 <a href="#/homework">전체 ' + tasks.length + '</a></h2><div class="list">' + tasks.slice(0, 4).map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:16px 4px 0"><i class="ph ph-check-circle"></i> 남은 디렉션이 없어요 · <a href="#/homework">디렉션 관리</a></p>';
   return '<div class="quick" style="grid-template-columns:repeat(4,1fr)"><a href="#/record"><i class="ph-fill ph-microphone"></i>녹음</a><button type="button" data-log><i class="ph ph-timer"></i>연습 기록</button><button type="button" data-add-lesson><i class="ph ph-calendar-plus"></i>레슨 일정</button><button type="button" data-import><i class="ph ph-upload-simple"></i>가져오기</button></div>' +
     '<div data-tip style="margin-top:16px"></div>' +
     (VZ.overdueLessons?.().length ? '<div style="margin-top:16px">' + VZ.overdueCard() + '</div>' : '') +
@@ -816,7 +816,7 @@ VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => 
     const showsMeta = main.querySelector('[data-songs-shows]'); if (showsMeta) showsMeta.textContent = [coming ? '예정 ' + coming : '', past ? '지난 ' + past : ''].filter(Boolean).join(' · ');
     if (!db.songs.length) {
       head.hidden = true; stageHost.innerHTML = '';
-      l.innerHTML = VZ.empty('music-notes', '곡을 추가하면 녹음·레슨·숙제를 곡별로 모아볼 수 있어요.', '<button class="btn sm" data-add-first>첫 곡 추가</button>'); l.querySelector('[data-add-first]').onclick = () => VZ.songSheet(null, id => VZ.nav('#/song/' + id)); return;
+      l.innerHTML = VZ.empty('music-notes', '곡을 추가하면 녹음·레슨·디렉션을 곡별로 모아볼 수 있어요.', '<button class="btn sm" data-add-first>첫 곡 추가</button>'); l.querySelector('[data-add-first]').onclick = () => VZ.songSheet(null, id => VZ.nav('#/song/' + id)); return;
     }
     head.hidden = false;
     const newest = new Map(VZ.songsNewest().map((s, i) => [s.id, i]));
@@ -842,7 +842,7 @@ VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => 
     const row = s => {
       const n = stats.count.get(s.id) || 0, week = stats.week.get(s.id)?.size || 0, v = songVerdict(verdicts.get(s.id)?.now), status = VZ.repertoire?.statusLabel(s) || '';
       const chips = [];
-      if (stats.homework.has(s.id)) chips.push('<span class="vz-st-chip is-line">숙제</span>');
+      if (stats.homework.has(s.id)) chips.push('<span class="vz-st-chip is-line">디렉션</span>');
       if (v) chips.push('<span class="vz-st-chip" data-song-verdict>' + esc(v.chip) + '</span>');
       else if (loaded && !n) chips.push('<span class="vz-st-chip">첫 녹음 전</span>');
       // The 레퍼토리 상태 when there is room — not 연습 중 on the 연습 중 tab, which already says it.
@@ -1108,8 +1108,8 @@ VZ.route('song', {title:'곡 상세', tab:'songs', back:true, noAutoRefresh:true
           (lessons.length ? '<div class="list">' + lessons.map(l => '<a class="item" href="#/lesson/' + esc(l.id) + '"><span class="item-main"><span class="item-title">' + esc(VZ.dateLabel(l.date)) + ' ' + VZ.statusBadge(VZ.lessonStatus(l)) + '</span><span class="item-sub">' + esc([VZ.timeRange(l), l.place, fb(l) || '피드백 미작성'].filter(Boolean).join(' · ')) + '</span></span><i class="ph ph-caret-right chev"></i></a>').join('') + '</div>' : '<p class="small muted" style="margin:0 4px">연결된 레슨 기록이 없어요.</p>') +
           '<div class="vz-song-section"><h2>연습 기록 <span>' + practices.length + '</span></h2><button type="button" data-log-from-activity aria-label="연습 기록 추가"><i class="ph ph-plus"></i></button></div>' +
           (practices.length ? '<div class="list">' + practices.map(p => VZ.practiceRow(p)).join('') + '</div>' : '<p class="small muted" style="margin:0 4px">이 곡의 연습 기록이 없어요.</p>') +
-          '<div class="vz-song-section"><h2>숙제 <span>' + tasks.length + '</span></h2><button type="button" data-add-task aria-label="숙제 추가"><i class="ph ph-plus"></i></button></div>' +
-          (tasks.length ? '<div class="vz-song-activity-list">' + tasks.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:0 4px">연결된 숙제가 없어요.</p>');
+          '<div class="vz-song-section"><h2>디렉션 <span>' + tasks.length + '</span></h2><button type="button" data-add-task aria-label="디렉션 추가"><i class="ph ph-plus"></i></button></div>' +
+          (tasks.length ? '<div class="vz-song-activity-list">' + tasks.map(VZ.taskRow).join('') + '</div>' : '<p class="small muted" style="margin:0 4px">연결된 디렉션이 없어요.</p>');
         body.querySelector('[data-add-lesson-from-activity]').onclick = () => VZ.lessonSheet({songId:s.id});
         body.querySelector('[data-log-from-activity]').onclick = () => VZ.practiceSheet({songId:s.id});
         body.querySelector('[data-add-task]').onclick = () => VZ.taskSheet({songId:s.id});

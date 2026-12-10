@@ -173,8 +173,8 @@ test('long goal text and source survive; checking changes one record without cre
 
 test('recommendations respect homework dates and remain separate from saved goals',()=>{
   const result=build({assignments:[
-    {id:'open',title:'오늘 숙제',status:'active',startDate:today,dueDate:today},
-    {id:'legacy',title:'기간 없는 숙제'},
+    {id:'open',title:'오늘 디렉션',status:'active',startDate:today,dueDate:today},
+    {id:'legacy',title:'기간 없는 디렉션'},
     {id:'done',title:'완료',status:'done'},
     {id:'later',title:'나중',startDate:'2026-11-08'},
     {id:'past',title:'과거',dueDate:'2026-11-06'}]});
@@ -233,7 +233,7 @@ test('recent song uses actual practice date then created order and skips absent 
 test('build accepts frozen legacy input and returns detached data without mutating any source',()=>{
   const db={dailyGoals:[{id:'g',date:today,title:'목표',completed:false,order:0}],
     songs:[{id:'s',title:'노래'}],practices:[practice('p',today,10,{songId:'s'})],
-    assignments:[{id:'hw',title:'숙제'}],
+    assignments:[{id:'hw',title:'디렉션'}],
     performances:[{id:'stage',title:'무대',start:today,sessions:[]}],
     lessons:[{id:'lesson',date:today,status:'scheduled'}],practicePlans:[day(today,30)]};
   const before=hash(db);

@@ -505,7 +505,7 @@ test('empty states say what is missing and offer one way forward', async ({page}
   await tabs(page).nth(0).click();
   await expect(page.locator('[data-gm-word-basis]')).toContainText('분석한 녹음 0개');
   await expect(page.locator('[data-gm-changed-empty]')).toBeVisible();
-  await expect(page.locator('[data-gm-section="next"] [data-gm-chip="숙제"]')).toHaveCount(0);   // nothing made up
+  await expect(page.locator('[data-gm-section="next"] [data-gm-chip="디렉션"]')).toHaveCount(0);   // nothing made up
   await to(page, '#/growth-report/month');
   await expect(page.locator('[data-gm-report="month"]')).toBeAttached();
   await expect(page.locator('[data-gm-section="done"]')).toHaveCount(0);       // 한 것 is on 연습 시간

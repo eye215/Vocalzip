@@ -8,7 +8,7 @@ const song = (id, extra = {}) => ({id, title:'곡 ' + id, ...extra});
 const base = () => ({songs:[], lessons:[], assignments:[], practices:[], performances:[], deleted:{}});
 const sang = (songId, date, extra = {}) => ({id:'p-' + songId + date, date, songId, minutes:10, practiceMode:'song', ...extra});
 
-test('공연 > 레슨 > 숙제 > 오래 안 부른 곡 > 아직 안 부른 곡, each with its reason', () => {
+test('공연 > 레슨 > 디렉션 > 오래 안 부른 곡 > 아직 안 부른 곡, each with its reason', () => {
   const db = base();
   db.songs = ['a', 'b', 'c', 'd', 'e'].map(id => song(id));
   db.performances = [{id:'pf', status:'preparing', start:'2026-11-28', sessions:[], songLinks:[{songId:'a'}]}];
@@ -17,7 +17,7 @@ test('공연 > 레슨 > 숙제 > 오래 안 부른 곡 > 아직 안 부른 곡, 
   db.practices = [sang('d', '2026-11-01')];
   const out = P.pick(db, {today:TODAY, limit:5});
   assert.deepEqual(out.map(x => [x.songId, x.reason]), [
-    ['a', '공연 D-3'], ['b', '레슨 D-2'], ['c', '숙제 · 2절 고음'], ['d', '24일 동안 안 불렀어요'], ['e', '아직 안 불러 봤어요']]);
+    ['a', '공연 D-3'], ['b', '레슨 D-2'], ['c', '디렉션 · 2절 고음'], ['d', '24일 동안 안 불렀어요'], ['e', '아직 안 불러 봤어요']]);
   assert.equal(P.pick(db, {today:TODAY}).length, 3);
 });
 
@@ -55,7 +55,7 @@ test('left out: 보류 and deleted songs, past or far lessons and shows, done or
   db.practices = [sang('b', '2026-11-24')];
   db.lessons = [{id:'l1', status:'scheduled', date:'2026-12-20', songIds:['b']}, {id:'l2', status:'scheduled', date:'2026-11-20', songIds:['b']}];
   db.performances = [{id:'pf', status:'completed', start:'2026-11-26', songLinks:[{songId:'b'}]}, {id:'pf2', status:'preparing', start:'2027-03-01', songLinks:[{songId:'b'}]}];
-  db.assignments = [{id:'t1', title:'끝난 숙제', songId:'b', status:'done'}, {id:'t2', title:'아직', songId:'b', status:'active', startDate:'2026-12-01'}];
+  db.assignments = [{id:'t1', title:'끝난 디렉션', songId:'b', status:'done'}, {id:'t2', title:'아직', songId:'b', status:'active', startDate:'2026-12-01'}];
   const before = JSON.stringify(db);
   assert.deepEqual(P.pick(db, {today:TODAY}).map(x => [x.songId, x.reason]), [['b', '어제 불렀어요']]);
   assert.equal(JSON.stringify(db), before);
@@ -70,7 +70,7 @@ test('homework on a lesson finds the lesson song; a show session date counts', (
   db.lessons = [{id:'l0', status:'done', date:'2026-11-18', songId:'a'}];
   db.assignments = [{id:'t1', title:'호흡', lessonIds:['l0'], status:'active'}];
   db.performances = [{id:'pf', status:'preparing', start:'2026-11-01', sessions:[{date:TODAY, status:'scheduled'}], songLinks:[{songId:'b'}]}];
-  assert.deepEqual(P.pick(db, {today:TODAY}).map(x => [x.songId, x.reason]), [['b', '오늘 공연 곡'], ['a', '숙제 · 호흡']]);
+  assert.deepEqual(P.pick(db, {today:TODAY}).map(x => [x.songId, x.reason]), [['b', '오늘 공연 곡'], ['a', '디렉션 · 호흡']]);
 });
 
 test('랜덤: one of my songs, not one sung today when there is another; 보류·deleted never; none without songs', () => {

@@ -15,7 +15,7 @@ function bigRecord() {
   const d = {categories:[{id:'c1', name:'발성', items:['립트릴', '롱톤']}], songs:[], lessons:[], assignments:[], practices:[], scoreAnnotations:[], settings:{dailyMinutes:30}, deleted:{}};
   for (let i = 0; i < 40; i++) d.songs.push({id:'s' + i, title:'가짜 곡 ' + i, lyrics:('가짜 가사 줄 ' + i + '\n').repeat(60), updatedAt:1});
   for (let i = 0; i < 60; i++) d.lessons.push({id:'l' + i, date:'2026-' + String(1 + i % 11).padStart(2, '0') + '-07', feedback:'가짜 피드백 '.repeat(60), updatedAt:1});
-  for (let i = 0; i < 80; i++) d.assignments.push({id:'a' + i, title:'롱톤 ' + i, memo:'숙제 메모 '.repeat(10), updatedAt:1});
+  for (let i = 0; i < 80; i++) d.assignments.push({id:'a' + i, title:'롱톤 ' + i, memo:'디렉션 메모 '.repeat(10), updatedAt:1});
   let i = 0;
   while (JSON.stringify(d).length < 600000) d.practices.push({id:'p' + i, date:'2026-11-' + String(1 + i % 28).padStart(2, '0'), minutes:5 + i % 30, memo:'연습 메모 ' + (i++) + ' '.repeat(40), updatedAt:1});
   return d;

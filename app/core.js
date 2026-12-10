@@ -226,7 +226,7 @@ VZ.timeEntries = (_media = []) => window.VzipPracticeTime.entries(window.VzipPra
 /** Practice count (D2): deduped practice records with at least 1 minute of actual practice. */
 VZ.practiceCount = rows => window.VzipPracticeTime.practiceCount(rows);
 /** One wording for a reference whose record is gone (display only; the reference itself is kept). */
-VZ.MISSING = Object.freeze({homework:'삭제된 숙제', lesson:'삭제된 레슨', song:'곡 미지정'});
+VZ.MISSING = Object.freeze({homework:'삭제된 디렉션', lesson:'삭제된 레슨', song:'곡 미지정'});
 VZ.songName = id => VZ.songTitle(id) || VZ.MISSING.song;
 VZ.sumMinutes = entries => entries.reduce((a, e) => a + e.minutes, 0);
 VZ.addSong = (title, show = '') => {

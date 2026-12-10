@@ -69,7 +69,7 @@ function audit(db, {today = ''} = {}) {
 function line(r) {
   const dup = r.duplicates ? ' 같은 id 중복 ' + r.duplicates + '건 (보기만 해요).' : '';
   if (!r.total) return '기록 연결 점검: 끊긴 연결이 없어요.' + dup;
-  const parts = [['곡', r.songs], ['숙제', r.homework], ['지운 녹음', r.recordings], ['끝난 계획의 남은 목표', r.planGoals]].filter(([, n]) => n).map(([t, n]) => t + ' ' + n + '건');
+  const parts = [['곡', r.songs], ['디렉션', r.homework], ['지운 녹음', r.recordings], ['끝난 계획의 남은 목표', r.planGoals]].filter(([, n]) => n).map(([t, n]) => t + ' ' + n + '건');
   return '기록 연결 점검: 끊긴 연결 ' + r.total + '건 (' + parts.join(' · ') + '). 눌러서 하나씩 보고 고칠 수 있어요.' + dup;
 }
 const api = {audit, line};

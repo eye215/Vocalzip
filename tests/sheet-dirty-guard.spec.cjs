@@ -5,7 +5,7 @@ const stub="window.__up=[];window.supabase={createClient:()=>({auth:{getUser:asy
 const KEY='vocal-zip_mvp_v1';
 const seed=()=>({categories:[],songs:[{id:'s1',title:'지금 이 순간',lyrics:'원래 가사'},{id:'s2',title:'대성당들의 시대'}],
  lessons:[{id:'l1',date:'2026-11-02',startTime:'18:00',endTime:'19:00',status:'done',songIds:['s1'],songId:'s1',feedback:'원래 피드백',memo:'',recordings:[]}],
- assignments:[{id:'a1',title:'원래 숙제',status:'active',startDate:'2026-11-01',dueDate:'2026-11-30'}],practices:[],comparisonReports:[]});
+ assignments:[{id:'a1',title:'원래 디렉션',status:'active',startDate:'2026-11-01',dueDate:'2026-11-30'}],practices:[],comparisonReports:[]});
 async function boot(page,hash='#/lesson/l1'){
  await page.route('**/supabase.min.js',r=>r.fulfill({contentType:'application/javascript',body:stub}));
  await page.route('**/tus.min.js',r=>r.fulfill({contentType:'application/javascript',body:'window.tus={}'}));
@@ -48,15 +48,15 @@ test('lesson feedback: X asks once, 계속 작성 keeps the text, 닫기 discard
 test('browser back with an edited homework sheet stays, asks once, then leaves on 닫기',async({page})=>{
  // #/homework is the 디렉션 list on 이번 주 since 2026-12-06: a1 is under 하는 중.
  await boot(page,'#/homework');await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 숙제 내용');
+ const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
  await page.goBack();
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');
  await expect(page.getByRole('dialog',{name:'작성 중인 내용이 있어요'})).toHaveCount(1);
  await ask(page).getByRole('button',{name:'계속 작성',exact:true}).click();
- await expect(sheet.locator('textarea[name=title]')).toHaveValue('고친 숙제 내용');
+ await expect(sheet.locator('textarea[name=title]')).toHaveValue('고친 디렉션 내용');
  await page.goBack();await ask(page).getByRole('button',{name:'닫기',exact:true}).click();
  await expect(sheet).toHaveCount(0);await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('#/calendar');
- expect((await db(page)).assignments[0].title).toBe('원래 숙제');
+ expect((await db(page)).assignments[0].title).toBe('원래 디렉션');
  // The refused back did not rewrite history: forward returns to the homework list.
  await page.goForward();await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('#/homework');
  // Untouched sheet: back just leaves.
@@ -69,7 +69,7 @@ test('browsers without the Navigation API: back still stays and asks',async({pag
  await page.addInitScript(()=>{try{Object.defineProperty(window,'navigation',{value:undefined,configurable:true})}catch{}});
  await boot(page,'#/homework');expect(await page.evaluate(()=>window.navigation)).toBeUndefined();
  await page.locator('[data-lt-seg="doing"]').click();await page.locator('[data-task="a1"]').first().click();
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 숙제 내용');
+ const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});await sheet.locator('textarea[name=title]').fill('고친 디렉션 내용');
  await page.evaluate(()=>{location.hash='#/lessons'});
  await expect(ask(page)).toBeVisible();await expect(sheet).toBeVisible();expect(await page.evaluate(()=>location.hash)).toBe('#/homework');
  await ask(page).getByRole('button',{name:'닫기',exact:true}).click();

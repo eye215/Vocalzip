@@ -14,7 +14,7 @@
 .np-num,.np-check{min-width:16px;color:var(--vz-color-accent,#7A32F5);font-size:13px;font-weight:800;line-height:18px}
 .np-check{color:#23855C}
 .np-chip{background:#F3ECFF;color:#5B1FC2}
-.np-chip[data-np-chip="숙제"]{background:#FFF3DC;color:#8A5A00}
+.np-chip[data-np-chip="디렉션"]{background:#FFF3DC;color:#8A5A00}
 .np-chip[data-np-chip="레슨 디렉션"]{background:#FDE8EC;color:#A3263F}
 .np-chip[data-np-chip="측정 기반"],.np-chip[data-np-chip="정밀 측정"]{background:#E3F4EC;color:#147D56}
 .np-chip[data-np-chip="AI 초안"]{background:#F2F4F7;color:#344054}

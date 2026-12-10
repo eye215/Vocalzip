@@ -145,7 +145,7 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   // The built-in groups, the person's goal, 숙제, then — as 오늘 연습 세트 ended — the song and an optional recording.
   await expect(rows(page).locator('strong')).toHaveText(['목·어깨 풀기','“스~” 길게 내쉬기','허밍 롱톤','음 따라 부르기','후렴 연결 연습하기','호흡을 길게 유지하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
   // 음 따라 부르기 is today's 기본기 추천 (음정, not measured yet; 호흡's “스~” 길게 rests in this 고르기): marked, with why.
-  await expect(rows(page).locator('small')).toHaveText(['목 풀기','호흡','발성','음감추천','개인','숙제','곡','녹음 · 선택']);
+  await expect(rows(page).locator('small')).toHaveText(['목 풀기','호흡','발성','음감추천','개인','디렉션','곡','녹음 · 선택']);
   await expect(rows(page).nth(3).locator('[data-focus-why]')).toHaveText('음정을 아직 재지 않았어요');
   // Every row is one button showing its minutes; nothing to type on the list itself.
   await expect(rows(page).locator('input')).toHaveCount(0);
@@ -200,7 +200,7 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   await primary(page).click();
   // Then 숙제, after 기본기 and 내 목표 (owner 2026-12-01), on the clock.
   await expect(run(page).locator('#pset-step-title')).toHaveText('호흡을 길게 유지하기');
-  await expect(run(page).locator('[data-run-name] b')).toHaveText('숙제');
+  await expect(run(page).locator('[data-run-name] b')).toHaveText('디렉션');
   await expect(run(page).locator('[data-clock]')).toHaveText('5:00');
   await primary(page).click();
   await expect(primary(page)).toHaveText('다 했어요');
@@ -255,7 +255,7 @@ test('an own step follows the clock: another app and a reload count the real tim
   const before = await db(page);
   await openList(page);
   await expect(rows(page).locator('strong')).toHaveText(['립트릴','후렴 연결 연습하기','호흡을 길게 유지하기','곡에 적용하기 · This Is the Moment','This Is the Moment']);
-  await expect(rows(page).locator('small')).toHaveText(['웜업','개인','숙제','곡','녹음 · 선택']);
+  await expect(rows(page).locator('small')).toHaveText(['웜업','개인','디렉션','곡','녹음 · 선택']);
   await page.clock.pauseAt(new Date('2026-11-04T12:10:00.000Z'));
   await page.getByRole('button',{name:'시작하기'}).click();
   await elapse(page, 60);

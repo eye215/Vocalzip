@@ -121,7 +121,7 @@ function build(db={},media=[],options={}){
  const hwPractices=practices.map(done).filter(p=>inWeek(p.date)&&p.completed.length);
  const hwTasks=new Map();
  for(const p of hwPractices)for(const id of new Set(p.completed)){
-  const row=hwTasks.get(id)||{id,title:text(assignments.find(a=>a.id===id)?.title)||'삭제된 숙제',sessions:0,reps:0};
+  const row=hwTasks.get(id)||{id,title:text(assignments.find(a=>a.id===id)?.title)||'삭제된 디렉션',sessions:0,reps:0};
   row.sessions++;row.reps+=Time.homeworkRepetitions(p,id);hwTasks.set(id,row);
  }
  const goalSummary={done:goals.filter(g=>g.completed===true).length,total:goals.length,
@@ -207,7 +207,7 @@ function lines(s){
  out.push({kind:'head',text:'목표'});
  out.push({kind:'body',text:g.total?'오늘의 목표 '+g.done+'/'+g.total+'개 완료':'세운 목표가 없어요'});
  for(const x of g.routines.slice(0,3))out.push({kind:'item',text:'반복 · '+x.title+' '+x.done+'/'+x.total+'일'});
- if(g.homework.sessions)out.push({kind:'body',text:'숙제를 연결한 연습 '+g.homework.sessions+'번'+(g.homework.tasks.length?' ('+g.homework.tasks.slice(0,3).map(t=>t.title).join(', ')+')':'')});
+ if(g.homework.sessions)out.push({kind:'body',text:'디렉션을 연결한 연습 '+g.homework.sessions+'번'+(g.homework.tasks.length?' ('+g.homework.tasks.slice(0,3).map(t=>t.title).join(', ')+')':'')});
  out.push({kind:'head',text:'녹음'});
  out.push({kind:'body',text:r.total?'녹음 '+r.total+'개 · '+CATEGORIES.filter(([k])=>r.byCategory[k]).map(([k,l])=>l+' '+r.byCategory[k]).join(' · '):'녹음이 없어요'});
  if(r.analyses||r.newSongs.length)out.push({kind:'body',text:['분석 '+r.analyses+'개',r.newSongs.length?'새 곡 '+r.newSongs.map(x=>x.title).join(', '):''].filter(Boolean).join(' · ')});
@@ -219,7 +219,7 @@ function lines(s){
   out.push({kind:'head',text:'레슨'});
   for(const l of s.lessons.list)out.push({kind:'item',text:md(l.date)+(l.songs.length?' · '+l.songs.join(', '):'')+(l.feedback?' — '+l.feedback:'')});
  }
- if(s.lessons.newHomework.length)out.push({kind:'body',text:'새 숙제: '+s.lessons.newHomework.map(t=>t.title).slice(0,4).join(', ')});
+ if(s.lessons.newHomework.length)out.push({kind:'body',text:'새 디렉션: '+s.lessons.newHomework.map(t=>t.title).slice(0,4).join(', ')});
  if(s.voiceCheck){out.push({kind:'head',text:'매일 보이스 체크'});out.push({kind:'body',text:s.voiceCheck.days+'일 · '+s.voiceCheck.count+'번 체크'});for(const t of s.voiceCheck.lines)out.push({kind:'item',text:t});}
  if(s.practiceSet){out.push({kind:'head',text:'오늘의 연습'});out.push({kind:'body',text:s.practiceSet.sessions+'세트 · '+s.practiceSet.days+'일'+(s.practiceSet.minutes?' · '+minutesLabel(s.practiceSet.minutes):'')});}
  return out;

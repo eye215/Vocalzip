@@ -145,7 +145,7 @@ test('the homework row\'s 따라 하기 opens a set of one step; while the video
   await expect(page).toHaveURL(/#\/practice-set$/);
   await expect(run(page).locator('[data-run-count-all]')).toHaveText('1 / 1');
   await expect(run(page).locator('[data-run-say]')).toHaveText('롱톤 5초 유지하기');
-  await expect(run(page).locator('[data-run-name] b')).toHaveText('숙제');
+  await expect(run(page).locator('[data-run-name] b')).toHaveText('디렉션');
   await expect(run(page).getByRole('button', {name:'영상 보며 하기'})).toHaveAttribute('aria-pressed', 'true');
   await expect(run(page).getByRole('button', {name:'타이머로 하기'})).toHaveAttribute('aria-pressed', 'false');
   await expect(run(page).locator('[data-guide-mic-off]')).toContainText('마이크 꺼짐');

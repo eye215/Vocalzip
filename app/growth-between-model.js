@@ -94,8 +94,8 @@ function lines(r) {
       (p.song.days || p.other.days ? ' (' + [p.song.days ? side('이 곡', p.song) : '', p.other.days ? side('다른 연습', p.other) : ''].filter(Boolean).join(', ') + ')' : '')});
   }
   if (r.done.count) {
-    sum.push('숙제·목표 ' + r.done.count + '번');
-    out.push({key:'done', text:'한 숙제·목표 ' + r.done.count + '번 · ' + r.done.top.map(x => x.title + ' ' + x.count + '번').join(', ') + (r.done.more ? ' 외 ' + r.done.more + '가지' : '')});
+    sum.push('디렉션·목표 ' + r.done.count + '번');
+    out.push({key:'done', text:'한 디렉션·목표 ' + r.done.count + '번 · ' + r.done.top.map(x => x.title + ' ' + x.count + '번').join(', ') + (r.done.more ? ' 외 ' + r.done.more + '가지' : '')});
   }
   if (r.recordings) { sum.push('녹음 ' + r.recordings + '개'); out.push({key:'recordings', text:'이 곡 녹음 ' + r.recordings + '개 (비교한 두 녹음 빼고)'}); }
   if (!r.lessons.length && !p.days) out.unshift({key:'none', text:EMPTY});

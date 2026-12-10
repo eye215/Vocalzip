@@ -134,12 +134,12 @@ const undo = (db, changes) => put(db, changes, 'after', 'before');
 
 const md = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? Number(m[2]) + '월 ' + Number(m[3]) + '일' : '날짜 없는'; };
 const quote = t => { const s = String(t || '').trim(); return s ? '‘' + (s.length > 24 ? s.slice(0, 24) + '…' : s) + '’' : ''; };
-const LIST_NAME = {lessons:'레슨', practices:'연습', assignments:'숙제', dailyGoals:'목표', practicePlans:'연습 계획', scoreAnnotations:'악보 표시', comparisonReports:'비교 기록', performances:'공연', videoFeedback:'영상 피드백', songs:'곡'};
+const LIST_NAME = {lessons:'레슨', practices:'연습', assignments:'디렉션', dailyGoals:'목표', practicePlans:'연습 계획', scoreAnnotations:'악보 표시', comparisonReports:'비교 기록', performances:'공연', videoFeedback:'영상 피드백', songs:'곡'};
 /** One plain line per item. */
 function text(it) {
   const day = md(it.date), kind = it.group.split('.')[1];
-  if (it.group === 'homework.practices') return day + ' 연습 · 지워진 숙제 ' + it.n + '개를 ‘완료’로 가리켜요';
-  if (it.group === 'homework.goals') return day + ' 목표 ' + quote(it.title) + ' · 지워진 숙제를 가리켜요';
+  if (it.group === 'homework.practices') return day + ' 연습 · 지워진 디렉션 ' + it.n + '개를 ‘완료’로 가리켜요';
+  if (it.group === 'homework.goals') return day + ' 목표 ' + quote(it.title) + ' · 지워진 디렉션을 가리켜요';
   if (it.group === 'planGoals.goals') return day + ' 목표 ' + quote(it.title) + ' · ' + (it.why === 'ended-plan' ? '끝난' : '지워진') + ' 집중 연습 계획을 가리켜요';
   if (it.group.startsWith('songs.')) return (it.date ? day + ' ' : '') + (LIST_NAME[kind] || '기록') + (it.title ? ' ' + quote(it.title) : '') + ' · 없는 곡 ' + it.n + '개를 가리켜요';
   return (it.date ? day + ' ' : '') + (LIST_NAME[kind] || '기록') + (it.title ? ' ' + quote(it.title) : '') + ' · 지운 녹음 ' + it.n + '개를 가리켜요';

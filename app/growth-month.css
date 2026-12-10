@@ -41,7 +41,7 @@
 .gm-next-main small{font-size:12px;line-height:17px;color:var(--vz-color-ink-muted,#667085)}
 .gm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0}
 .gm-chip{padding:1px 8px;border-radius:99px;background:#fff;color:var(--vz-color-accent,#7A32F5);font-size:11px;line-height:16px;font-weight:700}
-.gm-chip[data-gm-chip="숙제"]{background:#5B1FC2;color:#fff}
+.gm-chip[data-gm-chip="디렉션"]{background:#5B1FC2;color:#fff}
 .gm-chip[data-gm-chip="레슨 디렉션"]{background:#EFE8FC;color:#5B1FC2}
 .gm-chip[data-gm-chip="측정"]{background:#fff;color:#7A32F5;box-shadow:inset 0 0 0 1px #E3D6FB}
 .gm-chip[data-gm-chip="AI"]{background:#F2F4F7;color:#667085}

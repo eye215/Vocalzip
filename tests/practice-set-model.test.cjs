@@ -70,7 +70,7 @@ test('templates remember order, removed fixed steps, minutes and added song sect
   assert.equal(next[0].minutes,15);assert.equal(next[3].minutes,8);assert.equal(next[4].songId,'s2');assert.equal(next[4].segmentStart,30);
   // Next Wednesday a new goal still appears; another weekday falls back to defaults (no 기본 세트 saved).
   const later=seed();later.practicePlans.push(...db.practicePlans.filter(p=>p.kind==='practice-set-template'));
-  later.dailyGoals.push({id:'g9',date:TODAY,title:'새 숙제',source:'personal',completed:false,order:9});
+  later.dailyGoals.push({id:'g9',date:TODAY,title:'새 디렉션',source:'personal',completed:false,order:9});
   assert.ok(P.build(later,{today:TODAY}).steps.some(s=>s.goalId==='g9'));
   assert.deepEqual(P.build(db,{today:'2026-11-05'}).steps.map(s=>s.kind),['warmup','song','record']);
   // Removing one of today's goals is not remembered.

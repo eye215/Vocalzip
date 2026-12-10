@@ -182,7 +182,7 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   assert.equal(P.inSegment('doing', 'relapsed'), true); assert.equal(P.inSegment('stable', 'relapsed'), false); assert.equal(P.inSegment('all', 'stable'), true);
 });
 
-test('디렉션 = 숙제 · 디렉션 · 문제 on screen: groups and assignment-only rows in one list, 이번 주 from lesson-day-model, data untouched', () => {
+test('디렉션 on screen: groups and assignment-only rows in one list, 이번 주 from lesson-day-model, data untouched', () => {
   const IM = require('../app/issue-model.js'), D = require('../app/lesson-day-model.js');
   const made = Date.parse('2026-11-28T12:00:00Z'), dayOf = ms => new Date(ms).toISOString().slice(0, 10);
   const d = base({lessons:[lesson('a', '2026-11-21'), lesson('b', '2026-11-28'), lesson('c', '2026-12-12', 'scheduled')],
@@ -191,8 +191,8 @@ test('디렉션 = 숙제 · 디렉션 · 문제 on screen: groups and assignment
     assignments:[{id:'w1', pointId:'point:1', lessonId:'b', lessonIds:['b'], title:'숨 미리', status:'active', created:made},
       {id:'w2', pointId:'point:2', lessonId:'b', lessonIds:['b'], title:'모음 열기', status:'active', created:made},
       {id:'t1', lessonId:'b', lessonIds:['b'], title:'2절 가사 외우기', status:'active', created:made},
-      {id:'t2', title:'예전 숙제', status:'done', doneAt:made, created:made - 864e5 * 30},
-      {id:'t3', lessonId:'a', lessonIds:['a'], title:'지난 숙제', status:'active', created:made - 864e5 * 7}],
+      {id:'t2', title:'예전 디렉션', status:'done', doneAt:made, created:made - 864e5 * 30},
+      {id:'t3', lessonId:'a', lessonIds:['a'], title:'지난 디렉션', status:'active', created:made - 864e5 * 7}],
     deleted:{assignments:['gone']}});
   d.assignments.push({id:'gone', lessonId:'b', title:'지운 것', status:'active'});
   const before = JSON.stringify(d), today = '2026-12-05';

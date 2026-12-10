@@ -39,11 +39,11 @@ function seed() {
       assignmentReps:{[gone]:2, 'hw-live':1}, assignmentNotes:i === 3 ? {[gone]:'가짜 메모'} : {}, futureField:{kept:i}, created:Date.parse(date + 'T11:00:00Z'), updatedAt:1000 + i});
   }
   practices.push({id:'p-plain', date:'2026-12-05', practiceMode:'song', songId:'s-oom', minutes:30, manualMinutes:30, practiceTimeSource:'manual', completed:[], updatedAt:5});
-  for (let i = 0; i < 6; i++) dailyGoals.push({id:'g-gone-' + i, date:shift('2026-12-03', i), title:'지운 숙제 목표 ' + i, source:'homework', sourceId:'hw-gone-' + (i % 3), completed:i < 3, order:0, created:1, updatedAt:2000 + i});
+  for (let i = 0; i < 6; i++) dailyGoals.push({id:'g-gone-' + i, date:shift('2026-12-03', i), title:'지운 디렉션 목표 ' + i, source:'homework', sourceId:'hw-gone-' + (i % 3), completed:i < 3, order:0, created:1, updatedAt:2000 + i});
   dailyGoals.push({id:'g-live', date:'2026-12-06', title:'립트릴 3분', source:'homework', sourceId:'hw-live', completed:false, order:1, updatedAt:3});
   dailyGoals.push({id:'g-own', date:'2026-12-06', title:'1절 녹음', source:'personal', completed:false, order:2, updatedAt:3});
   return {categories:[{id:'c1', name:'발성', items:['롱톤']}], songs:[{id:'s-oom', title:'On My Own', created:1}], lessons:[{id:'les-1', date:'2026-11-28', status:'done', songIds:['s-oom']}],
-    assignments:[{id:'hw-live', lessonId:'les-1', lessonIds:['les-1'], title:'립트릴 3분', status:'active', startDate:'2026-11-28', dueDate:'2026-12-12', created:1}, {id:'hw-gone-3', title:'지운 표시가 남은 숙제', created:1}],
+    assignments:[{id:'hw-live', lessonId:'les-1', lessonIds:['les-1'], title:'립트릴 3분', status:'active', startDate:'2026-11-28', dueDate:'2026-12-12', created:1}, {id:'hw-gone-3', title:'지운 표시가 남은 디렉션', created:1}],
     practices, dailyGoals, comparisonReports:[], performances:[], practicePlans:[], deleted:{assignments:['hw-gone-3']}, settings:{}};
 }
 async function boot(page, {pending = false} = {}) {
@@ -99,11 +99,11 @@ async function numbers(page) {
   return out;
 }
 
-test('the storage line opens the list: 40 숙제 links, grouped with counts; opening writes nothing', async ({page}) => {
+test('the storage line opens the list: 40 디렉션 links, grouped with counts; opening writes nothing', async ({page}) => {
   await boot(page);
   const before = await stored(page), sent = await writes(page);
   await go(page, '#/storage');
-  await expect(page.locator('[data-link-audit]')).toHaveText('기록 연결 점검: 끊긴 연결 40건 (숙제 40건). 눌러서 하나씩 보고 고칠 수 있어요.');
+  await expect(page.locator('[data-link-audit]')).toHaveText('기록 연결 점검: 끊긴 연결 40건 (디렉션 40건). 눌러서 하나씩 보고 고칠 수 있어요.');
   await page.locator('[data-link-open]').click();
   await expect(page).toHaveURL(/#\/link-repair$/);
   await expect(page.locator('[data-link-total]')).toHaveText('끊긴 연결 40건');
@@ -112,9 +112,9 @@ test('the storage line opens the list: 40 숙제 links, grouped with counts; ope
   await expect(page.locator('[data-link-group="homework.goals"] [data-link-group-count]')).toHaveText('6건');
   await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]')).toHaveCount(31);
   await expect(page.locator('[data-link-group="homework.goals"] [data-link-item]')).toHaveCount(6);
-  await expect(page.locator('[data-link-item]').first()).toHaveText('11월 6일 연습 · 지워진 숙제 1개를 ‘완료’로 가리켜요');
-  await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]').last()).toHaveText('12월 6일 연습 · 지워진 숙제 2개를 ‘완료’로 가리켜요');
-  await expect(page.locator('[data-link-group="homework.goals"] [data-link-item]').first()).toHaveText('12월 3일 목표 ‘지운 숙제 목표 0’ · 지워진 숙제를 가리켜요');
+  await expect(page.locator('[data-link-item]').first()).toHaveText('11월 6일 연습 · 지워진 디렉션 1개를 ‘완료’로 가리켜요');
+  await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]').last()).toHaveText('12월 6일 연습 · 지워진 디렉션 2개를 ‘완료’로 가리켜요');
+  await expect(page.locator('[data-link-group="homework.goals"] [data-link-item]').first()).toHaveText('12월 3일 목표 ‘지운 디렉션 목표 0’ · 지워진 디렉션을 가리켜요');
   await expect(page.locator('[data-link-sync]')).toHaveText('로그인 중이에요. 고친 내용은 다른 수정처럼 클라우드로 올라가서 다른 기기에도 반영돼요.');
   await page.waitForTimeout(1500);
   expect(await stored(page)).toBe(before);
@@ -128,7 +128,7 @@ test('고치기: one confirm, 40 → 0, minutes and every screen number unchange
   await boot(page);
   const original = JSON.parse(await stored(page));
   const shown = await numbers(page);
-  expect(shown['p-29']).toContain('삭제된 숙제 2회');
+  expect(shown['p-29']).toContain('삭제된 디렉션 2회');
   await go(page, '#/link-repair');
   // Backup before fixing: the rows as they are now.
   const [pre] = await Promise.all([page.waitForEvent('download'), page.locator('[data-link-backup]').click()]);
@@ -140,8 +140,8 @@ test('고치기: one confirm, 40 → 0, minutes and every screen number unchange
   // The confirm says exactly what changes.
   await page.locator('[data-link-fix]').click();
   const sheet = page.locator('.sheet').last();
-  await expect(sheet).toContainText('연습 기록 31개: 지운 숙제 34개를 ‘완료’에서 빼서 같은 기록의 ‘지운 숙제 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
-  await expect(sheet).toContainText('오늘의 목표 6개: 지운 숙제와의 연결을 풀고 내 목표로 남겨요. 제목·날짜·체크는 그대로예요.');
+  await expect(sheet).toContainText('연습 기록 31개: 지운 디렉션 34개를 ‘완료’에서 빼서 같은 기록의 ‘지운 디렉션 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
+  await expect(sheet).toContainText('오늘의 목표 6개: 지운 디렉션과의 연결을 풀고 내 목표로 남겨요. 제목·날짜·체크는 그대로예요.');
   await expect(sheet).toContainText('지우는 기록은 없어요. 곡·녹음·레슨·파일은 건드리지 않아요.');
   await sheet.locator('[data-ok]').click();
   await expect(page.locator('[data-link-result-title]')).toHaveText('고쳤어요 · 끊긴 연결 40건 → 0건');

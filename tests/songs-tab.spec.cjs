@@ -90,7 +90,7 @@ test('내 곡: header buttons, tabs, the stage card and three-line rows without 
  await expect(own.locator('.vz-st-counts')).toHaveText(/^녹음 14( · 이번 주 \d번)?$/);
  await expect(page.locator('.vz-song-list .avatar, .vz-song-list .chev')).toHaveCount(0);
  const memory=row(page,'s4');
- await expect(memory.locator('.vz-st-chip')).toHaveText(['숙제','첫 녹음 전']);await expect(memory.locator('.vz-st-counts')).toHaveText('녹음 0');
+ await expect(memory.locator('.vz-st-chip')).toHaveText(['디렉션','첫 녹음 전']);await expect(memory.locator('.vz-st-counts')).toHaveText('녹음 0');
  await expect(row(page,'s5').locator('.vz-st-chip')).toHaveText(['공연 가능']);
  await expect(row(page,'s3').locator('.vz-song-status')).toHaveCount(0); // 연습 중 is not repeated on the 연습 중 tab
  // Rows split by thin lines inside one white card.

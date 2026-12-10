@@ -123,7 +123,7 @@ test('a 디렉션 for an older lesson gets no homework; a recording or a "missed
   expect(r).toEqual({older:0, auto:true, status:'active', afterRec:0, afterMissed:0, afterKept:1, backup:[0, 1]});
 });
 
-test('또 나옴 · n번째 and 숙제 끝낸 뒤 또 나옴 on the 디렉션; an ungrouped overlap is only a question; fits 320/390/430 with 44px buttons', async ({page}) => {
+test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션; an ungrouped overlap is only a question; fits 320/390/430 with 44px buttons', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   const before = await stored(page);
   await go(page, '#/lesson-wrap/LD');

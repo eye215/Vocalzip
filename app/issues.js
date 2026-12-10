@@ -506,7 +506,7 @@ function prepList(p) {
     ['questions', '이번에 물어볼 것', p.questions.map(q => box('questions', q.solutionId, '‘' + esc(q.text) + '’가 아직 잘 안 돼요. 다른 방법이 있을까요? <small class="muted">' + esc(q.title) + '</small>'))],
     ['problems', '아직 안정화 안 된 ' + N, p.problems.map(i => box('problems', i.issueId, esc(i.title) + ' ' + statusChip(i.status) + ' <small class="muted">' + heard(i.count) + (i.silent ? ' · 최근 ' + i.silent + '번 레슨 언급 없음' : '') + '</small>'))],
     ['works', '효과 있던 해결책 · 보여 드리기', p.works.map(w => box('works', w.solutionId, esc(w.text) + ' <small class="muted">' + (w.rate == null ? '시도 ' + w.n + '회' : '효과 있음 ' + w.rate + '%') + '</small>'))],
-    ['homework', '숙제 진행', p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + h.sessions + '번 했어요</small>'))]] : [
+    ['homework', '디렉션 진행', p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + h.sessions + '번 했어요</small>'))]] : [
     ['again', '지켰는데 또 나온 ' + N, (p.again || []).map(x => box('again', x.issueId, esc(x.title) + ' <small class="muted">' + esc(x.text) + '</small>'))],
     ['homework', '아직 안 끝난 ' + N, p.homework.map(h => box('homework', h.id, esc(h.title) + ' <small class="muted">' + h.sessions + '번 했어요</small>'))]];
   const any = groups.some(g => g[2].length);

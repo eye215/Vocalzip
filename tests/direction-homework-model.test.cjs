@@ -67,7 +67,7 @@ test('지켰어요: taps count, the 3rd finishes it (status done, doneAt, doneBy
   assert.deepEqual([t.status, t.doneAt, t.doneBy, t.kept], ['active', undefined, undefined, [100, 101]]);
   assert.equal(H.unkeep(d, id, 999), false);
   // A homework finished by hand before (no doneBy) is never un-finished by a 되돌리기.
-  d.assignments.push({id:'old', status:'done', doneAt:5, title:'옛 숙제', kept:[1]});
+  d.assignments.push({id:'old', status:'done', doneAt:5, title:'옛 디렉션', kept:[1]});
   H.unkeep(d, 'old', 1);
   assert.equal(d.assignments.find(x => x.id === 'old').status, 'done');
 });
@@ -110,7 +110,7 @@ test('a 부르면서 체크 run marking a 디렉션 kept is one tap of its activ
   assert.equal(/mediaId|recordingId|discoveries/.test(fs.readFileSync(path.join(__dirname, '..', 'app', 'direction-homework-model.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')), false);
 });
 
-test('또 나옴: lessons of the 디렉션 by date (cancelled left out), the place of a lesson, and 숙제 끝낸 뒤 또 나옴', () => {
+test('또 나옴: lessons of the 디렉션 by date (cancelled left out), the place of a lesson, and 디렉션 끝낸 뒤 또 나옴', () => {
   const d = data();
   const pts = [point('a', 'L1'), point('b', 'L2'), point('c', 'L3'), point('x', 'Lx')];
   const r = H.repeats(d, pts, {dayOf:ms => new Date(ms).toISOString().slice(0, 10)});

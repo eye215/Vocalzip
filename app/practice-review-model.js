@@ -21,7 +21,7 @@ function context(db,{today,start,songId='',media=[],entries=[]}){
 }
 function todayItems(evidence,draft){
  if(evidence.caution)return [{kind:"ai",...draft}];
- const homework=evidence.homework.slice(0,2).map(t=>({kind:"homework",assignmentId:t.id,action:t.title,songId:t.songId,reason:t.dueDate?"등록한 숙제 · "+t.dueDate+"까지":"남아 있는 숙제를 먼저 확인해요.",minutes:5,days:1}));
+ const homework=evidence.homework.slice(0,2).map(t=>({kind:"homework",assignmentId:t.id,action:t.title,songId:t.songId,reason:t.dueDate?"등록한 디렉션 · "+t.dueDate+"까지":"남아 있는 디렉션을 먼저 확인해요.",minutes:5,days:1}));
  return [...homework,...(homework.some(t=>t.action===draft.action)?[]:[{kind:"ai",...draft}])].slice(0,3);
 }
 function proposal(result,evidence){

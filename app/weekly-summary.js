@@ -76,7 +76,7 @@ function goalsCard(s){
  const g=s.goals,rows=[];
  rows.push(row('오늘의 목표',g.total?g.done+'/'+g.total+'개 완료':'세운 목표 없음'));
  for(const r of g.routines.slice(0,3))rows.push(row('반복 · '+r.title,r.done+'/'+r.total+'일'));
- rows.push(row('숙제 연결 연습',g.homework.sessions?g.homework.sessions+'번':'없음'));
+ rows.push(row('디렉션 연결 연습',g.homework.sessions?g.homework.sessions+'번':'없음'));
  for(const t of g.homework.tasks.slice(0,3))rows.push(row('· '+t.title,t.sessions+'번 · '+t.reps+'회'));
  return card('goals','목표','<ul class="ws-rows">'+rows.join('')+'</ul>');
 }
@@ -101,7 +101,7 @@ function lessonsCard(s){
  const items=L.list.map(l=>'<li class="ws-lesson"><a href="#/lesson/'+encodeURIComponent(l.id)+'"><strong>'+e(V.dateLabel(l.date)+(l.startTime?' '+l.startTime:''))+'</strong>'+
   (l.songs.length?'<small>'+e(l.songs.join(', '))+'</small>':'')+(l.feedback?'<span class="ws-quote">'+e(l.feedback)+'</span>':'<small>피드백 미작성</small>')+'</a></li>').join('');
  return card('lessons','레슨',(items?'<ul class="ws-lessons">'+items+'</ul>':'')+
-  (L.newHomework.length?'<p class="ws-sub">새 숙제</p><ul class="ws-rows">'+L.newHomework.slice(0,5).map(t=>'<li><span class="ws-row-title">'+e(t.title)+'</span></li>').join('')+'</ul>':''));
+  (L.newHomework.length?'<p class="ws-sub">새 디렉션</p><ul class="ws-rows">'+L.newHomework.slice(0,5).map(t=>'<li><span class="ws-row-title">'+e(t.title)+'</span></li>').join('')+'</ul>':''));
 }
 function optionalCards(s){
  let out='';

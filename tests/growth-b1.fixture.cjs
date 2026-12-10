@@ -23,8 +23,8 @@ const DB = {
   assignments:[
     {id:'hw-late', title:'2절 호흡 표시하고 부르기', songId:'s1', status:'active', startDate:'2026-11-10', dueDate:'2026-11-28'},
     {id:'hw-soon', title:'립트릴 5분', songId:'', status:'active', startDate:'2026-11-10', dueDate:'2026-11-20'},
-    {id:'hw-done', title:'끝난 숙제', status:'done', startDate:'2026-11-01', dueDate:'2026-11-30'},
-    {id:'hw-past', title:'기한 지난 숙제', status:'active', startDate:'2026-10-01', dueDate:'2026-11-01'}
+    {id:'hw-done', title:'끝난 디렉션', status:'done', startDate:'2026-11-01', dueDate:'2026-11-30'},
+    {id:'hw-past', title:'기한 지난 디렉션', status:'active', startDate:'2026-10-01', dueDate:'2026-11-01'}
   ],
   dailyGoals:[
     // The same homework already put into today's goals: one item, chips 숙제 + 오늘 목표.
