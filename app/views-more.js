@@ -447,21 +447,32 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
       (window.VZIP_ONBOARDING_ENABLED !== false && VZ.onboarding ? '<a class="item" href="#/onboarding?again=1" data-onboarding-again><i class="ph ph-flag"></i><span class="item-main"><span class="item-title">처음 안내 다시 보기</span><span class="item-sub">준비하는 무대 · 첫 녹음 · 주간 목표</span></span><i class="ph ph-caret-right chev"></i></a>' : '') +
       '</div></section>' + (VZ.toneSoundPlaces ? VZ.toneSoundPlaces() : '') +
     '<section class="vz-settings-section" data-settings-group="analysis"><h2>분석</h2><div class="list icons vz-settings-list" data-auto-analysis></div></section>' +
-    '<section class="vz-settings-section" data-settings-group="files"><h2>파일·저장</h2><div class="list icons vz-settings-list"><a class="item" href="#/processing-log" data-file-status-link><i class="ph ph-files"></i><span class="item-main"><span class="item-title">처리 내역</span><span class="item-sub" data-file-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/storage"><i class="ph ph-hard-drives"></i><span class="item-main"><span class="item-title">저장 공간</span><span class="item-sub" data-storage-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/library-tidy" data-tidy-settings><i class="ph ph-broom"></i><span class="item-main"><span class="item-title">녹음 정리</span><span class="item-sub">짧은 것·소리 없는 것·같은 날 여러 번 · 골라서 지우기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="recover.html" data-recover><i class="ph ph-magnifying-glass"></i><span class="item-main"><span class="item-title">녹음 찾기 (이 기기)</span><span class="item-sub">기기에 남은 녹음을 모두 보고 파일로 저장 · 삭제 없음</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/data-export" data-export-link><i class="ph ph-download-simple"></i><span class="item-main"><span class="item-title">내 데이터 내보내기</span><span class="item-sub">기록 JSON·CSV와 녹음·악보 원본 파일 · 기록 불러오기</span></span><i class="ph ph-caret-right chev"></i></a>' + (VZ.goodnotesScores?.().length ? '<button type="button" class="item" data-clear-goodnotes><i class="ph ph-notebook"></i><span class="item-main"><span class="item-title">굿노트에서 가져온 악보 지우기</span><span class="item-sub">' + VZ.goodnotesScores().length + '개 · 직접 올린 PDF 악보는 그대로</span></span><i class="ph ph-caret-right chev"></i></button>' : '') + '</div></section>' +
-    '<section class="vz-settings-section" data-settings-group="more"><h2>공유·점검</h2><div class="list icons vz-settings-list"><a class="item" href="#/shares" data-shares-link><i class="ph ph-link"></i><span class="item-main"><span class="item-title">공유 중인 링크</span><span class="item-sub">녹음 공유 링크 보기·끊기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/bt-test" data-bt-test-link><i class="ph ph-speaker-high"></i><span class="item-main"><span class="item-title">녹음 중 블루투스 시험</span><span class="item-sub">녹음할 때 소리가 어디서 나오는지 확인</span></span><i class="ph ph-caret-right chev"></i></a></div></section>' +
+    '<section class="vz-settings-section" data-settings-group="files"><h2>파일·저장</h2><div class="list icons vz-settings-list"><a class="item" href="#/processing-log" data-file-status-link><i class="ph ph-files"></i><span class="item-main"><span class="item-title">처리 내역</span><span class="item-sub" data-file-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/storage"><i class="ph ph-hard-drives"></i><span class="item-main"><span class="item-title">저장 공간</span><span class="item-sub" data-storage-status>확인 중…</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/library-tidy" data-tidy-settings><i class="ph ph-broom"></i><span class="item-main"><span class="item-title">녹음 정리</span><span class="item-sub">짧은 것·소리 없는 것·같은 날 여러 번 · 골라서 지우기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="recover.html" data-recover><i class="ph ph-magnifying-glass"></i><span class="item-main"><span class="item-title">녹음 찾기 (이 기기)</span><span class="item-sub">기기에 남은 녹음을 모두 보고 파일로 저장 · 삭제 없음</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/data-export" data-export-link><i class="ph ph-download-simple"></i><span class="item-main"><span class="item-title">내 데이터 내보내기</span><span class="item-sub">기록과 녹음·악보 원본을 파일로 받기 · 기록 불러오기</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/import-hub" data-import-hub-link><i class="ph ph-tray-arrow-down"></i><span class="item-main"><span class="item-title">기존 자료 가져오기</span><span class="item-sub">사진 앱·파일·음성 메모에 있던 녹음</span></span><i class="ph ph-caret-right chev"></i></a>' + (VZ.goodnotesScores?.().length ? '<button type="button" class="item" data-clear-goodnotes><i class="ph ph-notebook"></i><span class="item-main"><span class="item-title">굿노트에서 가져온 악보 지우기</span><span class="item-sub">' + VZ.goodnotesScores().length + '개 · 직접 올린 PDF 악보는 그대로</span></span><i class="ph ph-caret-right chev"></i></button>' : '') + '</div></section>' +
+    '<section class="vz-settings-section" data-settings-group="more"><h2>공유</h2><div class="list icons vz-settings-list"><a class="item" href="#/shares" data-shares-link><i class="ph ph-link"></i><span class="item-main"><span class="item-title">공유 중인 링크</span><span class="item-sub">녹음 공유 링크 보기·끊기</span></span><i class="ph ph-caret-right chev"></i></a></div></section>' +
+    // 지원용 (2026-12-10): screens a helper asks the person to open when something does not work. Same names as the screens.
+    '<section class="vz-settings-section" data-settings-group="support"><h2>지원용</h2><div class="list icons vz-settings-list"><a class="item" href="#/bt-test" data-bt-test-link><i class="ph ph-speaker-high"></i><span class="item-main"><span class="item-title">블루투스 소리 확인</span><span class="item-sub">녹음할 때 소리가 어디서 나오는지 확인</span></span><i class="ph ph-caret-right chev"></i></a><a class="item" href="#/upload-check" data-upload-check-link><i class="ph ph-cloud-check"></i><span class="item-main"><span class="item-title">녹음 파일 점검</span><span class="item-sub">이 기기와 클라우드의 녹음 파일을 맞춰 보기 · 바꾸는 것 없음</span></span><i class="ph ph-caret-right chev"></i></a></div></section>' +
     '<p class="vz-settings-version">VOCAL.zip v' + VZ.version + '</p>' +
     (VZ.pianoCredit ? VZ.pianoCredit() : '') +
     '</div>';
 }, mount(main) {
   VZ.lessonSettingsMount?.(main);
   // Daily time target: chosen at signup (account metadata), changeable here; stored on this account's records.
-  main.querySelector('[data-daily-target]').onclick=()=>VZ.sheet({title:'하루 연습 목표 시간',body:'<form id="daily-target-form"><label class="field"><span>하루에 몇 분 연습할까요?</span><input name="minutes" type="number" min="1" max="1440" required inputmode="numeric" value="'+VZ.esc(VZ.db.settings?.dailyTargetMinutes ?? window.vzipCloudUserDailyTarget?.() ?? 30)+'"></label><p class="small muted">주간 연습에서 매일의 시간 목표로 사용해요.</p><p role="alert" data-target-error></p></form>',foot:'<button type="submit" form="daily-target-form" class="btn block">저장</button>',onMount:(el,close)=>{
+  main.querySelector('[data-daily-target]').onclick=()=>VZ.sheet({title:'하루 연습 목표 시간',body:'<form id="daily-target-form"><label class="field"><span>하루에 몇 분 연습할까요?</span><input name="minutes" type="number" min="1" max="1440" required inputmode="numeric" value="'+VZ.esc(VZ.db.settings?.dailyTargetMinutes ?? window.vzipCloudUserDailyTarget?.() ?? 30)+'"></label><p class="small muted">주간 연습에서 매일의 시간 목표로 사용해요.</p><p role="alert" class="small" style="margin:0;color:var(--vz-color-danger,#c93a3a)" data-target-error></p></form>',foot:'<button type="submit" form="daily-target-form" class="btn block">저장</button>',onMount:(el,close)=>{
+    const field=el.querySelector('input[name="minutes"]'),hint=el.querySelector('[data-target-error]');
+    const check=()=>{const v=Number(field.value);hint.textContent=field.value.trim()===''||(Number.isInteger(v)&&v>=1&&v<=1440)?'':'1분부터 1,440분 사이로 입력해 주세요.';};
+    field.addEventListener('input',check);
     el.querySelector('form').onsubmit=e=>{e.preventDefault();const input=e.target.elements.namedItem('minutes'),value=Number(input.value);if(!Number.isInteger(value)||value<1||value>1440){el.querySelector('[data-target-error]').textContent='1분부터 1,440분 사이로 입력해 주세요.';return;}const ok=VZ.change(db=>{db.settings||={};db.settings.dailyTargetMinutes=value;},{silent:true});if(ok){close();
       // 설정 does not redraw by itself (noAutoRefresh): show the saved value in the row right away.
       const sub=main.querySelector('[data-daily-target] .item-sub');if(sub)sub.textContent='현재 '+value+'분 · 언제든 바꿀 수 있어요';
       VZ.softRender();VZ.toast('하루 목표 시간을 저장했어요.');}};
   }});
   main.querySelector('[data-time-zone]').onclick = () => timeZoneSheet(main);
+  // A row with a switch: the whole row turns it (the switch itself is 51×31). Rows redraw, so this listens on the page.
+  main.querySelector('.vz-settings').addEventListener('click', e => {
+    if (e.target.closest('.switch,a,button,input,select,label')) return;
+    const sw = e.target.closest('.vz-settings-list .item')?.querySelector(':scope > .switch');
+    if (sw && !sw.disabled) sw.click();
+  });
   VZ.toneSoundBind?.(main);
   const journey = main.querySelector('[data-journey]');
   const drawJourney = media => {
@@ -494,7 +505,7 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
     if (box && !root.querySelector('.cloud-more')) {
       const more = document.createElement('details'); more.className = 'cloud-more';
       more.innerHTML = '<summary>동기화·백업 도구</summary><p class="small muted" data-cloud-detail-status style="margin:6px 0"></p><div class="cloud-actions"></div>';
-      for (const id of ['cloud-upload', 'cloud-download', 'cloud-media-upload', 'cloud-media-download']) { const b = root.querySelector('#' + id); if (b) more.lastChild.append(b); }
+      for (const id of ['cloud-upload', 'cloud-download', 'cloud-media-upload', 'cloud-media-download', 'vzip-legacy-import']) { const b = root.querySelector('#' + id); if (b) more.lastChild.append(b); }
       // 클라우드 기록 합쳐서 불러오기 is 지금 동기화 plus a page reload (cloud-sync.js: download() = sync({reload:true})), and the
       // app redraws on the merge anyway (vzip:data-changed → app/core.js) — one button is enough. Its handler stays.
       const pull = more.querySelector('#cloud-download'); if (pull) { pull.hidden = true; pull.style.display = 'none'; }
@@ -511,7 +522,10 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
     const paintSync = () => {
       if (!summary.isConnected) return;
       const raw = statusLine?.textContent || '', signed = !root.querySelector('#cloud-signed-in')?.hidden;
-      const state = !signed ? 'off' : /오류|실패|확인 필요|못했/.test(raw) ? 'error' : /진행 중|합치는 중|연결 확인 중|동기화 중/.test(raw) ? 'busy' : /저장했어요|자동으로 서버에 저장/.test(raw) ? 'ok' : 'busy';
+      // A status line about something else (a device list, a backup of files …) keeps the state shown last.
+      const known = !signed ? 'off' : /오류|실패|확인 필요|못했/.test(raw) ? 'error' : /진행 중|합치는 중|연결 확인 중|동기화 중/.test(raw) ? 'busy' : /저장했어요|자동으로 서버에 저장/.test(raw) ? 'ok' : '';
+      const state = known || (signed && lastSyncState !== 'off' ? lastSyncState : '') || 'busy';
+      lastSyncState = state;
       summary.dataset.state = state;
       summary.textContent = state === 'off' ? '로그인하면 기록을 동기화할 수 있어요' : state === 'error' ? '동기화 확인 필요' : state === 'ok' ? '자동 동기화됨' : '동기화 상태 확인 중';
       const detail = root.querySelector('[data-cloud-detail-status]');
@@ -545,7 +559,9 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
   const status = main.querySelector('[data-storage-status]');
   (async () => {
     const r2 = window.VzipR2, signed = !!window.vzipCloudSignedIn?.();
-    const text = !signed ? '로그인하면 클라우드에 백업돼요' : !r2?.configured() ? '기존 클라우드 사용 중' : await r2.ready() ? 'R2 연결됨 · 파일 위치 확인·옮기기' : 'R2 확인 필요 · 기존 클라우드 사용 중';
+    // Plain words (2026-12-10): which cloud store is in use is a helper's detail, on 저장 공간 › 지원용 자세한 정보.
+    let ok = true; if (signed && r2?.configured()) { try { ok = await r2.ready(); } catch { ok = false; } }
+    const text = !signed ? '로그인하면 클라우드에 백업돼요' : ok ? '앱 기록과 녹음 파일이 쓰는 공간 보기' : '클라우드 저장소 확인 필요 · 새 파일은 안전하게 저장돼요';
     if (status.isConnected) status.textContent = text;
   })();
   main.querySelector('[data-cats]').onclick = categorySheet;
@@ -565,18 +581,64 @@ VZ.route('settings', {title:'설정', back:true, tab:'keep', noAutoRefresh:true,
   const root = document.getElementById('vzip-cloud-root'), park = document.getElementById('vzip-park');
   if (root && park) { park.append(root); }
 }});
+let lastSyncState = '';
+/* 트레이닝 항목 (설정 › 연습): the person's own groups (분류) and their items (세부 항목) for the practice form.
+ * 2026-12-10: a group and an item can be renamed and removed. Removing only takes the name off this list — a practice
+ * row keeps its own text (categoryLabel · detail), so past records read as before. Asked first, every time. */
 function categorySheet() {
+  const icon = (attr, label, ph) => '<button type="button" class="icon-btn" ' + attr + ' aria-label="' + esc(label) + '" title="' + esc(label) + '"><i class="ph ph-' + ph + '" aria-hidden="true"></i></button>';
+  const editForm = (attr, value, label, max) => '<form class="row vz-cat-edit" ' + attr + '><input type="text" maxlength="' + max + '" value="' + esc(value) + '" aria-label="' + esc(label) + '" style="min-height:44px;min-width:0;flex:1"><button type="submit" class="btn sm">저장</button><button type="button" class="btn sm ghost" data-edit-cancel>취소</button></form>';
+  let editing = null; // {cat, item?} — the one name being changed
   const draw = el => {
-    el.querySelector('[data-cl]').innerHTML = VZ.db.categories.map(c => '<div class="card flat" style="margin-bottom:8px"><div class="row between"><strong>' + esc(c.name) + '</strong></div><div class="chips" style="flex-wrap:wrap;margin:8px 0">' + (c.items || []).map(i => '<span class="badge">' + esc(i + (c.sub?.[i]?.length ? ' › ' + c.sub[i].join(', ') : '')) + '</span>').join('') + '</div><form class="row" data-add-item="' + esc(c.id) + '"><input type="text" maxlength="60" placeholder="세부 항목 추가" aria-label="' + esc(c.name) + ' 세부 항목" style="min-height:44px"><button type="submit" class="btn sm secondary">추가</button></form></div>').join('');
+    const cats = VZ.db.categories || [];
+    el.querySelector('[data-cl]').innerHTML = cats.length ? cats.map(c => {
+      const head = editing && editing.cat === c.id && editing.item == null ? editForm('data-rename-cat="' + esc(c.id) + '"', c.name, c.name + ' 분류 이름', 40)
+        : '<div class="row between" style="gap:8px"><strong style="min-width:0;overflow-wrap:anywhere">' + esc(c.name) + '</strong><span class="row" style="flex:none;gap:0">' + icon('data-cat-rename="' + esc(c.id) + '"', c.name + ' 분류 이름 바꾸기', 'pencil-simple') + icon('data-cat-del="' + esc(c.id) + '"', c.name + ' 분류 지우기', 'trash') + '</span></div>';
+      const items = (c.items || []).map((i, n) => editing && editing.cat === c.id && editing.item === n ? editForm('data-rename-item="' + esc(c.id) + '" data-n="' + n + '"', i, i + ' 이름', 60)
+        : '<div class="row between vz-cat-item" data-cat-item style="gap:8px;min-height:44px"><span style="min-width:0;overflow-wrap:anywhere">' + esc(i + (c.sub?.[i]?.length ? ' › ' + c.sub[i].join(', ') : '')) + '</span><span class="row" style="flex:none;gap:0">' + icon('data-item-rename="' + esc(c.id) + '" data-n="' + n + '"', i + ' 이름 바꾸기', 'pencil-simple') + icon('data-item-del="' + esc(c.id) + '" data-n="' + n + '"', i + ' 지우기', 'trash') + '</span></div>').join('');
+      return '<div class="card flat" data-cat="' + esc(c.id) + '" style="margin-bottom:8px">' + head + '<div style="margin:4px 0 8px">' + (items || '<p class="small muted" style="margin:8px 0">아직 세부 항목이 없어요.</p>') + '</div><form class="row" data-add-item="' + esc(c.id) + '"><input type="text" maxlength="60" placeholder="세부 항목 추가" aria-label="' + esc(c.name) + ' 세부 항목" style="min-height:44px;min-width:0;flex:1"><button type="submit" class="btn sm secondary" style="flex:none;white-space:nowrap">추가</button></form></div>';
+    }).join('') : '<p class="muted" data-cat-empty style="margin:4px 0 12px">아직 분류가 없어요. 아래에서 새 분류를 추가해 보세요.</p>';
+    el.querySelector('.vz-cat-edit input')?.focus({preventScroll:true});
   };
-  VZ.sheet({title:'트레이닝 항목', body:'<div data-cl></div><form class="row" data-add-cat style="margin-top:8px"><input type="text" maxlength="40" placeholder="새 분류 (예: 고음)" aria-label="새 분류" style="min-height:44px"><button type="submit" class="btn sm">분류 추가</button></form>',
+  VZ.sheet({title:'트레이닝 항목', body:'<p class="small muted" style="margin:0 0 10px">연습을 기록할 때 고르는 분류와 세부 항목이에요. 이름을 바꾸거나 지워도 지난 연습 기록은 그대로 남아요.</p><div data-cl></div><form class="row" data-add-cat style="margin-top:8px"><input type="text" maxlength="40" placeholder="새 분류 (예: 고음)" aria-label="새 분류" style="min-height:44px;min-width:0;flex:1"><button type="submit" class="btn sm" style="flex:none;white-space:nowrap">분류 추가</button></form>',
     onMount:el => {
       draw(el);
+      el.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        const d = b.dataset, cat = id => (VZ.db.categories || []).find(x => x.id === id);
+        if (d.editCancel != null) { editing = null; draw(el); return; }
+        if (d.catRename) { editing = {cat:d.catRename}; draw(el); return; }
+        if (d.itemRename) { editing = {cat:d.itemRename, item:Number(d.n)}; draw(el); return; }
+        if (d.catDel) {
+          const c = cat(d.catDel); if (!c) return;
+          const n = (c.items || []).length;
+          if (!await VZ.confirm('‘' + c.name + '’ 분류 지우기', '이 분류' + (n ? '와 세부 항목 ' + n + '개' : '') + '를 목록에서 지울까요?\n지난 연습 기록은 그대로 남아요.', {ok:'지우기', danger:true})) return;
+          if (VZ.change(db => { db.categories = (db.categories || []).filter(x => x.id !== c.id); }, {silent:true})) { editing = null; draw(el); VZ.toast('분류를 지웠어요. 지난 연습 기록은 그대로예요.'); }
+          return;
+        }
+        if (d.itemDel) {
+          const c = cat(d.itemDel), name = c?.items?.[Number(d.n)]; if (name == null) return;
+          if (!await VZ.confirm('‘' + name + '’ 지우기', '‘' + c.name + '’ 분류에서 이 세부 항목을 지울까요?\n지난 연습 기록은 그대로 남아요.', {ok:'지우기', danger:true})) return;
+          if (VZ.change(db => { const x = db.categories.find(y => y.id === c.id); if (!x) return; x.items = (x.items || []).filter(i => i !== name); if (x.sub && name in x.sub) { x.sub = {...x.sub}; delete x.sub[name]; } }, {silent:true})) { editing = null; draw(el); VZ.toast('세부 항목을 지웠어요. 지난 연습 기록은 그대로예요.'); }
+        }
+      });
       el.addEventListener('submit', e => {
         e.preventDefault();
-        const input = e.target.querySelector('input'), v = input.value.trim(); if (!v) return;
-        const ok = e.target.dataset.addItem ? VZ.change(d => { const c = d.categories.find(x => x.id === e.target.dataset.addItem); c.items ||= []; if (!c.items.includes(v)) c.items.push(v); }, {silent:true})
-          : VZ.change(d => d.categories.push({id:VZ.uid(), name:v, items:[]}), {silent:true});
+        const f = e.target, input = f.querySelector('input'), v = input.value.trim(); if (!v) return;
+        if (f.dataset.renameCat) {
+          if ((VZ.db.categories || []).some(x => x.id !== f.dataset.renameCat && x.name === v)) { VZ.toast('같은 이름의 분류가 이미 있어요.', 'error'); return; }
+          if (VZ.change(d => { const c = d.categories.find(x => x.id === f.dataset.renameCat); if (c) c.name = v; }, {silent:true})) { editing = null; draw(el); }
+          return;
+        }
+        if (f.dataset.renameItem) {
+          const n = Number(f.dataset.n), c0 = (VZ.db.categories || []).find(x => x.id === f.dataset.renameItem), old = c0?.items?.[n];
+          if (old == null) return;
+          if (old !== v && c0.items.includes(v)) { VZ.toast('같은 이름의 세부 항목이 이미 있어요.', 'error'); return; }
+          if (old === v || VZ.change(d => { const c = d.categories.find(x => x.id === f.dataset.renameItem); if (!c) return; c.items = c.items.map((i, k) => k === n ? v : i); if (c.sub && old in c.sub) { const {[old]:kept, ...rest} = c.sub; c.sub = {...rest, [v]:kept}; } }, {silent:true})) { editing = null; draw(el); }
+          return;
+        }
+        const ok = f.dataset.addItem ? VZ.change(d => { const c = d.categories.find(x => x.id === f.dataset.addItem); c.items ||= []; if (!c.items.includes(v)) c.items.push(v); }, {silent:true})
+          : VZ.change(d => { d.categories ||= []; d.categories.push({id:VZ.uid(), name:v, items:[]}); }, {silent:true});
         if (ok) { draw(el); el.querySelector('[data-add-cat] input').value = ''; }
       });
     }});

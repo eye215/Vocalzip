@@ -138,7 +138,7 @@ const LIST_NAME = {lessons:'레슨', practices:'연습', assignments:'디렉션'
 /** One plain line per item. */
 function text(it) {
   const day = md(it.date), kind = it.group.split('.')[1];
-  if (it.group === 'homework.practices') return day + ' 연습 · 지워진 디렉션 ' + it.n + '개를 ‘완료’로 가리켜요';
+  if (it.group === 'homework.practices') return day + ' 연습 · 지워진 디렉션 ' + it.n + '개를 ‘지켰어요’로 가리켜요';
   if (it.group === 'homework.goals') return day + ' 목표 ' + quote(it.title) + ' · 지워진 디렉션을 가리켜요';
   if (it.group === 'planGoals.goals') return day + ' 목표 ' + quote(it.title) + ' · ' + (it.why === 'ended-plan' ? '끝난' : '지워진') + ' 집중 연습 계획을 가리켜요';
   if (it.group.startsWith('songs.')) return (it.date ? day + ' ' : '') + (LIST_NAME[kind] || '기록') + (it.title ? ' ' + quote(it.title) : '') + ' · 없는 곡 ' + it.n + '개를 가리켜요';

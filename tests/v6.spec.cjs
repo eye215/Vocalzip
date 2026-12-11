@@ -551,7 +551,9 @@ test('A save that fails says why — storage full (with how much and its largest
   for (let i = 0; i < 3; i++) expect(await page.evaluate(() => VZ.change(d => { d.songs[0].title = 'changed'; }, {silent:true}))).toBe(false);
   const said = await toasts();
   expect(said.length).toBe(1);
-  expect(said[0]).toMatch(/^이 기기의 앱 저장 공간이 가득 차서 저장하지 못했어요 \(\d+\.\dMB · 가장 큰 것 big-cache 0\.6MB\)\. 지금까지 저장된 기록은 그대로예요\.$/);
+  // No storage key on screen (2026-12-10): the size, and where to look (설정 › 저장 공간).
+  expect(said[0]).toMatch(/^이 기기의 앱 저장 공간이 가득 차서 저장하지 못했어요 \(\d+\.\dMB\)\. 지금까지 저장된 기록은 그대로예요\. 설정 › 저장 공간에서 무엇이 큰지 볼 수 있어요\.$/);
+  expect(said[0]).not.toMatch(/big-cache|vocal-zip|vzip_/);
   expect(await page.evaluate(() => VZ.db.songs[0].title)).toBe(before.songs[0].title);
   expect(await data(page)).toEqual(before);
 });
@@ -591,6 +593,17 @@ test('저장 공간 › 앱 기록 공간: what the app keeps in this browser, k
   const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
   await page.goto('/#/storage');
   const box = page.locator('[data-app-storage]');
+  // First the plain words (2026-12-10): how much the app uses and where the recordings are. No storage key, no store name.
+  await expect(page.locator('[data-storage-plain] [data-plain-app]')).toHaveText(/^\d+(\.\d)?(KB|MB)$/);
+  await expect(page.locator('[data-plain-files]')).toContainText('이 기기에만 있음');
+  await expect(page.locator('[data-plain-files]')).toContainText('클라우드에 있음');
+  await expect(page.locator('#top h1')).toHaveText('저장 공간');
+  const support = page.locator('details[data-storage-support]');
+  expect(await support.evaluate(el => el.open)).toBe(false);
+  await expect(box).toBeHidden();
+  expect(await page.evaluate(() => { const d = document.querySelector('details[data-storage-support]'); const c = document.getElementById('view').cloneNode(true); c.querySelector('details[data-storage-support]').remove(); return /big-cache|vocal-zip_mvp|Supabase|R2|IndexedDB/.test(c.textContent); })).toBe(false);
+  await support.locator('summary').click();
+  await expect(support.locator('summary')).toHaveText('지원용 자세한 정보');
   await expect(box).toBeVisible();
   await expect(box).toContainText('이 화면은 보기만 해요');
   await expect(box.locator('[data-app-storage-total]')).toHaveText(/^\d+(\.\d)?(KB|MB)$/);
@@ -615,6 +628,8 @@ test('녹음 정리: short, voiceless and many-takes-a-day recordings are shown,
   await page.goto('/#/settings');
   await page.locator('[data-tidy-settings]').click();
   await expect(page).toHaveURL(/#\/library-tidy$/);
+  // A page of 설정 keeps the tab the person came from (오늘 here), like the other 설정 pages — it used to light 내 곡.
+  expect(await page.evaluate(() => [...document.querySelectorAll('.v-nav a[aria-current]')].map(a => a.dataset.nav))).toEqual(['home']);
   const group = key => page.locator('[data-tidy-group="' + key + '"]');
   await expect(group('short')).toContainText('아주 짧은 녹음 3개');     // tiny, and the two 1-second seed takes
   await expect(group('quiet')).toContainText('소리가 거의 없는 녹음 1개');
@@ -1986,10 +2001,20 @@ test('Import hub filters by date and length, flags duplicates and missing dates,
   await expect(page).toHaveURL(/#\/home$/);
   await page.locator('[data-import]').click();
   await expect(page.locator('#top h1')).toHaveText('기존 자료 가져오기');
+  // The dead "기존 Vocalzip" row is gone (2026-12-10): every source listed can be opened.
+  await expect(page.locator('[data-src]')).toHaveCount(4);
+  await expect(page.locator('[data-src][aria-disabled="true"]')).toHaveCount(0);
+  await expect(page.locator('#view')).not.toContainText('기존 Vocalzip');
   await page.getByRole('button', {name:/음성 메모/}).click();
-  // Voice memo defaults: 2025-07-24 → today, 0:25 – 8:00 (both ends included).
-  await expect(page.locator('[data-c="start"]')).toHaveValue('2025-07-24');
+  // Defaults (2026-12-10): no date range and no longest length — only the 0:25 floor. The person may still set both.
+  await expect(page.locator('[data-c="start"]')).toHaveValue('');
+  await expect(page.locator('[data-c="end"]')).toHaveValue('');
   await expect(page.locator('[data-c="min"]')).toHaveValue('0:25');
+  await expect(page.locator('[data-c="max"]')).toHaveValue('');
+  await expect(page.locator('[data-c="max"]')).toHaveAttribute('placeholder', '제한 없음');
+  // Here the person sets 2025-07-24 → and 0:25 – 8:00 (both ends included).
+  await page.locator('[data-c="start"]').fill('2025-07-24'); await page.locator('[data-c="start"]').dispatchEvent('change');
+  await page.locator('[data-c="max"]').fill('8:00'); await page.locator('[data-c="max"]').dispatchEvent('change');
   await expect(page.locator('[data-c="max"]')).toHaveValue('8:00');
   const first = wav(30);
   await page.locator('[data-files]').setInputFiles([
@@ -2262,6 +2287,9 @@ test('Settings shows one 파일 상태 line from this device and opens 처리 �
   await link.click();
   await expect(page).toHaveURL(/#\/processing-log$/);
   await expect(page.locator('[data-processing-log]')).toContainText('fixture.m4a');
+  // No price panel (2026-12-10): storage fees and paid-recognition totals are not the person's to read.
+  await expect(page.locator('[data-processing-log]')).toContainText('현재 분석 상태');
+  await expect(page.locator('[data-processing-log]')).not.toContainText(/비용|보관료|\$\d|R2/);
 });
 
 // Named with 'Settings' so ui-checks.yml (--grep 'Settings') runs it; the shared empty box is checked on the 설정 page.
@@ -2377,6 +2405,150 @@ test('Settings shell: v5 form fields are borderless #F2EFF7 R15 52px with a 2px 
   });
 });
 
+test('An address the app does not know opens 오늘 and the address bar says so; known screens are left alone', async ({page}) => {
+  await boot(page, {media:false});
+  // Typed or followed while the app is open.
+  await page.evaluate(() => { location.hash = '#/no-such-screen/abc?x=1'; });
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(page.locator('body')).toHaveAttribute('data-vz-route', 'home');
+  // A cold load with a wrong address (an old bookmark).
+  await page.evaluate(() => history.replaceState(null, '', '#/settingz'));
+  await page.reload();
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/home$/);
+  await expect(page.locator('body')).toHaveAttribute('data-vz-route', 'home');
+  // Known screens keep their address, with their parameters.
+  for (const hash of ['#/settings', '#/song/s1', '#/import-hub', '#/storage']) {
+    await page.evaluate(h => { location.hash = h; }, hash);
+    await expect(page).toHaveURL(new RegExp(hash.replace(/[/#]/g, '\\$&') + '$'));
+  }
+  expect(page.__errors).toEqual([]);
+});
+
+test('설정: a switch row turns as a whole, the daily-goal sheet says its range, the sync line keeps its last state, and logging out asks first', async ({page}) => {
+  await boot(page, {media:false});
+  await page.goto('/#/settings');
+  // The whole row is the target of its switch; every switch in 설정 is drawn the same way.
+  const auto = page.locator('[data-auto-toggle]');
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  const bg = sel => page.locator(sel).evaluate(el => getComputedStyle(el).backgroundColor);
+  expect(await bg('[data-auto-toggle]')).toBe(await bg('[data-lt-switch="lessons"]'));
+  await page.locator('[data-auto-analysis] .item-title').click();
+  await expect(page.locator('[data-auto-toggle]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('[data-auto-analysis] .item-sub').click();
+  await expect(page.locator('[data-auto-toggle]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-lt-switch="fees"]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('[data-lt-setting="fees"] .item-title').click();
+  await expect(page.locator('[data-lt-switch="fees"]')).toHaveAttribute('aria-checked', 'false');
+  await page.locator('[data-lt-setting="fees"] .item-title').click();
+  await expect(page.locator('[data-lt-switch="fees"]')).toHaveAttribute('aria-checked', 'true');
+  // A second line wraps; it does not end in "…".
+  expect(await page.locator('[data-tidy-settings] .item-sub').evaluate(el => [getComputedStyle(el).whiteSpace, el.scrollWidth <= el.clientWidth + 1])).toEqual(['normal', true]);
+  // 하루 연습 목표 시간: an out-of-range number says the range while 저장 is off.
+  await page.locator('[data-daily-target]').click();
+  const sheet = page.locator('.sheet').last(), minutes = sheet.locator('input[name=minutes]'), hint = sheet.locator('[data-target-error]');
+  await expect(hint).toHaveText('');
+  await minutes.fill('0'); await expect(hint).toHaveText('1분부터 1,440분 사이로 입력해 주세요.');
+  await minutes.fill('45'); await expect(hint).toHaveText('');
+  await minutes.fill('2000'); await expect(hint).toHaveText('1분부터 1,440분 사이로 입력해 주세요.');
+  await minutes.fill('40'); await page.locator('button[form=daily-target-form]').click();
+  await expect(page.locator('[data-daily-target] .item-sub')).toContainText('현재 40분');
+  // The sync line: a status text about something else keeps the state shown last.
+  const pill = page.locator('[data-sync-summary]');
+  const status = text => page.evaluate(t => { document.getElementById('cloud-status').textContent = t; }, text);
+  await status('✓ 이 기기와 클라우드 기록을 합쳐 저장했어요 · 3건');
+  await expect(pill).toHaveAttribute('data-state', 'ok'); await expect(pill).toHaveText('자동 동기화됨');
+  await status('로그인 기기 2대를 확인했어요.');
+  await expect(pill).toHaveAttribute('data-state', 'ok'); await expect(pill).toHaveText('자동 동기화됨');
+  await status('동기화 오류: 연결이 끊겼어요');
+  await expect(pill).toHaveAttribute('data-state', 'error');
+  await status('녹음 가져오는 중 1/2');
+  await expect(pill).toHaveAttribute('data-state', 'error');
+  await status('동기화 중…');
+  await expect(pill).toHaveAttribute('data-state', 'busy');
+  // 로그아웃 asks first, with the same words 로그인 기기 관리 uses; cancel leaves the login as it is.
+  const login = () => page.evaluate(() => [!!window.vzipCloudSignedIn?.(), document.getElementById('cloud-signed-in').hidden, document.getElementById('cloud-user').textContent]);
+  const loggedIn = await login();
+  expect(loggedIn[1]).toBe(false);
+  await page.locator('#cloud-logout').click();
+  const ask = page.getByRole('dialog', {name:'로그아웃'});
+  await expect(ask).toContainText('이 기기에서 로그아웃할까요?');
+  await expect(ask).toContainText('미전송 녹음은 해당 기기에 남으며, 다음 로그인 후 같은 계정으로 복구할 수 있어요.');
+  await page.locator('.sheet-back').last().locator('[data-close]').first().click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator('#cloud-logout')).toBeVisible();
+  expect(await login()).toEqual(loggedIn);
+  // Tablet: two columns that fill from the top — no empty block beside a short card (it was a grid with equal rows).
+  await page.setViewportSize({width:820, height:1100});
+  const cols = await page.evaluate(() => {
+    const kids = [...document.querySelectorAll('.vz-settings > section')].map(e => e.getBoundingClientRect()).filter(r => r.height);
+    const xs = [...new Set(kids.map(r => Math.round(r.left)))].sort((a, b) => a - b), per = xs.map(x => kids.filter(r => Math.round(r.left) === x));
+    return {n:xs.length, maxGap:Math.max(...per.flatMap(col => col.slice(1).map((r, i) => r.top - col[i].bottom))), tops:per.map(c => Math.round(c[0].top)), wide:document.documentElement.scrollWidth <= innerWidth + 1};
+  });
+  expect(cols.n).toBe(2); expect(cols.maxGap).toBeLessThanOrEqual(24); expect(cols.tops[0]).toBe(cols.tops[1]); expect(cols.wide).toBe(true);
+  expect(page.__errors).toEqual([]);
+});
+
+test('설정 › 트레이닝 항목: a group and an item can be renamed and removed after a question; past practice records stay as written', async ({page}) => {
+  const seed = legacy();
+  seed.categories = [{id:'c1', name:'발성', items:['립트릴', '허밍'], sub:{'립트릴':['5도']}}, {id:'c2', name:'호흡', items:['복식호흡']}];
+  seed.practices.push({id:'pc1', date:day(-1), minutes:10, practiceMode:'training', songId:'', categoryId:'c2', categoryLabel:'호흡', detail:'복식호흡', technique:[]},
+    {id:'pc2', date:day(-2), minutes:10, practiceMode:'training', songId:'', categoryId:'c1', categoryLabel:'발성', detail:'허밍', technique:[]});
+  await boot(page, {seed, media:false});
+  await page.goto('/#/settings');
+  const practices = () => page.evaluate(() => JSON.stringify(VZ.db.practices.map(p => [p.id, p.categoryId, p.categoryLabel, p.detail, p.minutes, p.date])));
+  const before = await practices();
+  await page.locator('[data-cats]').click();
+  const sheet = page.locator('.sheet').first();
+  await expect(sheet).toContainText('지워도 지난 연습 기록은 그대로 남아요');
+  const cat = id => sheet.locator('[data-cat="' + id + '"]');
+  for (const b of await cat('c1').locator('.icon-btn').all()) { const box = await b.boundingBox(); expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44); }
+  // The add button keeps its words on one line.
+  expect(await sheet.locator('[data-add-cat] button').evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(48);
+  // Rename a group, then one of its items (its 세부 list moves with the name).
+  await cat('c1').locator('[data-cat-rename]').click();
+  await cat('c1').locator('[data-rename-cat] input').fill('발성 기초');
+  await cat('c1').locator('[data-rename-cat] button[type=submit]').click();
+  await expect(cat('c1').locator('strong')).toHaveText('발성 기초');
+  await cat('c1').locator('[data-item-rename]').first().click();
+  await cat('c1').locator('[data-rename-item] input').fill('립 트릴');
+  await cat('c1').locator('[data-rename-item] input').press('Enter');
+  await expect(cat('c1').locator('[data-cat-item]').first()).toContainText('립 트릴 › 5도');
+  // 취소 leaves the name.
+  await cat('c1').locator('[data-cat-rename]').click();
+  await cat('c1').locator('[data-rename-cat] input').fill('다른 이름');
+  await cat('c1').locator('[data-edit-cancel]').click();
+  await expect(cat('c1').locator('strong')).toHaveText('발성 기초');
+  expect(await page.evaluate(() => VZ.db.categories.find(c => c.id === 'c1'))).toMatchObject({name:'발성 기초', items:['립 트릴', '허밍'], sub:{'립 트릴':['5도']}});
+  // Removing asks first and says the records stay; 취소 removes nothing.
+  const ask = page.locator('.sheet-back').last();
+  await cat('c1').locator('[data-item-del]').last().click();
+  await expect(ask).toContainText('지난 연습 기록은 그대로 남아요');
+  await ask.locator('[data-close]').first().click();
+  await expect(cat('c1').locator('[data-cat-item]')).toHaveCount(2);
+  await cat('c1').locator('[data-item-del]').last().click();
+  await page.locator('.sheet-back').last().locator('[data-ok]').click();
+  await expect(cat('c1').locator('[data-cat-item]')).toHaveCount(1);
+  await cat('c2').locator('[data-cat-del]').click();
+  await expect(page.locator('.sheet-back').last()).toContainText('이 분류와 세부 항목 1개를 목록에서 지울까요?');
+  await expect(page.locator('.sheet-back').last()).toContainText('지난 연습 기록은 그대로 남아요');
+  await page.locator('.sheet-back').last().locator('[data-ok]').click();
+  await expect(cat('c2')).toHaveCount(0);
+  // The practice rows are exactly as they were; the removed group is marked as removed for the other devices.
+  expect(await practices()).toBe(before);
+  expect(await page.evaluate(() => [VZ.db.categories.map(c => c.id), VZ.db.deleted?.categories || []])).toEqual([['c1'], ['c2']]);
+  // The last group can go too: the list says it is empty and a new group can be added.
+  await cat('c1').locator('[data-cat-del]').click();
+  await page.locator('.sheet-back').last().locator('[data-ok]').click();
+  await expect(sheet.locator('[data-cat-empty]')).toContainText('아직 분류가 없어요');
+  await sheet.locator('[data-add-cat] input').fill('고음');
+  await sheet.locator('[data-add-cat] button').click();
+  await expect(sheet.locator('[data-cat]')).toHaveCount(1);
+  await expect(sheet.locator('[data-cat]')).toContainText('아직 세부 항목이 없어요');
+  expect(await practices()).toBe(before);
+  expect(page.__errors).toEqual([]);
+});
+
 test('Settings puts the account first, keeps manual cloud tools folded, and groups the menu', async ({page}) => {
   const seed = legacy();
   seed.performances = [{id:'show1',ownerId:'ui-test-user',title:'첫 무대',start:'2025-07-24',status:'completed',sessions:[]}];
@@ -2391,7 +2563,8 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   const headings = await page.locator('.vz-settings-section h2').allTextContents();
   // 도움말 (app/tutorial.js, 2026-12-05): 앱 사용법 and 체험 모드, before 연습.
   // 피아노가 들리는 곳 (app/piano-ui.js): where the practice piano sounds, right under 연습.
-  expect(headings.map(h => h.trim())).toEqual(['도움말', '연습', '피아노가 들리는 곳', '분석', '파일·저장', '공유·점검']);
+  // 공유 and 지원용 (2026-12-10): the two support screens left 공유·점검 for their own group, named like the screens.
+  expect(headings.map(h => h.trim())).toEqual(['도움말', '연습', '피아노가 들리는 곳', '분석', '파일·저장', '공유', '지원용']);
   // v5 settings groups: each row sits in the one group it belongs to (docs/design/VOCALZIP_DESIGN_SYSTEM_V5_2026-11-20.md).
   const rows = async g => (await page.locator('[data-settings-group="' + g + '"] .item-title').allTextContents()).map(s => s.trim());
   // 노래 연습실 opens from 오늘 › 연습하기 only (one door for the things you do), not from 설정 too.
@@ -2399,8 +2572,13 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   // 기준음 소리 (app/daily-set-run.js) and 레슨 받아요 · 레슨비 기록 (app/lesson-tab.js, 2026-12-06) joined the group.
   expect(await rows('practice')).toEqual(['하루 연습 목표 시간', '시간대', '트레이닝 항목', '기준음 소리', '레슨 받아요', '레슨비 기록']);
   await expect(page.locator('.vz-settings a[href="#/practice-room"]')).toHaveCount(0);
-  expect((await rows('files')).filter(s => !s.startsWith('굿노트'))).toEqual(['처리 내역', '저장 공간', '녹음 정리', '녹음 찾기 (이 기기)', '내 데이터 내보내기']);
-  expect(await rows('more')).toEqual(['공유 중인 링크', '녹음 중 블루투스 시험']);
+  expect((await rows('files')).filter(s => !s.startsWith('굿노트'))).toEqual(['처리 내역', '저장 공간', '녹음 정리', '녹음 찾기 (이 기기)', '내 데이터 내보내기', '기존 자료 가져오기']);
+  expect(await rows('more')).toEqual(['공유 중인 링크']);
+  expect(await rows('support')).toEqual(['블루투스 소리 확인', '녹음 파일 점검']);
+  // One name per screen: each row is called what its screen's title says.
+  for (const [sel, title] of [['[data-bt-test-link]', '블루투스 소리 확인'], ['[data-upload-check-link]', '녹음 파일 점검'], ['[data-import-hub-link]', '기존 자료 가져오기'], ['a[href="#/storage"]', '저장 공간']]) {
+    expect(await page.evaluate(([s, t]) => [document.querySelector('.vz-settings ' + s + ' .item-title').textContent.trim(), VZ.routeTitle(new URL(document.querySelector('.vz-settings ' + s).href).hash.slice(2))], [sel, title])).toEqual([title, title]);
+  }
   expect(await rows('guide')).toEqual(['앱 사용법', '체험 모드']);
   await expect(page.locator('.vz-settings-account [data-cloud]')).toBeVisible();
   await expect(page.locator('#cloud-upload')).toBeHidden();
@@ -2410,6 +2588,9 @@ test('Settings puts the account first, keeps manual cloud tools folded, and grou
   await expect(page.locator('#cloud-logout')).toBeVisible();
   await expect(page.locator('#cloud-upload')).toBeVisible();
   await expect(page.locator('#cloud-media-upload')).toBeVisible();
+  // One word for a recording everywhere: 녹음 (these two said 음원).
+  await expect(page.locator('#cloud-media-upload')).toHaveText('녹음 클라우드 백업');
+  await expect(page.locator('#cloud-media-download')).toHaveText('클라우드 녹음 가져오기');
   // 클라우드 기록 합쳐서 불러오기 = 지금 동기화 + reload: hidden, its element (and handler) kept.
   await expect(page.locator('#cloud-download')).toHaveCount(1);
   await expect(page.locator('#cloud-download')).toBeHidden();
@@ -3037,6 +3218,12 @@ test('Offline notice, a change sent at once when the app goes to the background,
   await boot(page, {seed, media:false});
   await context.setOffline(true);
   await expect(page.locator('#vz-offline')).toContainText('오프라인');
+  // One line in the page flow right under the top bar (2026-12-10): it never sits over the screen title.
+  const off = await page.evaluate(() => { const el = document.getElementById('vz-offline'), top = document.getElementById('top'), r = el.getBoundingClientRect(), t = top.getBoundingClientRect(), h1 = top.querySelector('h1')?.getBoundingClientRect(); return {prev:el.previousElementSibling === top, pos:getComputedStyle(el).position, below:r.top >= t.bottom - 1, clear:!h1 || r.top >= h1.bottom - 1, h:r.height, left:r.left, right:innerWidth - r.right, label:el.getAttribute('aria-label')}; });
+  expect(off).toMatchObject({prev:true, pos:'static', below:true, clear:true});
+  expect(off.h).toBeLessThanOrEqual(40);
+  expect(Math.min(off.left, off.right)).toBeGreaterThanOrEqual(12);
+  expect(off.label).toContain('연결되면 자동으로 올라가요');
   await context.setOffline(false);
   await expect(page.locator('#vz-offline')).toHaveCount(0);
   // A record changed right before the app is hidden is sent without waiting for the 0.9 s pause.

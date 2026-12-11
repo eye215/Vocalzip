@@ -289,8 +289,9 @@ test('#/storage shows the budget, the five planner collections and what moved to
   await page.evaluate(() => { window.__seedCopies({caches:20}); });
   await page.evaluate(() => window.VzipDeviceStore.migrate('test'));
   await page.goto('/#/storage');
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; }); // 지원용 자세한 정보 is folded (2026-12-10)
   const box = page.locator('[data-app-storage]');
-  await expect(box.locator('[data-budget-planner]')).toHaveText('플래너 기록: 일지 0KB · 컨디션 0KB · 발성 감각 0KB · 자기평가 0KB · 문제 기록 0KB');
+  await expect(box.locator('[data-budget-planner]')).toHaveText('플래너 기록: 일지 0KB · 컨디션 0KB · 발성 감각 0KB · 자기평가 0KB · 디렉션 기록 0KB');
   await expect(box.locator('[data-budget-note="ok"]')).toBeVisible();
   await expect(box.locator('[data-device-copies]')).toContainText('IndexedDB로 옮긴 사본: 동기화 전 사본 2개');
   await expect(box.locator('[data-device-copies]')).toContainText('불러오기 전 사본 1개');
@@ -299,6 +300,7 @@ test('#/storage shows the budget, the five planner collections and what moved to
   // Over the budget: localStorage over 2.5MB is said, the record itself is still under 1.5MB.
   await page.evaluate(() => { for (let i = 0; i < 3; i++) localStorage.setItem('test-big-' + i, 'b'.repeat(500000)); });
   await page.goto('/#/settings'); await page.goto('/#/storage');
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; });
   await expect(page.locator('[data-budget-note="storage"]')).toContainText('기기 기록 공간이 2.5MB를 넘었어요');
   await expect(page.locator('[data-budget-note="payload"]')).toHaveCount(0);
 });

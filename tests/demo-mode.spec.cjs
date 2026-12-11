@@ -106,10 +106,26 @@ test('체험 모드 leaves the person’s data exactly as it was and sends nothi
   await expect(f.locator('[data-guide-try-go]')).toHaveCount(0);
 
   // Screens that use the mic, the device's files or the cloud are not opened.
-  for (const hash of ['#/record', '#/import-hub', '#/data-export', '#/voice-check', '#/practice-set']) {
+  for (const hash of ['#/record', '#/import-hub', '#/data-export', '#/voice-check', '#/practice-set', '#/bt-test', '#/upload-check']) {
     await inFrame(page, h => { location.hash = h; }, hash);
     await expect(f.locator('[data-demo-blocked]')).toBeVisible();
   }
+  // A locked screen is called by its own name (its title in the person's app), here and in the top bar.
+  await inFrame(page, h => { location.hash = h; }, '#/import-hub');
+  await expect(f.locator('[data-demo-blocked="import-hub"]')).toContainText('체험 모드에서는 기존 자료 가져오기 화면을 열지 않아요');
+  await expect(f.locator('#top h1')).toHaveText('기존 자료 가져오기');
+  // 설정 in the frame (2026-12-10): no row that only leads to a locked screen, no account card or sync line; the rest stays.
+  await frameGo(page, '#/settings');
+  await expect(f.locator('[data-settings-group="practice"] [data-daily-target]')).toBeVisible();
+  await expect(f.locator('[data-settings-group="guide"]')).toBeVisible();
+  for (const sel of ['.vz-settings-account', '[data-sync-summary]', '[data-settings-group="files"]', '[data-settings-group="more"]', '[data-settings-group="support"]',
+    '.vz-settings a[href="#/storage"]', '.vz-settings a[href="#/import-hub"]', '.vz-settings a[href="#/bt-test"]', '.vz-settings a[href="recover.html"]']) await expect(f.locator(sel).first()).toBeHidden();
+  // No round 녹음 button in the frame (녹음 is a locked screen).
+  await frameGo(page, '#/songs');
+  await expect(f.locator('.vz-collection-record')).toBeHidden();
+  // 나가기 is a full-size target.
+  const exit = await page.locator('#vz-demo [data-demo-exit]').boundingBox();
+  expect(Math.min(exit.width, exit.height)).toBeGreaterThanOrEqual(44);
   // Try to save: a 컨디션 face on 오늘, a direct VZ.change, a recording, storage written by the frame itself, a cloud call.
   await frameGo(page, '#/home');
   const faces = f.locator('.vz-student-home [data-face]');

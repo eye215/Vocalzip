@@ -43,16 +43,17 @@ VZ.route('processing-log',{title:'처리 내역',back:true,tab:'keep',noAutoRefr
    loading=true;if(loadTimer){clearTimeout(loadTimer);loadTimer=0;}
    try{
     const fresh=wantForce;wantForce=false;pending=false;lastLoad=Date.now();
-    const [media,jobs,usage,stt,auto]=await Promise.all([M.list(fresh).catch(()=>M.cached()),window.vzipAnalysisJobs?window.vzipAnalysisJobs().catch(()=>null):Promise.resolve(null),window.VzipR2?.configured?.()&&window.vzipCloudSignedIn?.()?window.VzipR2.usage().catch(()=>null):Promise.resolve(null),window.vzipSttUsage?window.vzipSttUsage().catch(()=>null):Promise.resolve(null),window.vzipAutoSttUsage?window.vzipAutoSttUsage().catch(()=>null):Promise.resolve(null)]);
+    // No price panel here since 2026-12-10 (the storage fee and paid-recognition totals were the owner's bookkeeping): the usage calls are gone with it.
+    const [media,jobs]=await Promise.all([M.list(fresh).catch(()=>M.cached()),window.vzipAnalysisJobs?window.vzipAnalysisJobs().catch(()=>null):Promise.resolve(null)]);
     if(!live||!host.isConnected)return;
-    data={media,jobs,usage,stt,auto};paint();
+    data={media,jobs};paint();
    }finally{loading=false;if(pending&&live)loadLater();}
   }
   const loadLater=()=>{if(!live)return;if(loading){pending=true;return;}if(loadTimer)return;loadTimer=setTimeout(()=>{loadTimer=0;load().catch(()=>{})},wantForce?0:Math.max(0,lastLoad+LOAD_GAP-Date.now()));};
   const paintLater=()=>{if(!live||!data||paintTimer)return;paintTimer=setTimeout(()=>{paintTimer=0;paint()},Math.max(0,lastPaint+PAINT_GAP-Date.now()));};
   function paint(){if(!live||!data||!host.isConnected)return;lastPaint=Date.now();
    {
-    const {media,jobs,usage,stt,auto}=data;
+    const {media,jobs}=data;
     const journal=read(),byId=new Map((media||[]).map(m=>[m.id,m]));
     const missingOriginal=journal.some(r=>r.state==='failed'&&!byId.has(r.id));
     const rows=new Map(journal.map(r=>[r.id,r]));
@@ -61,15 +62,12 @@ VZ.route('processing-log',{title:'처리 내역',back:true,tab:'keep',noAutoRefr
     const reviews=new Map((jobs?.review||[]).map(r=>[r.media_id,r]));
     const counts={queued:0,running:0,review:0,failed:0,done:0};
     for(const j of jobs?.rows||[]){if(j.kind==='song'&&j.status==='review'&&(byId.get(j.media_id)?.songId||byId.get(j.media_id)?.song))continue;counts[j.status]=(counts[j.status]||0)+1;}
-    const tracked=(jobs?.rows||[]).reduce((n,j)=>n+(Number(j.cost_usd)||0),0);
-    const r2Bytes=usage?.bytes, stored=(media||[]).filter(m=>m.storageProvider==='r2').reduce((n,m)=>n+(Number(m.savedSize||m.size)||0),0);
-    const estimate=VZ.processingCostEstimate({r2Bytes,sttCalls:stt?.total,jobUsd:tracked});
     const device=VZ.autoAnalysisStatus?.();
     const article=r=>{const m=byId.get(r.id),s=VZ.song(m?.songId||r.songId),v=jobMap.get(r.id+':vocal'),j=jobMap.get(r.id+':song'),original=m?.originalFilename||m?.originalMedia?.name||r.originalName||'',saved=m?.name||r.savedName||'',song=s?VZ.songLabel(s):(m?.song||'곡 미지정');
      const review=reviews.get(r.id)?.result, candidates=(review?.top3||[]).slice(0,3).map(x=>(x.title||VZ.songTitle(x.songId)||'제목 없음')+(Number.isFinite(Number(x.score))?' '+Math.round(Number(x.score)*100)+'%':'')).join(' · ');
      const lyrics=m?.songId||m?.song?'곡 지정 완료':j?jobLine(j,reviews.get(r.id)):(r.songId?'곡이 지정됐어요. 가사 비교 작업은 없었어요.':'가사 비교 작업 기록 없음');
      const conversion=m?.audioExtraction||r.audioExtraction?'영상에서 음성 추출 완료':m?.losslessFlac||r.losslessFlac?'무손실 음성 변환 완료':'변환 기록 없음';
-     const location=m?.storageProvider==='r2'?'R2 저장':m?.cloud||r.cloud?'클라우드 저장':m?.pendingUpload||r.pendingUpload?'기기 저장 · 백업 대기':'기기 저장';
+     const location=m?.storageProvider==='r2'||m?.cloud||r.cloud?'클라우드 저장':m?.pendingUpload||r.pendingUpload?'기기 저장 · 백업 대기':'기기 저장';
      return '<article class="card stack" style="gap:7px;margin-bottom:12px"><div class="row between"><strong class="ellipsis">'+esc(saved||original||'이름 없음')+'</strong><span class="badge '+(r.state==='failed'?'danger':'')+'">'+esc(stateLabel(r.state|| (m?'done':'')))+'</span></div>'+
       '<div class="small muted">원본 '+esc(original||'기록 없음')+' → 표시 이름 '+esc(saved||'기록 없음')+'</div><div class="small">곡 · '+esc(song)+(r.songSource?' ('+esc(r.songSource)+')':'')+'</div>'+
       '<div class="small">가사 매칭 · '+esc(lyrics)+'</div>'+(candidates?'<div class="small muted">비교 후보 · '+esc(candidates)+'</div>':'')+'<div class="small">보컬 분석 · '+esc(v?jobLine(v):m?.analysis?.v?'기기 분석 완료':device?.running&&m&&device.current===M.label(m)?'이 기기에서 분석 중':'작업 기록 없음')+'</div>'+
@@ -84,7 +82,6 @@ VZ.route('processing-log',{title:'처리 내역',back:true,tab:'keep',noAutoRefr
      '<label class="btn block" style="cursor:pointer"><i class="ph ph-arrow-clockwise"></i>같은 파일 다시 골라 이어 올리기<input type="file" multiple accept="'+esc(VZ.stoppedUpload.accept||'')+'" class="sr-only" data-q-resume></label>'+
      '<div class="btn-row"><button type="button" class="btn secondary" data-q-report>기록 저장</button><button type="button" class="btn ghost" data-q-clear>기록 지우기</button></div></div>':'';
     host.innerHTML=stopped+'<div class="card stack" style="margin-bottom:12px"><div class="row between"><strong>현재 분석 상태</strong><button type="button" class="btn sm secondary" data-retry-all'+(retrying?' disabled':'')+'><i class="ph ph-arrow-clockwise"></i> '+(retrying?'다시 확인 중…':'새로고침')+'</button></div><p class="small" style="margin:0">서버 작업 · 대기 '+counts.queued+' · 진행 '+counts.running+' · 곡 확인 '+counts.review+' · 완료 '+counts.done+' · 실패 '+counts.failed+'</p><p class="small muted" style="margin:0">기기 분석 · '+esc(device?.running?'진행 중: '+device.current:device?.enabled?'대기 중 또는 완료':'꺼짐')+'</p>'+(feedback?'<p class="small muted" role="status" style="margin:0">'+esc(feedback)+'</p>':'')+(missingOriginal?'<label class="btn sm ghost" style="cursor:pointer">원본 파일 다시 선택<input type="file" multiple accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.flac,.ogg,.webm,.mov,.mp4,.m4v" class="sr-only" data-repick></label><p class="small muted" style="margin:0">브라우저를 다시 연 뒤에는 업로드 실패 파일의 원본을 다시 골라야 해요. 날짜·곡 확인 후 올릴 수 있어요.</p>':'')+'</div>'+
-     '<div class="card stack" style="margin-bottom:20px"><strong>사용량 기준 대략적인 비용</strong><p class="small" style="margin:0">R2 저장 '+(r2Bytes==null?'서버 조회 불가 (전체 녹음 기준 '+size(stored)+')':size(r2Bytes))+' · '+(estimate.storageUsd==null?'월 보관료 계산 불가':'현재 용량 유지 시 약 $'+usd(estimate.storageUsd,2)+'/월')+'</p><p class="small" style="margin:0">유료 가사 인식 '+(stt?'누적 '+stt.total+'회 · 약 $'+usd(estimate.sttUsd):'호출 횟수 조회 불가')+'</p>'+(auto?'<p class="small" style="margin:0">서버 자동 가사 인식 이번 달 (모든 계정 합계) $'+usd(auto.spent,3)+' / $'+auto.cap.toFixed(2)+' · '+auto.clips+'회'+(auto.spent+0.0015>auto.cap?' · 한도 도달, 다음 달까지 자동 인식 중지':'')+'</p>':'')+'<p class="small" style="margin:0">서버 분석 작업에 기록된 비용 · '+(jobs?'$'+usd(estimate.jobUsd):'조회 불가')+'</p><p class="small muted" style="margin:0">R2 Standard 무료 10 GB·초과 $0.015/GB·월, 가사 인식은 회당 30초×$0.003/분으로 계산했어요. 가사 인식 호출에는 실패한 시도도 포함될 수 있어요. R2 요청량·다른 버킷·Supabase·Workers 요금과 실제 청구액은 별도예요.</p></div>'+
      '<h2 class="sec">파일별 처리 내역</h2>'+(rows.size?[...rows.values()].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)).slice(0,100).map(article).join(''):'<p class="muted">처리된 파일이 없어요.</p>');
     // Bound on the input itself: a redraw while the file picker is open must not lose the chosen files.
     if(q)host.querySelector('[data-q-resume]')?.addEventListener('change',e=>{const all=[...e.target.files];e.target.value='';VZ.stoppedUpload?.resume(all);});

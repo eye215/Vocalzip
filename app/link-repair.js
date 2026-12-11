@@ -45,8 +45,8 @@ async function latest() {
 
 /* ---------- words ---------- */
 const GROUPS = [
-  ['homework.practices', '디렉션 · 연습 기록', '고치면 지운 디렉션 표시를 ‘완료’에서 빼서 같은 기록의 ‘지운 디렉션 보관’으로 옮겨요. 연습 시간·날짜·횟수는 그대로예요.'],
-  ['homework.goals', '디렉션 · 오늘의 목표', '고치면 디렉션 연결만 풀고 내 목표로 남겨요. 제목·날짜·체크는 그대로예요.'],
+  ['homework.practices', '디렉션 · 연습 기록', '고치면 지운 디렉션을 ‘지켰어요’ 표시에서 빼서 같은 기록의 ‘지운 디렉션 보관’으로 옮겨요. 연습 시간·날짜·횟수는 그대로예요.'],
+  ['homework.goals', '디렉션 · 오늘의 목표', '고치면 디렉션 연결만 풀고 내 목표로 남겨요. 제목·날짜·끝낸 표시는 그대로예요.'],
   ['planGoals', '끝난 계획의 남은 목표', '지워진 계획의 목표는 연결만 풀고 남겨요. 끝난 계획의 목표는 그 계획 화면이 세고 있어서 그대로 둬요.'],
   ['songs', '곡', '보기만 해요. 곡이 다시 돌아오면 저절로 이어져요.'],
   ['recordings', '지운 녹음', '보기만 해요. 그 녹음에 대한 결과라서 그대로 둬요.']
@@ -57,8 +57,8 @@ const time = ms => { const d = new Date(ms); return (d.getMonth() + 1) + '월 ' 
 function confirmText(changes) {
   const practices = changes.filter(c => c.list === 'practices'), hw = changes.filter(c => c.list === 'dailyGoals' && c.before.source === 'homework'), plans = changes.filter(c => c.list === 'dailyGoals' && c.before.source !== 'homework');
   const lines = [];
-  if (practices.length) lines.push('· 연습 기록 ' + practices.length + '개: 지운 디렉션 ' + practices.reduce((n, c) => n + c.ids.length, 0) + '개를 ‘완료’에서 빼서 같은 기록의 ‘지운 디렉션 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
-  if (hw.length) lines.push('· 오늘의 목표 ' + hw.length + '개: 지운 디렉션과의 연결을 풀고 내 목표로 남겨요. 제목·날짜·체크는 그대로예요.');
+  if (practices.length) lines.push('· 연습 기록 ' + practices.length + '개: 지운 디렉션 ' + practices.reduce((n, c) => n + c.ids.length, 0) + '개를 ‘지켰어요’ 표시에서 빼서 같은 기록의 ‘지운 디렉션 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
+  if (hw.length) lines.push('· 오늘의 목표 ' + hw.length + '개: 지운 디렉션과의 연결을 풀고 내 목표로 남겨요. 제목·날짜·끝낸 표시는 그대로예요.');
   if (plans.length) lines.push('· 목표 ' + plans.length + '개: 지워진 집중 연습 계획과의 연결을 풀어요. 제목·날짜는 그대로예요.');
   return lines.join('\n') + '\n\n지우는 기록은 없어요. 곡·녹음·레슨·파일은 건드리지 않아요. 바꾸기 전 모습을 이 기기에 보관해서 되돌릴 수 있어요.';
 }

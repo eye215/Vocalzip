@@ -86,7 +86,7 @@ test('server function not there yet: the old line stays, the delete still works,
   expect(q.items.map(i => i.id)).toEqual(['journal:2026-11-24']); expect(q.available).toBe(false);
   await expect(page.locator('.toast, [role=alert]').filter({hasText:'백업'})).toHaveCount(0);
   await page.evaluate(() => { location.hash = '#/storage'; });
-  await expect(page.locator('[data-app-storage]')).toBeVisible();
+  await expect(page.locator('[data-storage-plain]')).toBeVisible();
   await page.clock.runFor(2000);
   await expect(page.locator('[data-history-purge-card]')).toHaveCount(0);
 });
@@ -102,7 +102,7 @@ test('#/storage catch-up: shown only for older deletes, asks first, sends each k
   await page.evaluate(() => { location.hash = '#/storage'; });
   const card = page.locator('[data-history-purge-card]');
   await expect(card).toBeVisible();
-  await expect(card).toContainText('일지·컨디션·발성 감각·문제 4개');
+  await expect(card).toContainText('일지·컨디션·발성 감각·디렉션 기록 4개');
   await expect(card.getByRole('button', {name:'지운 일지·컨디션을 백업 기록에서도 지우기'})).toBeVisible();
   expect(await record(page)).toEqual(before); // opening the screen writes nothing to the records
   if (SHOTS) { await card.scrollIntoViewIfNeeded(); await page.screenshot({path:SHOTS + '/storage-catch-up-card.png'}); }
@@ -123,7 +123,7 @@ test('#/storage catch-up: shown only for older deletes, asks first, sends each k
   // Back later: nothing left to offer.
   await page.evaluate(() => { location.hash = '#/home'; });
   await page.evaluate(() => { location.hash = '#/storage'; });
-  await expect(page.locator('[data-app-storage]')).toBeVisible();
+  await expect(page.locator('[data-storage-plain]')).toBeVisible();
   await page.clock.runFor(2000);
   await expect(page.locator('[data-history-purge-card]')).toHaveCount(0);
 });

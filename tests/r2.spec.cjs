@@ -9,6 +9,7 @@ test('Without an R2 address nothing changes: uploads keep using the existing sto
   await boot(page, {endpoint:''});
   expect(await page.evaluate(() => [window.VzipR2.configured(), window.VzipR2.enabled()])).toEqual([false, false]);
   await page.goto('/#/storage');
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; }); // 지원용 자세한 정보 is folded (2026-12-10)
   await expect(page.getByText('아직 R2가 설정되지 않았어요')).toBeVisible();
   await expect(page.getByRole('button', {name:/R2로 옮기기/})).toHaveCount(0);
 });
@@ -74,6 +75,8 @@ test('Storage screen moves existing files to R2 only when asked, keeps ids, and 
   }, [...bytes]);
   await page.goto('/#/storage');
   await expect(page.getByText('이 기기에만 있음')).toBeVisible();
+  await expect(page.getByRole('button', {name:/R2로 옮기기/})).toBeHidden(); // the move is a helper's tool: folded
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; });
   expect(r2.store.size).toBe(0); // nothing moves by itself
   await page.getByRole('button', {name:'남은 2개 파일 R2로 옮기기'}).click();
   await page.evaluate(() => VZ.media.holdBackup(false));
@@ -102,6 +105,7 @@ test('If the Worker does not accept the sign-in, R2 stays off and new files keep
   expect(await page.evaluate(() => window.VzipR2.ready())).toBe(false);
   expect(await page.evaluate(() => window.VzipR2.lastCheck())).toEqual({ok:false, reason:'auth'});
   await page.goto('/#/storage');
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; });
   await expect(page.getByText(/이 로그인을 확인하지 못했어요/)).toBeVisible();
   await expect(page.getByRole('button', {name:/R2로 옮기기/})).toHaveCount(0);
   expect(r2.calls.filter(c => c.startsWith('POST /v1/uploads'))).toEqual([]);
@@ -126,12 +130,14 @@ test('A file stored in R2 whose library row cannot be written is kept (not delet
   expect(await page.evaluate(async () => (await window.vzipReadMedia()).length)).toBe(0); // no device copy
   // The read-only check sees it: in R2, no library row, details kept → recoverable.
   await page.goto('/#/storage');
-  await page.getByRole('link', {name:/업로드 상태 진단/}).click();
-  await page.getByRole('button', {name:'진단 시작'}).click();
+  await page.locator('[data-storage-support]').evaluate(d => { d.open = true; }); // 지원용 자세한 정보 is folded (2026-12-10)
+  await page.getByRole('link', {name:/녹음 파일 점검/}).click();
+  await expect(page.locator('#top h1')).toHaveText('녹음 파일 점검');
+  await page.getByRole('button', {name:'점검 시작'}).click();
   const uc = page.locator('.uc');
-  await expect(uc).toContainText('진단 결과');
-  await expect(uc.locator('.uc-row', {hasText:'R2 파일'}).first()).toContainText('1 ·');
-  await expect(uc.locator('.uc-row', {hasText:'R2에는 있는데 전체 녹음 기록이 없는 파일'})).toContainText('1');
+  await expect(uc).toContainText('점검 결과');
+  await expect(uc.locator('.uc-row', {hasText:'클라우드 파일'}).first()).toContainText('1 ·');
+  await expect(uc.locator('.uc-row', {hasText:'클라우드에는 있는데 전체 녹음 기록이 없는 파일'})).toContainText('1');
   await expect(uc.locator('.uc-row', {hasText:'복구 가능'})).toContainText('1');
   expect(r2.calls).toContain('GET /v1/objects');
   // A successful upload with the row confirmed is "done" and also leaves no device copy.

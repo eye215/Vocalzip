@@ -15,7 +15,7 @@ const MAX_ROWS=60,MAX_DAYS=15;
 const dayLabel=date=>{const d=V.parseYmd?.(date);return d?(d.getMonth()+1)+'월 '+d.getDate()+'일':date;};
 let busy=false;
 
-V.route('library-tidy',{title:'녹음 정리',back:true,tab:'songs',noAutoRefresh:true,
+V.route('library-tidy',{title:'녹음 정리',back:true,tab:'keep',noAutoRefresh:true,
   render(){return '<div data-tidy>'+(V.loadingRows?.(4)||'<p class="muted">불러오는 중…</p>')+'</div>';},
   async mount(main){await draw(main.querySelector('[data-tidy]'));}
 });

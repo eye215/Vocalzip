@@ -9,7 +9,7 @@
 'use strict';
 const MB = 1024 * 1024;
 const LIMITS = {storage:2.5 * MB, payloadWarn:1.5 * MB, payloadReview:2 * MB, share:0.3, shareFrom:0.5 * MB};
-const PLANNER = [['journals', '일지'], ['conditions', '컨디션'], ['discoveries', '발성 감각'], ['skillRatings', '자기평가'], ['issues', '문제 기록']];
+const PLANNER = [['journals', '일지'], ['conditions', '컨디션'], ['discoveries', '발성 감각'], ['skillRatings', '자기평가'], ['issues', '디렉션 기록']];
 const size = text => (typeof text === 'string' ? text.length : 0) * 2;
 /** storageBytes: localStorage in all (VZ.storageReport().bytes). payload: the app record as stored (its text) or as an object. */
 function budget({storageBytes = 0, payload = null} = {}) {

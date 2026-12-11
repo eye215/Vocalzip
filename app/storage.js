@@ -40,8 +40,8 @@ async function moveOne(item, signal) {
 const DB_KEY = 'vocal-zip_mvp_v1';
 const SECTION = {songs:'곡', lessons:'레슨', assignments:'디렉션', practices:'연습 기록', comparisonReports:'비교·듣고 고르기',
   performances:'공연', dailyGoals:'오늘의 목표', practicePlans:'연습 계획·설정', scoreAnnotations:'악보 표시', videoFeedback:'영상 피드백',
-  monthlyGrowthReports:'월별 리포트', monthlyAiReports:'AI 월간 리포트', overallAiReports:'AI 전체 리포트', categories:'트레이닝 분류',
-  journals:'연습 일지', conditions:'컨디션', discoveries:'발성 감각', skillRatings:'역량 평가', issues:'레슨 디렉션 문제',
+  monthlyGrowthReports:'월별 리포트', monthlyAiReports:'AI 월간 리포트', overallAiReports:'AI 전체 리포트', categories:'트레이닝 항목',
+  journals:'연습 일지', conditions:'컨디션', discoveries:'발성 감각', skillRatings:'역량 평가', issues:'레슨 디렉션',
   settings:'설정', deleted:'지운 기록 목록', deletedAt:'지운 기록 시각'};
 const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
 const nameOf = key => { const k = String(key).replace(/^vzip_account_v1:[^:]*:/, ''); return k === DB_KEY ? '앱 기록 (곡·레슨·연습 등)' : k; };
@@ -86,24 +86,43 @@ const fillEstimate = async host => {
   const el = host?.querySelector('[data-device-estimate]'); if (!el || !navigator.storage?.estimate) return;
   try { const e = await navigator.storage.estimate(); if (el.isConnected && e?.usage != null) el.textContent = '이 기기에서 앱 전체(기기에 둔 녹음 포함) ' + mb(e.usage) + (e.quota ? ' · 브라우저가 허락한 최대 ' + mb(e.quota) : ''); } catch { /* not available */ }
 };
+const fillPlain = async host => {
+  const el = host?.querySelector('[data-plain-estimate]'); if (!el || !navigator.storage?.estimate) return;
+  try { const e = await navigator.storage.estimate(); if (el.isConnected && e?.usage != null) el.textContent = '이 기기에서 앱이 쓰는 공간 (기기에 둔 녹음 포함) ' + mb(e.usage) + (e.quota ? ' · 쓸 수 있는 최대 ' + mb(e.quota) : ''); } catch { /* not available */ }
+};
 /* 기록 연결 점검 (T1-02, app/link-audit-model.js) and the app level (T1-10, sync/app-floor.js): one read-only line each. */
 const checkHtml = () => {
   let audit = '';
   try { const A = window.VzipLinkAudit; if (A) audit = A.line(A.audit(VZ.db, {today:VZ.today()})); } catch { audit = ''; }
   // The line opens 끊긴 연결 (#/link-repair, app/link-repair.js): the list, 고치기 and 되돌리기.
-  return '<div class="card stack" data-link-check style="margin-top:12px">' + (audit ? '<a class="item" href="#/link-repair" data-link-open style="padding:0;min-height:44px"><span class="item-main"><span class="small" style="margin:0" data-link-audit>' + esc(audit) + '</span></span><i class="ph ph-caret-right chev"></i></a>' : '') +
-    '<p class="small muted" style="margin:0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p></div>';
+  return audit ? '<div class="card stack" data-link-check style="margin-top:12px"><a class="item" href="#/link-repair" data-link-open style="padding:0;min-height:44px"><span class="item-main"><span class="small" style="margin:0" data-link-audit>' + esc(audit) + '</span></span><i class="ph ph-caret-right chev"></i></a></div>' : '';
 };
-VZ.route('storage', {title:'저장 공간 관리', back:true, tab:'keep', noAutoRefresh:true,
-  render() { return VZ.appStorageHtml() + checkHtml() + (VZ.historyPurge?.html() || '') + (VZ.rowsMoveHtml?.() || '') + '<div data-storage><p class="muted">불러오는 중…</p></div><a class="card item" href="#/upload-check" style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">업로드 상태 진단</span><span class="item-sub">기기·전체 녹음·R2 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a>'; },
+const levelHtml = () => '<p class="small muted" style="margin:8px 0 0" data-app-level>앱 버전 ' + esc(VZ.version || '') + ' · 플래너 레벨 ' + esc(window.VzipAppFloor?.CLIENT_LEVEL ?? '-') + '</p>';
+/* What the person sees first (2026-12-10): how much the app uses, in plain words. Storage keys, the two cloud stores,
+ * the move to the new store and the row-by-row move are a helper's tools: folded under "지원용 자세한 정보". */
+const plainHtml = () => {
+  const r = VZ.storageReport?.();
+  return '<div class="card stack" data-storage-plain><p style="margin:0"><strong data-plain-app>' + (r ? kb(r.bytes) : '-') + '</strong> <span class="small muted">앱 기록 (곡·레슨·연습 같은 글 기록)</span></p>' +
+    '<p class="small muted" style="margin:0" data-plain-estimate></p>' +
+    '<p class="small muted" style="margin:0">이 화면은 보기만 해요. 여기서 지워지는 것은 없어요.</p></div>' +
+    '<div data-storage-files><p class="muted">녹음 파일을 세는 중…</p></div>';
+};
+VZ.route('storage', {title:'저장 공간', back:true, tab:'keep', noAutoRefresh:true,
+  render() {
+    return plainHtml() + checkHtml() + (VZ.historyPurge?.html() || '') +
+      '<details class="card vz-storage-support" data-storage-support style="margin-top:12px"><summary style="min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:600">지원용 자세한 정보<i class="ph ph-caret-down" aria-hidden="true"></i></summary>' +
+      '<p class="small muted" style="margin:0 0 12px">도움을 요청했을 때 함께 보는 내용이에요. 평소에는 열지 않아도 돼요.</p>' +
+      VZ.appStorageHtml() + levelHtml() + (VZ.rowsMoveHtml?.() || '') + '<div data-storage><p class="muted">불러오는 중…</p></div>' +
+      '<a class="card item" href="#/upload-check" data-upload-check-open style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">' + esc(VZ.routeTitle?.('upload-check') || '녹음 파일 점검') + '</span><span class="item-sub">이 기기·전체 녹음·클라우드의 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a></details>';
+  },
   async mount(main) {
-    fillEstimate(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {}); VZ.rowsMoveMount?.(main);
+    fillEstimate(main); fillPlain(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {}); VZ.rowsMoveMount?.(main);
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');
     await draw(main);
   },
   leave() { run?.stop?.abort(); }
 });
-async function draw(main = document.querySelector('[data-storage]')?.parentNode) {
+async function draw(main = document.getElementById('view')) {
   const host = main?.querySelector('[data-storage]'); if (!host) return;
   const list = await M.list(true), g = VZ.storageGroups(list), signed = !!window.vzipCloudSignedIn?.();
   const configured = !!R2()?.configured(), health = configured ? await R2().health() : {ok:false};
@@ -111,9 +130,12 @@ async function draw(main = document.querySelector('[data-storage]')?.parentNode)
   let usage = null; if (accepted) { try { usage = await R2().usage(); } catch {} }
   const row = (icon, title, items, note) => '<div class="item"><i class="ph ph-' + icon + '"></i><span class="item-main"><span class="item-title">' + title + '</span><span class="item-sub">' + items.length + '개 · ' + mb(items.reduce((s, m) => s + sizeOf(m), 0)) + (note ? ' · ' + note : '') + '</span></span></div>';
   const todo = [...g.device, ...g.supabase];
+  const files = main.querySelector('[data-storage-files]');
+  if (files) files.innerHTML = '<h2 class="sec">녹음 파일</h2><div class="list icons" data-plain-files>' +
+    row('device-mobile', '이 기기에만 있음', g.device, g.device.length ? '기기를 바꾸거나 브라우저 데이터를 지우면 사라질 수 있어요' + (signed ? '' : ' · 로그인하면 클라우드에 백업돼요') : '') +
+    row('cloud', '클라우드에 있음', [...g.supabase, ...g.r2], signed ? '다른 기기에서도 들을 수 있어요' : '') + '</div>';
   host.innerHTML =
-    '<h2 class="sec" style="margin-top:4px">파일 위치</h2><div class="list icons">' +
-      row('device-mobile', '이 기기에만 있음', g.device, g.device.length ? '기기를 바꾸거나 브라우저 데이터를 지우면 사라질 수 있어요' : '') +
+    '<h2 class="sec" style="margin-top:4px">클라우드 저장소별 파일</h2><div class="list icons">' +
       row('cloud', '기존 클라우드 (Supabase)', g.supabase) +
       row('hard-drives', 'R2 저장소', g.r2, usage ? '서버 기준 ' + usage.objects + '개 · ' + mb(usage.bytes) : '') + '</div>' +
     '<h2 class="sec">R2 저장소</h2><div class="card stack">' +

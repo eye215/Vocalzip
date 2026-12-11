@@ -112,8 +112,8 @@ test('the storage line opens the list: 40 디렉션 links, grouped with counts; 
   await expect(page.locator('[data-link-group="homework.goals"] [data-link-group-count]')).toHaveText('6건');
   await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]')).toHaveCount(31);
   await expect(page.locator('[data-link-group="homework.goals"] [data-link-item]')).toHaveCount(6);
-  await expect(page.locator('[data-link-item]').first()).toHaveText('11월 6일 연습 · 지워진 디렉션 1개를 ‘완료’로 가리켜요');
-  await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]').last()).toHaveText('12월 6일 연습 · 지워진 디렉션 2개를 ‘완료’로 가리켜요');
+  await expect(page.locator('[data-link-item]').first()).toHaveText('11월 6일 연습 · 지워진 디렉션 1개를 ‘지켰어요’로 가리켜요');
+  await expect(page.locator('[data-link-group="homework.practices"] [data-link-item]').last()).toHaveText('12월 6일 연습 · 지워진 디렉션 2개를 ‘지켰어요’로 가리켜요');
   await expect(page.locator('[data-link-group="homework.goals"] [data-link-item]').first()).toHaveText('12월 3일 목표 ‘지운 디렉션 목표 0’ · 지워진 디렉션을 가리켜요');
   await expect(page.locator('[data-link-sync]')).toHaveText('로그인 중이에요. 고친 내용은 다른 수정처럼 클라우드로 올라가서 다른 기기에도 반영돼요.');
   await page.waitForTimeout(1500);
@@ -140,8 +140,8 @@ test('고치기: one confirm, 40 → 0, minutes and every screen number unchange
   // The confirm says exactly what changes.
   await page.locator('[data-link-fix]').click();
   const sheet = page.locator('.sheet').last();
-  await expect(sheet).toContainText('연습 기록 31개: 지운 디렉션 34개를 ‘완료’에서 빼서 같은 기록의 ‘지운 디렉션 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
-  await expect(sheet).toContainText('오늘의 목표 6개: 지운 디렉션과의 연결을 풀고 내 목표로 남겨요. 제목·날짜·체크는 그대로예요.');
+  await expect(sheet).toContainText('연습 기록 31개: 지운 디렉션 34개를 ‘지켰어요’ 표시에서 빼서 같은 기록의 ‘지운 디렉션 보관’에 옮겨요. 연습 시간·날짜·횟수는 그대로예요.');
+  await expect(sheet).toContainText('오늘의 목표 6개: 지운 디렉션과의 연결을 풀고 내 목표로 남겨요. 제목·날짜·끝낸 표시는 그대로예요.');
   await expect(sheet).toContainText('지우는 기록은 없어요. 곡·녹음·레슨·파일은 건드리지 않아요.');
   await sheet.locator('[data-ok]').click();
   await expect(page.locator('[data-link-result-title]')).toHaveText('고쳤어요 · 끊긴 연결 40건 → 0건');

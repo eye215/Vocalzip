@@ -63,14 +63,23 @@ if (window.VZIP_DEMO === true) {
   window.vzipReadMedia = async () => [];
 
   // Screens kept out of 체험 모드: they use the microphone, files on this device or the cloud. Opening one says so.
+  // The names are the screens' own titles (VZ.routeTitle, read before they are replaced), so a locked screen is called
+  // what its row and its title call it everywhere else.
   const BLOCKED = {
     record:'녹음', 'voice-check':'보이스 체크', 'practice-set':'오늘의 연습 하기', 'practice-room':'노래 연습실', 'guided-practice':'따라 하기', 'precision-measurement':'정밀 측정',
-    'import-hub':'가져오기', 'upload-check':'파일 확인', 'library-tidy':'파일 정리', 'data-export':'내 데이터 내보내기', shares:'공유 링크', storage:'저장 공간', 'processing-log':'처리 내역'
+    'import-hub':'기존 자료 가져오기', 'upload-check':'녹음 파일 점검', 'bt-test':'블루투스 소리 확인', 'library-tidy':'녹음 정리', 'data-export':'내 데이터 내보내기', shares:'공유 중인 링크', storage:'저장 공간', 'processing-log':'처리 내역'
   };
-  for (const [name, title] of Object.entries(BLOCKED)) {
+  for (const [name, fallback] of Object.entries(BLOCKED)) {
+    const title = VZ.routeTitle?.(name) || fallback;
     VZ.route(name, {title, back:true, tab:'keep', render:() => '<div class="vz-demo-blocked" data-demo-blocked="' + esc(name) + '">' + VZ.empty('lock-simple', '체험 모드에서는 ' + title + ' 화면을 열지 않아요. 마이크나 이 기기의 파일, 클라우드를 쓰는 화면이라서예요.',
       '<a class="btn sm" href="#/home">오늘로 가기</a>') + '</div>'});
   }
+  // Rows and buttons that only lead to a locked screen are not drawn here (2026-12-10): 설정's file, share and support
+  // rows, the account card with its sync line (the example has no account) and the round 녹음 button.
+  const hidden = [...Object.keys(BLOCKED).map(name => '.vz-settings-list a.item[href^="#/' + name + '"]'), '.vz-settings-list a.item[href="recover.html"]',
+    '.vz-settings-section:is([data-settings-group="files"],[data-settings-group="more"],[data-settings-group="support"],[data-settings-group="notify"])', '.vz-settings-account', '.vz-collection-record'];
+  const frameStyle = document.createElement('style'); frameStyle.id = 'vz-demo-frame-style'; frameStyle.textContent = hidden.join(',') + '{display:none!important}';
+  document.head.append(frameStyle);
   // 설정 in the frame: the example has no account; the band's 나가기 is the way out.
   return;
 }
@@ -79,7 +88,7 @@ if (window.VZIP_DEMO === true) {
 let host = null, frame = null, inertMarks = [];
 const css = '#vz-demo{position:fixed;inset:0;z-index:99990;display:flex;flex-direction:column;background:var(--bg,#f8f6fd)}' +
   '#vz-demo .vz-demo-band{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:#FFE58A;color:#3D2E00;font:700 14px/20px var(--font,system-ui,sans-serif);box-shadow:0 1px 0 #E8C94A}' +
-  '#vz-demo .vz-demo-band span{display:flex;align-items:center;gap:6px}#vz-demo .vz-demo-band button{min-height:36px;padding:0 14px;border:0;border-radius:999px;background:#3D2E00;color:#FFE58A;font:700 13px var(--font,system-ui,sans-serif)}' +
+  '#vz-demo .vz-demo-band span{display:flex;align-items:center;gap:6px}#vz-demo .vz-demo-band button{min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#3D2E00;color:#FFE58A;font:700 13px var(--font,system-ui,sans-serif)}' +
   '#vz-demo iframe{flex:1;width:100%;border:0;display:block;background:var(--bg,#f8f6fd)}' +
   '#vz-demo .vz-demo-loading{position:absolute;inset:auto 0 50% 0;text-align:center;color:#6b6380;font:500 14px system-ui}';
 const style = () => { if (document.getElementById('vz-demo-style')) return; const s = document.createElement('style'); s.id = 'vz-demo-style'; s.textContent = css; document.head.append(s); };

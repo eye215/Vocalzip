@@ -118,7 +118,8 @@ async function device(browser, srv, name, {data = seed(), old = false} = {}) {
   dev.page = page; dev.context = context;
   return dev;
 }
-const go = async (page, hash) => { await page.goto('/' + hash); await expect(page.locator('#vzip-boot-cover')).toHaveCount(0); await page.waitForFunction(() => window.VzipRows && (window.VzipRows.off || window.VzipRows.hydrated !== undefined)); };
+// 연습 기록 옮기기 sits under 저장 공간 › 지원용 자세한 정보, which is folded (2026-12-10): opening #/storage here unfolds it.
+const go = async (page, hash) => { await page.goto('/' + hash); await expect(page.locator('#vzip-boot-cover')).toHaveCount(0); await page.waitForFunction(() => window.VzipRows && (window.VzipRows.off || window.VzipRows.hydrated !== undefined)); if (hash === '#/storage') await page.locator('[data-storage-support]').evaluate(d => { d.open = true; }); };
 const stored = page => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 const idb = page => page.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('vocalzip_rows_v1'); r.onerror = () => rej(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains('rows')) { db.close(); res({rows:[], dirty:{}}); return; } const tx = db.transaction(['rows', 'meta']); const a = tx.objectStore('rows').getAll(), m = tx.objectStore('meta').get('dirty:practices'); tx.oncomplete = () => { db.close(); res({rows:a.result.filter(x => x.kind === 'practices'), dirty:m.result?.value || {}}); }; }; }));
 /** One full round: the payload sync (as "지금 동기화"), then the row sync, until both are idle. */

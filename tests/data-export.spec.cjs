@@ -142,7 +142,12 @@ test('기록 불러오기 (moved from 설정 › 기록 백업·복원) merges a
   const bare = songs => ({categories:[], lessons:[], assignments:[], practices:[], songs});
   // Not a backup: refused, nothing changes.
   await input.setInputFiles(json('other.json', {hello:1}));
-  await expect(page.locator('.toast').filter({hasText:'백업 형식이 아니에요'})).toBeVisible();
+  await expect(page.locator('.toast').filter({hasText:'VOCAL.zip 기록 파일이 아니에요'})).toBeVisible();
+  expect(await songs()).toEqual(['s1']);
+  // Not JSON at all (2026-12-10): the same Korean line, never the parser's own message.
+  await input.setInputFiles({name:'녹음 목록.csv', mimeType:'text/csv', buffer:Buffer.from('date,title\n2026-01-01,노래')});
+  await expect(page.locator('.toast').last()).toContainText('VOCAL.zip 기록 파일이 아니에요');
+  await expect(page.locator('.toast').last()).not.toContainText(/JSON\.parse|Unexpected|token/i);
   expect(await songs()).toEqual(['s1']);
   // Cancelling the confirm changes nothing.
   await input.setInputFiles(json('vocalzip-backup-2026-01-01.json', bare([{id:'s-old', title:'Old Song'}])));
