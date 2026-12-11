@@ -57,7 +57,7 @@ test('A recording row opens the 녹음 screen: chips, title, date line, waveform
   await open(page);
   await openTake(page, 'm0');
   // ‹ · 녹음 · ⋯
-  await expect(page.locator('#top h1')).toHaveText('녹음');
+  await expect(page.locator('#top h1')).toHaveText('녹음 자세히');
   await expect(page.locator('#top [data-back]')).toBeVisible();
   await expect(page.locator('#top [data-recd-more]')).toBeVisible();
   await expect(page.locator('[data-recd-chips] .vz-recd-chip')).toHaveText(['곡 녹음', '연습 기록 연결됨']);
@@ -101,8 +101,8 @@ test('분석 결과: six values of the saved analysis, 처음 녹음과 비교 a
   await openTake(page, 'm0');
   const tiles = page.locator('[data-recd-tiles] .vz-recd-tile');
   await expect(tiles).toHaveCount(6);
-  await expect(tiles.locator('span')).toHaveText(['음정', '안정성', '최고음', '음역', '호흡', '고음']);
-  await expect(tiles.locator('strong')).toHaveText(['±17 cent', '±10', 'F5', 'A3–F5', '3.2초', '±12']);
+  await expect(tiles.locator('span')).toHaveText(['음정', '안정성', '안정 최고음', '음역', '호흡', '고음']);
+  await expect(tiles.locator('strong')).toHaveText(['±17 cent', '±10 cent', 'F5', 'A3–F5', '3.2초', '±12 cent']);   // every ± value carries its unit
   // 처음 녹음과 비교: 곡 분석's 두 녹음 비교 with the song's first analysed take (m1) and this one.
   await expect(page.locator('[data-recd-compare]')).toHaveText('처음 녹음과 비교');
   await expect(page.locator('[data-recd-compare]')).toHaveAttribute('href', '#/growth-song/s1?a=m1&b=m0&compare=1');

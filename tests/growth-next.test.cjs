@@ -120,12 +120,12 @@ test('정밀 측정: resume a half-done session, else invite, else measure a one
   PS.capture(s, s.tasks[0].id, {mediaId:'m'}); PS.result(s, s.tasks[0].id, {ok:1});
   const resume = N.fromPrecision({session:s, results:[]});
   assert.equal(resume[0].id, 'precision:resume');
-  assert.equal(resume[0].why, '정밀 측정 · 20개 과제 중 1개 했어요');
+  assert.equal(resume[0].why, '정밀 측정 · 20개 연습 중 1개 했어요');
   assert.deepEqual(resume[0].action, {kind:'route', href:'#/precision-measurement'});
   assert.equal(N.fromPrecision({results:[]})[0].id, 'precision:start');
   const once = N.fromPrecision({results:[{}], changes:{excluded:[{kind:'task', reason:'one-day'}, {kind:'task', reason:'withheld'}]}});
   assert.equal(once[0].id, 'precision:again');
-  assert.match(once[0].why, /1개 과제/);
+  assert.match(once[0].why, /1개 연습/);
   assert.deepEqual(N.fromPrecision({results:null}), []);
 });
 

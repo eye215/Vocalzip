@@ -3374,7 +3374,7 @@ test('AI exercise appears inline in the same card form and follow-along uses its
  const rowTitles=await page.locator('[data-vl-next] .np-title').allTextContents();
  // Asked first: nothing is sent before 보내기 (취소 sends nothing).
  const ask=page.getByRole('button',{name:'AI 추천 하나 더'}),dialog=page.getByRole('dialog',{name:'다른 연습 하나 AI 추천받기'});
- await ask.click();await expect(dialog).toContainText('NVIDIA');await expect(dialog).toContainText('녹음 파일은 보내지 않아요');
+ await ask.click();await expect(dialog).toContainText('AI 서버에 보내');await expect(dialog).toContainText('녹음 파일은 보내지 않아요');
  await page.waitForTimeout(300);expect(await page.evaluate(()=>window.__aiInput===undefined)).toBe(true);
  await dialog.getByRole('button',{name:'취소'}).click();await expect(dialog).toHaveCount(0);await expect(ask).toBeEnabled();expect(await page.evaluate(()=>window.__aiInput===undefined)).toBe(true);
  await ask.click();await dialog.getByRole('button',{name:'보내기'}).click();await expect(page.locator('.vl-tip')).toHaveCount(1);

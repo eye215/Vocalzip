@@ -29,8 +29,8 @@ const comparable = (a, b) => VZ.analysisComparable ? VZ.analysisComparable(a, b)
 // 성장 리포트 v2: labels follow the separated measures; judgements come from app/growth-metrics-model.js.
 const G = window.VzipGrowthMetrics;
 const METRICS = [
-  {key:'into', model:'intonation', label:'음정 정확도', unit:'cent', better:-1, get:a => a.metrics.intonation?.meanAbsCents, fmt:v => '±' + v, help:'가까운 반음과의 평균 오차 · 낮을수록 정확'},
-  {key:'wob', model:'stability', label:'음정 안정성', unit:'cent', better:-1, get:a => a.metrics.stability?.wobbleCents, fmt:v => '±' + v, help:'지속음 흔들림 · 낮을수록 안정'},
+  {key:'into', model:'intonation', label:'음정 정확도', unit:'cent', better:-1, get:a => a.metrics.intonation?.meanAbsCents, fmt:v => '±' + v + ' cent', help:'가까운 반음과의 평균 오차 · 낮을수록 정확'},
+  {key:'wob', model:'stability', label:'음정 안정성', unit:'cent', better:-1, get:a => a.metrics.stability?.wobbleCents, fmt:v => '±' + v + ' cent', help:'지속음 흔들림 · 낮을수록 안정'},
   {key:'high', label:'유효 최고음', unit:'', better:0, get:a => a.v>=2&&a.metrics.range?.validHigh ? Math.round(a.metrics.range.validHigh.cents/100)*100 : null, fmt:v => noteName(v), help:'0.2초 이상 · 신뢰도와 연속성 확인', step:100},
   {key:'stable', model:'range', label:'안정 최고음', unit:'', better:0, get:a => a.v>=2&&a.metrics.range?.stableHigh ? Math.round(a.metrics.range.stableHigh.cents/100)*100 : null, fmt:v => noteName(v), help:'0.5초 이상 · 흔들림과 신뢰도 확인', step:100},
   {key:'phr', model:'phrase', label:'프레이즈 길이', unit:'초', better:0, get:a => a.metrics.breath?.medianPhrase, fmt:v => v + '초', help:'참고값 · 호흡 유지는 같은 프레이즈끼리 비교'}
@@ -39,7 +39,7 @@ const VIB = {key:'vib', label:'비브라토', unit:'%', better:0, get:a => a.met
 const referenceOf = songId => { const r = VZ.song?.(songId)?.vocalRange; return r && Number.isFinite(r.highMidi) ? r : null; };
 const TONE = {better:'vg-good', worse:'vg-bad'};
 /** A measured change in words: the model's judgement (or 판정 보류 and why), never a verdict from the highest note. */
-function shortChange(x) {
+function shortChange(x, table = false) {
   if (!x || x.state === 'hold') return '<span class="vg-same">판정 보류 · ' + esc(G.holdText(x?.reason)) + '</span>';
   if (x.id === 'range') return '<span class="vg-same">' + (x.delta ? (x.delta > 0 ? '▲ ' : '▼ ') + Math.abs(x.delta) + '반음' : '같은 음') + ' · 실력 판정 아님</span>';
   const mrNote = x.note === 'mr-removed' ? '<small class="vg-basis">' + esc(G.MR_REMOVED_NOTE || '반주를 뺀 녹음이라 참고') + '</small>'
@@ -47,7 +47,7 @@ function shortChange(x) {
     : x.note === 'ai-separated' ? '<small class="vg-basis">' + esc(G.AI_SEPARATED_NOTE || 'AI 분리 후 측정(참고)') + '</small>' : '';
   if (x.id === 'high') return '<span class="' + (TONE[x.state] || 'vg-same') + '">' + esc(G.stateLabel(x)) + ' · ' + esc(x.zone) + '</span>' + mrNote;
   const unit = x.id === 'phrase' ? '초' : ' cent', amount = x.delta ? (x.delta > 0 ? '▲ ' : '▼ ') + Math.abs(x.delta) + unit + ' ' : '';
-  return '<span class="' + (TONE[x.state] || 'vg-same') + '">' + esc(amount + G.stateLabel(x)) + '</span>' + mrNote + (x.basis === 'phrases' ? '<small class="vg-basis">같은 프레이즈 ' + x.matched + '개</small>' : x.basis === 'whole' ? '<small class="vg-basis">곡 전체</small>' : '');
+  return '<span class="' + (TONE[x.state] || 'vg-same') + '">' + esc(amount + G.stateLabel(x)) + '</span>' + mrNote + (x.basis === 'phrases' ? '<small class="vg-basis">같은 프레이즈 ' + x.matched + '개' + (table ? '로 견줬어요 · 옆 숫자는 녹음 전체' : '') + '</small>' : x.basis === 'whole' ? '<small class="vg-basis">곡 전체</small>' : '');
 }
 /** Why one take's measurement is not trusted, in plain words with its own numbers. The rule itself is
  * VZ.analysisReliable (app/analysis.js): 10s of voice, voice 3 dB over the backing, pitch confidence 80%. */
@@ -74,8 +74,8 @@ function points(ds) {
 }
 /** Change from first to latest (takes {id, a, date, ok}). Growth measures ask the model; 유효 최고음 is a neutral note
  * difference shown only when both takes are comparable. */
-function change(metric, first, last, {pair = false} = {}) {
-  if (metric.model && G) return shortChange(G.compareMetric(metric.model, first, last, {reference:referenceOf(first.songId || last.songId), sameDay:pair}));
+function change(metric, first, last, {pair = false, table = false} = {}) {
+  if (metric.model && G) return shortChange(G.compareMetric(metric.model, first, last, {reference:referenceOf(first.songId || last.songId), sameDay:pair}), table);
   if (!comparable(first.a, last.a)) return '<span class="vg-same">' + esc(G?.holdLine ? G.holdLine(G.pairHold(first.a, last.a, a => !!VZ.analysisReliable?.(a))) : '판정 보류') + '</span>';
   const a = metric.get(first.a), b = metric.get(last.a);
   if (a == null || b == null) return '';
@@ -113,13 +113,14 @@ VZ.measureTable = (first, second) => {
   // take's own numbers, is written once under the table instead of in every row.
   const lowConfidence = sameSong && G?.pairHold?.(a, b, x => !!VZ.analysisReliable?.(x)) === 'confidence';
   const held = '<span class="vg-same">판정 보류</span>';
-  const rows = [...METRICS, VIB].map(m => { const x = m.get(a), y = m.get(b); return x == null && y == null ? '' : '<tr><th>' + m.label + (VZ.metricInfo ? VZ.metricInfo(['high','stable'].includes(m.key) ? 'range' : m.key, m.label) : '') + '</th><td>' + (x == null ? '–' : esc(m.fmt(x))) + '</td><td>' + (y == null ? '–' : esc(m.fmt(y))) + '</td><td>' + (lowConfidence?held:sameSong?change(m,ta,tb,{pair:true}):'판정 보류 · 같은 곡 확인') + '</td></tr>'; }).join('');
+  const rows = [...METRICS, VIB].map(m => { const x = m.get(a), y = m.get(b); return x == null && y == null ? '' : '<tr><th>' + m.label + (VZ.metricInfo ? VZ.metricInfo(['high','stable'].includes(m.key) ? 'range' : m.key, m.label) : '') + '</th><td>' + (x == null ? '–' : esc(m.fmt(x))) + '</td><td>' + (y == null ? '–' : esc(m.fmt(y))) + '</td><td>' + (lowConfidence?held:sameSong?change(m,ta,tb,{pair:true,table:true}):'판정 보류 · 같은 곡 확인') + '</td></tr>'; }).join('');
   let extra = '';
   if (G && sameSong) {
     const r = G.comparePair(ta, tb, {reference:referenceOf(first.songId)});
-    const row = (label, x, before, after) => '<tr><th>' + label + '</th><td>' + esc(before) + '</td><td>' + esc(after) + '</td><td>' + (lowConfidence ? held : shortChange(x)) + '</td></tr>';
+    const row = (label, x, before, after) => '<tr><th>' + label + '</th><td>' + esc(before) + '</td><td>' + esc(after) + '</td><td>' + (lowConfidence ? held : shortChange(x, true)) + '</td></tr>';
     extra = row('호흡 유지', r.phrase, r.phrase.before != null ? r.phrase.before + '초' : '–', r.phrase.after != null ? r.phrase.after + '초' : '–') +
-      row('고음 안정성', r.high, r.high.before != null ? '±' + r.high.before : '–', r.high.after != null ? '±' + r.high.after : '–');
+      // 고음 안정성 is judged from the wobble AND the hold time: both are shown, so equal wobbles never sit beside 좋아짐.
+      row('고음 안정성', r.high, r.high.before != null ? '±' + r.high.before + ' cent' + (r.high.heldBefore != null ? ' · 유지 ' + r.high.heldBefore + '초' : '') : '–', r.high.after != null ? '±' + r.high.after + ' cent' + (r.high.heldAfter != null ? ' · 유지 ' + r.high.heldAfter + '초' : '') : '–');
     const p = r.passaggio.latest;
     extra += '<tr class="vg-ref"><th>파사지오</th><td colspan="3">' + esc(G.passaggioText(p)) + '<small>' + esc(G.PASSAGGIO_SINGLE + ' (최근 쪽 녹음) · ' + G.PASSAGGIO_NOTE) + '</small></td></tr>';
   }

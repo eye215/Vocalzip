@@ -156,7 +156,7 @@ test('every #/analysis address opens the 녹음 화면 with 자세히 open (성�
   await boot(page, [['kept', SERVER], ['other', SERVER]]);
   await page.goto('/#/analysis/kept');
   await expect(page).toHaveURL(/#\/take\/kept\?detail=1&from=growth$/);
-  await expect(page.locator('#top h1')).toHaveText('녹음');
+  await expect(page.locator('#top h1')).toHaveText('녹음 자세히');
   await expect(page.locator('.v-nav a[data-nav="growth"]')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('[data-recd-ana-more]')).toHaveAttribute('open', '');
   await expect(page.locator('[data-out] .ana-grid')).toBeVisible({timeout:60000});

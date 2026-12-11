@@ -17,7 +17,7 @@ test('measurement route works at small widths, persists only synthetic takes and
  },audio);
  await page.getByRole('button',{name:'녹음 시작',exact:true}).click();await page.getByRole('button',{name:'여기까지 녹음하고 보관'}).click();
  await expect(page.locator('[data-precision-error]')).toContainText('분석하지 못했어요');
- await page.evaluate(()=>{__failAnalysis=false;});await page.getByRole('button',{name:'보관된 녹음 분석'}).click();await expect(page.locator('[data-precision-error]')).toContainText('과제 분석을 보관');
+ await page.evaluate(()=>{__failAnalysis=false;});await page.getByRole('button',{name:'보관된 녹음 분석'}).click();await expect(page.locator('[data-precision-error]')).toContainText('연습 분석을 보관');
  expect(await page.evaluate(()=>__captureCount)).toBe(1);expect(await page.evaluate(()=>__syntheticSaves.length)).toBe(1);
  expect(await page.evaluate(()=>JSON.stringify(VZ.db))).toBe(before);
  await page.reload();await expect(page.locator('[data-precision-session]')).toContainText('완료');
@@ -32,7 +32,7 @@ test('permission refusal and leaving preserve the uncompleted task and existing 
  // turn the address changes, nothing added to the list afterwards — and says how far the measurement is.
  expect(await page.evaluate(()=>{location.hash='#/growth-report';VZ.render();
   const row=document.querySelector('#view [data-lab-tools] a[data-lab-tool="precision"]');return row&&{href:row.getAttribute('href'),title:row.querySelector('strong').textContent,state:row.querySelector('[data-lab-state]').textContent};}))
-  .toEqual({href:'#/precision-measurement',title:'발성 정밀 측정',state:'과제 0/20 완료'});
+  .toEqual({href:'#/precision-measurement',title:'발성 정밀 측정',state:'연습 0/20 완료'});
  await page.waitForTimeout(300);await expect(page.locator('[data-precision-entry]')).toHaveCount(0);await expect(page.locator('[data-lab-tool="precision"]')).toHaveCount(1);
  expect((await page.locator('[data-lab-tool="precision"]').boundingBox()).height).toBeGreaterThanOrEqual(44);
  await page.locator('[data-lab-tool="precision"]').click();await expect(page).toHaveURL(/#\/precision-measurement$/);
@@ -62,7 +62,7 @@ test('quota failure while saving analysis progress releases controls and preserv
  await expect(page.locator('[data-precision-error]')).toContainText('저장 공간');
  await expect(page.getByRole('button',{name:'보관된 녹음 분석'})).toBeEnabled();expect(await page.evaluate(()=>__quotaSaves.length)).toBe(1);
  await page.evaluate(()=>{__quota=false;VZ.precisionAnalyze=async()=>({metrics:{f0:{value:220}},quality:{state:'high'}});});
- await page.getByRole('button',{name:'보관된 녹음 분석'}).click();await expect(page.locator('[data-precision-error]')).toContainText('과제 분석을 보관');
+ await page.getByRole('button',{name:'보관된 녹음 분석'}).click();await expect(page.locator('[data-precision-error]')).toContainText('연습 분석을 보관');
  expect(await page.evaluate(()=>__quotaSaves.length)).toBe(1);expect(page.__errors).toEqual([]);
 });
 // 성장 sub-screen design (2026-11-29): a short intro with 자세히, the new input style with a Phosphor caret, one gradient

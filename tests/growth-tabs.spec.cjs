@@ -184,7 +184,7 @@ test('리포트: 기간 리포트 (주 · 월 · 전체) · AI 종합 · 보관�
   await expect(page).toHaveURL(/#\/vocal-growth$/);
   await page.evaluate(() => { location.hash = '#/growth-lab'; });              // the former 기록 tab
   await expect(page).toHaveURL(/#\/growth-report$/);
-  await expect(page.locator('[data-gr-card] h2')).toHaveText(['기간 리포트', 'AI 종합']);
+  await expect(page.locator('[data-gr-card] h2')).toHaveText(['기간 리포트', 'AI 전체 종합']);
   await expect(page.locator('.gr-label')).toHaveCount(0);
   // 기간 리포트: 주 (이번 주) · 월 (this month, 진행 중) · 전체 — each opens the ONE 기간 리포트 page on that tab.
   const [thisMonth, monday] = await page.evaluate(() => { const t = VZ.today(); return [t.slice(0, 7), window.VzipGrowthMonth.period('week', window.VzipGrowthDataset.koreaDay(Date.now())).from]; });

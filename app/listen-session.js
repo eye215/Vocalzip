@@ -297,7 +297,7 @@ function summaryHtml() {
     '<p class="ls-note">곡을 누르면 지금까지 고른 것을 모두 모아 측정 숫자와 나란히 보여 드려요.</p>';
 }
 const choiceHtml = pair => '<div class="ls-choice" role="group" aria-label="어느 쪽이 나아요?" data-ls-choice="' + e(pair.key) + '">' +
-  [['A', 'A가 나아'], ['same', '비슷해'], ['B', 'B가 나아']].map(([v, t]) => '<button type="button" data-ls-pick="' + v + '">' + t + '</button>').join('') + '</div>';
+  [['A', 'A가 나아요'], ['same', '비슷해요'], ['B', 'B가 나아요']].map(([v, t]) => '<button type="button" data-ls-pick="' + v + '">' + t + '</button>').join('') + '</div>';
 function missedHtml() {
   if (!session?.missed.length) return '';
   return '<section class="ls-missed" data-ls-missed><h2>답 안 한 비교 ' + session.missed.length + '</h2>' + session.missed.map(p =>

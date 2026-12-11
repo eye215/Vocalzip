@@ -51,7 +51,7 @@ async function boot(page, db, takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 연습, 음역 and 뺀 것 under
 // 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
 const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
  // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.

@@ -99,7 +99,7 @@ function lessonsCard(s){
  const L=s.lessons;
  if(!L.list.length&&!L.newHomework.length)return '';
  const items=L.list.map(l=>'<li class="ws-lesson"><a href="#/lesson/'+encodeURIComponent(l.id)+'"><strong>'+e(V.dateLabel(l.date)+(l.startTime?' '+l.startTime:''))+'</strong>'+
-  (l.songs.length?'<small>'+e(l.songs.join(', '))+'</small>':'')+(l.feedback?'<span class="ws-quote">'+e(l.feedback)+'</span>':'<small>피드백 미작성</small>')+'</a></li>').join('');
+  (l.songs.length?'<small>'+e(l.songs.join(', '))+'</small>':'')+(l.feedback?'<span class="ws-quote">'+e(l.feedback)+'</span>':'<small'+(l.date>V.today()?' data-ws-lesson-ahead>예정된 레슨':'>피드백 미작성')+'</small>')+'</a></li>').join('');
  return card('lessons','레슨',(items?'<ul class="ws-lessons">'+items+'</ul>':'')+
   (L.newHomework.length?'<p class="ws-sub">새 디렉션</p><ul class="ws-rows">'+L.newHomework.slice(0,5).map(t=>'<li><span class="ws-row-title">'+e(t.title)+'</span></li>').join('')+'</ul>':''));
 }

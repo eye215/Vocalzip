@@ -401,6 +401,20 @@ test('깊이 보기: 소리 길 흔적, MR로 다시 분석, 정밀 리포트, �
   // 리포트 저장 → 보관함, and back to this song from there.
   await deep.locator('[data-save-report]').click();
   await expect.poll(() => page.evaluate(() => (VZ.db.comparisonReports || []).filter(r => r.kind === 'vocal-lab' && r.songId === 's5').length)).toBe(1);
+  // It says where it went (보관함), and the same report is not kept twice (2026-12-11: every tap saved another copy).
+  await expect(page.locator('.toast').last()).toContainText('보관함에 저장했어요');
+  await deep.locator('[data-save-report]').click();
+  await expect(page.locator('.toast').last()).toContainText('이미 보관함에 저장한 리포트예요');
+  expect(await page.evaluate(() => (VZ.db.comparisonReports || []).filter(r => r.kind === 'vocal-lab' && r.songId === 's5').length)).toBe(1);
+  // 반복 듣기 says what it plays: no 음높이 확인 구간 found for this take yet → the take itself; with one → that place.
+  await expect(page.locator('[data-repeat-word]')).toHaveText('이 녹음 반복 듣기');
+  expect(await page.evaluate(() => { const b = document.querySelector('[data-repeat-word]'); return b.closest('button').textContent.trim(); })).toBe('이 녹음 반복 듣기');
+  // One 최고음 rule on this take's tile and on its own screen (#/take): the stable highest note, named so.
+  const topTile = await page.evaluate(() => { const el = document.querySelector('[data-sa-take-metric="top"]'); return el ? [el.querySelector('span').textContent, el.querySelector('b').textContent] : null; });
+  if (topTile && topTile[1] !== '—') {
+    const notes = await page.evaluate(async () => (await VZ.media.list()).filter(m => m.songId === 's5' && m.analysis).map(m => window.VzipGrowthMetrics.topNote(m.analysis)).filter(Boolean).map(x => x.label + ' ' + x.note));
+    expect(notes).toContain(topTile[0] + ' ' + topTile[1]);
+  }
   await deep.locator('[data-song-deep="reports"]').click();
   await expect(page).toHaveURL(/#\/lab-reports$/);
   await page.locator('.vl-reports .vl-report').first().click();

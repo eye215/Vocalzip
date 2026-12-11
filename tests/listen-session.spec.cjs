@@ -70,6 +70,8 @@ test('듣고 고르기: A then B then the next song by itself; a choice is a bli
   expect(new Set([a1, b1])).toEqual(new Set(['r1', 'r3']));
   // A가 나아: saved blind; for a moment the choice is shown (which take was which, what it means), then on to the
   // next pair by itself (Home comes next: songs take turns).
+  // The three answers in 해요체, the same words the saved result shows (2026-12-11: they were "A가 나아 / 비슷해 / B가 나아").
+  await expect(now(page).locator('[data-ls-pick]')).toHaveText(['A가 나아요', '비슷해요', 'B가 나아요']);
   await now(page).locator('[data-ls-pick="A"]').click();
   const result = now(page).locator('[data-ls-result]');
   await expect(result).toContainText('A가 나아요');

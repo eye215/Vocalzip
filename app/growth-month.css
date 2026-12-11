@@ -85,9 +85,11 @@
 .gs-main{border:0!important;background:transparent!important;}
 .gs-line{display:block;margin:2px 0;color:#101828;font-size:14px;line-height:20px;font-weight:600;word-break:keep-all;}
 .gs-card[data-state=better] .gs-line{color:#5B1FC2;}
-.gs-plays{display:flex;gap:8px;padding:0 12px 12px;}
+.gs-plays{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px;}
 .gs-play{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 10px;border:0;border-radius:12px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
 .gs-play i{font-size:14px;}
+/* "처음 · 10월 11일" stays on one line: in a narrow card the second button goes under the first (2026-12-11). */
+.gs-play span{white-space:nowrap;}
 .gs-player:not(:empty){padding:0 12px 12px;}
 @media (min-width:760px){.gs-cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* 성장 › 나 = the report of one period (큰 정리 3번): 주 · 월 · 전체 with ‹ › beside the label, 곡마다 자세히 folded under the
@@ -168,7 +170,10 @@
 /* 지표 6가지 */
 .gm-mx-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
 .gm-mx-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:44px;padding:9px 10px;border:0;border-radius:14px;background:#F7F5FB;color:#101828;font:inherit;text-align:left;cursor:pointer}
-.gm-mx-tile span,.gm-mx-tile b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gm-mx-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The value wraps (unit or arrow to the next line) on a narrow tile instead of being cut (2026-12-11). */
+.gm-mx-tile b{max-width:100%;overflow-wrap:anywhere}
+.gm-mx-tile b small.gm-u{font-size:11px;font-weight:700}
 .gm-mx-tile span{color:#667085;font-size:13px;line-height:18px;font-weight:600}
 .gm-mx-tile b{font-size:15px;line-height:20px;font-weight:800;font-variant-numeric:tabular-nums}
 .gm-mx-tile b small{color:#667085;font-size:13px;font-weight:700}

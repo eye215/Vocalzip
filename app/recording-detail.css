@@ -57,7 +57,7 @@ body[data-vz-route="take"] #top [data-recd-more] i{color:#667085}
 .vz-recd-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
 .vz-recd-tile{min-width:0;padding:9px 10px;border-radius:12px;background:#F6F3FB}
 .vz-recd-tile span{display:block;font-size:13px;line-height:18px;color:#667085}
-.vz-recd-tile strong{display:block;margin-top:2px;font-size:14px;line-height:20px;font-weight:800;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vz-recd-tile strong{display:block;margin-top:2px;font-size:14px;line-height:20px;font-weight:800;color:#101828;overflow-wrap:anywhere}   /* wraps, never cut */
 .vz-recd-buttons{display:flex;gap:8px;margin-top:12px}
 .vz-recd-soft{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:0 10px;border:0;border-radius:14px;background:#EFE8FC;color:#5B1FC2;font:inherit;font-size:14px;font-weight:800;text-align:center;text-decoration:none;cursor:pointer}
 .vz-recd-soft.is-block{width:100%;margin-top:12px}

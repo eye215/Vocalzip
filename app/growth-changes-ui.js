@@ -1,6 +1,6 @@
 /* 무엇이 달라졌나 — the first card of 성장 › 결과 리포트 › 전체 분석 (model: app/growth-changes-model.js).
  * Only comparable changes, each with its basis and a way to listen: 들어 본 평가 (app/listen-verdict.js), 같은 곡 같은
- * 방법, 같은 과제 (발성 정밀 측정, read-only from its device store), 음역 (처음·지금). What cannot be compared is not shown;
+ * 방법, 같은 연습 (발성 정밀 측정, read-only from its device store), 음역 (처음·지금). What cannot be compared is not shown;
  * one closed list says what was left out and why. Read-only apart from the listening sheet it opens.
  * Under the card, 귀와 숫자 (app/ear-agreement-model.js): whether the numbers moved the way the verdicts heard — one
  * closed line, a table when opened, 이 평가와 숫자 under each verdict, and a small "귀와 자주 같아요" mark on a same-song
@@ -11,7 +11,7 @@
  * opts (성장 › 이번 달, app/growth-month.js; all optional — without them the card is what it always was):
  *   period {from, to}  지난 기간 vs 이번 기간 (app/growth-changes-model.js build period), verdicts of the period only;
  *   practice true      the 연습 녹음 포함 switch: the takes of VzipGrowthDataset.verdictRule({practice:true});
- *   songId             전체 · 곡별: that song's lines and verdicts only (같은 과제 and 음역 are not per song: left out);
+ *   songId             전체 · 곡별: that song's lines and verdicts only (같은 연습 and 음역 are not per song: left out);
  *   head false         no card heading (the screen has its own); empty: {verdicts, songs} words for an empty group.
  *   part               'verdicts': only 들어 본 평가 and 귀와 숫자 under it (성장 › 곡 › 듣고 고르기, app/listen-session.js);
  *                      'measures': everything but those two (성장 › 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것,
@@ -126,7 +126,7 @@ function songHtml(s, ear, ctx) {
 }
 const taskHtml = t => '<article class="gc-line" data-gc-task="' + e(t.key) + '"><p class="gc-basis">' + e(t.basis) + '</p><ul class="gc-obs">' +
   t.changes.map(c => '<li><span>' + e(c.text) + '</span></li>').join('') + '</ul></article>';
-const KIND = {song:'같은 곡', task:'같은 과제', range:'음역'};
+const KIND = {song:'같은 곡', task:'같은 연습', range:'음역'};
 const more = (label, rows) => rows ? '<details class="gc-more"><summary>' + label + '</summary>' + rows + '</details>' : '';
 /** 귀와 숫자: closed, one summary line; opened, a count per measure, the tags it is held against and what was left out. */
 function earBody(ear) {
@@ -161,13 +161,13 @@ function html(m, precision, ear = null, ctx = null, opts = {}) {
   let tasks = '';
   if (m.tasks.length) tasks = m.tasks.map(taskHtml).join('');
   else if (precision === undefined && hasPrecision()) tasks = '<p class="gc-empty" data-gc-loading>발성 정밀 측정 결과를 읽는 중…</p>';
-  else if (m.invite && V.precisionMeasurement && !opts.songId) tasks = '<p class="gc-empty" data-gc-invite>아직 발성 정밀 측정이 없어요. 표준 과제 8가지를 녹음해 두면 같은 과제·모음·음량끼리 비교해 드려요.</p>' +
-    '<a class="gc-chip" href="#/precision-measurement" data-gc-precision-entry><i class="ph ph-microphone" aria-hidden="true"></i><span>표준 과제 녹음하기</span></a>';
+  else if (m.invite && V.precisionMeasurement && !opts.songId) tasks = '<p class="gc-empty" data-gc-invite>아직 발성 정밀 측정이 없어요. 표준 연습 8가지를 녹음해 두면 같은 연습·모음·음량끼리 비교해 드려요.</p>' +
+    '<a class="gc-chip" href="#/precision-measurement" data-gc-precision-entry><i class="ph ph-microphone" aria-hidden="true"></i><span>표준 연습 녹음하기</span></a>';
   const ex = opts.part === 'verdicts' ? [] : m.excluded, only = opts.part === 'verdicts', noVerdicts = opts.part === 'measures';
   return '<section class="growth-panel gc-card" data-growth-changes-card' + (opts.part ? ' data-gc-part="' + e(opts.part) + '"' : '') + ' aria-label="' + (only ? '들어 본 평가' : '무엇이 달라졌나') + '">' +
     (opts.head === false ? '' : '<header class="gc-head"><h2>무엇이 달라졌나</h2><p>같은 조건으로 잰 것끼리만 비교했어요. 숫자는 관찰이고, 더 나아졌는지는 들어 본 사람의 판단으로만 적어요.</p></header>') +
     '<div class="gc-groups">' + (noVerdicts ? '' : group('verdicts', 'ear', '들어 본 평가', verdicts)) + (only ? '' : group('songs', 'music-notes', '같은 곡 같은 방법', songs) +
-    (tasks ? group('tasks', 'waveform', '같은 과제', tasks) : '') +
+    (tasks ? group('tasks', 'waveform', '같은 연습', tasks) : '') +
     (m.range ? group('range', 'arrows-vertical', '음역', '<article class="gc-line" data-gc-range><p class="gc-basis">' + e(m.range.basis) + '</p><ul class="gc-obs"><li><span>' + e(m.range.text) + '</span></li></ul></article>') : '')) + '</div>' +
     (ex.length ? '<details class="gc-excluded" data-gc-excluded><summary>비교할 수 없어 뺀 것 ' + ex.length + '개 · 왜</summary>' + excludedList(ex) + '</details>' : '') +
     '</section>' + (opts.part === 'measures' ? '' : earHtml(ear));

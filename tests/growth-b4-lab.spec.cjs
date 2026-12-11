@@ -283,7 +283,7 @@ test('one name per thing: 다음 연습 · 녹음 분석 · 곡 분석 — the o
   await to(page, '#/analysis/a6');
   await expect(page).toHaveURL(/#\/take\/a6\?detail=1&from=growth$/);
   await check('녹음 · 자세히', '[data-recd-ana-more][open]');
-  await expect(page.locator('#top h1')).toHaveText('녹음');
+  await expect(page.locator('#top h1')).toHaveText('녹음 자세히');
   await to(page, '#/practice-stats');
   await check('연습 시간', '.growth-shell');
   await expect(page.locator('#top h1')).toHaveText('연습 시간');

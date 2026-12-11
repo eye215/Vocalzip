@@ -134,7 +134,7 @@ test('AI에게 하나 더 받기 asks first: nothing reaches the AI server befor
   await ask.click();
   const dialog = page.getByRole('dialog', {name:'AI에게 하나 더 받기'});
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('NVIDIA');
+  await expect(dialog).toContainText('AI 서버에 보내'); await expect(dialog).not.toContainText('NVIDIA');
   await expect(dialog).toContainText('녹음 파일은 보내지 않아요');
   await page.waitForTimeout(300);
   expect(calls).toBe(0);
@@ -172,6 +172,8 @@ test('월별 · 전체 분석: 다음 연습 shows the first three of the shared
     await expect(box).toBeVisible();
     const shown = await box.locator('.np-item').evaluateAll(els => els.map(e => e.dataset.npItem));
     expect(shown.length, hash).toBeGreaterThan(0);
+    // 전체 리포트 holds ONE list (2026-12-11): its own picks are not folded under the shared list while that has rows.
+    if (hash.includes('period=all')) await expect(page.locator(section + ' [data-growth-own-picks]')).toHaveCount(0);
     expect(shown.length, hash).toBeLessThanOrEqual(3);
     expect(shown, hash).toEqual(await top());
     await expect(box.locator('[data-np-all]')).toHaveAttribute('href', '#/next-practice');

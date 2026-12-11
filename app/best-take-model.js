@@ -19,7 +19,7 @@
 const num=v=>Number.isFinite(Number(v))&&v!==null&&v!==''?Number(v):null;
 const MIN_VOICED=10,RATING_STEP=.08,VERDICT_STEP=.15,VERDICT_CAP=.45,RECENT=.02;
 const MEASURES=[
-  {id:'intonation',get:a=>num(a?.metrics?.intonation?.meanAbsCents),dir:-1,best:'음정이 가장 정확해요',show:v=>'음정 오차 ±'+(Math.round(v*10)/10)+' cent'},
+  {id:'intonation',get:a=>num(a?.metrics?.intonation?.meanAbsCents),dir:-1,best:'가까운 반음에 가장 가까워요',show:v=>'음정 오차 ±'+(Math.round(v*10)/10)+' cent'},
   {id:'stability',get:a=>num(a?.metrics?.stability?.wobbleCents),dir:-1,best:'소리가 가장 덜 흔들려요',show:v=>'흔들림 ±'+(Math.round(v*10)/10)+' cent'},
   {id:'phrase',get:a=>num(a?.metrics?.breath?.medianPhrase),dir:1,best:'프레이즈를 가장 길게 이어요',show:v=>'프레이즈 '+(Math.round(v*10)/10)+'초'}];
 /** The takes that can be recommended at all (see the header). */

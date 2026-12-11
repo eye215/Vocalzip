@@ -83,7 +83,7 @@ test('요약 for 월 (the default): 11월 한마디, 달라진 것, 다음 연�
   expect(await changed.locator('[data-gm-changed]').evaluateAll(els => els.map(e => e.dataset.gmChanged))).toEqual([...better, ...worse].map(w => w[0]));
   const first = changed.locator('[data-gm-changed]').first();
   await expect(first.locator('.gm-word-chip')).toHaveText(want[0][1] === 'better' ? '좋아짐' : '아쉬움');
-  await expect(first.locator('.gm-changed-vals')).toHaveText('±' + want[0][2] + '→±' + want[0][3]);
+  await expect(first.locator('.gm-changed-vals')).toHaveText('±' + want[0][2] + '→±' + want[0][3] + ' cent');   // the unit once, on the later value
   expect(await first.locator('.gm-word-chip').evaluate(n => getComputedStyle(n).backgroundColor)).toBe('rgb(239, 232, 252)');
   await expect(changed.locator('[data-gm-to-metrics]')).toHaveAttribute('href', '#/growth-metrics');
   // 다음 연습: the first three of the ONE list (숙제 first, then the missed lesson point, 기본기), and the whole list.
@@ -116,7 +116,7 @@ test('요약 for 월 (the default): 11월 한마디, 달라진 것, 다음 연�
   const prac = page.locator('[data-gm-tile2="practice"]');
   await expect(prac).toHaveAttribute('href', '#/practice-stats');
   await expect(prac.locator('.gm-tile2-num')).toHaveText(/^\d+ 분\/일$/);
-  await expect(prac.locator('.gm-tile2-foot')).toHaveText(/^(늘었어요↗ 지난달보다 \+\d+|줄었어요↘ 지난달보다 −\d+|비슷해요→ 지난달과 같아요)$/);
+  await expect(prac.locator('.gm-tile2-foot')).toHaveText(/^(늘었어요↗ 지난달보다 \+\d+분|줄었어요↘ 지난달보다 −\d+분|비슷해요→ 지난달과 같아요)$/);
   const cond = page.locator('[data-gm-tile2="condition"]');
   await expect(cond).toHaveAttribute('href', '#/voice-check');
   await expect(cond.locator('.gm-dots i')).toHaveCount(30);
@@ -154,6 +154,8 @@ test('period switch 주 · 월 · 전체 and ‹ › on 요약: the address says
   await expect(word(page).locator('h2')).toHaveText('이번 주 한마디');
   await expect(page.locator('[data-gm-word-basis]')).toHaveText(/^지난주와 비교 · /);
   await expect(page.locator('[data-gm-ai]')).toHaveCount(0);                 // no 주간 AI 종합
+  // 달라진 것 of a week reads its month's numbers, and says so beside the header (the hero compares the week).
+  await expect(page.locator('[data-gm-section="changed"] .gm-card-head > span')).toHaveText('11월 기준 · 지난달 → 이번 달');
   await expect(page.locator('[data-gm-period-report]')).toHaveText('주간 요약');
   await expect(page.locator('[data-gm-move="1"]')).toBeDisabled();
   await move(page, -1);
@@ -186,6 +188,7 @@ test('period switch 주 · 월 · 전체 and ‹ › on 요약: the address says
   await expect(word(page).locator('h2')).toHaveText('지금까지 한마디');
   await expect(page.locator('[data-gm-section="changed"] .gm-card-head > span')).toHaveText('처음 → 최근');
   await expect(page.locator('[data-gm-ai]')).toHaveAttribute('href', '#/growth-report/all?ai=1');
+  await expect(page.locator('[data-gm-ai]')).toHaveText('AI 전체 종합');
   // Kept on the device: a reload opens 전체 again, and so does the bare address.
   await reload(page);
   await expect(page.locator('[data-gm-period="all"]')).toHaveAttribute('aria-pressed', 'true');
@@ -213,7 +216,7 @@ test('기간 리포트: ONE page, 주 · 월 · 전체 pill tabs and ‹ ›, th
   await expect(weekly).toHaveAttribute('data-week', '2026-11-09');
   await expect(weekly.locator('[data-ws-minutes]')).toHaveText('52분');
   await expect(weekly.locator('.ws-week, [data-ws-tab]')).toHaveCount(0);      // the page's switch and ‹ › are its controls
-  await expect(page.locator('[data-gm-week-ai]')).toContainText('주간 AI 종합은 아직 없어요');
+  await expect(page.locator('[data-gm-week-ai]')).toContainText('주간 AI 종합은 없어요. 월·전체 탭에서 AI 월간 종합 · AI 전체 종합을 받을 수 있어요.');
   await expect(page.locator('[data-monthly-ai], [data-overall-ai]')).toHaveCount(0);
   await move(page, -1);
   await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-02$/);
@@ -237,7 +240,7 @@ test('기간 리포트: ONE page, 주 · 월 · 전체 pill tabs and ‹ ›, th
   await expect(page).toHaveURL(/#\/growth-report\/month\/2026-10$/);
   await expect(page.locator('[data-gm-label]')).toHaveText('2026년 10월');
   await expect(page.locator('#top h1')).toHaveText('기간 리포트');
-  const pinned = SNAPSHOT.monthly['2026-10'], from = pinned.indexOf('이달의 변화'), to_ = pinned.indexOf('AI 월간 종합 코치');
+  const pinned = SNAPSHOT.monthly['2026-10'], from = pinned.indexOf('이달의 변화'), to_ = pinned.indexOf('AI 월간 종합', from);
   const results = page.locator('[data-gm-report="month"] [data-month-section="results"]');
   await expect(results).toBeVisible();
   expect(await results.evaluate(texts())).toEqual(pinned.slice(from, to_));
@@ -271,7 +274,7 @@ test('지표: 지표 6가지 with the flow, 어느 곡에서 변했나 for the c
   await expect(page.locator('.growth-top-tabs a[aria-current="page"]')).toHaveText('지표');
   // 지표 6가지: the month report's numbers; the chosen tile's flow with the month line, the glow and a few stars.
   const tiles = page.locator('[data-gm-metric]');
-  await expect(tiles.locator('span')).toHaveText(['음정 정확도', '음정 안정성', '호흡 유지', '고음 안정성', '음역', '파사지오']);
+  await expect(tiles.locator('span')).toHaveText(['음정 정확도', '음정 안정성', '호흡 유지', '고음 안정성', '안정 최고음', '파사지오']);
   await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
   const card = await page.evaluate(async () => { const r = VZ.monthlyGrowthDetail(await VZ.media.list(), {month:'2026-11'}).rows.find(x => x.d.id === 'intonation'); return window.VzipGrowthMetrics.fmt('intonation', r.agg.compared && r.agg.after != null ? r.agg.after : r.agg.current); });
   expect((await tiles.first().locator('b').textContent()).replace(/\s*[↗↘→↕]$/, '').trim()).toBe(card);
@@ -284,6 +287,10 @@ test('지표: 지표 6가지 with the flow, 어느 곡에서 변했나 for the c
   await expect(flow.locator('[data-gm-mx-glow]')).toHaveCount(1);
   await expect(flow.locator('.gm-stars i')).toHaveCount(3);
   await expect(flow.locator('[data-gm-mx-stats]')).toHaveText(/^처음 .+평균 .+최고 .+녹음 \d+개$/);
+  // The big number and the row under the chart are counted differently: said once, with the row's unit (2026-12-11).
+  await expect(flow.locator('[data-gm-mx-basis]')).toHaveText(/^위 큰 숫자는 월별 리포트가 견준 곡의 평균이에요\. 처음·평균·최고는 그래프에 그린 녹음 \d+개로 냈어요 · 단위 cent\.$/);
+  // A tile's value is never cut: the unit is a small part of it and the value may wrap.
+  expect(await page.locator('[data-gm-metric="intonation"] b').evaluate(b => [getComputedStyle(b).textOverflow, !!b.querySelector('small.gm-u'), b.scrollWidth <= b.clientWidth + 1])).toEqual(['clip', true, true]);
   await expect(flow.locator('[data-gm-mx-unit]')).toHaveText('점 하나 = 주 평균');
   // 어느 곡에서 변했나: the month report's own per-song rows of that measure, before → after with the word.
   const per = id => page.evaluate(async id => VZ.monthlyGrowthDetail(await VZ.media.list(), {month:'2026-11'}).rows.find(x => x.d.id === id).agg.rows
@@ -297,7 +304,7 @@ test('지표: 지표 6가지 with the flow, 어느 곡에서 변했나 for the c
   for (const [songId, state, b, a] of rows) {
     const row = where.locator('[data-gm-where="' + songId + '"]');
     await expect(row).toHaveAttribute('data-state', state);
-    await expect(row.locator('.gm-where-vals')).toHaveText('±' + b + '→±' + a);
+    await expect(row.locator('.gm-where-vals')).toHaveText('±' + b + '→±' + a + ' cent');
     await expect(row).toHaveAttribute('href', '#/growth-song/' + songId + '?month=2026-11');
   }
   // Another measure: the flow and the songs follow it.
@@ -378,7 +385,7 @@ test('어느 곡에서 변했나 carries 곡마다 자세히: 연습 녹음 포�
   await expect(page.locator('[data-gm-where-more]')).toHaveAttribute('open', '');
   // Home (s5) gets its 연습실 (er) and 트레이닝 (et) takes of November: 지표 자세히 · 연습 녹음 포함 says the month with them;
   // the month report stays 결과 리포트's.
-  const pinned = SNAPSHOT.monthly['2026-11'], from = pinned.indexOf('이달의 변화'), to_ = pinned.indexOf('AI 월간 종합 코치');
+  const pinned = SNAPSHOT.monthly['2026-11'], from = pinned.indexOf('이달의 변화'), to_ = pinned.indexOf('AI 월간 종합', from);
   await page.locator('[data-gm-detail] > summary').click();
   const on = await page.locator('[data-gm-detail] .gm-detail-body').evaluate(texts());
   expect(on).not.toEqual(pinned.slice(from, to_));
@@ -430,6 +437,8 @@ test('AI 종합 (월 · 전체) asks first and says what is sent: no request bef
   const calls = () => page.evaluate(() => window.__calls.slice());
   const sheet = page.locator('.sheet');
   // 11월 한마디's AI 종합 opens 11월 리포트 and presses its own button: it asks first, and 취소 sends nothing.
+  // The chip carries the request's own name (2026-12-11: both said "AI 종합" and opened different things).
+  await expect(page.locator('[data-gm-ai]')).toHaveText('AI 월간 종합');
   await page.locator('[data-gm-ai]').click();
   await expect(sheet).toContainText('AI 월간 종합 받기');
   await expect(page).toHaveURL(/#\/growth-report\/month\/2026-11$/);      // ?ai=1 is not kept in the address
@@ -549,7 +558,7 @@ test('연습 시간 자세히 starts with 연습 구성 (곡 · 기본기, 녹�
   await expect(mix.locator('[data-gm-mix] .gm-mix-bar span')).toHaveText([/^곡 · \d+%$/, /^기본기 · \d+%$/]);
   await expect(mix.locator('[data-gm-mix-total]')).toHaveText(/^합계 /);
   await expect(mix.locator('[data-gm-mix-ref]')).toHaveText(/^녹음한 길이 .+ \(참고 · 합계에 넣지 않아요\)$/);
-  await expect(mix).toContainText('녹음한 길이는 녹음 파일의 길이라 연습 시간에 더하지 않아요');
+  await expect(mix).toContainText('곡 녹음만 하고 시간을 적지 않은 날은 그 곡 녹음 길이로 세요. 아래 ‘녹음한 길이’는 참고라 합계에 더하지 않아요');
   // 합계 = the hero's 연습 시간 (the same minutes)
   expect(await mix.locator('[data-gm-mix-total]').textContent()).toBe('합계 ' + (await page.locator('.stat-hero b').textContent()));
   expect(await page.evaluate(() => { const m = document.querySelector('[data-gm-section="mix"]'), h = document.querySelector('.stat-hero'); return !!(m.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);

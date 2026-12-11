@@ -75,12 +75,12 @@ test.describe('phone 375', () => {
     const vertices = g.lines.flat();
     expect(vertices.length).toBe(g.dots.length);
     for (const [i, dot] of g.dots.entries()) { expect(Math.abs(dot.x - vertices[i].x), dot.month + ' x').toBeLessThanOrEqual(1.5); expect(Math.abs(dot.y - vertices[i].y), dot.month + ' y').toBeLessThanOrEqual(1.5); }
-    // A higher value is higher on the chart; equal spacing by month, the gap keeping its place.
+    // 위가 좋아요 (2026-12-11): 음정 정확도 is better when smaller, so a smaller value is higher on the chart; equal spacing by month, the gap keeping its place.
     const y = Object.fromEntries(g.dots.map(d => [d.month, d.y])), x = g.dots.map(d => d.x);
-    expect(y['2026-06']).toBeLessThan(y['2026-07']); expect(y['2026-07']).toBeLessThan(y['2026-09']); expect(y['2026-10']).toBeLessThan(y['2026-11']);
+    expect(y['2026-06']).toBeGreaterThan(y['2026-07']); expect(y['2026-07']).toBeGreaterThan(y['2026-09']); expect(y['2026-10']).toBeGreaterThan(y['2026-11']);
     expect(Math.abs((x[2] - x[1]) - 2 * (x[1] - x[0]))).toBeLessThanOrEqual(1.5);
     // The good direction is said; the hollow point and the gap are explained; the latest value is still in the head.
-    await expect(trend.locator('[data-overall-direction]')).toHaveText('낮을수록 좋아요');
+    await expect(trend.locator('[data-overall-direction]')).toHaveText('위가 좋아요 · 숫자는 낮을수록 좋아요');
     await expect(trend.locator('.growth-line-legend')).toContainText('속이 빈 점은 한 곡만으로 낸 달'); await expect(trend.locator('.growth-line-legend')).toContainText('값이 없는 달은 선을 잇지 않아요');
     await expect(trend.locator('.growth-chart-current strong')).toHaveText('±16.3 cent');
     await expect(trend.locator('[data-overall-basis]')).toContainText('곡마다 그 곡의 평소 값과 견줘서 곡 영향을 뺐어요');

@@ -63,21 +63,22 @@ function tiles(a, song) {
   const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const into = num(m.intonation?.meanAbsCents), wob = num(m.stability?.wobbleCents), phrase = num(m.breath?.medianPhrase);
   if (into != null) out.push(['음정', '±' + into + ' cent', 'intonation']);
-  if (wob != null) out.push(['안정성', '±' + wob, 'stability']);
-  const high = a.v >= 2 ? m.range?.stableHigh?.note : null;
-  if (high) out.push(['최고음', high, 'high-note']);
+  if (wob != null) out.push(['안정성', '±' + wob + ' cent', 'stability']);
+  // The ONE 최고음 rule (G.topNote, also 곡 분석 › 녹음별), named for what it is.
+  const high = G?.topNote ? G.topNote(a) : a.v >= 2 && m.range?.stableHigh?.note ? {note:m.range.stableHigh.note, label:'안정 최고음'} : null;
+  if (high) out.push([high.label, high.note, 'high-note']);
   const main = m.range?.main, low = main?.low || m.range?.low, top = main?.high || m.range?.high;
   if (low && top) out.push(['음역', low + '–' + top, 'range']);
   if (phrase != null) out.push(['호흡', phrase + '초', 'phrase']);
   try {
     const ref = song?.vocalRange && Number.isFinite(song.vocalRange.highMidi) ? song.vocalRange : null;
     const h = G?.single?.(a, {reference:ref})?.high;
-    if (h?.state === 'reference' && num(h.wobble) != null) out.push(['고음', '±' + h.wobble, 'high']);
+    if (h?.state === 'reference' && num(h.wobble) != null) out.push(['고음', '±' + h.wobble + ' cent', 'high']);
   } catch {}
   return out.slice(0, 6);
 }
 
-VZ.route('take', {title:'녹음', get tab() { return fromGrowth() ? 'growth' : 'songs'; }, back:true, noAutoRefresh:true,
+VZ.route('take', {title:'녹음 자세히', get tab() { return fromGrowth() ? 'growth' : 'songs'; }, back:true, noAutoRefresh:true,
   actions:() => '<button type="button" class="icon-btn" data-recd-more aria-label="녹음 더보기"><i class="ph ph-dots-three-outline"></i></button>',
   render:() => '<div class="vz-recd" data-recd><p class="vz-recd-loading" role="status">녹음을 불러오는 중…</p></div>',
   leave() {

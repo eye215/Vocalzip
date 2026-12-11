@@ -370,6 +370,8 @@ function pickPair(takes, id) {
   if (first) return {first, last};
   if (earlier.some(t => versionOf(t.a) !== versionOf(last.a))) return {reason:'version-mixed', last};
   if (earlier.length) { const why = earlier.map(t => availability(t.a, id, t.ok)); return {reason:['confidence', 'reanalyze', 'few-notes', 'few-phrases', 'no-stable'].find(r => why.includes(r)) || 'no-pair', last}; }
+  // A later day's take that is not trusted: the same reason as an earlier one (one reason per song, 2026-12-11).
+  if (list.some(t => t.date && last.date && t.date > last.date && availability(t.a, id, t.ok) === 'confidence')) return {reason:'confidence', last};
   if (list.some(t => t !== last && t.date === last.date)) return {reason:'same-day', last};
   return {reason:'no-pair', last};
 }
@@ -539,6 +541,12 @@ function aggregate(reports) {
 /** Main hold reason of an aggregate (the most frequent one). */
 const mainHold = agg => Object.entries(agg.holds || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'no-pair';
 
+/** The ONE 최고음 of a take for a screen that shows a single note (#/take, 곡 분석 › 녹음별): the stable highest note
+ * (0.5초 이상), named 안정 최고음; a take without one shows its valid highest note (0.2초 이상) under that name. */
+function topNote(a) {
+  const g = a?.v >= 2 ? a.metrics?.range : null;
+  return g?.stableHigh?.note ? {note:g.stableHigh.note, label:'안정 최고음', kind:'stable'} : g?.validHigh?.note ? {note:g.validHigh.note, label:'유효 최고음', kind:'valid'} : null;
+}
 /* ---------- wording ---------- */
 function fmt(id, v) {
   if (v == null || !Number.isFinite(Number(v))) return '—';
@@ -609,5 +617,5 @@ function aiMetrics(aggs) {
   });
 }
 return {VERSION:2, RULES, METRICS, HOLD, STATE, MR_REMOVED_NOTE, AI_SEPARATED_NOTE, AI_MIXED_NOTE, noteName, midiOf, semitones, hasDetail, availability, value, single, zoneStats, keyShift, passaggioOf,
-  matchPhrases, tempoRatio, scoreNoteBasis, compareMetric, takeOrder, pickPair, songReport, SAME_DAY, SAME_DAY_NOTE, sameDayMode, days, mostReliable, dayTakes, dayValue, meanAnalysis, periodReport, comparePair, aggregate, mainHold, fmt, changeText, basisText, passaggioText, PASSAGGIO_NOTE, PASSAGGIO_SINGLE, passaggioRecurring, passaggioRecurringText, passaggioReportText, stateLabel, holdText, holdLine, pairHold, HOLD_LABEL, heldText, wholeText, aiMetrics};
+  matchPhrases, tempoRatio, scoreNoteBasis, compareMetric, takeOrder, pickPair, songReport, SAME_DAY, SAME_DAY_NOTE, sameDayMode, days, mostReliable, dayTakes, dayValue, meanAnalysis, periodReport, comparePair, aggregate, mainHold, fmt, topNote, changeText, basisText, passaggioText, PASSAGGIO_NOTE, PASSAGGIO_SINGLE, passaggioRecurring, passaggioRecurringText, passaggioReportText, stateLabel, holdText, holdLine, pairHold, HOLD_LABEL, heldText, wholeText, aiMetrics};
 });
