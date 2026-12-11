@@ -154,7 +154,8 @@ VZ.billingAutoSync = () => {
     try {
       const r = await runBilling();
       if (r.deducted) { VZ.toast('레슨비 정산에서 ' + r.deducted + '회 차감했어요.'); changed(); }
-      else if (r.waiting) VZ.toast('남은 횟수가 있는 레슨권이 없어요. 레슨비 정산의 정산 대기에 남겨 뒀어요.');
+      // Said only to someone who has a 레슨권 (used up): with no 레슨권 at all there is nothing to tell (2026-12-11).
+      else if (r.waiting && VZ.billingRemaining(await ledger().catch(() => null)) != null) VZ.toast('남은 횟수가 있는 레슨권이 없어요. 레슨비 정산의 정산 대기에 남겨 뒀어요.');
     } finally { syncing = false; }
   }, 1200);
 };
@@ -284,12 +285,19 @@ VZ.billingLessonCard = async (host, l) => {
  * may not have that deduction yet, so it must not deduct it again. Those lessons are remembered with the change time
  * they arrived with, and a later save on this device does not pick them up unless the lesson itself was changed here. */
 const fromElsewhere = new Map(), touched = l => Number(l.updatedAt) || Number(l.created) || 0;
+/* Only the save that TURNS a lesson into 완료 on this device starts it (the path that asked first): the lesson was not
+ * done before this save, and the save stamped completedAt (every 완료 path does, app/views-lessons.js). Any later save of
+ * a lesson that was done already — its 피드백, a 디렉션, [지켰어요] — never deducts and says nothing (2026-12-11: saving the
+ * feedback of an old finished lesson used to deduct a 레슨권 by itself). The status each lesson had before the save: */
+const statuses = () => new Map((VZ.db?.lessons || []).map(l => [l.id, l.status || '']));
+let known = statuses();
 window.addEventListener('vzip:data-changed', e => {
-  const now = Date.now(), today = VZ.today();
+  const now = Date.now(), today = VZ.today(), before = known;
+  known = statuses();
   // Only right after a lesson was saved as completed (explicit status, not one imported from billing).
   const fresh = VZ.db.lessons.filter(l => l.status === 'done' && !l.billingDeductionId && (l.date || '') <= today && now - touched(l) < 15000);
   // 'v6' = a save made on this device (VZ.change); anything else (cloud merge, import) is not a completion made here.
   if (e.detail?.source !== 'v6') { for (const l of fresh) fromElsewhere.set(l.id, touched(l)); return; }
-  if (fresh.some(l => fromElsewhere.get(l.id) !== touched(l))) VZ.billingAutoSync();
+  if (fresh.some(l => before.get(l.id) !== 'done' && now - (Number(l.completedAt) || 0) < 15000 && fromElsewhere.get(l.id) !== touched(l))) VZ.billingAutoSync();
 });
 })();

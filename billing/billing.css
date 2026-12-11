@@ -329,3 +329,14 @@ nav button[aria-pressed=true]{border:0;background:#fff;color:var(--vz-color-acce
 .billing .pending-summary{border-radius:16px}
 @media(max-width:700px){.billing .metrics{gap:12px}.billing nav{margin-right:-12px;padding-right:12px;border-radius:16px 0 0 16px}.billing .metric strong{font-size:20px}.billing .metric.hero strong{font-size:30px}}
 
+
+/* 2026-12-11 화면 점검: a help line in the numbers grid takes the whole row; every tap target is at least 44px
+   (words, layout and sizes only — the ledger is not touched). */
+.metrics>.help{grid-column:1/-1;margin:0}
+.actions button,td .actions button,.cards td .actions button,.pending-list li .actions button,.pending-summary button,nav button,header button.ghost{min-height:44px}
+.pending-list li .actions button{min-width:44px}
+.check{min-height:44px;align-items:center}
+.billing>.check{min-height:44px}
+.check input,.billing>.check input{width:24px;height:24px;min-height:24px}
+td .row-select{min-width:24px}
+#legacy-ledger>summary{min-height:44px;box-sizing:border-box;padding:12px 0;cursor:pointer}

@@ -221,10 +221,11 @@ test('the homework row\'s 따라 하기 opens a set of one step; while the video
   expect(row.minutes).toBeCloseTo(counted / 60, 3);
   const total = list => list.filter(p => p.date === TODAY).reduce((n, p) => n + Number(p.minutes || 0), 0);
   expect(total(after.practices)).toBeCloseTo(total(before.practices) + row.minutes, 6);
-  // The homework row says it was practised once.
+  // The row counts [지켰어요] only: no separate "연습 n회" beside it (owner 2026-12-11).
   await to(page, '#/homework');
   await page.locator('[data-lt-seg="doing"]').click(); // the 디렉션 list (2026-12-06)
-  await expect(page.locator('.item', {hasText:'롱톤 5초 유지하기'}).first()).toContainText('연습 1회');
+  await expect(page.locator('.item', {hasText:'롱톤 5초 유지하기'}).first()).toBeVisible();
+  await expect(page.locator('.item', {hasText:'롱톤 5초 유지하기'}).first()).not.toContainText('연습 1회');
   expect(await page.evaluate(() => window.__gum)).toBe(0);
 });
 

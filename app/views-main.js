@@ -280,12 +280,14 @@ VZ.practiceSheet = ({date = VZ.today(), songId = '', mediaIds = [], practice = n
       drawRecommendations();
       const hwHost = el.querySelector('[data-hw-host]');
       const drawHw = () => {
-        const list = tasksFor(form.date.value);
+        // No question about 디렉션 on a new record (owner 2026-12-11: [지켰어요] is the one answer). Only what this record
+        // already carries, or the 디렉션 whose [기록] opened the sheet, is shown — so an edit keeps what was stored.
+        const list = db.assignments.filter(t => p?.completed?.includes(t.id) || t.id === task?.id);
         if (!list.length) { hwHost.innerHTML = ''; return; }
-        hwHost.innerHTML = '<fieldset class="field hw-ask" style="border:0;padding:0"><legend>이번 연습에서 디렉션을 했나요?</legend><div class="list">' + list.map(t => {
+        hwHost.innerHTML = '<fieldset class="field hw-ask" style="border:0;padding:0"><legend>이 연습에 붙인 디렉션</legend><div class="list">' + list.map(t => {
           const st = hw.get(t.id), tally = VZ.taskTally?.(t, p?.id) || {reps:0}, period = VZ.taskPeriod?.(t);
           return '<div class="hw-item" data-hw-id="' + esc(t.id) + '"><div class="row" style="gap:10px;align-items:flex-start"><div class="grow" style="min-width:0"><strong style="display:block">' + esc(t.title) + '</strong><span class="small muted">' + esc([period ? '기간 ' + period : '', VZ.songTitle(VZ.taskSongId(t)), tally.reps ? '지금까지 ' + tally.reps + '회' : '아직 기록 없음'].filter(Boolean).join(' · ')) + '</span></div>' +
-            '<div class="seg hw-seg" role="group" aria-label="' + esc(t.title) + ' 했나요"><button type="button" data-hw-did="1" aria-pressed="' + !!st?.did + '">했어요</button><button type="button" data-hw-did="0" aria-pressed="' + (st?.did === false) + '">안 했어요</button></div></div>' +
+            '<div class="seg hw-seg" role="group" aria-label="' + esc(t.title) + ' 이 연습에 붙이기"><button type="button" data-hw-did="1" aria-pressed="' + !!st?.did + '">붙여요</button><button type="button" data-hw-did="0" aria-pressed="' + (st?.did === false) + '">빼요</button></div></div>' +
             '<div class="hw-more" data-hw-more' + (st?.did ? '' : ' hidden') + '><div class="row" style="gap:8px;margin:10px 0 8px"><span class="small" style="font-weight:600">횟수</span><button type="button" class="icon-btn sm" data-hw-step="-1" aria-label="횟수 줄이기"><i class="ph ph-minus"></i></button><input type="number" inputmode="numeric" min="1" max="99" data-hw-reps value="' + (st?.reps || 1) + '" aria-label="' + esc(t.title) + ' 횟수" style="width:64px;text-align:center"><button type="button" class="icon-btn sm" data-hw-step="1" aria-label="횟수 늘리기"><i class="ph ph-plus"></i></button><span class="small muted">회</span></div>' +
             '<input type="text" maxlength="300" data-hw-note value="' + esc(st?.note || '') + '" placeholder="어땠어요? (예: 고음에서 힘이 덜 들어감)" aria-label="' + esc(t.title) + ' 메모"></div></div>';
         }).join('') + '</div></fieldset>';
@@ -532,6 +534,8 @@ VZ.route('record', {title:'녹음', tab:'record', back:true, noSettings:true, no
   const goal = lessonId ? null : VZ.recordGoal?.(r.query.get('goal') || '');
   return '<div class="stack vz-record-screen">' +
     (lessonId ? '<div class="badge accent" style="justify-self:start">레슨 녹음 · ' + esc((l => l ? VZ.dateLabel(l.date) : VZ.MISSING.lesson)(VZ.db.lessons.find(l => l.id === lessonId))) + '</div>' : '') +
+    // #/record?issue=<id> (● 녹음 on a 디렉션): the take joins that 디렉션 when it is saved — said before recording.
+    ((t => t ? '<div class="badge" style="justify-self:start;max-width:100%;white-space:normal;text-align:left" data-record-direction>' + esc((window.VzipPointWord?.NOUN || '디렉션') + ' · ' + t) + '</div>' : '')(r.query.get('issue') && window.VzipIssueModel?.issue?.(VZ.db, r.query.get('issue')) ? window.VzipIssueModel.issue(VZ.db, window.VzipIssueModel.resolve(VZ.db, r.query.get('issue')))?.title || '' : '')) +
     (goal ? '<div class="vz-record-goal" data-record-goal><i class="ph ph-target" aria-hidden="true"></i><span class="vz-record-goal-text">목표: ' + esc(goal.title || '목표') + '</span><button type="button" class="icon-btn" data-goal-detach aria-label="목표 연결 빼기"><i class="ph ph-x" aria-hidden="true"></i></button></div>' : '') +
     '<button type="button" class="card flat item" data-pick-song><span class="avatar"><i class="ph ph-music-note"></i></span><span class="item-main"><span class="item-sub">연결 곡</span><span class="item-title" data-song-name>' + esc(VZ.songTitle(songId) || '곡 미지정') + '</span><span class="item-sub vz-record-song-meta" data-song-meta>' + esc(songMeta) + '</span></span><i class="ph ph-caret-down chev"></i></button>' +
     '<button type="button" class="vz-record-score" data-record-score hidden><i class="ph ph-music-notes" aria-hidden="true"></i><span>악보 보며 녹음</span><i class="ph ph-caret-right" aria-hidden="true"></i></button>' +

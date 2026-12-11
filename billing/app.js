@@ -175,7 +175,9 @@ function render(){
   area.replaceChildren(hero,cash,quick,recent);
   $('#hourly-hint').textContent='차감 1회 = 레슨 1시간. 모든 과거 기록에 동일한 시간당 단가를 적용합니다.';
  }else{
-  area.replaceChildren(el('p','시간당 단가를 입력하면 Notion 방식의 잔여 수업 시간과 선불 잔액을 계산해요. 기존 거래는 수정하지 않습니다.','help'));
+  // Without an hourly rate the page used to show no balance at all (2026-12-11): the 레슨권's own count is said (read only).
+  const left=el('div',undefined,'metric hero'),t=C.totals(state);left.dataset.passLeft='';left.append(el('span','레슨권 남은 횟수'),el('strong',sessions(t.total.remainingUnits),t.total.remainingUnits<0?'negative':''),el('p','충전 '+sessions(t.total.chargedUnits)+' · 사용 '+sessions(t.total.usedUnits),'metric-sub'));
+  area.replaceChildren(...(C.active(state.passes).length?[left]:[]),el('p','시간당 단가를 입력하면 남은 레슨 시간과 미리 낸 금액을 계산해요. 이미 적은 결제·수강 기록은 바꾸지 않아요.','help'));
  }
  const result=C.totals(state),labels={chargedUnits:'총 충전 횟수',usedUnits:'총 사용 횟수',remainingUnits:'잔여 횟수',amount:'총 레슨권 금액',paid:'실제 결제금액',refunded:'환불 금액',netPaid:'순결제금액',usedAmount:'사용 금액',unusedAmount:'미사용 금액',unpaid:'미납 금액'};
  $('#totals').replaceChildren(...Object.entries(labels).map(([key,label])=>{const box=el('div',undefined,'metric');box.dataset.total=key;box.append(el('span',label),el('strong',key.endsWith('Units')?sessions(result.total[key]):money(result.total[key]),result.total[key]<0?'negative':''));return box}));

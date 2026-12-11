@@ -173,7 +173,11 @@ test('the 레슨 tab reads: next and last lesson, the repeat chips, and the summ
   // No 숙제 count any more: 이번 주 디렉션 (b's active rows: h2) and whether each was tried since b's day.
   let p = P.progress(d, {T, D, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
   assert.deepEqual(p, {from:'2026-11-28', directions:null, week:{tried:0, total:1}, practices:1, takes:0});
+  // 지켰어요 counts taps only: a practice record that did the row is not a tap, a [지켰어요] tap is.
   d.practices.push({id:'p4', date:'2026-12-03', minutes:10, completed:['h2']});
+  p = P.progress(d, {T, D, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
+  assert.deepEqual(p.week, {tried:0, total:1});
+  d.assignments.find(t => t.id === 'h2').kept = [Date.UTC(2026, 11, 3)];
   p = P.progress(d, {T, D, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'});
   assert.deepEqual(p.week, {tried:1, total:1});
   assert.equal(P.progress(d, {T, last:P.lastLesson(d, '2026-12-05'), today:'2026-12-05'}).week, null); // without the lesson-day model: nothing made up

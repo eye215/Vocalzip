@@ -172,3 +172,8 @@ a.iss-chip{border-color:transparent;background:var(--accent-soft);color:var(--ac
 .iss-week .list{box-shadow:none;border:1px solid var(--line)}
 [data-iss-hw] .item,[data-lesson-tasks] .item{flex-wrap:wrap}
 [data-iss-hw] .item>.item-main,[data-lesson-tasks] .item>.item-main{flex:1 0 100%}
+/* 2026-12-11 화면 점검: the small links of the 디렉션 page are 44px targets. */
+.iss-tl-lesson a,.iss-chips a.badge{display:inline-flex;align-items:center;min-height:44px}
+.iss-tl-lesson a{min-width:44px}
+a.iss-media{min-height:44px}
+.iss-detail .vz-task-start{min-width:44px}

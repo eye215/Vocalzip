@@ -4,7 +4,7 @@ const fields={
  payment:{date:['결제일','결제날짜','paymentdate','date'],amount:['결제금액','금액','amount'],charged:['충전횟수','레슨횟수충전','총횟수','sessions'],passAmount:['레슨권금액','계약금액'],passName:['레슨권','레슨권이름','상품'],kind:['결제유형','유형','kind'],method:['결제방법','결제수단','method'],memo:['메모','비고','내용','note'],student:['수강생','사용자','student'],reference:['결제번호','거래번호','reference']},
  deduction:{date:['레슨날짜','레슨일','수강일','날짜','date'],start:['시작시간','시작','start'],end:['종료시간','종료','end'],status:['진행상태','레슨상태','상태','status'],units:['차감횟수','차감','횟수','deduction'],memo:['레슨내용','레슨메모','메모','내용','note'],student:['수강생','사용자','student'],passName:['레슨권','레슨권이름','연결레슨권','상품'],passDate:['레슨권결제일','레슨권날짜','결제일','결제날짜','충전일'],lessonId:['lesson_id','레슨id','기존레슨id'],reference:['외부id','notionid','기록id']}
 };
-const labels={date:'날짜',amount:'결제금액',charged:'충전 횟수',passAmount:'레슨권 금액',passName:'레슨권 이름',passDate:'레슨권 결제일',kind:'결제/환불',method:'결제 방법',memo:'메모',student:'수강생',reference:'외부 거래/기록 ID',start:'시작 시간',end:'종료 시간',status:'진행 상태',units:'차감 횟수',lessonId:'기존 Lesson ID'};
+const labels={date:'날짜',amount:'결제금액',charged:'충전 횟수',passAmount:'레슨권 금액',passName:'레슨권 이름',passDate:'레슨권 결제일',kind:'결제/환불',method:'결제 방법',memo:'메모',student:'수강생',reference:'외부 거래/기록 ID',start:'시작 시간',end:'종료 시간',status:'진행 상태',units:'차감 횟수',lessonId:'앱 레슨 번호'};
 // Aliases observed in the Notion settlement schema; keep pass matching independent.
 const notionAliases={deduction:{units:['레슨횟수 차감'],memo:['비고']}};
 const norm=value=>String(value??'').toLowerCase().replace(/[\s_\-().]/g,'');
@@ -61,7 +61,7 @@ function inspect(rows,settings,state,lessons=[]){
     if(data.units<0)throw Error('차감 횟수는 음수가 될 수 없어요.');
     if(['scheduled','cancelled','free'].includes(data.status)&&data.units!==0)throw Error('예정·취소·무료는 0회예요.');
     if(data.start&&data.end&&data.end<=data.start)throw Error('시작·종료 시간을 확인해 주세요.');
-    if(data.lessonId&&!knownLessons.has(data.lessonId))throw Error('기존 Lesson ID를 찾지 못했어요.');
+    if(data.lessonId&&!knownLessons.has(data.lessonId))throw Error('앱에서 그 레슨을 찾지 못했어요.');
     const linked=C.active(state.deductions).find(item=>(data.lessonId&&item.lessonId===data.lessonId)||(!data.lessonId&&item.legacyRef===data.legacyRef));
     if(linked)throw Error('이미 연결된 수강 기록이에요.'+(linked.units!==data.units?' 기존 차감 '+linked.units/100+' → 원본 '+data.units/100+'로 달라요.':'')+' 기존 이력에서 수정하거나 원래 업로드를 검토해 주세요.');
     if(!data.start&&!data.end)result.warnings.push('날짜만 있는 과거 기록 · 같은 날짜의 다른 수강도 등록 가능');
