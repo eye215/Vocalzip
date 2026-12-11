@@ -126,9 +126,13 @@ test('악보: the row detail line is not cut, a clean page says there is nothing
   expect(await outside()).toEqual([]);
   await page.setViewportSize({width:390, height:844});
   expect(await outside()).toEqual([]);
-  await dialog.locator('[data-ink-more]').click();
-  await dialog.locator('[data-ink-clear]').click();
-  await expect(page.locator('.toast')).toHaveText('이 페이지에는 지울 필기가 없어요.');
+  // The tap does nothing while the page is still being drawn after the resize, so it is tried again until it answers.
+  await expect(async () => {
+    const clear = dialog.locator('[data-ink-clear]');
+    if (!await clear.isVisible()) await dialog.locator('[data-ink-more]').click();
+    await clear.click();
+    await expect(page.locator('.toast').last()).toHaveText('이 페이지에는 지울 필기가 없어요.', {timeout:1500});
+  }).toPass({timeout:15000});
   const exit = dialog.locator('[data-ink-full-exit]');
   await expect(exit).toBeHidden();
   await dialog.locator('[data-ink-more]').click(); // on a phone 전체화면 is in ⋯

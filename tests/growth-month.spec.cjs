@@ -399,7 +399,7 @@ test('어느 곡에서 변했나 carries 곡마다 자세히: 연습 녹음 포�
   await expect(page.locator('[data-gm-practice]')).toBeChecked();
   await page.locator('[data-gm-practice]').uncheck();
   await openWhereMore(page);
-  expect(await lines(page)).toEqual(offLines);
+  await expect.poll(() => lines(page)).toEqual(offLines);   // the list is drawn again after the switch: read until it settles
   await expect(where.locator('[data-gm-where]')).toHaveCount(offRows);
   await expect(page.locator('[data-gm-detail]')).toHaveCount(0);
   // Another measure keeps the fold where it was.
