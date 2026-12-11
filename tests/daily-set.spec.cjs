@@ -657,7 +657,7 @@ test('곡: the set ends with 곡에 적용하기 and an optional 녹음, the doi
   await expect(run(page).locator('[data-run-why]')).toHaveText(task.text);
   await expect(run(page).locator('[data-run-task="' + task.key + '"]')).toHaveText('가사·표현 연습 5개가 돌아가며 나와요 · 원래 노래 연습실에 있던 연습');
   await expect(run(page).locator('[data-song-open]')).toHaveText('곡 열기');
-  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 디렉션 1개 · 부르면서 체크');
+  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 디렉션 1개 · 부르면서 보기');
   await targets(run(page).locator('.pset-links a'));
   await noOverflow(page);
   await primary(page).click();

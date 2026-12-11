@@ -92,9 +92,9 @@ function build(src = {}) {
   const lv = [2, 3].map(n => ({n, at:L.levelStart(n)})), top = L.LEVELS.at(-1);
   const ch3 = {n:3, id:'levels', title:'큰 단계와 기본기 ' + S.length + '가지', minutes:2, lead:'큰 단계(Lv)는 꾸준함, 기본기 칸은 마이크로 잰 실력이에요. 둘은 섞이지 않아요.',
     cards:[
-      card('큰 단계 점수는 꾸준함', ['오늘의 연습 세트 끝까지 ' + P.set + '점, 세트 시작만 ' + P.setStarted + '점.', '레슨 디렉션 체크 ' + P.pointRun + '점 + 지켰어요 하나에 ' + P.pointKept + '점 (최대 ' + P.pointKeptMax + '점).',
+      card('큰 단계 점수는 꾸준함', ['오늘의 연습 세트 끝까지 ' + P.set + '점, 세트 시작만 ' + P.setStarted + '점.', '부르면서 보기 ' + P.pointRun + '점 + 지켰어요 하나에 ' + P.pointKept + '점 (최대 ' + P.pointKeptMax + '점).',
         '직접 남긴 연습 기록 ' + P.record + '점, 보이스 체크 ' + P.voiceCheck + '점, 곡 녹음 ' + P.recording + '점 (몇 개든 하루 한 번).', '하루 최대 ' + P.dayCap + '점. 연습 시간과 녹음 길이는 점수가 아니에요.'],
-        {kind:'table', rows:[['세트 끝까지', P.set], ['세트 시작', P.setStarted], ['레슨 디렉션 체크', P.pointRun + '+'], ['직접 남긴 기록', P.record], ['보이스 체크', P.voiceCheck], ['곡 녹음', P.recording], ['하루 최대', P.dayCap]]},
+        {kind:'table', rows:[['세트 끝까지', P.set], ['세트 시작', P.setStarted], ['부르면서 보기', P.pointRun + '+'], ['직접 남긴 기록', P.record], ['보이스 체크', P.voiceCheck], ['곡 녹음', P.recording], ['하루 최대', P.dayCap]]},
         [P.set, P.setStarted, P.pointRun, P.pointKept, P.pointKeptMax, P.record, P.voiceCheck, P.recording, P.dayCap]),
       card('큰 단계는 내려가지 않아요', ['Lv' + lv[0].n + '는 ' + lv[0].at + '점, Lv' + lv[1].n + '은 ' + lv[1].at + '점부터예요. 단계가 오를수록 다음까지 더 많이 모아요.',
         '맨 위는 Lv' + top.n + ' “' + top.name + '”(' + L.levelStart(top.n) + '점).', '점수는 기록에서 다시 세요. 기록을 지워 점수가 줄어도 한 번 오른 큰 단계는 그대로예요.'],
@@ -115,7 +115,7 @@ function build(src = {}) {
       card('녹음을 곡에 붙여요', ['곡 화면의 “녹음 시작”으로 녹음하면 그 곡에 붙어요.', '곡 › 녹음 탭 맨 위에는 대표 테이크와 베스트 테이크 후보가 나와요. 측정 · 내 만족도 · 듣고 고르기로 골라요.'], {kind:'icon', icon:'music-notes'}),
       card('악보를 올리면 마디별로', ['곡 › 악보 탭에 악보를 올려요. 변환한 악보로 마디 위치를 보고, 녹음을 악보의 음표와 비교해요 (시험판).'], {kind:'icon', icon:'file-text'}),
       card('반주 섞인 녹음과 MR', ['곡에 MR 파일을 붙이면 반주가 들리는 녹음을 MR을 빼고 다시 분석할 수 있어요.', 'MR은 키를 바꿔 틀 수 있어요. 저장된 파일은 바뀌지 않아요.'], {kind:'icon', icon:'speaker-high'}),
-      card('악보 필기는 레슨 디렉션으로', ['악보에 적은 디렉션은 그 레슨의 디렉션 칸에 함께 모여요. 두 번 적지 않아도 돼요.', '곡 화면의 “레슨 디렉션 체크”로 부르면서 지켰는지 남겨요.'], {kind:'icon', icon:'pencil-simple-line'}),
+      card('악보 필기는 레슨 디렉션으로', ['악보에 적은 디렉션은 그 레슨의 디렉션 칸에 함께 모여요. 두 번 적지 않아도 돼요.', '곡 화면의 “부르면서 보기”로 부르면서 지켰는지 남겨요.'], {kind:'icon', icon:'pencil-simple-line'}),
       card('아이패드로 틀고 휴대폰으로 녹음', ['곡 화면의 “휴대폰으로 녹음”을 누르면 내 휴대폰에 그 곡 녹음 시작이 떠요. 마이크는 휴대폰에서 한 번 눌러요.'], {kind:'icon', icon:'device-mobile'})
     ],
     try:{label:'곡에 녹음 붙여 보기', text:'“녹음 시작”을 눌러 이 곡으로 한 소절 녹음해 보세요. 곡에 붙은 녹음이 저장되면 4장이 끝나요.', go:'song', target:{sel:'a[href^="#/record?song="]'}, done:{kind:'media', song:true}}};

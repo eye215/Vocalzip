@@ -299,10 +299,10 @@ test('약한 곳: 파사지오 참고, 음높이 확인 구간, 레슨 디렉션
   await expect(weak.locator('.vl-weak-item b')).toHaveText(['0:10–0:16', '0:38–0:43']);
   await expect(weak.locator('.vl-weak-item').first()).toContainText('가까운 반음과 +38 cent · 정답 판정 아님');
   // 레슨 지적: how many, how the last checks went (the most missed first), and 부르면서 체크.
-  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('디렉션 2개 · 최근 체크 4번 중 2번 지켰어요');
+  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('디렉션 2개 · 최근 4번 중 2번 지켰어요');
   expect(await weak.locator('[data-weak-point]').evaluateAll(els => els.map(e => e.textContent))).toEqual(['12–14마디끝음을 끝까지 유지하기지켰어요 0/2', '20마디숨을 미리 쉬기지켰어요 2/2']);
   const start = weak.locator('[data-pts-start]');
-  await expect(start).toHaveText('체크 시작');
+  await expect(start).toHaveText('부르면서 보기');
   await expect(weak.locator('[data-pts-add]')).toHaveText('+ 디렉션 추가');
   expect((await start.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // 구간 A/B: the panel of 집중 연습 계획, here without a plan.

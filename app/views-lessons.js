@@ -537,7 +537,7 @@ VZ.route('calendar', {title:'성장', tab:'growth', noSettings:true,
       return '<div class="rt-item rt-big" data-kind="stage"><span class="rt-badge">' + rtIcon.stage + '</span><div class="rt-body"><a class="rt-main" href="#/show/' + esc(p.id) + '">' + top2(p.title || '공연', s?.time || '') + sub([s?.number, p.role ? '배역 ' + p.role : '', p.venue].filter(Boolean).join(' · ') || '나의 공연') + '</a></div></div>';
     };
     const stageFiles = use(e.rs.filter(m => !shownIds.has(m.id)));
-    const stageHtml = e.ps.map(stageItem).join('') + stageFiles.map(m => looseItem(m, 'stage', '공연 녹음·영상')).join('');
+    const stageHtml = e.ps.map(stageItem).join('') + stageFiles.map(m => looseItem(m, 'stage', '공연 녹음')).join('');
     /* 연습 */
     // A song's recording with no record of its own goes under that day's record of the same song (owner, 2026-11-23:
     // "얘네 왜 the river에 안 들어가?" — time typed for the song wins, so its takes made no record of their own). Display only:

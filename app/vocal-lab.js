@@ -716,11 +716,11 @@ function paintPoints(s){
   const kept=rows.reduce((n,x)=>n+x.r.kept,0),total=rows.reduce((n,x)=>n+x.r.total,0);
   // The points missed most in the last checks first: those are the weak places.
   const shown=rows.slice().sort((x,y)=>(y.r.total-y.r.kept)-(x.r.total-x.r.kept)||y.r.total-x.r.total);
-  host.innerHTML='<header class="sa-card-head"><h2>레슨 디렉션</h2><small data-weak-points-sum>'+(on.length?'디렉션 '+on.length+'개 · '+(total?'최근 체크 '+total+'번 중 '+kept+'번 지켰어요':'아직 체크 전'):'적어 둔 디렉션 없음')+'</small></header>'+
+  host.innerHTML='<header class="sa-card-head"><h2>레슨 디렉션</h2><small data-weak-points-sum>'+(on.length?'디렉션 '+on.length+'개 · '+(total?'최근 '+total+'번 중 '+kept+'번 지켰어요':'아직 부르면서 보기 전'):'적어 둔 디렉션 없음')+'</small></header>'+
     (shown.length?'<ul class="sa-points">'+shown.map(({p,r})=>'<li data-weak-point="'+esc(p.id)+'"><button type="button" class="sa-point" data-sa-point-edit="'+esc(p.id)+'" aria-label="'+esc(P.label(p.measures)+' '+p.text+' · '+P.recordText(r)+' · 고치기')+'"><span class="sa-point-where">'+esc(P.label(p.measures))+'</span><span class="sa-point-text">'+esc(p.text)+'</span>'+
       '<b'+(r.total?'':' class="is-none"')+' title="'+esc(P.recordText(r))+'">'+(r.total?'지켰어요 '+r.kept+'/'+r.total:'아직')+'</b></button></li>').join('')+'</ul>'
       :'<p class="sa-note">레슨에서 들은 디렉션을 마디에 적어 두면 부를 때 체크할 수 있어요.</p>')+
-    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>체크 시작</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 디렉션 추가</button>'+
+    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>부르면서 보기</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 디렉션 추가</button>'+
     '<button type="button" class="sa-text-btn" data-pts-manage>전체 보기</button></div>';
   host.querySelector('[data-pts-start]')?.addEventListener('click',()=>(SP.begin||SP.start)(s.song.id));
   host.querySelector('[data-pts-add]').onclick=()=>SP.editor(s.song.id);

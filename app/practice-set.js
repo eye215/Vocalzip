@@ -713,7 +713,7 @@ function helperHtml(st){
     // 곡에 적용하기 · 곡 구간: the song's own screen (악보 · MR · 녹음), and its 레슨 지적 when it has some to check while singing.
     let points=0;try{const M=window.VzipScorePointsModel;points=M?M.active(M.points(V.db,st.songId)).length:0;}catch{}
     html+='<p class="pset-links"><a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-open><i class="ph ph-music-notes" aria-hidden="true"></i>곡 열기</a>'+
-      (points?'<a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-points><i class="ph ph-check-square" aria-hidden="true"></i>레슨 디렉션 '+points+'개 · 부르면서 체크</a>':'')+'</p>';
+      (points?'<a class="pset-chip" href="#/song/'+encodeURIComponent(st.songId)+'" data-song-points><i class="ph ph-check-square" aria-hidden="true"></i>레슨 디렉션 '+points+'개 · 부르면서 보기</a>':'')+'</p>';
   }
   if(st.kind==='next'&&st.href)html+='<a class="pset-chip" href="'+esc(st.href)+'" data-point-open><i class="ph ph-music-notes" aria-hidden="true"></i>곡에서 디렉션 보기</a>';
   if(st.kind==='record'){

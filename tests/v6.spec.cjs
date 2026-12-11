@@ -2673,7 +2673,7 @@ test('Recordings can be tagged 공연 in 정보 수정; performances are filtere
   await expect(page.locator('[data-d="' + m2day + '"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-d="' + m2day + '"]')).toHaveAttribute('data-has', /stage/);
   await expect(page.locator('[data-day] .rt-sec-head').first()).toContainText('무대');
-  await expect(page.locator('[data-day] [data-section=stage]')).toContainText('공연 녹음·영상');
+  await expect(page.locator('[data-day] [data-section=stage]')).toContainText('공연 녹음');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
