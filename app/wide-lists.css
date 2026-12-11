@@ -47,10 +47,10 @@
   body[data-vz-route="lesson"] #view>[data-del-lesson]{grid-column:1/-1}
   body[data-vz-route="lesson"] #view>.sec :is(button,a){min-height:44px;display:inline-flex;align-items:center}
   body[data-vz-route="practice-stats"] :is([data-month-prev],[data-month-next],[data-chart-prev],[data-chart-next]){min-width:44px;min-height:44px}
-  /* Two columns that fill top to bottom (a grid left an empty block beside every short card). */
-  body[data-vz-route="settings"] .vz-settings{display:block;columns:2;column-gap:20px}
-  body[data-vz-route="settings"] .vz-settings>*{break-inside:avoid;margin-bottom:20px}
-  body[data-vz-route="settings"] .vz-settings-version{column-span:all;margin-top:0}
+  /* A two-column grid. (2026-12-11: CSS columns were tried so short cards leave no empty block, but Safari balanced them
+   * differently — one column of groups, the account and journey cards side by side — so the grid stays.) */
+  body[data-vz-route="settings"] .vz-settings{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  body[data-vz-route="settings"] .vz-settings-version{grid-column:1/-1}
 }
 
 /* 성장 (요약 · 지표 · 곡, 리포트 and a period's report, 곡마다 자세히): the same 1040px column. The tab box and the period

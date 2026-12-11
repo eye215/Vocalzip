@@ -62,7 +62,5 @@ test('tablet columns and controls return to phone layout',async({page})=>{
  await page.setViewportSize({width:390,height:844});expect((await feedback.boundingBox()).y).toBeGreaterThan((await info.boundingBox()).y+(await info.boundingBox()).height-1);
  await page.goto('/#/settings');const account=page.locator('.vz-settings-account'),journey=page.locator('.vz-journey');
  expect((await journey.boundingBox()).y).toBeGreaterThan((await account.boundingBox()).y);
- // Tablet (2026-12-10): two columns that fill top to bottom, so the journey card stays under the account card and the later groups start the second column.
- await page.setViewportSize({width:820,height:1180});expect((await journey.boundingBox()).y).toBeGreaterThan((await account.boundingBox()).y);
- const xs=await page.locator('.vz-settings>*').evaluateAll(els=>[...new Set(els.filter(e=>!e.classList.contains('vz-settings-version')&&e.getBoundingClientRect().width>0).map(e=>Math.round(e.getBoundingClientRect().left)))]);expect(xs).toHaveLength(2);
+ await page.setViewportSize({width:820,height:1180});expect((await journey.boundingBox()).x).toBeGreaterThan((await account.boundingBox()).x);
 });

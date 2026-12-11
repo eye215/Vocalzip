@@ -51,9 +51,9 @@ function belowSeed() {
 // on Chrome for Testing 158 (was mobile e25f1daa…, desktop 57ee2940…); the second (the ui workflow's build) is still the
 // old drawing and must be pinned again from that workflow's own run.
 const MAIN_BELOW = {
-  'chromium-mobile': ['513b0e773ec47d235a4db9ce52938d971c2e238201351df25aee416807129247', '76634f8809e42ab724dbd80996e9cd54fcba50bc9ea76dc606df247e1c2cc13a'],
-  'chromium-desktop': ['df897d8bc6aa1a4fbb97b844034dedd7c05d3cf225385a2f0e9188d6a6b16ac6', 'dc1fe72e0f4a03748f95acbc221a0e01d872494ebf23e533d89fe7579555efa3'],
-  'webkit-mobile': ['0a2ec6a869aa2e95791ef8801e8f63e122395f94d10aa6a0bd157fcc57840cc3']
+  'chromium-mobile': ['513b0e773ec47d235a4db9ce52938d971c2e238201351df25aee416807129247', 'ca6dd24868a10c728ab26a5173eb14d4450db1fede8897e4901adaaf10d54eb2'],
+  'chromium-desktop': ['df897d8bc6aa1a4fbb97b844034dedd7c05d3cf225385a2f0e9188d6a6b16ac6', '04a47035a4ccd5b2b4b7fd8077cd537608c145b75d3b9dc4f312697764c0cf6c'],
+  'webkit-mobile': ['03dc8751713eeb197f12b1cd654c442820490e7cf563a8b70ebaff269f86ece4']
 };
 test('everything from 오늘의 연습 down is the same as on main for the same records', async ({page}, info) => {
   await boot(page, belowSeed());

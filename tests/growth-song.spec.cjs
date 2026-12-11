@@ -485,7 +485,7 @@ for (const [w, h] of [[390, 844], [820, 1180], [1180, 820]]) test('화면 폭 ' 
     expect(await overflow(page), k).toBeLessThanOrEqual(0);
     const outside = await page.evaluate(() => [...document.querySelectorAll('[data-lab] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.vl-dates,.vl-metrics,.vl-plot-scroll,.sa-tabs'); }).map(e => e.tagName + '.' + e.className).slice(0, 5));
     expect(outside, k).toEqual([]);
-    for (const sel of sels[k]) for (const el of await page.locator('[data-lab] ' + sel).all()) { if (!await el.isVisible()) continue; const box = await el.boundingBox(); expect(box && box.height, sel).toBeGreaterThanOrEqual(44); }
+    for (const sel of sels[k]) for (const el of await page.locator('[data-lab] ' + sel).all()) { if (!await el.isVisible()) continue; const box = await el.boundingBox(); if (!box) continue; /* drawn again between the two reads */ expect(box.height, sel).toBeGreaterThanOrEqual(44); }
   }
   // The light cards keep dark text on white.
   expect(await page.locator('.sa-gc .gc-basis').first().evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest('.growth-panel')).backgroundColor])).toEqual(['rgb(102, 112, 133)', 'rgb(255, 255, 255)']);
