@@ -67,3 +67,8 @@
 .lt-week-add{background:none;font-weight:700;white-space:nowrap}
 html body .lt-seg button{flex:1 1 auto;padding-inline:6px;white-space:nowrap}
 @media(max-width:360px){html body .lt-seg button{padding-inline:3px;font-size:13px}}
+/* 또 나옴 · n번 under a 디렉션 is never cut off (2026-12-11): the line under the title may wrap. */
+.lt-dir-link .item-sub{white-space:normal;overflow:visible;text-overflow:clip}
+.lt-all .item-title{font-weight:700}
+.lt-dir-link{min-height:44px}
+.lt-dir-row .vz-task-start{min-width:44px}

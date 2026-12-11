@@ -95,3 +95,6 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 /* 레슨 정리's calm third button: 올리기 with its icon (owner 2026-12-08 "다 업로드 가능하게"), a 44px target */
 .ld-up.icon{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:44px;padding:0 12px}
 .ld-up.icon i{font-size:18px}
+/* 2026-12-11 화면 점검: every tap target on the lesson screen is at least 44px tall. */
+.ld-same{min-height:44px;padding:3px 12px}
+.ld-rec,.ld-act{min-height:44px}

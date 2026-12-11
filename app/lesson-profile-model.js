@@ -241,8 +241,8 @@ const settled = r => r.kind === 'point' ? false : r.kind === 'task' ? r.status =
  * nothing to count.
  * → {from, directions:{tried, total}|null, week:{tried, total}|null, practices, takes} or null without a last lesson.
  *   directions: the 디렉션 groups not yet 안정화, and how many got a trial or a take (a recording on it) since;
- *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many were tried since that lesson's day —
- *         a trial or 전·후 take of the group, or a practice record that did the row.
+ *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many have a [지켰어요] tap that counts
+ *         now (or are finished). Taps only.
  */
 function progress(data, {IM = null, T = null, D = null, last = null, today = '', dayOf} = {}) {
   if (!last || !isDay(last.date)) return null;
@@ -260,14 +260,13 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   let week = null;
   const wl = weekLesson(data, today);
   if (D && wl) {
-    const since = d => isDay(d) && d >= wl.date && (!today || d <= today);
-    // 했어요: a [지켰어요] / [했어요] tap that counts now (or the row finished), or a practice record that did the row.
+    // 지켰어요 (owner 2026-12-11: the line says 지켰어요, so only that button counts): a [지켰어요] tap that counts now,
+    // or the row finished. A recording or a practice record is not a tap — they are the line under it.
     const tapped = t => t.status === 'done' || (Array.isArray(t.kept) ? t.kept : []).some(ms => Number(ms) > 0 && Number(ms) >= (Number(t.since) || 0));
-    const done = t => tapped(t) || (T ? T.homeworkRows(data, t.id).some(p => since(p.date)) : false);
     const targets = new Map();
     for (const t of D.weekRows(data, wl.id)) {
       const g = t.pointId ? groupOf(data, IM, t.pointId) : '', key = g && IM?.issue(data, g) ? 'g:' + g : 't:' + t.id;
-      targets.set(key, targets.get(key) || done(t) || (key.startsWith('g:') && IM.takesOf(data, g).some(x => x.role !== 'example' && since(x.date))));
+      targets.set(key, targets.get(key) || tapped(t));
     }
     if (targets.size) week = {tried:[...targets.values()].filter(Boolean).length, total:targets.size};
   }

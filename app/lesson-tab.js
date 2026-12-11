@@ -70,8 +70,8 @@ async function passInfo() {
   return P.passes(doc, VZ.billingRemaining?.(doc) ?? null);
 }
 /** The summary's counts and its lines. → {kicker, title, sub} or null. */
-/** "이번 주 디렉션 3개 중 1개 지켰어요" ('' without 이번 주 rows): a [지켰어요] tap, a recording on it, or a
- * practice record that did it (app/lesson-profile-model.js progress). */
+/** "이번 주 디렉션 3개 중 1개 지켰어요" ('' without 이번 주 rows): [지켰어요] taps only — a recording or a practice
+ * record does not count (app/lesson-profile-model.js progress). */
 const weekLine = p => p?.week ? '이번 주 ' + noun() + ' ' + p.week.total + '개 중 ' + p.week.tried + '개 지켰어요' : '';
 const progressOf = last => P.progress(VZ.db, {IM:IM(), T:T(), D:D(), last, today:VZ.today(), dayOf});
 function summary(next, last) {
@@ -109,13 +109,14 @@ function directionData() {
   return {wl, rows:P.directionRows(db, {IM:IM(), D:D(), lessonId:wl?.id || '', today, dayOf})};
 }
 const WEEK_CHIP = '<span class="lt-wk" data-lt-week>이번 주</span>';
-/** The words under an assignment-only row: its period or lesson (삭제된 레슨 when that lesson is gone), song, how often done. */
+/** The words under an assignment-only row: its period or lesson (삭제된 레슨 when that lesson is gone), song. */
 function taskSub(x, t) {
   const md2 = ymd => { const d = VZ.parseYmd(ymd); return d ? (d.getMonth() + 1) + '/' + d.getDate() : ''; };
   const period = t && (t.startDate || t.dueDate) ? '기간 ' + (t.startDate ? md2(t.startDate) : '') + ' ~ ' + (t.dueDate ? md2(t.dueDate) : '') : '';
   const lids = t ? VZ.taskLessons(t) : [], lesson = lids.map(id => (VZ.db.lessons || []).find(l => l && l.id === id)).filter(Boolean)[0];
-  const song = x.songId && VZ.song?.(x.songId) ? VZ.songTitle(x.songId) : '', reps = VZ.taskTally && t ? VZ.taskTally(t).reps : 0;
-  return [period, song, !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && lids.length ? VZ.MISSING?.lesson || '' : '', reps ? '연습 ' + reps + '회' : ''].filter(Boolean).join(' · ') || '할 일';
+  // No "연습 n회" beside [지켰어요 n/3] (owner 2026-12-11: one count on a row).
+  const song = x.songId && VZ.song?.(x.songId) ? VZ.songTitle(x.songId) : '';
+  return [period, song, !period && lesson ? VZ.dateLabel(lesson.date) + ' 레슨' : !period && lids.length ? VZ.MISSING?.lesson || '' : ''].filter(Boolean).join(' · ') || '할 일';
 }
 /** A row of the list. actions (#/homework): an active assignment-only row keeps its 기록 · 따라 하기 (the 숙제 row's own). */
 function directionRow(x, {actions = false, chip = true} = {}) {
@@ -144,8 +145,9 @@ function directionRow(x, {actions = false, chip = true} = {}) {
   }
   const song = x.songIds?.[0] ? VZ.songTitle(x.songIds[0]) : '';
   // 또 나옴 (owner 2026-12-08): the lessons the 디렉션 was given in, from its points — "n번 받음" before.
-  const rep = HW() ? HW().repeatOfGroup(x.id) : null, repText = rep && rep.n > 1 ? window.VzipDirectionHomework.repeatText(rep) : '';
-  const sub = [song, repText || (x.count > 1 ? x.count + '번 받음' : '')].filter(Boolean).join(' · ') || '내가 찾은 ' + noun();
+  // Short here ("또 나옴 · 3번": the lessons, the one rule — owner 2026-12-11); the days are on the 디렉션's own page.
+  const rep = HW() ? HW().repeatOfGroup(x.id) : null, repText = rep && rep.n > 1 ? '또 나옴 · ' + rep.n + '번' : '';
+  const sub = [song, repText].filter(Boolean).join(' · ') || '내가 찾은 ' + noun();
   const after = rep && HW() ? window.VzipDirectionHomework.afterDoneText(rep) : '';
   // This week's homework of the 디렉션: its [지켰어요 n/3] beside the link (a button cannot sit inside the link).
   const wt = x.week && HW() ? HW().weekTaskOfGroup(x.id, directionData().wl?.id || '') : null;
@@ -159,13 +161,22 @@ function directionRow(x, {actions = false, chip = true} = {}) {
   if (wt) return '<div class="item lt-dir-row lt-dir-hw" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '"><a class="lt-dir-link" href="#/issue/' + encodeURIComponent(x.id) + '">' + inner + '</a>' + HW().keepButton(wt) + '</div>';
   return '<a class="item lt-dir-row" href="#/issue/' + encodeURIComponent(x.id) + '" data-lt-direction="' + esc(x.id) + '" data-status="' + (P.settled(x) ? 'stable' : 'doing') + '">' + inner + '</a>';
 }
-const NONE = {week:() => '이번 주 ' + nounJ('이/가') + ' 없어요. 레슨 정리에서 이번 주를 고르거나 할 일 ' + noun() + '을 적으면 여기 모여요.',
+const NONE = {week:() => '이번 주 ' + nounJ('이/가') + ' 없어요. 레슨 화면에서 [이번 주]를 누르거나 할 일 ' + nounJ('을/를') + ' 적으면 여기 모여요.',
   doing:() => '남은 ' + nounJ('이/가') + ' 없어요.', stable:() => '아직 끝난 ' + nounJ('이/가') + ' 없어요. [지켰어요]를 다 채우면 여기 모여요.', all:() => '아직 ' + nounJ('이/가') + ' 없어요.'};
-/** The 디렉션 section (segments and rows) for the 레슨 tab ('home') or #/homework ('homework'). */
+const NOTHING = () => '아직 ' + nounJ('이/가') + ' 없어요. 레슨에서 받은 말을 레슨 화면이나 악보에 적으면 여기 모여요.';
+/** The 디렉션 section. The 레슨 tab ('home', owner 2026-12-11 "목록은 하나"): only the 이번 주 rows and one row to the list —
+ * #/homework ('homework') is the one list, with the segments, + 할 일 디렉션 and AI. */
 function directionsHtml(key = 'home') {
   if (!IM()) return '';
   const {rows} = directionData();
-  if (!rows.length && key === 'home') return '<section class="lt-dir" data-lt-directions><h2 class="sec">' + esc(noun()) + '</h2>' + VZ.empty('target', '아직 ' + nounJ('이/가') + ' 없어요. 레슨에서 받은 말을 레슨 화면이나 악보에 적으면 여기 모여요.') + '</section>';
+  if (key === 'home' && rows.length) {
+    const week = rows.filter(x => P.inSegment('week', x));
+    return '<section class="lt-dir" data-lt-directions aria-label="' + esc('이번 주 ' + noun()) + '"><h2 class="sec">' + esc('이번 주 ' + noun()) + '</h2>' +
+      (week.length ? '<div class="list lt-dir-list">' + week.map(x => directionRow(x, {chip:false})).join('') + '</div>' : '<p class="small muted lt-dir-none">' + esc(NONE.week()) + '</p>') +
+      '<div class="list lt-all"><a class="item" href="#/homework" data-lt-all data-count="' + rows.length + '"><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-stack"></i></span><span class="item-main"><span class="item-title">' + esc(noun() + ' 전체 ' + rows.length + '개') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a></div></section>';
+  }
+  if (!rows.length && key === 'homework') return '<section class="lt-dir" data-lt-directions>' + VZ.empty('target', NOTHING()) + '</section>';
+  if (!rows.length && key === 'home') return '<section class="lt-dir" data-lt-directions><h2 class="sec">' + esc(noun()) + '</h2>' + VZ.empty('target', NOTHING()) + '</section>';
   const n = k => rows.filter(x => P.inSegment(k, x)).length;
   if (!segments[key]) segments[key] = n('week') ? 'week' : 'doing'; // 이번 주 when it has rows, else 남은 것
   const seg = segments[key], shown = rows.filter(x => P.inSegment(seg, x));
@@ -174,6 +185,8 @@ function directionsHtml(key = 'home') {
 }
 function mountDirections(main, key) {
   main.querySelectorAll('[data-lt-seg]').forEach(b => b.onclick = () => { segments[key] = b.dataset.ltSeg; VZ.render(); });
+  // 디렉션 전체 n개 ›: the list opens on 전체, the number the row said.
+  main.querySelector('[data-lt-all]')?.addEventListener('click', () => { segments.homework = 'all'; });
   // The words open the 숙제 sheet and 기록 the practice sheet through app/views-lessons.js's own [data-task] / [data-task-log].
 }
 /** #/homework (app/views-lessons.js): the same list, on 이번 주; + 할 일 디렉션 makes an assignments row as before. */
@@ -183,16 +196,29 @@ VZ.lessonDirections = {
   leave:() => { segments.homework = null; },
   /** 오늘 (app/issues.js homeRows): the rows that are 이번 주 and not 끝, as the 이번 주 segment lists them. Read only. */
   weekRows:() => directionData().rows.filter(x => x.week && !P.settled(x)),
+  /** How many 디렉션 the list has (its 전체): the number every link to the list says. */
+  total:() => IM() ? directionData().rows.length : 0,
   /** The lesson a new 할 일 디렉션 is linked to by default (so it is 이번 주), or ''. */
   lessonId:() => P.weekLesson(VZ.db, VZ.today())?.id || ''
 };
+/** Today's lesson that has begun or ended and is still 예정 (app/lesson-day-model.js's clock), or null. */
+function startedToday(db, today) {
+  const LD = window.VzipLessonDay; if (!LD?.stateOf || !LD.clock) return null;
+  const c = LD.clock(Date.now(), window.VzipLocalDay?.zone?.() || ''), dead = new Set((db.deleted?.lessons || []).map(String));
+  return (db.lessons || []).filter(l => l && !dead.has(String(l.id)) && l.date === today && ['during', 'after'].includes(LD.stateOf(l, c)))
+    .sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || ''))).map(l => ({lesson:l, state:LD.stateOf(l, c)})).at(-1) || null;
+}
 function render() {
   const db = VZ.db, today = VZ.today(), next = P.nextLesson(db, today), last = P.lastLesson(db, today);
   const any = P.hasLessons(db), s = last ? summary(next, last) : null;
-  const card = !any && !feesOn() ? VZ.empty('chalkboard-teacher', '아직 레슨 일정이 없어요. 다음 레슨 날을 적어 두면 여기서 준비하고 정리해요.', '<button type="button" class="btn sm" data-lt-add-empty>레슨 일정 추가</button>') : lessonCard(next, null);
-  const sum = s ? '<section class="lt-sum" data-lt-summary><small>' + esc(s.kicker) + '</small><strong>' + esc(s.title) + '</strong>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') +
-    '<div class="lt-sum-btns">' + (VZ.lessonDay ? '<a class="lt-sum-btn on" href="' + esc(VZ.lessonDay.hash ? VZ.lessonDay.hash(last.id) : '#/lesson/' + encodeURIComponent(last.id)) + '" data-lt-wrap>레슨 정리</a>' : '') + (next ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(next.id) + '" data-lt-prep>레슨 준비</a>' : '') + '</div></section>' : '';
-  const past = any ? '<div class="list lt-past"><a class="item" href="#/lessons" data-lt-past><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-list-bullets"></i></span><span class="item-main"><span class="item-title">지난 레슨</span><span class="item-sub">' + esc(last ? '마지막 ' + VZ.dateLabel(last.date) : '레슨 목록') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a></div>' : '';
+  // Today's lesson once it has begun (owner 2026-12-11): the button goes to it, and 레슨 준비 is for the lesson after it.
+  const now = startedToday(db, today), prep = now ? P.nextLesson({...db, lessons:(db.lessons || []).filter(l => l && l.id !== now.lesson.id)}, today) : next;
+  const card = !any && !feesOn() ? VZ.empty('chalkboard-teacher', '아직 레슨 일정이 없어요. 다음 레슨 날을 적어 두면 여기서 준비하고 ' + nounJ('을/를') + ' 적어요.', '<button type="button" class="btn sm" data-lt-add-empty>레슨 일정 추가</button>') : lessonCard(next, null);
+  const to = now?.lesson || last;
+  const btns = '<div class="lt-sum-btns">' + (VZ.lessonDay && to ? '<a class="lt-sum-btn on" href="' + esc(VZ.lessonDay.hash ? VZ.lessonDay.hash(to.id) : '#/lesson/' + encodeURIComponent(to.id)) + '" data-lt-wrap data-lesson="' + esc(to.id) + '">' + esc((now ? '오늘 레슨 ' : '') + noun() + ' 적기') + '</a>' : '') + (prep ? '<a class="lt-sum-btn" href="#/lesson-prep/' + encodeURIComponent(prep.id) + '" data-lt-prep>레슨 준비</a>' : '') + '</div>';
+  const sum = s ? '<section class="lt-sum" data-lt-summary><small>' + esc(s.kicker) + '</small><strong>' + esc(s.title) + '</strong>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') + btns + '</section>'
+    : now ? '<section class="lt-sum" data-lt-summary data-lt-today><small>오늘 레슨</small><strong>' + (now.state === 'during' ? '지금 레슨 중이에요' : '오늘 레슨이 끝났어요') + '</strong>' + btns + '</section>' : '';
+  const past = any ? '<div class="list lt-past"><a class="item" href="#/lessons?tab=past" data-lt-past><span class="lt-row-ico" aria-hidden="true"><i class="ph ph-list-bullets"></i></span><span class="item-main"><span class="item-title">지난 레슨</span><span class="item-sub">' + esc(last ? '마지막 ' + VZ.dateLabel(last.date) : '레슨 목록') + '</span></span><i class="ph ph-caret-right chev" aria-hidden="true"></i></a></div>' : '';
   return '<div class="lt" data-lesson-home><div data-lt-card-host>' + card + '</div>' + sum + directionsHtml() + past + '</div>';
 }
 VZ.route('lesson-home', {title:'레슨', tab:'lesson', noSettings:true, leave() { segments.home = null; },
@@ -204,7 +230,7 @@ VZ.route('lesson-home', {title:'레슨', tab:'lesson', noSettings:true, leave() 
     mountDirections(main, 'home');
     // A [지켰어요] / [했어요] tap redraws only its button (app/direction-homework.js): the summary's count follows here.
     const onTap = () => {
-      const line = main.querySelector('[data-lt-summary] strong');
+      const line = main.querySelector('[data-lt-summary]:not([data-lt-today]) strong');
       if (!line?.isConnected) { window.removeEventListener('vzip:homework', onTap); return; }
       const today = VZ.today(), last = P.lastLesson(VZ.db, today), s = last ? summary(P.nextLesson(VZ.db, today), last) : null;
       if (s) line.textContent = s.title;

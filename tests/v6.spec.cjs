@@ -163,7 +163,7 @@ test('Calendar add menu offers 디렉션 next to 레슨 일정 and 연습 기록
   expect(kinds, JSON.stringify(kinds)).toEqual(['stage', 'lesson', 'practice', 'homework']);
   await page.locator('[data-calendar-add="homework"]').click();
   await expect(sheet(page)).toBeVisible();
-  await expect(sheet(page)).toContainText('할 일 디렉션 추가');
+  await expect(page.getByRole('dialog', {name:'할 일 디렉션', exact:true})).toBeVisible(); // one sheet, one name (owner 2026-12-11)
 });
 
 // 연습 기록: by day, a source label instead of the memo tag, and the empty step rows of 오늘의 연습 left out (data unchanged).
@@ -453,44 +453,56 @@ test('Vocal training has three levels and each can add a new entry that is offer
   expect((await data(page)).practices.length).toBe(d.practices.length);
 });
 
-test('Homework has a period; each practice in it asks whether it was done, how many times and how it went', async ({page}) => {
+test('할 일 디렉션 has a period (folded); a practice record no longer asks 했어요/안 했어요 about it — only its own [기록] attaches it, with how many times and how it went', async ({page}) => {
   await boot(page, {media:false, seed:{categories:[], songs:[{id:'s1', title:'곡'}], lessons:[], assignments:[], practices:[], comparisonReports:[]}});
   await page.goto('/#/homework');
   await page.locator('[data-add-task]').click();
   await sheet(page).locator('[name=title]').fill('립트릴 스케일');
+  // 기간 · 레슨 · 몇 번 are folded under the two lines everyone fills in; opened, they are the same fields as before.
+  await expect(sheet(page).locator('[name=startDate]')).toBeHidden();
+  await sheet(page).locator('[data-task-more] summary').click();
   await sheet(page).locator('[name=startDate]').fill(day(-3));
   await sheet(page).locator('[name=dueDate]').fill(day(3));
   await sheet(page).getByRole('button', {name:'저장'}).click();
   const task = (await data(page)).assignments[0];
   expect(task).toMatchObject({title:'립트릴 스케일', startDate:day(-3), dueDate:day(3), status:'active'});
-  // A practice inside the period asks about it.
+  // A practice inside the period is not asked about it any more (owner 2026-12-11: [지켰어요] is the one answer).
   await page.goto('/#/home'); await page.locator('[data-log]').click();
+  await expect(sheet(page).locator('[name=minutes]')).toBeVisible();
+  await expect(sheet(page).locator('.hw-ask')).toHaveCount(0);
+  await expect(sheet(page)).not.toContainText('디렉션을 했나요');
+  await sheet(page).locator('[name=minutes]').fill('10');
+  await sheet(page).getByRole('button', {name:'연습 기록 저장'}).click();
+  expect((await data(page)).practices[0].completed).toEqual([]);
+  // The 디렉션's own [기록] opens the sheet with it attached (said, not asked), with 횟수 and a memo.
+  await page.goto('/#/homework');
+  await page.locator('[data-lt-seg="doing"]').click();
+  await page.getByRole('button', {name:'립트릴 스케일 연습 기록'}).click();
   const ask = sheet(page).locator('.hw-ask');
-  await expect(ask).toContainText('이번 연습에서 디렉션을 했나요?');
+  await expect(ask).toContainText('이 연습에 붙인 디렉션');
   await expect(ask).toContainText('립트릴 스케일');
-  await ask.getByRole('button', {name:'했어요', exact:true}).click();
+  await expect(ask).not.toContainText('했어요');
+  await expect(ask.locator('[data-hw-did="1"]')).toHaveAttribute('aria-pressed', 'true');
   await ask.getByRole('button', {name:'횟수 늘리기'}).click(); await ask.getByRole('button', {name:'횟수 늘리기'}).click();
   await ask.locator('[data-hw-note]').fill('세 번째에 고음이 편해짐');
   await sheet(page).locator('[name=minutes]').fill('20');
   await sheet(page).getByRole('button', {name:'연습 기록 저장'}).click();
-  let p = (await data(page)).practices[0];
+  let p = (await data(page)).practices.at(-1);
   expect(p).toMatchObject({completed:[task.id], assignmentReps:{[task.id]:3}, assignmentNotes:{[task.id]:'세 번째에 고음이 편해짐'}});
-  // "안 했어요" records nothing; outside the period it is not asked.
-  await page.locator('[data-log]').click();
-  await ask.getByRole('button', {name:'안 했어요'}).click();
+  // "빼요" records nothing for it.
+  await page.getByRole('button', {name:'립트릴 스케일 연습 기록'}).click();
+  await sheet(page).locator('.hw-ask').getByRole('button', {name:'빼요'}).click();
   await sheet(page).locator('[name=minutes]').fill('10');
   await sheet(page).getByRole('button', {name:'연습 기록 저장'}).click();
   expect((await data(page)).practices.at(-1).completed).toEqual([]);
-  await page.locator('[data-log]').click();
-  await sheet(page).locator('[name=date]').fill(day(10)); await sheet(page).locator('[name=date]').dispatchEvent('change');
-  await expect(sheet(page).locator('.hw-ask')).toHaveCount(0);
-  // The date was edited: closing asks first (sheet dirty guard).
-  await page.locator('.sheet-page [data-close]').first().click();
-  await page.getByRole('dialog', {name:'작성 중인 내용이 있어요'}).getByRole('button', {name:'닫기', exact:true}).click();
-  // The homework shows the period, the total and each time with its memo (#/homework is the 디렉션 list since 2026-12-06: 하는 중).
-  await page.goto('/#/homework');
-  await page.locator('[data-lt-seg="doing"]').click();
-  await expect(page.locator('[data-task="' + task.id + '"]')).toContainText('연습 3회');
+  // A record that carries it keeps it when it is edited (what was stored is still read and kept).
+  await page.evaluate(id => VZ.practiceSheet({practice:VZ.db.practices.find(x => x.completed?.includes(id))}), task.id);
+  await expect(sheet(page).locator('[data-hw-id="' + task.id + '"] [data-hw-did="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet(page).locator('[data-hw-reps]')).toHaveValue('3');
+  await sheet(page).getByRole('button', {name:'수정 저장'}).click();
+  expect((await data(page)).practices.find(x => x.id === p.id)).toMatchObject({completed:[task.id], assignmentReps:{[task.id]:3}});
+  // The row shows one count ([지켰어요 n/3]), not "연습 n회" beside it; the sheet still lists each time with its memo.
+  await expect(page.locator('[data-task="' + task.id + '"]')).not.toContainText('연습 3회');
   await page.locator('[data-task="' + task.id + '"]').click();
   await expect(sheet(page)).toContainText('연습 1번 · 3회');
   await expect(sheet(page)).toContainText('세 번째에 고음이 편해짐');
@@ -523,7 +535,7 @@ test('Homework row 기록 opens the practice sheet on its song with 했어요, a
   const ps = (await data(page)).practices;
   expect(ps).toHaveLength(1);
   expect(ps[0]).toMatchObject({id:'p0', minutes:20, songId:'s1', completed:['a1'], assignmentReps:{a1:1}});
-  await expect(page.locator('[data-task="a1"]')).toContainText('연습 1회');
+  await expect(page.locator('[data-task="a1"]')).not.toContainText('연습 1회'); // one count on a row: [지켰어요 n/3]
   // Saving a new record from the row instead adds a separate one (nothing is merged unasked).
   await page.getByRole('button', {name:'2절 고음 5회 연습 기록'}).click();
   await sheet(page).locator('[name=minutes]').fill('15');
@@ -1142,12 +1154,12 @@ test('Homework: add with song, finish from home by [지켰어요] ×3, practice 
   await s.locator('[name=song]').selectOption('s2');
   await s.locator('[name=minutes]').fill('15');
   await s.getByRole('button', {name:'만족도 4'}).click();
-  await s.locator('[data-hw-id]').filter({hasText:'On My Own 브릿지 10번'}).getByRole('button', {name:'했어요', exact:true}).click();
+  await expect(s.locator('[data-hw-id]')).toHaveCount(0); // a practice record is not asked about 디렉션 (owner 2026-12-11)
   await page.getByRole('button', {name:'연습 기록 저장'}).click();
   let d = await data(page);
   const task = d.assignments.find(a => a.title === 'On My Own 브릿지 10번');
   expect(task).toMatchObject({status:'active', songId:'s2'});
-  expect(d.practices.at(-1)).toMatchObject({minutes:15, songId:'s2', practiceMode:'song', rating:4, completed:[task.id], date:day(0)});
+  expect(d.practices.at(-1)).toMatchObject({minutes:15, songId:'s2', practiceMode:'song', rating:4, completed:[], date:day(0)});
   // The practice log never finishes it; [지켰어요] three times does (owner 2026-12-08: no separate homework check box).
   await expect(page.getByRole('checkbox', {name:'On My Own 브릿지 10번 완료'})).toHaveCount(0);
   const keep = page.locator('[data-hw-keep="' + task.id + '"]').first();
@@ -2782,6 +2794,89 @@ test('Overdue lesson card: 완료 asks first when it will deduct from the pass; 
   expect(await billingRows(page)).toEqual([['l-over', 100]]);
 });
 
+test('A lesson that is already 완료 is never deducted by a later save (feedback, a 디렉션, a memo); only the save that completes it is', async ({page}) => {
+  test.setTimeout(60000);
+  await boot(page, {media:false});
+  await passOf10(page);
+  await page.goto('/#/home');
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  // l-over was finished yesterday without a deduction (as when it was completed before the 레슨권 was written down).
+  await page.evaluate(k => {
+    const d = JSON.parse(localStorage.getItem(k)), l = d.lessons.find(x => x.id === 'l-over'), at = Date.now() - 864e5;
+    Object.assign(l, {status:'done', completedAt:at, updatedAt:at});
+    localStorage.setItem(k, JSON.stringify(d));
+    window.dispatchEvent(new CustomEvent('vzip:data-changed', {detail:{source:'legacy-import'}}));
+  }, KEY);
+  await page.goto('/#/lesson/l-over');
+  await watchBillingRuns(page);
+  // Its feedback, written today: the old trigger took this save for a completion and deducted 1회 by itself.
+  await page.locator('[data-fb]').first().click();
+  await sheet(page).locator('[name=feedback]').fill('호흡이 좋아짐');
+  await sheet(page).getByRole('button', {name:'피드백 저장'}).click();
+  await expect(page.locator('.toast').last()).toContainText('피드백을 저장했어요');
+  // Any other save that touches the lesson: the same.
+  await page.evaluate(() => VZ.change(d => { d.lessons.find(l => l.id === 'l-over').memo = '메모'; }));
+  await page.evaluate(() => VZ.change(d => { d.lessons.push({id:'old-done', date:VZ.today(), startTime:'09:00', status:'done', songIds:[], songId:'', feedback:'', memo:'', recordings:[], created:Date.now()}); }));
+  await page.waitForTimeout(4000);
+  expect(await page.evaluate(() => window.__billingRuns)).toBe(0);
+  expect(await billingRows(page)).toEqual([]);
+  expect((await page.locator('.toast').allTextContents()).join(' ')).not.toContain('차감');
+  // The lesson still says it is not deducted, with its own button for the person to press.
+  await page.goto('/#/home'); await page.goto('/#/lesson/l-over');
+  await expect(page.locator('[data-billing-status]')).toContainText('아직 차감하지 않았어요');
+});
+
+test('Lesson page: 예정으로 되돌리기 on a deducted lesson asks once whether to cancel the deduction too; with no 레슨권 a completion says nothing about fees', async ({page}) => {
+  test.setTimeout(90000);
+  await boot(page, {media:false});
+  // No 레슨권 at all: completing asks nothing about fees and says nothing about them afterwards.
+  await page.goto('/#/lesson/l-over');
+  await page.locator('[data-set="done"]').click();
+  await expect(page.locator('.toast').last()).toContainText('레슨을 완료로 표시했어요. 피드백을 남겨 보세요.');
+  await page.waitForTimeout(3500);
+  expect((await page.locator('.toast').allTextContents()).join(' ')).not.toContain('레슨권');
+  // 되돌리기 without a deduction: no question.
+  await page.locator('[data-set="scheduled"]').click();
+  await expect(page.locator('.toast').last()).toContainText('예정으로 되돌렸어요.');
+  await expect(page.getByRole('dialog', {name:'레슨비 차감'})).toHaveCount(0);
+  await passOf10(page);
+  await page.goto('/#/lesson/l-over');
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await page.locator('[data-set="done"]').click();
+  await page.getByRole('dialog', {name:'레슨 완료'}).locator('[data-ok]').click();
+  await expect(page.locator('.toast').last()).toContainText('레슨비 정산에서 1회 차감했어요', {timeout:20000});
+  expect(await billingRows(page)).toEqual([['l-over', 100]]);
+  // 레슨비 정산 without an hourly rate still says how many are left (it used to show no balance at all).
+  await page.goto('/billing/');
+  await expect(page.locator('[data-pass-left]')).toContainText('레슨권 남은 횟수');
+  await expect(page.locator('[data-pass-left] strong')).toHaveText('9회');
+  await expect(page.locator('[data-pass-left]')).toContainText('충전 10회 · 사용 1회');
+  // 예정으로 되돌리기: one question. "차감은 그대로" keeps the ledger row and says so.
+  await page.goto('/#/home'); await page.goto('/#/lesson/l-over');
+  await page.locator('[data-set="scheduled"]').click();
+  const ask = page.getByRole('dialog', {name:'레슨비 차감'});
+  await expect(ask).toContainText('레슨권 1회가 차감돼 있어요');
+  await expect(ask).toContainText('차감도 취소할까요?');
+  await ask.getByRole('button', {name:'차감은 그대로'}).click();
+  await expect(page.locator('.toast').last()).toContainText('예정으로 되돌렸어요. 레슨비 차감은 그대로 뒀어요.');
+  expect((await data(page)).lessons.find(x => x.id === 'l-over').status).toBe('scheduled');
+  expect(await billingRows(page)).toEqual([['l-over', 100]]);
+  // Completed again: the deduction is already there, nothing is deducted twice.
+  await page.locator('[data-set="done"]').click();
+  await expect.poll(async () => (await data(page)).lessons.find(x => x.id === 'l-over').status).toBe('done');
+  await page.waitForTimeout(4000);
+  expect(await billingRows(page)).toEqual([['l-over', 100]]);
+  // "차감도 취소": the deduction is cancelled through 레슨비 정산 (its own cancel, the row stays in the ledger as cancelled).
+  await page.goto('/#/home'); await page.goto('/#/lesson/l-over');
+  await page.locator('[data-set="scheduled"]').click();
+  await page.getByRole('dialog', {name:'레슨비 차감'}).locator('[data-ok]').click();
+  await expect(page.locator('.toast').last()).toContainText('차감을 취소했어요', {timeout:20000});
+  expect((await data(page)).lessons.find(x => x.id === 'l-over').status).toBe('scheduled');
+  expect(await billingRows(page)).toEqual([]);
+  const all = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('vocalzip_billing_v1'); q.onsuccess = () => r(q.result); }); const doc = await new Promise(r => { const q = db.transaction('documents').objectStore('documents').get('user:ui-test-user'); q.onsuccess = () => r(q.result); }); db.close(); return (doc?.deductions || []).length; });
+  expect(all).toBe(1); // cancelled, not deleted
+});
+
 test('A lesson completed on another device and merged in from the cloud is not deducted again on this device', async ({page}) => {
   test.setTimeout(60000);
   await boot(page, {media:false});
@@ -2804,7 +2899,7 @@ test('A lesson completed on another device and merged in from the cloud is not d
   expect(await page.evaluate(() => window.__billingRuns)).toBe(0);
   expect(await billingRows(page)).toEqual([]);
   // A lesson completed on this device is still deducted, once, and only that one.
-  await page.evaluate(() => VZ.change(d => { d.lessons.push({id:'done-here', date:VZ.today(), startTime:'10:00', endTime:'11:00', status:'done', songIds:[], songId:'', feedback:'', memo:'', recordings:[], created:Date.now()}); }));
+  await page.evaluate(() => VZ.change(d => { d.lessons.push({id:'done-here', date:VZ.today(), startTime:'10:00', endTime:'11:00', status:'done', songIds:[], songId:'', feedback:'', memo:'', recordings:[], created:Date.now(), completedAt:Date.now()}); }));
   await expect.poll(() => page.evaluate(() => window.__billingRuns), {timeout:10000}).toBe(1);
 });
 
@@ -2829,7 +2924,7 @@ test('Saving a lesson as completed deducts it in 레슨비 정산 in the backgro
   await page.locator('#pass-form [type=submit]').click();await expect(page.locator('#message')).toContainText('저장했어요');
   await page.goto('/#/home');
   await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
-  await page.evaluate(() => VZ.change(d => { d.lessons.push({id:'done-now', date:VZ.today(), startTime:'19:00', endTime:'20:00', status:'done', songIds:[], songId:'', feedback:'', memo:'', recordings:[], created:Date.now()}); }));
+  await page.evaluate(() => VZ.change(d => { d.lessons.push({id:'done-now', date:VZ.today(), startTime:'19:00', endTime:'20:00', status:'done', songIds:[], songId:'', feedback:'', memo:'', recordings:[], created:Date.now(), completedAt:Date.now()}); }));
   await expect(page.locator('.toast').last()).toContainText('레슨비 정산에서 1회 차감했어요', {timeout:20000});
   await expect(page.locator('iframe')).toHaveCount(0);
   const ledger = () => page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('vocalzip_billing_v1'); q.onsuccess = () => r(q.result); }); const doc = await new Promise(r => { const q = db.transaction('documents').objectStore('documents').get('user:ui-test-user'); q.onsuccess = () => r(q.result); }); db.close(); return doc.deductions.map(d => [d.lessonId, d.units]); });

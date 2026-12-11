@@ -169,7 +169,7 @@ test('문제 · 방법: a 방법 is kept (and checked); a 방법 only is the lin
   assert.ok(!('how' in P.edit(old, {text:'x'})));
   assert.deepEqual(PW.fromForm(' 문제 ', ''), {text:'문제', how:''});
   assert.deepEqual(PW.fromForm('', ' 방법 '), {text:'방법', how:'방법'});
-  assert.throws(() => PW.fromForm(' ', ''), /문제나 방법/);
+  assert.throws(() => PW.fromForm(' ', ''), /고칠 것이나 방법/);
   assert.match(PW.lines(both), /<span class="pw-problem">고음에서 턱이 들려요<\/span><span class="pw-how"><b>방법<\/b> 하품하듯 열고 롱톤<\/span>/);
   assert.equal(PW.lines(only), '<span class="pw-how"><b>방법</b> 립트릴 5분</span>');
   assert.equal(PW.lines({text:'<b>'}), '<span class="pw-problem">&lt;b&gt;</span>');

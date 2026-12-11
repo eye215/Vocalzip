@@ -32,15 +32,15 @@ function parts(p) {
  * are empty or one is too long. */
 function fromForm(problem, how, max = HOW_MAX) {
   const a = clean(problem), b = clean(how);
-  if (!a && !b) throw Error('문제나 방법 중 하나는 적어 주세요.');
-  if ([...a].length > max) throw Error('문제는 ' + max + '자까지 적을 수 있어요.');
+  if (!a && !b) throw Error('고칠 것이나 방법 중 하나는 적어 주세요.');
+  if ([...a].length > max) throw Error('고칠 것은 ' + max + '자까지 적을 수 있어요.');
   if ([...b].length > HOW_MAX) throw Error('방법은 ' + HOW_MAX + '자까지 적을 수 있어요.');
   return {text:a || b, how:b};
 }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 /** The two lines of a 디렉션's form: 문제 (name text) and 방법 (name how); one of them is enough. */
 function fields({problem = '', how = ''} = {}, max = HOW_MAX, {placeholder = '예: 고음에서 턱이 들려요', focus = true} = {}) {
-  return '<label class="field"><span>문제 <small class="muted">무엇을 고쳐요?</small></span><textarea name="text" rows="2" maxlength="' + max + '"' + (how.trim() ? '' : ' required') + (focus ? ' autofocus' : '') + ' placeholder="' + esc(placeholder) + '">' + esc(problem) + '</textarea></label>' +
+  return '<label class="field"><span>고칠 것 <small class="muted">무엇을 고쳐요?</small></span><textarea name="text" rows="2" maxlength="' + max + '"' + (how.trim() ? '' : ' required') + (focus ? ' autofocus' : '') + ' placeholder="' + esc(placeholder) + '">' + esc(problem) + '</textarea></label>' +
     '<label class="field"><span>방법 <small class="muted">어떻게 해요?</small></span><textarea name="how" rows="2" maxlength="' + HOW_MAX + '" placeholder="예: 하품하듯 목 열고 턱 아래 손가락 대고 롱톤">' + esc(how) + '</textarea></label>' +
     '<p class="small muted pw-how-hint">둘 중 하나만 적어도 돼요.</p>';
 }

@@ -332,7 +332,8 @@ test('deleting a 디렉션 drops its labels (said in the question), never a reco
   await page.locator('[data-iss-edit-issue]').click();
   await page.locator('[data-iss-del-issue]').click();
   const ask = page.getByRole('dialog', {name:'디렉션 기록 삭제'});
-  await expect(ask).toContainText('녹음 표시 3개도 떼요. 녹음·레슨·곡은 그대로예요.');
+  await expect(ask).toContainText('녹음 3개는 이 디렉션에서만 떼요.');
+  await expect(ask).toContainText('녹음·레슨·곡은 그대로예요.');
   await ask.getByRole('button', {name:'삭제'}).click();
   await expect(page).toHaveURL(/#\/homework$/);
   const after = await db(page);

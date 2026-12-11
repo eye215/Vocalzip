@@ -136,7 +136,9 @@ test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션
   await shot(page, 'hw-repeat-marks');
   // The 디렉션 page of the group shows the same.
   await go(page, '#/issue/issue:G1');
-  await expect(page.locator('[data-iss-again] [data-hw-again]')).toHaveText('또 나옴 · 2번 (11/28 · 12/5)');
+  // … said once there (owner 2026-12-11): "또 나옴 · 2번" in the numbers line, by the same rule (the lessons it was given in).
+  await expect(page.locator('[data-iss-numbers]')).toContainText('또 나옴 · 2번');
+  await expect(page.locator('[data-iss-again] [data-hw-again]')).toHaveCount(0);
   await expect(page.locator('[data-iss-again] [data-hw-after-done]')).toBeVisible();
   expect(await stored(page)).toBe(before); // nothing written by opening
   // Make one homework so a [지켰어요] is on screen, then check every width.
@@ -166,11 +168,12 @@ test('homework list, lesson detail and the edit sheet: [지켰어요 n/3] instea
   await keep.click();
   await expect(page.locator('[data-hw-keep="' + id + '"]')).toHaveText('지켰어요 1/3');
   await shot(page, 'hw-homework-list');
-  // The edit sheet: no 숙제 완료 check box; 몇 번 하면 끝낼까요 → 1번 finishes it (one tap already kept).
+  // The edit sheet: no 숙제 완료 check box; 몇 번 지키면 끝낼까요 → 1번 finishes it (one tap already kept).
   await page.locator('[data-task="' + id + '"]').click();
   const sheet = page.locator('.sheet, [role=dialog]').filter({has:page.locator('.hw-target')});
   await expect(sheet).toBeVisible();
   await expect(sheet.locator('input[name=done]')).toHaveCount(0);
+  await sheet.locator('[data-task-more] summary').click(); // 기간 · 레슨 · 몇 번 are folded (owner 2026-12-11)
   await sheet.locator('.hw-target select').selectOption('1');
   await page.locator('button[form=task-form]').click();
   await expect.poll(async () => (await db(page)).assignments.find(t => t.id === id).status).toBe('done');
