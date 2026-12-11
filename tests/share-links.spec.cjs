@@ -90,6 +90,8 @@ test('MR files get a revocable link; YouTube MR and references send their own li
   await page.getByRole('button', {name:'유튜브 반주 MR 공유'}).click();
   await page.getByRole('button', {name:'뮤지컬 실황 링크 보내기'}).click();
   expect(await page.evaluate(() => window.__sent.map(x => x.url))).toEqual(['https://www.youtube.com/watch?v=abcdefghijk', 'https://www.youtube.com/watch?v=zyxwvutsrqp']);
+  // The words sent are the title itself: a YouTube MR or a reference is never called a 녹음.
+  expect(await page.evaluate(() => window.__sent.map(x => [x.title, x.text]))).toEqual([['유튜브 반주', '유튜브 반주'], ['뮤지컬 실황', '뮤지컬 실황']]);
   expect(fake.made.length).toBe(1); // links are sent as they are, nothing is created on the server
   // 삭제 works on a YouTube MR too (공유 and 삭제 did nothing on these rows from 2026-11-29 to 2026-12-10): asked first,
   // the row is kept as deleted (a tombstone), the file MR is untouched.
@@ -100,8 +102,9 @@ test('MR files get a revocable link; YouTube MR and references send their own li
   // A cloud recording: 더보기 → 공유 링크 opens the same sheet.
   await page.evaluate(() => window.VZ.shareSheet && window.vzipStorePracticeMedia({id:'rec-s', name:'클라우드 녹음', type:'audio/mp4', blob:new Blob([new Uint8Array(64)], {type:'audio/mp4'}), created:Date.now(), source:'practice', r2Key:'u/ui-test-user/rec-s/original.m4a'}));
   await page.evaluate(() => window.VZ.media.invalidate?.());
-  await page.goto('/#/recording/rec-s');
-  await page.locator('[data-media-more]').first().click();
+  await page.goto('/#/recording/rec-s'); // an old link: it passes on to the 녹음 screen
+  await expect(page).toHaveURL(/#\/take\/rec-s$/);
+  await page.locator('#top [data-recd-more]').click();
   await page.getByRole('button', {name:'공유 링크'}).click();
   await expect(page.getByRole('dialog', {name:'공유 링크'})).toContainText('클라우드 녹음');
 });

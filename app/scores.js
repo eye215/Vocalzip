@@ -207,7 +207,7 @@ VZ.renderScores = (host, song, options = {}) => {
   }
   host.innerHTML='<div class="row between" style="margin:4px 4px 10px"><h2 class="sec" style="margin:0">악보 '+list.length+'</h2><button type="button" class="btn sm" data-score-add><i class="ph ph-file-arrow-up"></i>PDF 올리기</button></div>'+
    (list.length?'<div class="list">'+list.map(s=>'<div class="item score-row" data-score="'+esc(s.id)+'"><button type="button" data-score-open aria-label="'+esc(s.title)+' 열기"><span class="avatar"><i class="ph ph-file-pdf"></i></span><span class="item-main"><span class="item-title">'+esc(s.title)+'</span><span class="item-sub"><span data-omr-state></span>'+
-   esc([keys.originalKey?'원키 '+keys.originalKey:'',keys.practiceKey?'연습 '+keys.practiceKey:'',VZ.dateLabel(VZ.ymd(new Date(s.uploadedAt))),size(s.size||0)].filter(Boolean).join(' · '))+'</span></span></button>'+
+   esc([keys.originalKey?'원키 '+keys.originalKey:'',keys.practiceKey?'연습 키 '+keys.practiceKey:'',VZ.dateLabel(VZ.ymd(new Date(s.uploadedAt))),size(s.size||0)].filter(Boolean).join(' · '))+'</span></span></button>'+
    '<span class="score-actions">'+(VZ.scoreOmrSheet&&s.r2Key?'<button type="button" class="icon-btn" data-omr data-title="'+esc(s.title)+'" aria-label="'+esc(s.title)+' 음표로 변환"><i class="ph ph-music-notes"></i></button>':'')+'<button type="button" class="icon-btn" data-edit aria-label="정보 수정"><i class="ph ph-pencil-simple"></i></button><button type="button" class="icon-btn" data-del aria-label="삭제"><i class="ph ph-trash"></i></button></span></div>').join('')+'</div>':
    VZ.empty('music-notes','아직 악보가 없어요. PDF를 올려 두면 이 곡에서 바로 열어 볼 수 있어요.'));
   host.querySelector('[data-score-add]').onclick=()=>uploadSheet(song,draw);

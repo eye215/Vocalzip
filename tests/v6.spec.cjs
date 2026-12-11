@@ -2163,8 +2163,9 @@ test('Library groups files by recording month with counts, and filters fit on a 
   await page.locator('[data-library-filter]').click();
   await page.locator('[data-filter-reset]').click();
   await page.locator('[data-library-filter]').click();
-  await page.locator('[data-filter-kind]').click();
-  await page.locator('[data-choice=video]').click();
+  await expect(page.locator('[data-filter-kind]')).toHaveCount(0); // 파일 형식 is offered only when a stored recording is a video file
+  await page.locator('[data-filter-song]').click();
+  await page.locator('[data-choice=s2]').click();
   await expect(page.getByText('조건에 맞는 파일이 없어요.')).toBeVisible();
   await page.getByRole('button', {name:'필터 초기화'}).click();
   await expect(page.locator('[data-media]')).toHaveCount(3);

@@ -56,7 +56,7 @@ test('history: last five marked runs, 최근 5번 중 4번; five kept in a row s
   assert.deepEqual(P.history(runs, p.id), ['missed', 'kept', 'kept', 'kept', 'kept']);
   const rec = P.record(runs, p.id);
   assert.equal(P.recordText(rec), '최근 5번 중 4번 지켰어요');
-  assert.equal(P.recordText(P.record([], p.id)), '아직 체크한 적이 없어요');
+  assert.equal(P.recordText(P.record([], p.id)), '아직 부르면서 본 적 없어요');
   assert.equal(P.streak(runs, p), 4); assert.equal(P.suggestRetire(runs, p), false);
   const more = [...runs, runOf({}, 200), runOf({[p.id]:'kept'}, 201)];
   assert.equal(P.streak(more, p), 5); assert.equal(P.suggestRetire(more, p), true);

@@ -492,7 +492,7 @@ function cardLine(r,fit,{transposeName=''}={}){
   if(r.mode==='pick')bits.push('내가 고른 곡');
   if(fit&&!fit.rangeOnly)bits.push(fit.version==='mine'?'내 버전':'악보 원본');
   if(fit?.rangeOnly)bits.push(fit.source==='score-range'?'악보 음역만':'녹음으로 잰 음역만');
-  if(transposeName)bits.push('연습키 '+transposeName);
+  if(transposeName)bits.push('연습 키 '+transposeName);
   return bits.join(' · ');
 }
 return {LEVEL_WORDS,sigWord,MODES,MODE_TITLE,BASIS_ID,BASIS_KIND,LEAP,LONG,PAIRS,FIT,noteName,keyOf,levelOf,wordAt,analyse,rangeOnly,

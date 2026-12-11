@@ -334,7 +334,7 @@ test('VzipMyScore (내 버전 · 연습키) is used when it is there; the screen
   expect(await page.evaluate(() => window.__my)).toEqual([['s1', 'sc-a']]);
   const card = page.locator('[data-basis-card]');
   await expect(card).toContainText('내 버전');
-  await expect(card).toContainText('연습키 −2');
+  await expect(card).toContainText('연습 키 −2');
   await expect(page.locator('[data-step="ex-ear-scale"]')).toContainText('스케일 · F 장조');
   await expect(page.locator('[data-step="ex-loosen-siren"] [data-fit-why]')).toContainText('최저음 C4 ↔ 최고음 D5');
   for (const width of [320, 390]) {

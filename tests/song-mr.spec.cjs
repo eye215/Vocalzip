@@ -73,9 +73,13 @@ test('MR YouTube links save above AR, survive reload, and open YouTube itself on
  await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  await page.reload();await page.locator('[data-tab=ar]').click();
  // A YouTube MR opens YouTube itself (a new tab/app), never an embedded player here.
- await page.evaluate(()=>{window.__opened=[];window.open=(u,t,f)=>{window.__opened.push([u,t,f]);return {};};});
+ // It is a real link click (works where pop-ups are blocked) and this page stays on the song.
+ await page.evaluate(()=>{window.__opened=[];window.open=()=>null;document.addEventListener('click',e=>{const a=e.target.closest?.('a[target=_blank]');if(a){window.__opened.push([a.href,a.target,a.rel]);e.preventDefault();}},true);});
+ const before=page.url();
  await page.locator('[data-mr-open]').click();
- expect(await page.evaluate(()=>window.__opened)).toEqual([['https://www.youtube.com/watch?v=dQw4w9WgXcQ','_blank','noopener']]);
+ expect(await page.evaluate(()=>window.__opened)).toEqual([['https://www.youtube.com/watch?v=dQw4w9WgXcQ','_blank','noopener noreferrer']]);
+ expect(page.url()).toBe(before);await expect(page.locator('[data-mr-open]')).toBeVisible();
+ expect(await page.evaluate(()=>document.querySelectorAll('body > a[target=_blank]').length)).toBe(0);
  await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);
  await expect(page.locator('.vz-ar-list')).toContainText('기존 AR');
  const saved=await data(page);expect(saved.songs[0].mrTracks[0].kind).toBe('youtube');expect(saved.songs[0].arLinks).toEqual(seed.songs[0].arLinks);
@@ -201,7 +205,7 @@ test('YouTube MR opens YouTube itself: no embedded player, no key capsule', asyn
  await boot(page, {seed, media:false});
  await openReferences(page);
  await expect(page.locator('[data-mr-open] small')).toHaveText('유튜브 영상');
- await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return {}; }; });
+ await page.evaluate(() => { window.__opened = []; document.addEventListener('click', e => { const a = e.target.closest?.('a[target=_blank]'); if (a) { window.__opened.push(a.href); e.preventDefault(); } }, true); });
  await page.locator('[data-mr-open]').click();
  expect(await page.evaluate(() => window.__opened)).toEqual(['https://www.youtube.com/watch?v=dQw4w9WgXcQ']);
  await expect(page.locator('.vz-mr-links iframe')).toHaveCount(0);

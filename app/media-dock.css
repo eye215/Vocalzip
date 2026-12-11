@@ -79,7 +79,7 @@ body.vz-collection .lib-month .lib-record .lib-row,.lib-record .lib-row .item{ba
 /* Library selection follows the compact before/after state in the approved reference. */
 body.vz-collection .lib-selection-tools{min-height:48px;margin-bottom:20px;padding:2px 12px}
 .lib-select-start,.lib-select-cancel{min-height:44px;border:0;background:transparent;font:600 13px Pretendard,-apple-system,sans-serif}
-.lib-select-start{color:var(--vz-color-accent);padding:0 4px}.lib-select-cancel{color:var(--vz-color-ink-muted);padding:0 8px}
+.lib-select-start{color:var(--vz-color-accent);padding:0 4px;min-width:44px}.lib-select-cancel{color:var(--vz-color-ink-muted);padding:0 8px}
 .lib-selection-left{display:flex;align-items:center;gap:5px;min-width:0}
 .lib-selection-left .lib-select-all{padding:0 3px;gap:7px}
 .lib-selection-meta{margin-left:auto}

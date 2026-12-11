@@ -88,4 +88,5 @@
 .archive-show-section [data-show-media]>p{margin:0;color:var(--vz-color-ink-muted);line-height:1.5}
 .archive-show-section [data-show-assets]:empty::after,.archive-show-section .list:empty::after{display:block;content:'아직 연결된 기록이 없어요.';color:var(--vz-color-ink-muted);font-size:13px}
 @media(max-width:360px){.archive-show-section .item{flex-wrap:wrap}.archive-show-section .item-main{flex-basis:100%}}
-
+/* 공연 상세: a linked song is a 44px tap target */
+.archive-show-page .item-main>a[href^="#/song/"]{display:inline-flex;align-items:center;min-height:44px}

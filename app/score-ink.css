@@ -561,3 +561,17 @@ body.vz-record-mode>.sheet-back[data-vz-theme]{color-scheme:light;color:var(--vz
 .score-ink-write.is-nudge{animation:score-ink-write-nudge .32s ease}
 @keyframes score-ink-write-nudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (prefers-reduced-motion:reduce){.score-ink-write.is-nudge{animation:none;outline:3px solid #7a32f5}}
+/* Phone-width fixes (2026-12-11). The tool rows stay one line that scrolls sideways (the scrollbar is hidden), so a row
+ * that has more to its right says so with a fade on that edge (data-ink-cut, set by app/score-ink.js). Page buttons and
+ * the selects are 44px. 전체화면 has its own 종료 button in row 1; the copy inside ⋯ is hidden there. */
+.score-ink-compact .score-ink-pages button{min-width:44px;width:44px}
+.score-ink-compact .score-ink-pages [data-ink-page]{width:auto}
+.score-ink-compact .score-ink-pages select{min-height:44px}
+.score-audio-select{min-height:44px}
+.score-ink-sheet .ld-chip{min-height:44px}
+@media(max-width:350px){.score-ink-compact .score-ink-pages [data-ink-first],.score-ink-compact .score-ink-pages [data-ink-last]{display:none}}
+.score-ink-sheet .score-ink-tools[data-ink-cut],.score-ink-sheet .score-ink-row-left[data-ink-cut]{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+.score-ink-sheet.score-ink-fullscreen .score-ink-actions>[data-ink-fullscreen]{display:none}
+
+/* 곡 › 악보: the row's detail line wraps instead of being cut beside the three buttons */
+body[data-vz-route="song"] .score-row [data-score-open] .item-sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}

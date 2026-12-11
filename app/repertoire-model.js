@@ -46,11 +46,21 @@ function forOwner(data,owner){
  for(const s of out.songs||[])if(s.repertoire&&s.repertoire.ownerId!==owner)delete s.repertoire;
  return out;
 }
+/* One rule for the four numbers of 나의 공연 (2026-12-11): a show counts when it is not cancelled and it took place —
+ * it is 공연 완료, or one of its 회차 is marked 출연함. 출연 is the 회차 marked 출연함 (a 공연 완료 show with none marked
+ * counts once), 배역 and 공연곡 come from those same shows. A show still 준비 중 with no 출연함 counts nowhere. */
 function stats(list){
- const shown=list.filter(p=>p.status!=='cancelled'),attended=shown.filter(p=>(p.sessions||[]).some(s=>s.appeared));
+ const counted=list.filter(p=>p.status!=='cancelled'&&(p.status==='completed'||(p.sessions||[]).some(s=>s.appeared)));
  const roles=new Set(),songs=new Set(),years={};let sessions=0;
- for(const p of attended){const seen=new Set(),yearSet=new Set();for(const s of p.sessions||[])if(s.appeared&&!seen.has(s.id)){seen.add(s.id);sessions++;yearSet.add(s.date.slice(0,4));if(s.role||p.role)roles.add(s.role||p.role)}for(const year of yearSet)years[year]=(years[year]||0)+1;for(const l of p.songLinks||[])songs.add(l.songId||'snapshot:'+l.title+'|'+l.show)}
- return {productions:attended.length,sessions,roles:roles.size,songs:songs.size,years};
+ for(const p of counted){
+  const seen=new Set(),yearSet=new Set();
+  for(const s of p.sessions||[])if(s.appeared&&!seen.has(s.id)){seen.add(s.id);sessions++;yearSet.add(String(s.date||'').slice(0,4));if(s.role||p.role)roles.add(s.role||p.role)}
+  if(!seen.size){sessions++;if(p.role)roles.add(p.role);if(p.start)yearSet.add(String(p.start).slice(0,4))}
+  for(const year of yearSet)if(year)years[year]=(years[year]||0)+1;
+  for(const l of p.songLinks||[])songs.add(l.songId||'snapshot:'+l.title+'|'+l.show);
+ }
+ return {productions:counted.length,sessions,roles:roles.size,songs:songs.size,years};
 }
+
 return {states,skills,kinds,stages,date,repertoire,performance,session,reconcile,forOwner,proficiency,stats};
 });

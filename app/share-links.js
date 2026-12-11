@@ -14,8 +14,9 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); VZ.toast('링크를 복사했어요.'); }
   catch { window.prompt('링크를 복사하세요', text); }
 }
+/** The words sent are the title itself: an MR, a YouTube link or a reference is not a 녹음. */
 async function send(title, url) {
-  if (navigator.share) { try { await navigator.share({title, text:title + ' 녹음', url}); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({title, text:title, url}); return; } catch (e) { if (e?.name === 'AbortError') return; } }
   copy(url);
 }
 async function stop(share, after) {
