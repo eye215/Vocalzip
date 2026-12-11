@@ -160,7 +160,8 @@ test('The rows: 연습 기록 opens the practice record, 곡 분석에서 보기
   await expect(page.locator('[data-recd-title]')).toHaveText('On My Own');
   await expect(page.locator('[data-recd-growth]')).toHaveAttribute('href', '#/growth-song/s2');
   // Every row is a 44px+ target.
-  for (const r of await page.locator('.vz-recd-row').all()) expect((await r.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // measured in one step: the rows are painted again when the take's cloud row comes back after the move
+  expect(await page.locator('.vz-recd-row').evaluateAll(rows => rows.length && rows.every(r => r.getBoundingClientRect().height >= 44))).toBe(true);
 });
 
 // 녹음 자동으로 묶기 (2026-11-29): the goal a take is linked to is named on the take, with 빼기 (only that link goes).

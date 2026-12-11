@@ -589,6 +589,15 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{f
 .pick-check{color:var(--accent);font-size:20px}
 .pick-list .pick-row+.pick-row{border-top:1px solid var(--line)}
 .pick-none{text-align:center;margin:16px 0}
+/* A short pick list opens as the dark menu (VZ.menu): its words are light there, the chosen one a light purple, and a long
+ * name ends in … inside the menu instead of running past its edge. */
+body .sheet-menu .pick-list .pick-row{min-width:0;max-width:100%}
+body .sheet-menu .pick-list .pick-row+.pick-row{border-top:0}
+body .sheet-menu .pick-row .item-main{display:grid;flex:1;min-width:0;text-align:left}
+body .sheet-menu .pick-row .item-title,body .sheet-menu .pick-row .item-sub{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body .sheet-menu .pick-row .item-title{color:#fff}
+body .sheet-menu .pick-row .item-sub{color:#e0d9e7}
+body .sheet-menu .pick-list .pick-row[aria-selected="true"] .item-title,body .sheet-menu .pick-row .pick-check{color:#d9c2ff}
 /* 보관함 선택 모드 (app/library-select.js): rows tick instead of opening; actions in a glass bar above the tab bar. */
 .lib-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .lib-tools .lib-summary{flex:1;min-width:0}

@@ -31,7 +31,9 @@ const sideText = side => side === 'right' ? '오른쪽' : '왼쪽';
 const fmtName = type => type === S.WAV ? 'WAV' : 'FLAC';
 /** Which format a copy made here takes (diagnostics line). */
 const formatText = () => '이 기기 재생 형식: ' + (M.copyType() === S.FLAC ? 'FLAC 가능' : 'WAV 사용');
-const formatHtml = () => '<span class="vz-oneside-format" data-oneside-format>' + esc(formatText()) + '</span>';
+/* Not shown on screen (2026-12-11: it reads as developer text): written once to the console for diagnostics. */
+let formatLogged = false;
+const formatHtml = () => { if (!formatLogged) { formatLogged = true; try { console.debug('[one-side] ' + formatText()); } catch {} } return ''; };
 
 /* ---------- engine ---------- */
 /** What check() found for each take this visit (id|size → verdict). Memory only: nothing is stored. */
@@ -326,7 +328,7 @@ function mountTidy(host, list) {
         '<p class="small muted tidy-why">' + esc(sideText(knownOf(m)?.side) + '만 소리 · ' + (blocked(m) || (estimate(m) ? '약 ' + mb(estimate(m)) : '전에 만든 파일로 다시 바꿔요'))) + '</p></div></div>').join('') + '</div>' +
         (working ? '' : ready.length ? '<button type="button" class="btn block vz-oneside-all" data-oneside-all>' + esc('모두 양쪽으로 고치기 (' + ready.length + '개 · 약 ' + mb(total) + ' 더 써요)') + '</button>'
           : '<p class="small vz-oneside-why" data-oneside-why>' + esc('이 기기에서는 고칠 수 없어요: ' + blocked(scan.found[0])) + '</p>') : '') +
-      (scan.state === 'scanning' || !scan.total ? '' : '<p class="small muted vz-oneside-format" data-oneside-format>' + esc(formatText()) + '</p>') +
+      (scan.state === 'scanning' || !scan.total ? '' : formatHtml()) +
       (working ? '' : '<button type="button" class="vz-oneside-again" data-oneside-again>다시 찾기</button>');
     host.querySelector('[data-oneside-cancel]')?.addEventListener('click', () => scan?.ctl?.abort());
     host.querySelector('[data-oneside-all]')?.addEventListener('click', fixAll);

@@ -26,7 +26,8 @@ const SCREENS = {
   '전체 녹음':async (page, id) => { await fresh(page, '#/library'); const row = page.locator('.lib-record[data-media="' + id + '"]'); await row.locator('[data-toggle]').click(); return row.locator('[data-lib-row-more]'); },
   // 곡 상세 › 녹음: a row opens the recording's 녹음 screen (#/take/<id>), whose top bar has the ⋯.
   '곡 상세 › 녹음':async (page, id) => { await fresh(page, '#/song/s1'); const row = page.locator('.vz-song-media-list [data-media="' + id + '"]'); await row.locator('[data-toggle]').click(); await expect(page).toHaveURL(new RegExp('#/take/' + id + '$')); await expect(page.locator('[data-recd-tiles], [data-recd-none]')).toHaveCount(1); return page.locator('#top [data-recd-more]'); },
-  '녹음 재생':async (page, id) => { await fresh(page, '#/recording/' + id); return page.locator('[data-recording] [data-media-more]'); },
+  // An old #/recording/<id> link: it passes on to the one 녹음 screen (#/take/<id>) and its ⋯.
+  '녹음 재생':async (page, id) => { await fresh(page, '#/recording/' + id); await expect(page).toHaveURL(new RegExp('#/take/' + id + '$')); await expect(page.locator('[data-recd-tiles], [data-recd-none]')).toHaveCount(1); return page.locator('#top [data-recd-more]'); },
   '곡 확인':async (page, id) => { await fresh(page, '#/song-suggest'); return page.locator('.vz-sc-record').filter({hasText:'유형 ' + id}).locator('.vz-sc-menu'); }
 };
 test.afterEach(async ({page}) => { expect(page.__errors || []).toEqual([]); });
@@ -166,25 +167,25 @@ for (const [width, height] of [[834, 1194], [1280, 900]]) test('Tablet ' + width
   }
 });
 
-test('An old #/recording/<id> link of a recording with a song opens the song growth screen on that take; without a song it stays the playback page', async ({page}) => {
+test('An old #/recording/<id> link opens the one 녹음 screen (#/take/<id>) for any recording; 뒤로 skips the old address', async ({page}) => {
   await open(page);
   await fresh(page, '#/recording/row-song-s1');
-  await expect(page).toHaveURL(/#\/growth-song\/s1\?a=row-song-s1$/);
-  await expect(page.locator('.vl-player-title strong')).toHaveText('유형 row-song-s1');
-  // A 트레이닝 practice take of the song (연습 녹음 포함 off): the same take opens, not the newest song take.
-  expect(await page.evaluate(() => window.VZ.growthSong?.practice?.())).toBeFalsy();
-  await page.evaluate(() => { window.__rows['row-practice-training'].songId = 's1'; window.__upd['row-practice-training'] = '2026-11-10T09:00:00Z'; window.VZ.media.invalidate(); });
-  await fresh(page, '#/recording/row-practice-training');
-  await expect(page).toHaveURL(/#\/growth-song\/s1\?a=row-practice-training$/);
-  await expect(page.locator('.vl-player-title strong')).toHaveText('유형 row-practice-training');
+  await expect(page).toHaveURL(/#\/take\/row-song-s1$/);
+  await expect(page.locator('[data-recd-title]')).toBeVisible();
+  await expect(page.locator('[data-recd-growth]')).toHaveAttribute('href', '#/growth-song/s1'); // the way to 곡 분석 is on the screen
   // 뒤로 does not come back to the old link (replace).
   await page.goBack();
   await expect(page).toHaveURL(/#\/home$/);
-  // A song that is gone: the playback page as before.
-  await page.evaluate(() => { window.__rows['row-plain'].songId = 'gone-song'; window.__upd['row-plain'] = '2026-11-10T09:00:00Z'; window.VZ.media.invalidate(); });
+  // No song: the same screen, not a second playback page.
   await fresh(page, '#/recording/row-plain');
-  await expect(page.locator('[data-recording] [data-media-more]')).toBeVisible();
-  await expect(page).toHaveURL(/#\/recording\/row-plain$/);
+  await expect(page).toHaveURL(/#\/take\/row-plain$/);
+  await expect(page.locator('[data-recording]')).toHaveCount(0);
+  await expect(page.locator('#top [data-recd-more]')).toBeVisible();
+  // A recording that is not there: the 녹음 screen's own message and the way out.
+  await fresh(page, '#/recording/none-such');
+  await expect(page).toHaveURL(/#\/take\/none-such$/);
+  await expect(page.locator('#view')).toContainText('녹음을 찾을 수 없어요');
+  await expect(page.getByRole('link', {name:'전체 녹음으로'})).toBeVisible();
 });
 
 test('A 연습실 recording has a way back: ⋯ › 연습실에서 보기 opens its submission in 노래 연습실', async ({page}) => {
@@ -200,7 +201,7 @@ test('A 연습실 recording has a way back: ⋯ › 연습실에서 보기 opens
   await expect(page.frameLocator('iframe.vzip-practice-room-frame').locator('body')).toContainText('편한 소리로 한 구절 남기기'); // that submission's result
   // 뒤로 returns to the recording.
   await page.goBack();
-  await expect(page).toHaveURL(/#\/recording\/roomsubmit1-0$/);
+  await expect(page).toHaveURL(/#\/take\/roomsubmit1-0$/);
   // A 연습실 recording without a matching submission opens 노래 연습실 itself; other types have no such row.
   more = await SCREENS['전체 녹음'](page, 'row-source-room');
   await more.click();

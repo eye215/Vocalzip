@@ -173,7 +173,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   '<div class="score-ink-save-state" data-ink-save-state role="status">PDF 준비 중</div>'+ 
   '<div class="score-ink-bar"><div class="score-ink-row-main" data-ink-row-main role="toolbar" aria-label="보기 도구" hidden><div class="score-ink-row-left" data-ink-row-left>'+button('pages-open','sidebar-simple','페이지 목록')+
   '<span class="score-ink-row-divider" aria-hidden="true"></span><button type="button" class="icon-btn" data-ink-writing aria-label="필기 모드" title="필기 모드" aria-pressed="true"><i class="ph ph-pen-nib"></i></button>'+
-  '<button type="button" class="icon-btn" data-ink-fold aria-label="도구 줄 접기" title="도구 줄 접기" aria-expanded="true"><i class="ph ph-caret-down"></i></button></div><div class="score-ink-row-right" data-ink-row-right>'+button('share','export','내보내기·공유')+'</div>'+
+  '<button type="button" class="icon-btn" data-ink-fold aria-label="도구 줄 접기" title="도구 줄 접기" aria-expanded="true"><i class="ph ph-caret-down"></i></button></div><div class="score-ink-row-right" data-ink-row-right>'+button('share','export','내보내기·공유')+button('full-exit','arrows-in','전체화면 종료')+'</div>'+
   '<div class="score-ink-ink-preview" data-ink-ink-preview hidden><button type="button" data-ink-width-quick aria-label="굵기 고르기" title="굵기 고르기" aria-expanded="false"><span></span></button><button type="button" data-ink-color-quick aria-label="색상 고르기" title="색상 고르기" aria-expanded="false"><span></span></button></div></div>'+
   '<div class="score-ink-tools" role="toolbar" aria-label="필기 도구">'+tools.map((t,i)=>'<button type="button" data-ink-tool="'+t+'" aria-label="'+names[i]+'" title="'+names[i]+'" aria-pressed="'+(t===tool)+'"><i class="ph ph-'+icons[i]+'"></i><span>'+names[i]+'</span></button>').join('')+button('marker-mode','bookmark-simple','악보 표시')+
   '</div>'+
@@ -1629,7 +1629,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
     :'<fieldset class="ink-marker-set" data-marker-role><legend>기능 <small>선택</small></legend><div class="ink-marker-choices ink-marker-roles">'+Settings.MARK_ROLES.map(r=>'<label><input type="radio" name="role" value="'+r[0]+'"'+(r[0]===(from.role||'')?' checked':'')+'><span>'+esc(r[1])+(r[0]?'':'<small>기본</small>')+'</span></label>').join('')+'</div>'+
      '<p class="ink-marker-role-note" data-marker-role-note></p></fieldset>')+
    // 부르면서 체크에 넣기: a mark placed with this preset is also a 레슨 지적 at once (off unless turned on).
-   '<label class="ink-marker-check" data-marker-check><input type="checkbox" name="check"'+(from.check?' checked':'')+'><span><b>부르면서 체크에 넣기</b><small>이 표기를 찍으면 그 마디의 레슨 디렉션으로 바로 넣어요. 표기를 지워도 디렉션은 남아요.</small></span></label>'+
+   '<label class="ink-marker-check" data-marker-check><input type="checkbox" name="check"'+(from.check?' checked':'')+'><span><b>부르면서 보기에 넣기</b><small>이 표기를 찍으면 그 마디의 레슨 디렉션으로 바로 넣어요. 표기를 지워도 디렉션은 남아요.</small></span></label>'+
    '<p class="ink-marker-note">저장한 뒤에 찍는 표기부터 바뀌어요. 악보에 이미 찍은 표기는 그대로예요.</p>'+
    (old?.builtin?'<button type="button" class="btn ghost block" data-marker-reset'+(old.changed?'':' disabled')+'>기본값으로 되돌리기</button>':old?'<button type="button" class="btn danger block" data-marker-delete>이 표기 삭제</button>':'')+
    '<p class="ink-marker-error" role="alert" data-marker-error></p></form>';
@@ -1944,6 +1944,12 @@ VZ.openScoreInk=(songId,scoreId)=>{
   settingsButton.onclick=()=>settingsOpen(el.querySelector('section[data-ink-settings]').hidden);
   el.querySelector('[data-ink-settings-close]').onclick=()=>settingsOpen(false);
   el.querySelector('[data-ink-fullscreen]').onclick=()=>fullscreen(!full);
+  el.querySelector('[data-ink-full-exit]').onclick=()=>fullscreen(false); // the visible way out of 전체화면 (the row shows only there)
+  // A tool row that scrolls sideways has no scrollbar: mark it while more is waiting on its right (the CSS fades that edge).
+  {const rows=[...el.querySelectorAll('.score-ink-tools,[data-ink-row-left]')],mark=()=>rows.forEach(row=>row.toggleAttribute('data-ink-cut',row.scrollWidth-row.clientWidth-row.scrollLeft>4));
+   rows.forEach(row=>{row.addEventListener('scroll',mark,{passive:true});});
+   if(window.ResizeObserver){const seen=new ResizeObserver(mark);rows.forEach(row=>seen.observe(row));seen.observe(el);}
+   el.addEventListener('click',()=>requestAnimationFrame(mark));requestAnimationFrame(mark);}
   el.querySelector('[data-ink-more]').onclick=()=>setMoreOpen(el.dataset.inkMoreOpen!=='true');
   el.addEventListener('click',event=>{if(el.dataset.inkMoreOpen==='true'&&!event.target.closest('[data-ink-more],.score-ink-actions'))setMoreOpen(false);else if(event.target.closest('.score-ink-actions>button'))setMoreOpen(false);});
   el.querySelector('[data-ink-performance]').onclick=()=>performanceMode(true);
@@ -2122,7 +2128,7 @@ VZ.openScoreInk=(songId,scoreId)=>{
   };
   el.querySelector('[data-ink-clear]').onclick=async()=>{
    memoEnd();if(!ready||busy||exportBusy||pending)return;
-   const rows=store.list(binding,pageNo);if(!rows.length)return;
+   const rows=store.list(binding,pageNo);if(!rows.length){say('이 페이지에는 지울 필기가 없어요.');VZ.toast('이 페이지에는 지울 필기가 없어요.');return;} // say() is hidden in the compact viewer: the toast answers the tap
    const memos=rows.filter(isNote).length,count=memos?'개인 필기 '+(rows.length-memos)+'개와 메모 '+memos+'개':'개인 필기 '+rows.length+'개';
    if(await ask('페이지 필기 삭제','현재 페이지의 '+count+'를 지울까요? PDF 원본은 그대로예요.',{ok:'필기 삭제',danger:true})){
     try{current();clearSelection();memoClear();apply({add:[],remove:rows});}catch(e){say(e.message,true);}

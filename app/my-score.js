@@ -464,7 +464,7 @@ async function pick(songArg, {scoreId = '', page = 0, here = [], known, inked = 
     '<p class="ms-picked" data-ms-picked aria-live="polite">마디를 골라 주세요.</p>' +
     '<div class="ms-pick-acts">' +
     '<div class="ms-pick-act"><button type="button" class="btn block" data-ms-act-point disabled><i class="ph ph-note-pencil" aria-hidden="true"></i>디렉션 적기</button>' +
-    '<p class="ms-act-note">글로 저장돼서 곡의 레슨 디렉션 목록과 부르면서 체크에 나와요.</p></div>' +
+    '<p class="ms-act-note">글로 저장돼서 곡의 레슨 디렉션 목록과 부르면서 보기에 나와요.</p></div>' +
     '<div class="ms-pick-act"><button type="button" class="btn secondary block" data-ms-act-fix disabled><i class="ph ph-music-notes-simple" aria-hidden="true"></i>음표 고치기 (내 버전)</button>' +
     '<p class="ms-act-note" data-ms-act-fix-note>' + WHY + '</p></div>' +
     (bulk ? '<div class="ms-pick-act" data-ms-act-ink-row hidden><button type="button" class="ms-act-small" data-ms-act-ink><i class="ph ph-text-aa" aria-hidden="true"></i>필기를 글로 바꿔 디렉션으로</button>' +

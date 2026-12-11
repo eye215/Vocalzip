@@ -169,7 +169,9 @@ V.renderSongMR=(host,song,options={})=>{
    if(track.kind==='youtube'){
     button.removeAttribute('aria-expanded');button.dataset.mrYoutube='';
     button.onclick=()=>{const link=youtube(track.url);if(!link){player.hidden=false;player.textContent='영상 링크를 확인해 주세요.';return;}
-     const w=window.open(link.url,'_blank','noopener');if(!w)location.href=link.url;};
+     // A real link click: opens YouTube in a new tab (or the YouTube app) even where window.open is blocked, and this
+     // page stays where it is. (window.open(…,'noopener') always returns null, so the old fallback also left the app.)
+     const a=document.createElement('a');a.href=link.url;a.target='_blank';a.rel='noopener noreferrer';a.hidden=true;document.body.appendChild(a);a.click();a.remove();};
     continue;
    }
    button.setAttribute('aria-expanded','false');

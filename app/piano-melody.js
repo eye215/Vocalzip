@@ -303,7 +303,7 @@ function paint() {
   if (player.error && (!player.entry || mine)) sub.textContent = player.error;
   else if (player.busy && player.busySong === song.id) sub.textContent = player.progress != null ? '피아노 소리 만드는 중 ' + Math.round(player.progress * 100) + '%' : '피아노 소리 만드는 중…';
   else if (e) {
-    const lead = [e.hasVersion ? (e.mine ? '내 버전' : '원본') : '', e.transpose && e.transpose === o.practiceKey ? '연습키 ' + keyLabel(e.transpose) : ''].filter(Boolean);
+    const lead = [e.hasVersion ? (e.mine ? '내 버전' : '원본') : '', e.transpose && e.transpose === o.practiceKey ? '연습 키 ' + keyLabel(e.transpose) : ''].filter(Boolean);
     // With 내 버전 / 연습키 in front the line stays short enough for a phone.
     sub.textContent = lead.length ? [...lead, (e.partName ? '"' + e.partName + '"' : '노래') + ' 파트', clock(e.duration)].join(' · ') : '악보 ' + (e.partName ? '"' + e.partName + '" ' : '노래 ') + '파트에서 만듦 · ' + clock(e.duration);
   }
@@ -335,7 +335,7 @@ function paint() {
 function paintVersion(host, song, o) {
   const box = host.querySelector('[data-piano-version]'); if (!box) return;
   const has = !!versionFor(song, host.dataset.scoreId || '');
-  const keyNote = o.practiceKey ? '<p class="vz-piano-hint" data-piano-practice-key>키는 연습키(곡 정보에 적어 둔 키)에 맞춰 ' + keyLabel(o.practiceKey) + '로 시작해요. 키 버튼으로 바꿀 수 있어요.</p>' : '';
+  const keyNote = o.practiceKey ? '<p class="vz-piano-hint" data-piano-practice-key>키는 연습 키(나의 레퍼토리 › 키 정보에 적어 둔 키)에 맞춰 ' + keyLabel(o.practiceKey) + '로 시작해요. 키 버튼으로 바꿀 수 있어요.</p>' : '';
   box.hidden = !has && !keyNote;
   box.innerHTML = (has ? '<div class="seg vz-piano-mix vz-piano-version" role="group" aria-label="칠 악보"><button type="button" data-piano-version-choice="orig" aria-pressed="' + !o.mine + '">원본</button><button type="button" data-piano-version-choice="mine" aria-pressed="' + !!o.mine + '">내 버전</button></div>' : '') + keyNote;
   box.querySelectorAll('[data-piano-version-choice]').forEach(b => b.onclick = () => { const want = b.dataset.pianoVersionChoice === 'mine'; if (o.mine === want) return; o.mine = want; changed(song); });

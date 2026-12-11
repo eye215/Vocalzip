@@ -66,7 +66,7 @@ test('내 곡: header buttons, tabs, the stage card and three-line rows without 
  await expect(page.locator('#top a[href="#/settings"]')).toHaveCount(0);await expect(page.locator('[data-collection-count]')).toHaveCount(0);
  // Tabs: only the chosen one is a pill; no track behind.
  const tabs=page.getByRole('navigation',{name:'곡 보기'}).getByRole('button');
- await expect(tabs).toHaveText(['연습 중','전체','보관']);
+ await expect(tabs).toHaveText(['부르는 곡','전체','보류']);
  await expect(page.locator('[data-song-view=active]')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('[data-song-view=active]>span')).toHaveCSS('background-color','rgb(239, 232, 252)');
  await expect(page.locator('[data-song-view=all]>span')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
@@ -80,7 +80,7 @@ test('내 곡: header buttons, tabs, the stage card and three-line rows without 
  const spark=await stage.locator('.vz-st-tw,.vz-st-dot').count();expect(spark).toBeGreaterThanOrEqual(4);expect(spark).toBeLessThanOrEqual(6);
  expect((await stage.locator('.vz-st-play').boundingBox()).width).toBeCloseTo(46,0);
  // The heading counts the stage song too; it is not listed twice. 보류 (Think of Me) is under 보관.
- await expect(page.locator('[data-song-count]')).toHaveText('연습 중 5곡');
+ await expect(page.locator('[data-song-count]')).toHaveText('부르는 곡 5곡');
  await expect(page.locator('.vz-song-list>.item')).toHaveCount(4);
  await expect(row(page,'s1')).toHaveCount(0);await expect(row(page,'s6')).toHaveCount(0);
  // A row: title + when / 작품 · 음역 / chips + counts. No avatar picture, no chevron.
@@ -102,7 +102,7 @@ test('내 곡: header buttons, tabs, the stage card and three-line rows without 
  // Tabs filter the same list: 전체 = all six, 보관 = the 보류 song.
  await page.locator('[data-song-view=all]').click();await expect(page.locator('[data-song-count]')).toHaveText('전체 6곡');await expect(row(page,'s6')).toHaveCount(1);
  await expect(row(page,'s3').locator('.vz-song-status')).toHaveText('연습 중');
- await page.locator('[data-song-view=archived]').click();await expect(page.locator('[data-song-count]')).toHaveText('보관 1곡');
+ await page.locator('[data-song-view=archived]').click();await expect(page.locator('[data-song-count]')).toHaveText('보류 1곡');
  await expect(page.locator('.vz-song-list>.item')).toHaveCount(1);await expect(row(page,'s6')).toContainText('보류');await expect(stage).toHaveCount(0);
  // The tab is kept on coming back from a song.
  await row(page,'s6').click();await expect(page.locator('.vz-song-detail-title')).toHaveText('Think of Me');
@@ -124,7 +124,7 @@ test('내 곡: 필터 and 정렬 words keep the sheet and sort; search from the 
  const titles=await page.locator('.vz-song-list .item-title').allInnerTexts();expect(titles).toEqual([...titles].sort((a,b)=>a.localeCompare(b,'ko')));
  await filter.click();await page.locator('[data-filter-status]').click();await page.locator('[data-choice=ready]').click();
  await expect(page.locator('[data-song-filter-label]')).toHaveText('공연 가능');await expect(filter).toHaveCSS('color','rgb(122, 50, 245)');
- await expect(page.locator('[data-song-count]')).toHaveText('연습 중 1곡');await expect(page.locator('.vz-st-stage')).toHaveCount(0);
+ await expect(page.locator('[data-song-count]')).toHaveText('부르는 곡 1곡');await expect(page.locator('.vz-st-stage')).toHaveCount(0);
  await filter.click();await page.locator('[data-filter-reset]').click();
  await expect(filter).toHaveAttribute('aria-pressed','false');await expect(sort).toHaveText('최근 연습순');
  // Search lives in the header now.

@@ -157,7 +157,7 @@ function mineCard(i, total) {
       (x.into ? '<div><dt>음정 오차</dt><dd><b>±' + esc(x.into.value) + ' cent</b>' + esc(x.into.rate?.text || '') + '</dd></div>' : '') +
       (x.wob ? '<div><dt>흔들림</dt><dd><b>±' + esc(x.wob.value) + ' cent</b>' + esc(x.wob.rate?.text || '') + '</dd></div>' : '') +
       (x.range ? '<div><dt>주로 쓴 음역</dt><dd><b>' + esc(x.range.low) + ' ~ ' + esc(x.range.high) + '</b></dd></div>' : '') + '</dl>' +
-      '<a class="btn sm secondary" href="#/recording/' + encodeURIComponent(x.id) + '">이 녹음 보기</a>'
+      '<a class="btn sm secondary" href="#/take/' + encodeURIComponent(x.id) + '">이 녹음 보기</a>'
     : '<p>아직 분석이 끝난 녹음이 없어요. 녹음하고 분석이 끝나면 여기에서 내 숫자를 위 기준으로 읽어 줘요.</p>';
   return '<article class="vt-card vt-card-mine" data-guide-card="' + i + '" data-guide-mine aria-label="' + (i + 1) + ' / ' + total + ' 내 최근 숫자"><div class="vt-art vt-art-icon"><i class="ph ph-user-sound" aria-hidden="true"></i></div><h3>내 최근 숫자</h3>' + body + '<span class="vt-count">' + (i + 1) + ' / ' + total + '</span></article>';
 }

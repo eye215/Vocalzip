@@ -150,7 +150,7 @@ test('녹음 화면: check → fix (copy is mono FLAC at full level, original by
   await quiet.click();
   await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
   await expect(page.locator('[data-recd-sidecheck]')).toBeHidden();
-  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: FLAC 가능');
+  await expect(page.locator('[data-oneside-format]')).toHaveCount(0); expect(await page.evaluate(() => window.VZ.oneSide.formatText())).toBe('이 기기 재생 형식: FLAC 가능'); // not on screen since 2026-12-11
   // The fix asks first and says where the copy is saved.
   await page.locator('[data-oneside-fix]').click();
   const sheet = page.locator('.sheet, [role=dialog]').filter({hasText:'양쪽으로 고치기'}).last();
@@ -278,7 +278,7 @@ test('녹음 정리: search on a tap (app-recorded takes only), list with size, 
   // The estimate uses each take's own sample rate (44.1 kHz here) once the search read it.
   await expect(page.locator('[data-oneside-row="a1"] .tidy-why')).toHaveText('왼쪽만 소리 · 약 0.1MB');
   await expect(page.locator('[data-oneside-row="a2"] .tidy-why')).toHaveText('오른쪽만 소리 · 약 0.1MB');
-  await expect(page.locator('[data-oneside-format]')).toHaveText('이 기기 재생 형식: FLAC 가능');
+  await expect(page.locator('[data-oneside-format]')).toHaveCount(0); expect(await page.evaluate(() => window.VZ.oneSide.formatText())).toBe('이 기기 재생 형식: FLAC 가능'); // not on screen since 2026-12-11
   const all = page.locator('[data-oneside-all]');
   await expect(all).toHaveText('모두 양쪽으로 고치기 (2개 · 약 0.3MB 더 써요)');
   for (const w of [320, 390, 430]) { await page.setViewportSize({width:w, height:800}); await noOverflow(page); await tall(all); }
@@ -374,7 +374,7 @@ test('iPhone without FLAC: the check link shows, a one-sided take gets the fix, 
   await expect(quiet).toHaveText('한쪽 귀로만 들리면 · 확인하기');
   await quiet.click();
   await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
-  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  await expect(page.locator('[data-oneside-format]')).toHaveCount(0); expect(await page.evaluate(() => window.VZ.oneSide.formatText())).toBe('이 기기 재생 형식: WAV 사용'); // not on screen since 2026-12-11
   await expect(page.locator('[data-oneside-why]')).toHaveCount(0);
   await page.locator('[data-oneside-fix]').click();
   const sheet = page.locator('.sheet, [role=dialog]').filter({hasText:'양쪽으로 고치기'}).last();
@@ -492,7 +492,7 @@ test('never hidden: a video or a take over 12 minutes says why in place of the c
   await expect(page.locator('[data-recd-side] [data-oneside-status]')).toHaveText('왼쪽만 소리가 있어요. 한쪽 귀로만 들려요');
   await expect(page.locator('[data-recd-side] [data-oneside-why]')).toHaveText('로그인해야 고칠 수 있어요.');
   await expect(page.locator('[data-oneside-fix]')).toHaveCount(0);
-  await expect(page.locator('[data-recd-side] [data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  await expect(page.locator('[data-oneside-format]')).toHaveCount(0); expect(await page.evaluate(() => window.VZ.oneSide.formatText())).toBe('이 기기 재생 형식: WAV 사용'); // not on screen since 2026-12-11
   for (const w of [320, 390]) { await page.setViewportSize({width:w, height:800}); await noOverflow(page); }
   // 녹음 정리 follows the same rule: the found take shows the reason and no fix-all button.
   await page.goto('/#/library-tidy');
@@ -514,7 +514,7 @@ test('iPhone without FLAC: 녹음 정리 finds and fixes all as WAV copies; a FL
   await page.goto('/#/library-tidy');
   await page.locator('[data-oneside-find]').click();
   await expect(page.locator('[data-oneside-summary]')).toHaveText('한쪽 귀로만 들리는 녹음 2개를 찾았어요.', {timeout:20000});
-  await expect(page.locator('[data-oneside-format]')).toHaveText('이 기기 재생 형식: WAV 사용');
+  await expect(page.locator('[data-oneside-format]')).toHaveCount(0); expect(await page.evaluate(() => window.VZ.oneSide.formatText())).toBe('이 기기 재생 형식: WAV 사용'); // not on screen since 2026-12-11
   await expect(page.locator('[data-oneside-row="a1"] .tidy-why')).toHaveText('왼쪽만 소리 · 약 0.3MB');
   await page.locator('[data-oneside-all]').click();
   await expect(page.locator('.sheet, [role=dialog]').filter({hasText:'모두 양쪽으로 고치기'}).last()).toContainText('무손실 파일(WAV)');

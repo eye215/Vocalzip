@@ -65,7 +65,8 @@ test('Library places filter and search above review, and keeps selection separat
  await expect(page.locator('[data-kind]')).toBeHidden();await expect(page.locator('[data-song]')).toBeHidden();
  await expect(page.locator('.lib-tools [data-library-filter]')).toHaveAttribute('aria-pressed','false');
  await expect(page.locator('.lib-tools [data-library-search]')).toBeVisible();
- await page.locator('[data-library-filter]').click();await page.locator('[data-filter-kind]').click();await page.locator('[data-choice=audio]').click();
+ await page.locator('[data-library-filter]').click();await expect(page.locator('[data-filter-kind]')).toHaveCount(0); // 파일 형식: only when a stored recording is a video file
+ await page.locator('[data-filter-song]').click();await page.locator('[data-choice=song1]').click();
  await expect(page.locator('[data-library-filter]')).toHaveAttribute('aria-pressed','true');
  await page.locator('[data-library-search]').click();await expect(page.getByRole('searchbox',{name:'전체 녹음 검색'})).toBeFocused();
  await expect(page.locator('[data-collection-search] button')).toHaveCount(0);
@@ -125,7 +126,7 @@ test('Repertoire persists metadata ratings keys and filters without rewriting or
  await expect(page.locator('[data-repertoire] .archive-song-row').first()).toBeHidden();await page.locator('[data-rep-toggle]').click();
  expect(await page.locator('[data-repertoire] .archive-song-row').count()).toBe(4);await expect(page.locator('[data-repertoire] .archive-song-take')).toBeVisible();await expect(page.locator('[data-repertoire]')).not.toContainText('공연 이력');await page.locator('[data-rep=status]').click();await dialog(page).getByLabel('상태',{exact:true}).selectOption('ready');await save(page);
  await page.locator('[data-rep=skills]').click();await dialog(page).getByLabel('가사 암보',{exact:true}).selectOption('5');await dialog(page).getByLabel('전체 완성도',{exact:true}).selectOption('4');await save(page);
- await page.locator('[data-rep=keys]').click();await dialog(page).getByLabel('원키',{exact:true}).fill('Db');await dialog(page).getByLabel('연습키',{exact:true}).fill('C');await save(page);
+ await page.locator('[data-rep=keys]').click();await dialog(page).getByLabel('원키',{exact:true}).fill('Db');await dialog(page).getByLabel('연습 키',{exact:true}).fill('C');await save(page);
  await page.reload();await expect(page.locator('[data-repertoire]')).toContainText('4.5/5');await expect(page.locator('[data-repertoire]')).toContainText('원키 Db');
  const data=await db(page);expect(data.songs[0].id).toBe('song1');expect(data.songs[0].lyrics).toBe('보존할 가사');expect(data.practices).toEqual(initial().practices);expect(data.lessons).toEqual(initial().lessons);
  await page.goto('/#/songs');await page.locator('[data-song-filter]').click();await page.locator('[data-filter-status]').click();await page.locator('[data-choice=ready]').click();await expect(page.locator('[data-l] a')).toHaveCount(1);await expect(page.locator('[data-song-filter]')).toHaveAttribute('aria-pressed','true');

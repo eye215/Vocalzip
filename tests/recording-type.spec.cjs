@@ -194,7 +194,7 @@ test('파일 가져오기 sheet: the same four types for all files; 공연 only 
   await expect.poll(() => page.evaluate(() => window.__sent)).toEqual([['practice', 'training']]);
 });
 
-test('녹음기: every type is offered; the take is saved with the chosen type and goes up with it', async ({page, browserName}) => {
+test('녹음기: the types a stored recording can be given (no 연습실: that comes from 노래 연습실); the take is saved with the chosen type and goes up with it', async ({page, browserName}) => {
   test.skip(browserName === 'webkit', 'the recorder needs the fake microphone, which only the Chromium projects have');
   await open(page);
   const take = async (address, choose) => {
@@ -207,7 +207,7 @@ test('녹음기: every type is offered; the take is saved with the chosen type a
     const review = page.locator('[data-review]');
     await expect(review.locator('[data-p] .player')).toBeVisible();
     const group = review.getByRole('radiogroup', {name:'녹음 유형'});
-    await expect(group.getByRole('radio')).toHaveText(Object.values(NAMES));
+    await expect(group.getByRole('radio')).toHaveText(Object.values(NAMES).filter(n => n !== '연습실')); // the same list as ⋯ › 녹음 유형 and 정보 수정
     await choose(group, review);
     const before = await page.evaluate(async () => (await window.vzipReadMedia()).map(m => m.id));
     await review.locator('[data-save]').click();
@@ -219,6 +219,26 @@ test('녹음기: every type is offered; the take is saved with the chosen type a
   expect(plain).toMatchObject({source:'practice'});
   expect(plain).not.toHaveProperty('recordingCategory');
   expect(plain).not.toHaveProperty('occasion');
+  // 연결 곡 is still open on the review step: the song chosen there is the one the take is saved with, and the
+  // suggested title follows it. After saving it is closed (새 녹음 opens it again).
+  const picked = await take('/#/record', async (group, review) => {
+    const picker = page.locator('[data-pick-song]');
+    await expect(picker).toBeEnabled();
+    const before = await review.locator('[name=name]').inputValue();
+    await picker.click();
+    const sheet = page.locator('.sheet-page').last();
+    await sheet.locator('select[name=song]').selectOption('s1');
+    await sheet.getByRole('button', {name:'선택 완료', exact:true}).click();
+    await expect(page.locator('[data-song-name]')).toHaveText('Defying Gravity');
+    await expect(review.locator('[name=name]')).not.toHaveValue(before);
+    await expect(review.locator('[name=name]')).toHaveValue(/Defying Gravity/);
+  });
+  expect(picked.songId).toBe('s1');
+  await expect(page.locator('[data-pick-song]')).toBeDisabled();
+  // A lesson address that names no lesson is an ordinary recording: no 레슨 녹음 badge, 곡 녹음 chosen.
+  await page.goto('/#/home'); await page.goto('/#/record?lesson=gone');
+  await expect(page.locator('[data-pick-song]')).toBeVisible();
+  await expect(page.locator('.vz-record-screen .badge.accent')).toHaveCount(0);
   // 트레이닝 chosen before saving.
   const training = await take('/#/record', group => group.getByRole('radio', {name:'트레이닝'}).click());
   expect(training.recordingCategory).toBe('training');

@@ -87,7 +87,7 @@ function run(raw, {now = Date.now(), uid = ''} = {}) {
   if (!validId(raw?.songId)) throw Error('곡을 찾을 수 없어요.');
   if (!isDay(raw.date)) throw Error('날짜를 확인해 주세요.');
   const id = raw.id != null ? raw.id : RUN_PREFIX + uid;
-  if (!validId(id) || !id.startsWith(RUN_PREFIX) || id === RUN_PREFIX) throw Error('체크 기록을 확인해 주세요.');
+  if (!validId(id) || !id.startsWith(RUN_PREFIX) || id === RUN_PREFIX) throw Error('부르면서 본 기록을 확인해 주세요.');
   const results = {};
   for (const [k, v] of Object.entries(isObj(raw.results) ? raw.results : {})) if (validId(k) && k.startsWith(PREFIX) && RESULTS.includes(v) && Object.keys(results).length < RESULTS_MAX) results[k] = v;
   const out = {id, kind:RUN, songId:raw.songId, date:raw.date, at:time(raw.at) || now, results};
@@ -110,7 +110,7 @@ const runs = (data, songId) => rows(data).filter(r => isRun(r) && r.songId === s
 const history = (runList, pointId, n = RECENT) => runList.map(r => r.results[pointId]).filter(v => RESULTS.includes(v)).slice(-n);
 /** {recent, kept, total} over the last RECENT marked runs. */
 function record(runList, pointId) { const recent = history(runList, pointId); return {recent, kept:recent.filter(v => v === 'kept').length, total:recent.length}; }
-const recordText = r => r.total ? '최근 ' + r.total + '번 중 ' + r.kept + '번 지켰어요' : '아직 체크한 적이 없어요';
+const recordText = r => r.total ? '최근 ' + r.total + '번 중 ' + r.kept + '번 지켰어요' : '아직 부르면서 본 적 없어요';
 /** How many runs in a row, up to the latest that marked it, kept the point (runs before its `stay` do not count). */
 function streak(runList, p) {
   let n = 0;
@@ -132,7 +132,7 @@ function summary(list, results) {
   for (const p of list) { const v = results?.[p.id]; if (v === 'kept') out.kept++; else if (v === 'missed') out.missed++; else out.skipped++; }
   return out;
 }
-const summaryText = s => s.total ? '지켰어요 ' + s.kept + ' · 놓쳤어요 ' + s.missed + (s.skipped ? ' · 안 고름 ' + s.skipped : '') : '체크할 디렉션이 없어요';
+const summaryText = s => s.total ? '지켰어요 ' + s.kept + ' · 놓쳤어요 ' + s.missed + (s.skipped ? ' · 안 고름 ' + s.skipped : '') : '부를 때 볼 디렉션이 없어요';
 /** "12마디", "12–14마디". */
 const label = m => !m ? '' : m.from === m.to ? m.from + '마디' : m.from + '–' + m.to + '마디';
 const tagName = key => TAGS.find(t => t[0] === key)?.[1] || '';

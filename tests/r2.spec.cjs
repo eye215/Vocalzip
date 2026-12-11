@@ -297,7 +297,7 @@ test('악보: a PDF is uploaded to R2 under the song, delegates its full row to 
   const row = page.locator('[data-score]');
   await expect(row).toHaveCount(1);
   await expect(row).toContainText('Defying Gravity vocal');
-  await expect(row).toContainText('원키 C#/Db · 연습 C');
+  await expect(row).toContainText('원키 C#/Db · 연습 키 C');
   const saved = await page.evaluate(k => JSON.parse(localStorage.getItem(k)).songs.find(s => s.id === 's1').scores, KEY);
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({songId:'s1', fileName:'Defying Gravity vocal.pdf'});

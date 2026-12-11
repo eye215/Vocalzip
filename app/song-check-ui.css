@@ -50,7 +50,7 @@ body[data-vz-route="song-suggest"] .v-nav{display:none}
 .vz-sc-record-name small{display:block;margin-top:2px;color:var(--vz-color-ink-muted);font-size:12px;line-height:18px}
 .vz-sc-menu{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:-9px -10px 0 0;border:0;background:transparent;color:var(--vz-color-ink-muted);font-size:22px}
 .vz-sc-player-placeholder{display:flex;align-items:center;gap:8px;margin-top:10px}
-.vz-sc-play-trigger{display:grid;place-items:center;flex:none;width:42px;height:42px;border:0;border-radius:50%;background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font-size:20px}
+.vz-sc-play-trigger{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--vz-color-accent-soft);color:var(--vz-color-accent);font-size:20px}
 .vz-sc-play-trigger i{margin-left:2px}
 .vz-sc-track{flex:1;min-width:0;height:4px;border-radius:99px;background:#E8D7FF}
 .vz-sc-time{min-width:72px;text-align:right;color:var(--vz-color-accent);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
