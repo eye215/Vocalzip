@@ -7,18 +7,18 @@
 const localStorage = window.VzipAccountScope?.storage || window.localStorage;
 
 const VZ = window.VZ, M = VZ.media, esc = VZ.esc;
+/* No date range and no longest length by default (2026-12-10): a first import used to hide everything outside one
+ * person's own dates and every file over 8:00. The person can still set either; what they saved before is kept. */
 const SOURCES = {
-  photos:{icon:'images', title:'사진 앱 / iCloud 사진', sub:'노래·레슨 영상', accept:'video/*,.mov,.mp4,.m4v', start:'2025-12-31', end:'2026-09-13',
+  photos:{icon:'images', title:'사진 앱 / iCloud 사진', sub:'노래·레슨 영상', accept:'video/*,.mov,.mp4,.m4v', start:'', end:'',
     tip:'사진 보관함에서 영상을 여러 개 선택하세요. 영상은 원본 음성만 추출해 저장해요.'},
   // .caf and .webm too: 전체 녹음's + opens this hub now (2026-11-26), and its own picker listed them.
-  drive:{icon:'cloud', title:'iCloud Drive', sub:'음원·영상 파일', accept:'audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.flac,.ogg,.webm,.mov,.mp4,.m4v', start:'', end:'',
+  drive:{icon:'cloud', title:'iCloud Drive', sub:'녹음·영상 파일', accept:'audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.flac,.ogg,.webm,.mov,.mp4,.m4v', start:'', end:'',
     tip:'파일 앱에서 폴더를 열고 여러 파일을 선택하세요.'},
-  memo:{icon:'microphone', title:'음성 메모', sub:'노래 연습 녹음', accept:'audio/*,.m4a,.mp3,.wav,.aac,.caf', start:'2025-07-24', end:'today',
+  memo:{icon:'microphone', title:'음성 메모', sub:'노래 연습 녹음', accept:'audio/*,.m4a,.mp3,.wav,.aac,.caf', start:'', end:'',
     tip:'음성 메모 앱에서 녹음을 선택 → 공유 → "파일에 저장"으로 한 폴더에 모은 뒤, 여기서 그 폴더의 파일을 여러 개 선택하세요.'},
   folder:{icon:'folder-open', title:'컴퓨터 폴더', sub:'맥·PC 브라우저에서 폴더째', accept:'audio/*,video/*,.m4a,.mp3,.wav,.aac,.caf,.flac,.ogg,.webm,.mov,.mp4,.m4v', start:'', end:'', folder:true,
-    tip:'폴더를 고르거나 이 화면에 끌어다 놓으면 하위 폴더까지 음성·영상 파일만 골라 분석해요. 아이폰·아이패드에서는 폴더 선택이 안 돼요.'},
-  vocalzip:{icon:'archive', title:'기존 Vocalzip', sub:'저장된 파일 이전', accept:'', disabled:true,
-    tip:'Cloudflare R2 저장소를 설정하면 기존 파일을 옮길 수 있어요. 지금은 기존 저장소(기기·클라우드)에 그대로 안전하게 보관돼요.'}
+    tip:'폴더를 고르거나 이 화면에 끌어다 놓으면 하위 폴더까지 음성·영상 파일만 골라 분석해요. 아이폰·아이패드에서는 폴더 선택이 안 돼요.'}
 };
 const KEY = 'vzip_import_hub_conditions_v1';
 const SOURCE_TYPE = {photos:'photos', drive:'icloud-drive', memo:'voice-memo', folder:'computer-folder'};
@@ -58,7 +58,7 @@ function conditionsFor(source) {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}')[source] || {}; } catch {}
   const s = SOURCES[source];
   const min = saved.min == null || saved.min === 30 && saved.minPolicy !== 25 ? 25 : Math.max(25, saved.min);
-  return {start:saved.start ?? s.start, end:saved.end ?? (s.end === 'today' ? VZ.today() : s.end), min, max:saved.max ?? 480};
+  return {start:saved.start ?? s.start, end:saved.end ?? (s.end === 'today' ? VZ.today() : s.end), min, max:saved.max ?? null}; // max null = no longest length
 }
 function saveConditions() { try { const all = JSON.parse(localStorage.getItem(KEY) || '{}'); all[hub.source] = {...hub.cond, minPolicy:25, end:hub.source === 'memo' && hub.cond.end === VZ.today() ? undefined : hub.cond.end}; localStorage.setItem(KEY, JSON.stringify(all)); } catch {} }
 const mmss = sec => sec == null ? '—' : VZ.clock(sec);
@@ -207,8 +207,8 @@ function evaluate(row) {
   const c = hub.cond;
   row.reasons = [];
   if (row.error) { row.status = 'error'; return; }
-  if (row.duration == null) row.reasons.push('길이 확인 불가 · 체크하면 가져와요');
-  else if (row.duration < Math.max(25, c.min) || row.duration > c.max) row.reasons.push(row.duration < 25 ? '25초 미만 · 가져오지 않음' : '길이 ' + mmss(row.duration));
+  if (row.duration == null) row.reasons.push('길이 확인 불가 · 선택하면 가져와요');
+  else if (row.duration < Math.max(25, c.min) || (c.max != null && row.duration > c.max)) row.reasons.push(row.duration < 25 ? '25초 미만 · 가져오지 않음' : '길이 ' + mmss(row.duration));
   if (row.dateOk && row.date && ((c.start && row.date < c.start) || (c.end && row.date > c.end))) row.reasons.push('기간 밖 ' + VZ.dateLabel(row.date));
   row.status = row.reasons.length ? 'out' : row.dup ? 'dup' : !row.dateOk ? 'needs-date' : 'ok';
 }
@@ -375,10 +375,9 @@ function draw() {
     const left = VZ.stoppedUpload.state()?.left || 0;
     const stopped = left ? '<a class="card item" href="#/processing-log" data-stopped-link style="margin-bottom:12px;border:1px solid var(--warn-soft)"><i class="ph ph-arrow-clockwise" aria-hidden="true"></i><span class="item-main"><span class="item-title">중단된 업로드 ' + left + '개 · 처리 내역에서 이어 올리기</span></span><i class="ph ph-caret-right chev"></i></a>' : '';
     h.innerHTML = stopped + '<p class="muted" style="margin-top:0">어디에 있는 자료를 가져올까요? 선택한 파일은 가져오기를 누르기 전까지 올라가지 않아요.</p><div class="stack">' +
-      Object.entries(SOURCES).map(([k, s]) => '<button type="button" class="card item" data-src="' + k + '"' + (s.disabled ? ' aria-disabled="true"' : '') + '><span class="avatar"><i class="ph ph-' + s.icon + '"></i></span><span class="item-main"><span class="item-title">' + esc(s.title) + '</span><span class="item-sub">' + esc(s.sub) + (s.disabled ? ' · R2 설정 후' : '') + '</span></span><i class="ph ph-caret-right chev"></i></button>').join('') + '</div>';
+      Object.entries(SOURCES).map(([k, s]) => '<button type="button" class="card item" data-src="' + k + '"><span class="avatar"><i class="ph ph-' + s.icon + '"></i></span><span class="item-main"><span class="item-title">' + esc(s.title) + '</span><span class="item-sub">' + esc(s.sub) + '</span></span><i class="ph ph-caret-right chev"></i></button>').join('') + '</div>';
     h.querySelectorAll('[data-src]').forEach(b => b.onclick = () => {
       const k = b.dataset.src;
-      if (SOURCES[k].disabled) { VZ.toast(SOURCES[k].tip); return; }
       hub.source = k; hub.cond = conditionsFor(k); hub.phase = 'pick'; draw();
     });
     return;
@@ -388,8 +387,8 @@ function draw() {
     h.innerHTML = '<div class="row" style="margin-bottom:8px"><span class="avatar"><i class="ph ph-' + s.icon + '"></i></span><strong class="grow">' + esc(s.title) + '</strong><button type="button" class="btn sm ghost" data-reset>출처 변경</button></div>' +
       '<div class="card stack"><strong>가져오기 조건</strong>' +
       '<div class="two"><label class="field" style="margin:0"><span>시작일</span><input type="date" data-c="start" value="' + esc(c.start) + '"></label><label class="field" style="margin:0"><span>종료일</span><input type="date" data-c="end" value="' + esc(c.end) + '"></label></div>' +
-      '<div class="two"><label class="field" style="margin:0"><span>최소 길이 (분:초)</span><input type="text" inputmode="numeric" data-c="min" value="' + mmss(c.min) + '"></label><label class="field" style="margin:0"><span>최대 길이 (분:초)</span><input type="text" inputmode="numeric" data-c="max" value="' + mmss(c.max) + '"></label></div>' +
-      '<p class="small muted" style="margin:0">날짜는 파일 속 촬영·녹음일 기준이에요. 길이는 최소·최대 값을 포함해요. 원본 날짜가 없는 파일은 "날짜 확인 필요"로 따로 보여 드려요.</p></div>' +
+      '<div class="two"><label class="field" style="margin:0"><span>최소 길이 (분:초)</span><input type="text" inputmode="numeric" data-c="min" value="' + mmss(c.min) + '"></label><label class="field" style="margin:0"><span>최대 길이 (분:초)</span><input type="text" inputmode="numeric" data-c="max" placeholder="제한 없음" value="' + (c.max == null ? '' : mmss(c.max)) + '"></label></div>' +
+      '<p class="small muted" style="margin:0">날짜와 최대 길이를 비워 두면 제한 없이 모두 보여 드려요. 날짜는 파일 속 촬영·녹음일 기준이에요. 길이는 최소·최대 값을 포함해요. 원본 날짜가 없는 파일은 "날짜 확인 필요"로 따로 보여 드려요.</p></div>' +
       '<p class="small muted">' + esc(s.tip) + '</p>' +
       (s.folder ? '<label class="btn block" style="cursor:pointer;margin-bottom:8px"><i class="ph ph-folder-open"></i>폴더 통째로 선택<input type="file" webkitdirectory directory multiple class="sr-only" data-folder></label>' : '') +
       '<label class="btn block' + (s.folder ? ' secondary' : '') + '" style="cursor:pointer"><i class="ph ph-' + (s.folder ? 'files' : 'folder-open') + '"></i>파일 여러 개 선택<input type="file" multiple accept="' + esc(s.accept) + '" class="sr-only" data-files></label>' +
@@ -397,7 +396,8 @@ function draw() {
     h.querySelector('[data-reset]').onclick = () => { hub = fresh(); draw(); };
     h.querySelectorAll('[data-c]').forEach(inp => inp.onchange = () => {
       const k = inp.dataset.c;
-      if (k === 'min' || k === 'max') { const v = parseMmss(inp.value); if (v == null || k === 'min' && v < 25) { VZ.toast(k === 'min' && v != null ? '25초 미만 파일은 가져올 수 없어요.' : '길이는 분:초로 입력해 주세요. 예: 0:25, 8:00', 'error'); inp.value = mmss(c[k]); return; } c[k] = v; inp.value = mmss(v); }
+      if (k === 'max' && !inp.value.trim()) c.max = null; // emptied: no longest length
+      else if (k === 'min' || k === 'max') { const v = parseMmss(inp.value); if (v == null || k === 'min' && v < 25) { VZ.toast(k === 'min' && v != null ? '25초 미만 파일은 가져올 수 없어요.' : '길이는 분:초로 입력해 주세요. 예: 0:25, 8:00', 'error'); inp.value = c[k] == null ? '' : mmss(c[k]); return; } c[k] = v; inp.value = mmss(v); }
       else c[k] = inp.value;
       saveConditions();
     });

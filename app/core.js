@@ -165,8 +165,8 @@ function saveFailed(error, {silent} = {}) {
   const full = error?.name === 'QuotaExceededError' || error?.code === 22 || /quota|exceeded/i.test(error?.message || '');
   let text;
   if (full) {
-    const r = VZ.storageReport(), top = r.rows[0];
-    text = '이 기기의 앱 저장 공간이 가득 차서 저장하지 못했어요 (' + mb(r.bytes) + (top ? ' · 가장 큰 것 ' + String(top.key).replace(/^vzip_account_v1:[^:]*:/, '').slice(0, 40) + ' ' + mb(top.bytes) : '') + '). 지금까지 저장된 기록은 그대로예요.';
+    const r = VZ.storageReport();
+    text = '이 기기의 앱 저장 공간이 가득 차서 저장하지 못했어요 (' + mb(r.bytes) + '). 지금까지 저장된 기록은 그대로예요. 설정 › 저장 공간에서 무엇이 큰지 볼 수 있어요.';
   } else text = '저장하지 못했어요 (' + String(error?.name || 'Error') + ': ' + String(error?.message || error).slice(0, 80) + '). 지금까지 저장된 기록은 그대로예요.';
   const now = Date.now();
   if (silent && lastSaveNote.text === text && now - lastSaveNote.at < 60000) return;
@@ -459,6 +459,8 @@ VZ.readSong = (form, name) => {
 /* ---------- router ---------- */
 const routes = {};
 VZ.route = (name, def) => { routes[name] = def; };
+/** A screen's own name (its route title, when that is plain text) — one name per screen wherever it is mentioned. */
+VZ.routeTitle = name => { const t = routes[name]?.title; return typeof t === 'string' ? t : ''; };
 VZ.nav = hash => { if (location.hash === hash) VZ.render(); else location.hash = hash; };
 /** The dock: 오늘 · 내 곡 · 레슨 · 성장, or without 레슨 when the person said they take no lessons (st: VzipLessonProfile.state). */
 VZ.syncDock = st => {
@@ -541,8 +543,24 @@ window.addEventListener('hashchange', () => {
       return;
     }
   }
+  fixUnknownHash();
   guard = null; lastHash = location.hash; lastIndex = navIndex(); VZ.closeSheets(); VZ.render();
 });
+/* An address the app does not know (a typo, an old bookmark) shows 오늘 — and the address bar says so too, so a reload
+ * or a shared link does not keep the wrong address. Old alias routes are registered, so they never get here. Runs only
+ * once every screen file has registered its routes (the page has finished loading). */
+function fixUnknownHash() {
+  if (document.readyState === 'loading' || !routes.home) return false;
+  // Only the app's own "#/…" addresses: a login return (#access_token=…, #error=…) or an in-page anchor is not ours to rewrite.
+  if (!/^#\//.test(location.hash)) return false;
+  const name = location.hash.replace(/^#\/?/, '').split('?')[0].split('/')[0];
+  if (!name || routes[name]) return false;
+  history.replaceState(history.state, '', location.pathname + location.search + '#/home');
+  if (current?.name === 'home') current.key = location.hash;
+  lastHash = location.hash;
+  return true;
+}
+document.addEventListener('DOMContentLoaded', fixUnknownHash);
 document.addEventListener('click', e => {
   if (e.target.closest('[data-back]')) { history.length > 1 ? history.back() : VZ.nav('#/home'); }
 });
@@ -607,9 +625,11 @@ document.addEventListener('DOMContentLoaded', () => hideIcons(document));
     let el = document.getElementById('vz-offline');
     if (navigator.onLine !== false) { el?.remove(); return; }
     if (el) return;
+    // One line in the page flow right under the top bar (2026-12-10): the floating pill covered the screen title.
     el = document.createElement('div'); el.id = 'vz-offline'; el.setAttribute('role', 'status');
-    el.innerHTML = '<i class="ph ph-wifi-slash"></i>오프라인 · 기록은 이 기기에 저장되고 연결되면 자동으로 올라가요';
-    document.body.append(el);
+    el.setAttribute('aria-label', '오프라인이에요. 기록은 이 기기에 저장되고, 연결되면 자동으로 올라가요.');
+    el.innerHTML = '<i class="ph ph-wifi-slash" aria-hidden="true"></i><span>오프라인 · 기록은 이 기기에 저장돼요</span>';
+    const top = document.getElementById('top'); if (top) top.after(el); else document.body.prepend(el);
   };
   addEventListener('online', show); addEventListener('offline', show);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();

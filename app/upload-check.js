@@ -69,18 +69,18 @@ VZ.uploadCheckCompare = ({local = [], rows = [], objects = null, orphans = [], q
 async function runCheck(host) {
   if (running) return; running = true;
   const say = t => { const p = host.querySelector('[data-uc-progress]'); if (p) p.textContent = t; };
-  host.innerHTML = '<div class="card stack"><strong>진단 중…</strong><p class="small muted" style="margin:0" data-uc-progress>이 기기의 파일을 확인하는 중</p><p class="small muted" style="margin:0">읽기만 해요. 아무것도 바꾸거나 지우지 않아요.</p></div>';
+  host.innerHTML = '<div class="card stack"><strong>점검 중…</strong><p class="small muted" style="margin:0" data-uc-progress>이 기기의 파일을 확인하는 중</p><p class="small muted" style="margin:0">읽기만 해요. 아무것도 바꾸거나 지우지 않아요.</p></div>';
   const result = {checkedAt:new Date().toISOString(), user:window.vzipCloudUserId?.() || '', errors:[]};
   try { result.local = await localScan(); } catch (e) { result.local = []; result.errors.push('기기 파일: ' + e.message); }
   say('서버의 전체 녹음 기록을 확인하는 중');
-  if (!window.vzipCloudSignedIn?.()) result.errors.push('로그인되어 있지 않아 서버 기록을 볼 수 없어요. 로그인 후 다시 진단해 주세요.');
-  try { result.rows = window.vzipCloudSignedIn?.() ? await window.vzipCloudMediaRows() : []; } catch (e) { result.rows = []; result.errors.push('서버 기록: ' + e.message); }
-  say('R2 저장소의 파일을 확인하는 중');
+  if (!window.vzipCloudSignedIn?.()) result.errors.push('로그인되어 있지 않아 클라우드 기록을 볼 수 없어요. 로그인한 뒤 다시 점검해 주세요.');
+  try { result.rows = window.vzipCloudSignedIn?.() ? await window.vzipCloudMediaRows() : []; } catch (e) { result.rows = []; result.errors.push('클라우드 기록: ' + e.message); }
+  say('클라우드 저장소의 파일을 확인하는 중');
   result.objects = null;
   if (window.VzipR2?.configured?.() && window.vzipCloudSignedIn?.()) {
     try { result.objects = (await window.VzipR2.objects()).filter(o => !/\.(pdf|mxl)$/i.test(o.key || '')); }
     catch (e) {
-      result.errors.push(e.status === 404 ? 'R2 파일 목록 기능이 아직 서버(Worker)에 배포되지 않았어요. 개수만 확인했어요.' : 'R2 목록: ' + e.message);
+      result.errors.push(e.status === 404 ? '클라우드 파일 목록을 아직 읽을 수 없어요. 개수만 확인했어요.' : '클라우드 파일 목록: ' + e.message);
       try { result.r2Usage = await window.VzipR2.usage(); } catch {}
     }
   }
@@ -93,34 +93,34 @@ async function runCheck(host) {
 
 function draw(host) {
   if (!last) {
-    host.innerHTML = '<div class="card stack"><strong>업로드 상태 진단</strong><p class="small" style="margin:0">이 기기에 남은 파일, 서버의 전체 녹음 기록, R2 저장소의 파일을 서로 맞춰 봐요. 어떤 파일이 서버에 저장됐고, 어떤 파일이 빠졌는지 알려 드려요.</p>' +
-      '<p class="small muted" style="margin:0">읽기만 해요. 업로드·복구·삭제는 하지 않아요. 결과는 JSON 파일로 저장해 둘 수 있어요 (복구 전 백업).</p><button type="button" class="btn block" data-uc-run>진단 시작</button></div>';
+    host.innerHTML = '<div class="card stack"><strong>녹음 파일 점검</strong><p class="small" style="margin:0">이 기기에 남은 파일, 전체 녹음에 보이는 기록, 클라우드 저장소의 파일을 서로 맞춰 봐요. 어떤 파일이 클라우드에 저장됐고, 어떤 파일이 빠졌는지 알려 드려요.</p>' +
+      '<p class="small muted" style="margin:0">읽기만 해요. 올리기·복구·삭제는 하지 않아요. 결과는 파일로 저장해 둘 수 있어요.</p><button type="button" class="btn block" data-uc-run>점검 시작</button></div>';
     host.querySelector('[data-uc-run]').onclick = () => runCheck(host);
     return;
   }
   const s = last.summary, n = v => v == null ? '확인 불가' : v.toLocaleString('ko-KR');
   const row = (label, value, note = '') => '<div class="uc-row"><span>' + esc(label) + (note ? '<small>' + esc(note) + '</small>' : '') + '</span><b>' + value + '</b></div>';
-  const list = (title, items, fmt) => items.length ? '<details class="up-list"><summary>' + esc(title) + ' ' + items.length + '개</summary><div class="list">' + items.slice(0, 200).map(x => '<div class="item small">' + esc(fmt(x)) + '</div>').join('') + (items.length > 200 ? '<div class="item small muted">200개까지만 보여요. 전체는 JSON에 있어요.</div>' : '') + '</div></details>' : '';
+  const list = (title, items, fmt) => items.length ? '<details class="up-list"><summary>' + esc(title) + ' ' + items.length + '개</summary><div class="list">' + items.slice(0, 200).map(x => '<div class="item small">' + esc(fmt(x)) + '</div>').join('') + (items.length > 200 ? '<div class="item small muted">200개까지만 보여요. 전체는 결과 파일에 있어요.</div>' : '') + '</div></details>' : '';
   const q = s.queueCounts;
-  host.innerHTML = '<div class="card stack uc"><div class="row between"><strong>진단 결과</strong><span class="small muted">' + esc(new Date(last.checkedAt).toLocaleString('ko-KR')) + '</span></div>' +
+  host.innerHTML = '<div class="card stack uc"><div class="row between"><strong>점검 결과</strong><span class="small muted">' + esc(new Date(last.checkedAt).toLocaleString('ko-KR')) + '</span></div>' +
     (last.errors.length ? '<div class="small" style="color:var(--warn)">' + last.errors.map(e => '· ' + esc(e)).join('<br>') + '</div>' : '') +
-    '<h3 class="cal-group" style="margin:4px 0 0">서버 (전체 녹음에 보이는 파일)</h3>' +
-    row('전체 녹음 기록 전체', n(s.rows)) + row('· R2에 저장된 기록', n(s.rowsR2)) + row('· 예전 저장소(Supabase) 기록', n(s.rowsOldStorage)) + row('· 오늘 등록·수정된 기록', n(s.rowsToday)) +
-    '<h3 class="cal-group" style="margin:4px 0 0">R2 저장소</h3>' +
-    row('R2 파일', s.objects == null ? (last.r2Usage ? n(last.r2Usage.objects) + ' (개수만)' : '확인 불가') : n(s.objects) + ' · ' + mb(s.objectBytes)) +
-    row('R2에는 있는데 전체 녹음 기록이 없는 파일', s.objects == null ? '확인 불가' : n(s.r2NoRow.length), '저장은 됐지만 전체 녹음에 연결되지 않은 파일') +
+    '<h3 class="cal-group" style="margin:4px 0 0">전체 녹음에 보이는 기록</h3>' +
+    row('전체 녹음 기록 전체', n(s.rows)) + row('· 새 저장소에 있는 기록', n(s.rowsR2)) + row('· 예전 저장소에 있는 기록', n(s.rowsOldStorage)) + row('· 오늘 등록·수정된 기록', n(s.rowsToday)) +
+    '<h3 class="cal-group" style="margin:4px 0 0">클라우드 저장소</h3>' +
+    row('클라우드 파일', s.objects == null ? (last.r2Usage ? n(last.r2Usage.objects) + ' (개수만)' : '확인 불가') : n(s.objects) + ' · ' + mb(s.objectBytes)) +
+    row('클라우드에는 있는데 전체 녹음 기록이 없는 파일', s.objects == null ? '확인 불가' : n(s.r2NoRow.length), '저장은 됐지만 전체 녹음에 연결되지 않은 파일') +
     row('· 원래 정보(이름·날짜)가 남아 있어 복구 가능', s.objects == null ? '—' : n(s.r2NoRowRecoverable.length)) +
     row('· 원래 정보가 없어 따로 분류', s.objects == null ? '—' : n(s.r2NoRowUnknown.length)) +
-    row('전체 녹음 기록은 있는데 R2 파일이 없음', s.objects == null ? '확인 불가' : n(s.rowsNoObject.length), '재생이 안 되는 기록') +
+    row('전체 녹음 기록은 있는데 클라우드 파일이 없음', s.objects == null ? '확인 불가' : n(s.rowsNoObject.length), '재생이 안 되는 기록') +
     '<h3 class="cal-group" style="margin:4px 0 0">이 기기</h3>' +
-    row('이 기기에 저장된 파일', n(s.local) + ' · ' + mb(s.localBytes)) + row('· 아직 서버에 없는 파일', n(s.localOnly.length), '이 기기에만 있어요. 업로드하면 올라가요.') +
-    (q ? '<h3 class="cal-group" style="margin:4px 0 0">마지막 대량 업로드 기록</h3>' + row('전체', n(Object.values(q).reduce((a, b) => a + b, 0))) + Object.entries({done:'완료', failed:'실패', waiting:'대기', uploading:'업로드 중이었음', dup:'중복 제외'}).filter(([k]) => q[k]).map(([k, t]) => row('· ' + t, n(q[k]))).join('') : '') +
+    row('이 기기에 저장된 파일', n(s.local) + ' · ' + mb(s.localBytes)) + row('· 아직 클라우드에 없는 파일', n(s.localOnly.length), '이 기기에만 있어요. 로그인해 두면 백업돼요.') +
+    (q ? '<h3 class="cal-group" style="margin:4px 0 0">마지막으로 여러 파일을 올린 기록</h3>' + row('전체', n(Object.values(q).reduce((a, b) => a + b, 0))) + Object.entries({done:'올림', failed:'실패', waiting:'대기', uploading:'올리는 중이었음', dup:'중복 제외'}).filter(([k]) => q[k]).map(([k, t]) => row('· ' + t, n(q[k]))).join('') : '') +
     row('같은 파일이 여러 번 올라간 묶음', n(s.dupGroups.length)) +
-    '<p class="small muted" style="margin:0">여기서는 아무것도 바꾸지 않았어요. 복구가 필요하면 결과 파일을 보내 주세요. 복구할 대상과 방법을 먼저 알려 드리고 승인받은 뒤 진행해요.</p>' +
-    '<div class="btn-row"><button type="button" class="btn" data-uc-save>결과 저장 (JSON)</button><button type="button" class="btn secondary" data-uc-run>다시 진단</button></div></div>' +
-    list('R2에만 있고 복구 가능한 파일', s.r2NoRowRecoverable, o => (o.name || o.mediaId) + ' · ' + mb(o.size)) +
-    list('R2에만 있고 원래 정보가 없는 파일', s.r2NoRowUnknown, o => o.key + ' · ' + mb(o.size)) +
-    list('R2 파일이 없는 전체 녹음 기록', s.rowsNoObject, r => r.name || r.id) +
+    '<p class="small muted" style="margin:0">여기서는 아무것도 바꾸지 않았어요. 빠진 파일이 있으면 결과 파일을 저장해서 도움을 요청해 주세요. 무엇을 어떻게 되살릴지 먼저 알려 드리고, 동의한 뒤에만 진행해요.</p>' +
+    '<div class="btn-row"><button type="button" class="btn" data-uc-save>결과 파일로 저장</button><button type="button" class="btn secondary" data-uc-run>다시 점검</button></div></div>' +
+    list('클라우드에만 있고 복구 가능한 파일', s.r2NoRowRecoverable, o => (o.name || o.mediaId) + ' · ' + mb(o.size)) +
+    list('클라우드에만 있고 원래 정보가 없는 파일', s.r2NoRowUnknown, o => o.key + ' · ' + mb(o.size)) +
+    list('클라우드 파일이 없는 전체 녹음 기록', s.rowsNoObject, r => r.name || r.id) +
     list('이 기기에만 있는 파일', s.localOnly, l => (l.name || l.originalFilename || l.id) + ' · ' + mb(l.size) + (l.hasData ? '' : ' · 파일 데이터 없음')) +
     list('같은 파일 묶음', s.dupGroups, g => g.map(x => x.name || x.original || x.id).join(' / '));
   host.querySelector('[data-uc-run]').onclick = () => runCheck(host);
@@ -130,7 +130,7 @@ function draw(host) {
   };
 }
 
-VZ.route('upload-check', {title:'업로드 상태 진단', back:true, tab:'keep', noAutoRefresh:true,
+VZ.route('upload-check', {title:'녹음 파일 점검', back:true, tab:'keep', noAutoRefresh:true,
   render() { return '<div data-uc></div>'; },
   mount(main) { draw(main.querySelector('[data-uc]')); }});
 })();

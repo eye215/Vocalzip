@@ -466,8 +466,10 @@ VZ.route('data-export', {title:'내 데이터 내보내기', back:true, tab:'kee
     main.querySelector('[data-import-json]').onchange = async e => {
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
       try {
-        const data = importedRecords(JSON.parse(await file.text()));
-        if (!data) throw Error('VOCAL.zip 백업 형식이 아니에요.');
+        // A file that is not JSON at all (a photo, a CSV, a ZIP part) gets the same plain line — never the parser's English.
+        let parsed = null; try { parsed = JSON.parse(await file.text()); } catch { parsed = null; }
+        const data = parsed && importedRecords(parsed);
+        if (!data) throw Error('VOCAL.zip 기록 파일이 아니에요. “기록 JSON”으로 받은 파일(vocalzip-records-…, vocalzip-backup-…)을 골라 주세요.');
         if (!await VZ.confirm('백업 불러오기', '백업 파일의 기록(레슨 ' + data.lessons.length + '·연습 ' + data.practices.length + '·곡 ' + data.songs.length + ')을 현재 기록과 합칠까요? 어느 쪽 기록도 지우지 않아요.', {ok:'합치기'})) return;
         // The record as it was, before the merge: in IndexedDB (newest 1, app/device-store.js) once it is checked there;
         // otherwise in localStorage as before. When neither can hold it, nothing is merged.

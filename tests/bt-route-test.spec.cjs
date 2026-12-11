@@ -79,7 +79,7 @@ test('설정에서 열고, 마이크 없이 먼저 확인한 뒤 방법 1을 시
   await boot(page, {hash:'#/settings'});
   await page.locator('[data-bt-test-link]').click();
   await expect(page).toHaveURL(/#\/bt-test$/);
-  await expect(page.locator('#top h1')).toHaveText('녹음 중 블루투스 시험');
+  await expect(page.locator('#top h1')).toHaveText('블루투스 소리 확인');
   await expect(page.getByText('블루투스 스피커를 연결하고 소리가 스피커로 나오는지 먼저 확인해요')).toBeVisible();
   // Step 1: a tone with no microphone.
   await page.getByRole('button', {name:'소리 들어 보기'}).click();
@@ -104,7 +104,7 @@ test('마이크 반응 감지와 다른 순서들: 웹 오디오, 소리 먼저,
   await boot(page);
   // A silent microphone does not count as "moved".
   await page.evaluate(() => { window.__silent = true; });
-  await runAndAnswer(page, 'auto-default-audio', '아이패드', {waitLevel:false});
+  await runAndAnswer(page, 'auto-default-audio', '이 기기', {waitLevel:false});
   expect(await events(page)).toEqual(['session:auto', 'mic', 'play', 'session:auto']);
   expect(await page.evaluate(() => window.__constraints.at(-1))).toEqual({audio:true});
   expect((await saved(page)).results['auto-default-audio']).toMatchObject({heard:'ipad', micMoved:false});
@@ -112,7 +112,7 @@ test('마이크 반응 감지와 다른 순서들: 웹 오디오, 소리 먼저,
   await runAndAnswer(page, 'par-raw-webaudio', '블루투스 스피커');
   expect(await events(page)).toEqual(['session:play-and-record', 'mic', 'webaudio', 'session:auto']);
   // Playback starts before the session is set and the microphone opens.
-  await runAndAnswer(page, 'play-first-par', '아이패드');
+  await runAndAnswer(page, 'play-first-par', '이 기기');
   expect(await events(page)).toEqual(['play', 'session:play-and-record', 'mic', 'session:auto']);
   // 'playback' is set only after the microphone is open; the level after the switch is what counts.
   const live = await runAndAnswer(page, 'playback-after', '안 들렸어요');
@@ -130,14 +130,14 @@ test('오디오 세션을 지원하지 않으면 알려 주고 그 방법들은 
     await expect(card(page, id).locator('.vz-bt-skip')).toBeVisible();
     await expect(card(page, id).locator('[data-run]')).toHaveCount(0);
   }
-  const live = await runAndAnswer(page, 'auto-raw-audio', '아이패드');
+  const live = await runAndAnswer(page, 'auto-raw-audio', '이 기기');
   expect(await events(page)).toEqual(['mic', 'play']);
   expect((await saved(page)).results['auto-raw-audio'].session).toEqual([['start', null], ['mic', null], ['play', null], ['reset', null]]);
   await page.getByRole('button', {name:'결과 복사'}).click();
   const text = await page.evaluate(() => window.__copied);
   expect(text).toContain('오디오 세션 설정: 미지원');
   expect(text).toMatch(/1\. 녹음·재생 모드를 먼저 켜고 오디오로 재생 .* — 건너뜀\(오디오 세션 미지원\)/);
-  expect(text).toMatch(new RegExp('3\\. 지금 앱 녹음과 같은 방식 .* — 들린 곳: 아이패드 · 마이크 반응: ' + (live ? '있음' : '없음')));
+  expect(text).toMatch(new RegExp('3\\. 지금 앱 녹음과 같은 방식 .* — 들린 곳: 이 기기 · 마이크 반응: ' + (live ? '있음' : '없음')));
 });
 
 test('결과는 새로고침해도 남고, 복사한 글에는 방법별 줄이 있고 id는 없어요; 지우기', async ({page}) => {
@@ -194,7 +194,7 @@ test('재생이 끝나지 않거나 거부돼도 정한 시간 뒤에 질문이 
   await runAndAnswer(page, 'auto-raw-audio', '안 들렸어요');
   expect((await saved(page)).results['auto-raw-audio']).toMatchObject({heard:'none', error:'play:Timeout'});
   await page.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('blocked', 'NotAllowedError')); }; });
-  await runAndAnswer(page, 'auto-default-audio', '아이패드');
+  await runAndAnswer(page, 'auto-default-audio', '이 기기');
   expect((await saved(page)).results['auto-default-audio']).toMatchObject({heard:'ipad', error:'play:NotAllowedError'});
   expect(await page.evaluate(() => window.__tracks.every(t => t.readyState === 'ended'))).toBe(true);
 });
