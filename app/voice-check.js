@@ -202,7 +202,7 @@ function rateHtml(s){
 }
 function doneHtml(s){
  return '<div class="vc-run vc-done">'+resultCard(s.practiceId,{title:'오늘 결과'})+DISCLAIMER+
-  '<div class="vc-actions">'+(s.onDone?'<button type="button" class="vc-primary vc-block" data-vc-continue>다음으로</button>':'<button type="button" class="vc-primary vc-block" data-vc-history>보이스 체크 기록 보기</button><button type="button" class="vc-secondary vc-block" data-vc-home>홈으로</button>')+'</div></div>';
+  '<div class="vc-actions">'+(s.onDone?'<button type="button" class="vc-primary vc-block" data-vc-continue>다음으로</button>':'<button type="button" class="vc-primary vc-block" data-vc-history>보이스 체크 기록 보기</button><button type="button" class="vc-secondary vc-block" data-vc-home>오늘로</button>')+'</div></div>';
 }
 function errorHtml(s){
  return '<div class="vc-run"><h2>녹음을 저장하지 못했어요</h2><p class="vc-flag" data-tone="warn" role="alert"><i class="ph ph-warning-circle" aria-hidden="true"></i><span>'+esc(s.message||'')+'</span></p><p class="vc-note">녹음 원본은 이 화면에 있어요. 다시 저장하거나 기기로 내려받아 주세요.</p>'+

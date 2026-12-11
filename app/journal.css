@@ -17,7 +17,7 @@
 .vz-day-chips { display:flex; flex-wrap:wrap; gap:6px; }
 .vz-day-card { display:grid; gap:10px; }
 .vz-day-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; }
-.vz-day-link { display:inline-flex; align-items:center; min-height:44px; margin:-6px 0; color:var(--vz-color-accent-strong, var(--accent)); font-weight:700; font-size:14px; text-decoration:none; }
+.vz-day-link { display:inline-flex; align-items:center; justify-content:flex-end; min-width:44px; min-height:44px; margin:-6px 0; color:var(--vz-color-accent-strong, var(--accent)); font-weight:700; font-size:14px; text-decoration:none; }
 .vz-day-total { margin:0; color:var(--ink-2); font-size:14px; font-weight:600; }
 .vz-day-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .vz-jr-rows { display:grid; gap:6px; }
@@ -26,7 +26,7 @@
 .vz-jr-row small { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 .vz-rec-chips { display:flex; flex-wrap:wrap; gap:6px; }
 .vz-rec-chips:empty { display:none; }
-.vz-rec-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:40px; padding:6px 12px; border-radius:999px; background:var(--surface-2); color:var(--ink); text-decoration:none; font-size:14px; }
+.vz-rec-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:44px; padding:6px 12px; border-radius:999px; background:var(--surface-2); color:var(--ink); text-decoration:none; font-size:14px; }
 .vz-rec-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .vz-rec-chip small { color:var(--muted); font-variant-numeric:tabular-nums; }
 .vz-jr-memo { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }

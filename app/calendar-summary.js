@@ -59,7 +59,7 @@ function render(host,{db,media,month,dateOf,titleOf,esc,error='',today=''}){
  if(host._csTimer)clearInterval(host._csTimer);
  const summary=summarize(db,media,month,dateOf,today),[year,mo]=month.split('-');
  const lists={minutes:ranked(summary,'minutes'),count:ranked(summary,'count')};
- const help='<details class="cs-help"><summary>집계 기준</summary><p>오늘 화면과 같은 연습 시간이에요: 곡·트레이닝 연습 기록에 직접 적은 시간만 더하고, 녹음 길이는 더하지 않아요. 1분 이상인 연습 기록 1건을 1회로 세요. 1분 미만 기록도 목록에는 그대로 남아요. 녹음은 따로 세요.'+
+ const help='<details class="cs-help"><summary>집계 기준</summary><p>오늘 화면과 같은 연습 시간이에요: 곡·기본기 연습 기록에 적은 시간을 더해요. 시간을 적지 않은 날의 곡 녹음은 녹음 길이로 세요. 1분 이상인 연습 기록 1건을 1회로 세요. 1분 미만 기록도 목록에는 그대로 남아요. 녹음은 따로 세요.'+
  (summary.unknown?' 연습 시간이 미입력된 '+summary.unknown+'건은 시간과 횟수에 들어가지 않아요.':'')+'</p></details>';
  host.innerHTML='<section class="card calendar-summary" aria-label="월별 노래 연습 요약">'+
  '<div class="cs-heading"><div class="cs-title"><h2>'+Number(mo)+'월 연습 <small>'+year+'</small></h2>'+help+'</div>'+

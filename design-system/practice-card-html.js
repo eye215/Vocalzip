@@ -1,10 +1,10 @@
 /* 오늘의 연습 — ONE card on home (home redesign step 2, 2026-11-27). It takes the place of the big "지금 할 것" card and of
  * the former 오늘 연습 card (goal rows, 추가 rows, + 계획 넣기 / + 직접 적기, 하루 목표 bars, 시작하기 / 타이머만 켜기, the
  * small rows). What it shows, top to bottom:
- *   head      "오늘의 연습", + 미션 (the goal sheet), 편집 (the set's list) and a round timer button (타이머만 켜기, the free
+ *   head      "오늘의 연습", + 목표 (the goal sheet), 편집 (the set's list) and a round timer button (타이머만 켜기, the free
  *             clock of app/free-timer.js; while it runs a strip "연습 중 · mm:ss · 멈추기", after a long gap the question
  *             how to count it).
- *   missions  필수 미션 done/total with one small box per goal of today (tap = check / uncheck, the goal toggle home always
+ *   missions  오늘의 목표 done/total with one small box per goal of today (tap = check / uncheck, the goal toggle home always
  *             had) and under it the set's steps as one bar (one segment per step); a flag under each step that is one of
  *             today's goals (step.goalId).
  *   tiles     the set's steps as a row of tiles: the one to do now large, the rest small; done steps leave the row except
@@ -91,8 +91,9 @@ export const PRACTICE_CARD_CSS=String.raw`
 #vocalzip-refined-preview .vz-pc-count b{color:#5B1FC2;font-weight:900;}
 #vocalzip-refined-preview .vz-pc-count small{color:#7D8597;font-size:15px;font-weight:900;}
 #vocalzip-refined-preview .vz-pc-boxes{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;flex:1 1 auto;min-width:0;margin:0 -11px 0 0;}
-/* 22px boxes 4px apart, each still a 44px target: the buttons overlap by 18px (the later one on top). */
-#vocalzip-refined-preview .vz-pc-box{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -9px;padding:0;border:0;background:none;cursor:pointer;}
+/* 22px boxes 12px apart, each a 44px target: only the empty edges of two buttons overlap (10px), so a tap on a box
+    never lands on the next one (they overlapped by 18px before, over the right side of each box). */
+#vocalzip-refined-preview .vz-pc-box{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -5px;padding:0;border:0;background:none;cursor:pointer;}
 #vocalzip-refined-preview .vz-pc-box:first-child{margin-left:0;}
 #vocalzip-refined-preview .vz-pc-box:last-child{margin-right:0;}
 #vocalzip-refined-preview .vz-pc-box>span{display:grid;place-items:center;box-sizing:border-box;width:22px;height:22px;border:2px solid #7A32F5;border-radius:7px;background:#fff;color:#5B1FC2;}
@@ -182,7 +183,7 @@ export function createPracticeCard(opts={}){
  const goals=()=>(Array.isArray(model?.plan)?model.plan:[]).map(g=>pending.has(g.id)?{...g,done:pending.get(g.id)}:g);
  function head(){
   const t=model.timer,off=!!model.timerOff,blocked=model.timerBlocked||"";
-  // 새 계정 화면 정리 (model.simple, app/onboarding.js): "5개 · 약 12분 / 편집" — + 미션 and the timer wait until later.
+  // 새 계정 화면 정리 (model.simple, app/onboarding.js): "5개 · 약 12분 / 편집" — + 목표 and the timer wait until later.
   if(model.simple&&!t){
    const items=Array.isArray(model.set?.items)?model.set.items:[],mins=items.reduce((n,x)=>n+(Number(x.minutes)||0),0);
    return '<div class="vz-pc-head" data-pc-simple><h2 id="vz-practice-title" class="vz-practice-title" tabindex="-1">오늘의 연습</h2><div class="vz-pc-tools">'+
@@ -190,7 +191,7 @@ export function createPracticeCard(opts={}){
     '<button type="button" class="vz-pc-link" data-set-pick data-k="pick" aria-label="오늘의 연습 편집">편집</button></div></div>';
   }
   return '<div class="vz-pc-head"><h2 id="vz-practice-title" class="vz-practice-title" tabindex="-1">오늘의 연습</h2><div class="vz-pc-tools">'+
-   '<button type="button" class="vz-pc-link" data-today-add-plan data-k="add-plan" aria-label="필수 미션 넣기">+ 미션</button><span aria-hidden="true">·</span>'+
+   '<button type="button" class="vz-pc-link" data-today-add-plan data-k="add-plan" aria-label="오늘의 목표 넣기">+ 목표</button><span aria-hidden="true">·</span>'+
    '<button type="button" class="vz-pc-link" data-set-pick data-k="pick" aria-label="오늘의 연습 편집">편집</button>'+
    (off||t?"":'<button type="button" class="vz-pc-timer" data-timer-start data-k="timer-start" aria-label="'+(blocked?"타이머 켜기, 지금은 켤 수 없어요":"타이머 켜기")+'"'+(blocked?' aria-disabled="true"':"")+"><span>"+svg(ICON.timer,{size:18,width:1.8})+"</span></button>")+
    "</div></div>"+
@@ -201,14 +202,14 @@ export function createPracticeCard(opts={}){
  function missions(items,look,current){
   const list=goals(),done=list.filter(g=>g.done).length;
   let top;
-  if(!list.length)top=model.simple?"":'<button type="button" class="vz-pc-empty" data-mission-empty data-k="mission-empty">필수 미션 없음 <span aria-hidden="true">·</span> <b>+ 미션</b></button>';
+  if(!list.length)top=model.simple?"":'<button type="button" class="vz-pc-empty" data-mission-empty data-k="mission-empty">오늘의 목표 없음 <span aria-hidden="true">·</span> <b>+ 목표</b></button>';
   else{
    const shown=showAll?list:list.slice(0,MAX_BOXES);
-   top='<div class="vz-pc-mission-head"><p class="vz-pc-count" data-mission-count>필수 미션 <b>'+done+"</b><small>/"+list.length+"</small></p>"+
-    '<div class="vz-pc-boxes" role="group" aria-label="필수 미션 '+done+"개 완료, 모두 "+list.length+'개">'+shown.map(g=>
-     '<button type="button" class="vz-pc-box" data-mission="'+esc(g.id)+'" data-k="mission:'+esc(g.id)+'" aria-pressed="'+!!g.done+'" aria-label="'+esc("필수 미션 "+g.title+", "+(g.done?"완료":"아직"))+'"'+(pending.has(g.id)?" disabled":"")+"><span>"+
+   top='<div class="vz-pc-mission-head"><p class="vz-pc-count" data-mission-count>오늘의 목표 <b>'+done+"</b><small>/"+list.length+"</small></p>"+
+    '<div class="vz-pc-boxes" role="group" aria-label="오늘의 목표 '+done+"개 완료, 모두 "+list.length+'개">'+shown.map(g=>
+     '<button type="button" class="vz-pc-box" data-mission="'+esc(g.id)+'" data-k="mission:'+esc(g.id)+'" aria-pressed="'+!!g.done+'" aria-label="'+esc("오늘의 목표 "+g.title+", "+(g.done?"완료":"아직"))+'"'+(pending.has(g.id)?" disabled":"")+"><span>"+
       (g.done?svg(ICON.check,{size:12,width:3}):svg(ICON.flag,{size:11,width:2.4}))+"</span></button>").join("")+
-    (list.length>MAX_BOXES?'<button type="button" class="vz-pc-more" data-more data-k="more" aria-expanded="'+showAll+'" aria-label="'+(showAll?"필수 미션 접기":"필수 미션 "+(list.length-MAX_BOXES)+"개 더 보기")+'">'+(showAll?"접기":"+"+(list.length-MAX_BOXES))+"</button>":"")+
+    (list.length>MAX_BOXES?'<button type="button" class="vz-pc-more" data-more data-k="more" aria-expanded="'+showAll+'" aria-label="'+(showAll?"오늘의 목표 접기":"오늘의 목표 "+(list.length-MAX_BOXES)+"개 더 보기")+'">'+(showAll?"접기":"+"+(list.length-MAX_BOXES))+"</button>":"")+
     "</div></div>";
   }
   let bar="";
@@ -217,7 +218,7 @@ export function createPracticeCard(opts={}){
    // A short step still reads as a segment, not a dot (14px while the steps fit, narrower when there are many).
    const least=items.length<=12?14:items.length<=16?8:4,grow=x=>"flex:"+flex(x)+";min-width:"+least+"px";
    const word=x=>look(x)==="done"?"완료":x.state==="skipped"?"건너뜀":x===current?"지금":"남음";
-   const said=(set.line?set.line+". ":"")+items.map(x=>x.title+" "+timeOf(x)+" "+word(x)+(x.goal?" (필수 미션)":"")).join(", ");
+   const said=(set.line?set.line+". ":"")+items.map(x=>x.title+" "+timeOf(x)+" "+word(x)+(x.goal?" (오늘의 목표)":"")).join(", ");
    bar='<div class="vz-pc-bar" data-set-bar role="img" aria-label="'+esc(said)+'">'+items.map(x=>'<i data-seg="'+esc(x.id)+'" data-look="'+look(x)+'" data-state="'+esc(x.state||"left")+'"'+(x.goal?' data-goal="true"':"")+' style="'+grow(x)+'"></i>').join("")+"</div>"+
     (items.some(x=>x.goal)?'<div class="vz-pc-flags" data-set-flags aria-hidden="true">'+items.map(x=>{
      if(!x.goal)return '<i style="'+grow(x)+'"></i>';
@@ -226,11 +227,11 @@ export function createPracticeCard(opts={}){
   }
   return '<div class="vz-pc-mission" data-missions>'+top+bar+"</div>";
  }
- const pill=(now)=>'<span class="vz-pc-pill">'+svg(ICON.flag,{size:11,width:2.4,color:now?"#5B1FC2":"#fff"})+"필수</span>";
+ const pill=(now)=>'<span class="vz-pc-pill">'+svg(ICON.flag,{size:11,width:2.4,color:now?"#5B1FC2":"#fff"})+"목표</span>";
  function tile(x,{now=false,live=false}={}){
   const done=x.look==="done",lookAttr=now?"now":done?"done":"step";
-  const meta=now?timeOf(x)+" · "+(live?"이어서 하기":"눌러서 시작"):done?"필수 미션":timeOf(x);
-  const label=(x.label&&!String(x.title||"").startsWith(x.label)?x.label+" ":"")+(x.title||"")+", "+(done?"필수 미션 완료":timeOf(x))+(x.goal&&!done?", 필수 미션":"")+(now?", "+(live?"이어서 하기":"눌러서 시작"):", 오늘의 연습 "+(live?"이어서 하기":"시작하기"));
+  const meta=now?timeOf(x)+" · "+(live?"이어서 하기":"눌러서 시작"):done?"오늘의 목표":timeOf(x);
+  const label=(x.label&&!String(x.title||"").startsWith(x.label)?x.label+" ":"")+(x.title||"")+", "+(done?"오늘의 목표 완료":timeOf(x))+(x.goal&&!done?", 오늘의 목표":"")+(now?", "+(live?"이어서 하기":"눌러서 시작"):", 오늘의 연습 "+(live?"이어서 하기":"시작하기"));
   return '<button type="button" class="vz-pc-tile" data-step="'+esc(x.id)+'" data-label="'+esc(x.label||"")+'" data-look="'+lookAttr+'" data-goal="'+!!x.goal+'"'+(now?" data-set-go":"")+' data-k="tile:'+esc(x.id)+'" aria-label="'+esc(label)+'">'+
    (now?SPARKLE:"")+
    '<span class="vz-pc-tile-top"><span class="vz-pc-ic">'+svg(done?ICON.check:iconOf(x),{size:15,width:done?2.6:2.2})+"</span>"+(done?'<span class="vz-pc-done-word">완료!</span>':x.goal?pill(now):"")+"</span>"+

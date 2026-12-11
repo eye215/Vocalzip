@@ -222,12 +222,14 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   expect(await summary.locator('[data-min]').evaluateAll(list => list.map(i => i.value))).toEqual(['3','3','2']);
   await expect(summary.locator('.pset-row[data-measured]')).toHaveCount(4);
   await expect(summary.locator('.pset-row .pset-state')).toHaveText(['건너뜀','건너뜀','건너뜀','건너뜀','완료','완료','완료']);
+  // A skipped step says only that it was skipped: never how it was "done" (it used to read 타이머로 했어요).
+  for (const row of await summary.locator('.pset-row[data-state="skipped"]').all()) { await expect(row).not.toContainText('타이머로 했어요'); await expect(row).not.toContainText('했어요'); }
   await page.getByLabel('후렴 연결 연습하기 연습한 시간(분)').fill('4');
   await expect(summary.locator('[data-sum]')).toHaveText('9분');
   await noOverflow(page);
   await page.getByRole('button',{name:'기록 저장'}).click();
   await expect(page.getByRole('heading',{name:'오늘 연습을 기록했어요'})).toBeVisible();
-  await expect(page.locator('.pset-done')).toContainText('연습 9분 · 7개 중 3개 · 목표 2개 체크');
+  await expect(page.locator('.pset-done')).toContainText('연습 9분 · 7개 중 3개 · 목표 2개 끝냄');
   const after = await db(page);
   const set = after.practices.filter(p => p.practiceSetId);
   expect(set.map(p => [p.id.replace(/practice-set:[^:]+/,'set'),p.minutes]).sort()).toEqual([['goal:g1',3],['goal:g3',4],['set',0],['set:song-s1',2]]);
@@ -241,7 +243,7 @@ test('the set list keeps the person\'s own steps under today\'s built-in ones; e
   expect(template.removed.sort()).toEqual(['record','warmup']); // the recording taken out; the warm-up is the built-in groups' now
   // Home: actual time includes the set once; the card says today's set is done.
   await page.clock.resume();
-  await page.getByRole('link',{name:'홈으로'}).click();await ready(page);
+  await page.getByRole('link',{name:'오늘로'}).click();await ready(page);
   await expect(entry(page)).toContainText('오늘 연습 끝 · 9분');
   // Today's ring and the week's days (the 오늘 · 이번 주 row before, 2026-11-27) count it once too.
   await page.locator('.vz-student-home [data-home-ring]').waitFor();
@@ -312,12 +314,12 @@ test('an own step follows the clock: another app and a reload count the real tim
   const values = await page.locator('.pset-summary [data-min]').evaluateAll(list => list.map(i => i.value));
   expect(values).toEqual(['8','6','0','0','1']);
   await page.getByRole('button',{name:'기록 저장'}).click();
-  await expect(page.locator('.pset-done')).toContainText('연습 15분 · 5개 중 3개 · 목표 1개 체크');
+  await expect(page.locator('.pset-done')).toContainText('연습 15분 · 5개 중 3개 · 목표 1개 끝냄');
   const total = list => list.filter(p => p.practiceSetId).reduce((n,p) => n + p.minutes,0);
   expect(total((await db(page)).practices)).toBe(15);
   // Saved once: a reload brings back neither the set nor more minutes.
   await page.clock.resume();
-  await page.getByRole('link',{name:'홈으로'}).click();
+  await page.getByRole('link',{name:'오늘로'}).click();
   await ready(page);
   await page.reload();
   await ready(page);

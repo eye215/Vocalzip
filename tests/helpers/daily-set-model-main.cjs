@@ -429,7 +429,7 @@ const shortTitle=s=>{const k=KIND[s.kind];return k&&String(s.title).startsWith(k
 /**
  * The vertical timeline of a set. steps: a built set's steps, or a session's (then `session` gives the states):
  * state 'done' | 'skipped' | 'next' (the one to do now) | 'left'. kind / group / goalId (when the step has them) say what
- * the step is and which of today's goals it is (오늘's 오늘의 연습 card: its icon and 필수 미션 flag); nothing more is read.
+ * the step is and which of today's goals it is (오늘's 오늘의 연습 card: its icon and 오늘의 목표 flag); nothing more is read.
  */
 function timeline(steps,session=null){
   const run=!!session&&session.phase!=='summary';

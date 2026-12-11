@@ -1,5 +1,5 @@
 /* 오늘 연습 — ONE list on home for today's goals and today's practice records (pure: no DOM, storage or network; also
- * loaded by Node tests). Home's 오늘의 연습 card (design-system/practice-card-html.js) shows its 계획 list as 필수 미션;
+ * loaded by Node tests). Home's 오늘의 연습 card (design-system/practice-card-html.js) shows its 계획 list as 오늘의 목표;
  * home wires it (design-system/student-home-app.js).
  *
  * A goal is "what I meant to do", a practice record "what I did" (owner, 2026-11-26). So:
@@ -95,7 +95,7 @@ function build(db={},{today,songTitle=()=>''}={}){
   const routines=R.routines(db).map(r=>r.id);
   const plan=goals.map(g=>{
     const rid=R.routineOf(g),info=rid&&routines.includes(rid)?R.progress(db,rid,today):null;
-    const tag=info?(g.source==='homework'?'디렉션 반복 ':'반복 ')+info.done+'/'+info.total:g.source==='homework'?'디렉션':'계획';
+    const tag=info?(g.source==='homework'?'디렉션 반복 ':'반복 ')+info.done+'/'+info.total:g.source==='homework'?'디렉션':'목표';
     return {id:g.id,title:String(g.title||'목표'),done:g.completed===true,source:g.source||'personal',tag,minutes:Math.round(byGoal.get(g.id)||0),routine:!!info};
   });
   for(const x of extra)x.minutes=Math.round(x.minutes);
@@ -107,13 +107,13 @@ function build(db={},{today,songTitle=()=>''}={}){
  * homework ("N회", as a goal's own row does); the homework itself is never marked done. Call inside VZ.change. */
 function link(db,{goalId,practiceId}){
   const goal=list(db.dailyGoals).find(g=>g&&g.id===goalId);
-  if(!goal)throw Error('이 계획이 바뀌었어요. 화면을 새로 열어 주세요.');
+  if(!goal)throw Error('이 목표가 바뀌었어요. 화면을 새로 열어 주세요.');
   const p=list(db.practices).find(x=>x&&x.id===practiceId);
   if(!p||p.date!==goal.date)throw Error('연결할 기록을 찾지 못했어요.');
   if(String(p.id).startsWith('goal:')||p.dailySet||p.practiceSetId)throw Error('이 기록은 연결할 수 없어요.');
   const goals=goalsOn(db,goal.date),now=goalOf(p,goals);
-  if(now&&now!==goalId)throw Error('이미 다른 계획에 연결된 기록이에요.');
-  if(!Home().setGoal(db,goalId,true))throw Error('이 계획이 바뀌었어요. 화면을 새로 열어 주세요.');
+  if(now&&now!==goalId)throw Error('이미 다른 목표에 연결된 기록이에요.');
+  if(!Home().setGoal(db,goalId,true))throw Error('이 목표가 바뀌었어요. 화면을 새로 열어 주세요.');
   p.goalId=goalId;
   if(goal.source==='homework'&&goal.sourceId){
     const id=String(goal.sourceId);

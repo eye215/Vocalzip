@@ -21,9 +21,9 @@ const CSS = `
 .vz-spot-dim{position:fixed;background:rgba(20,16,40,.58);pointer-events:auto;touch-action:none}
 .vz-spot-ring{position:fixed;border-radius:14px;box-shadow:0 0 0 3px #C9AEFB,0 0 0 7px rgba(122,50,245,.35);pointer-events:none;transition:top .12s,left .12s,width .12s,height .12s}
 .vz-spot-ring[hidden]{display:none}
-.vz-spot-bubble{position:fixed;box-sizing:border-box;max-width:calc(100vw - 24px);width:max-content;min-width:180px;padding:12px 40px 12px 14px;border-radius:16px;background:#fff;color:#1e1b2e;box-shadow:0 10px 30px rgba(20,16,40,.28);pointer-events:auto;font-size:15px;line-height:1.45;font-weight:600;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:anywhere}
+.vz-spot-bubble{position:fixed;box-sizing:border-box;max-width:calc(100vw - 24px);width:max-content;min-width:180px;padding:12px 44px 12px 14px;border-radius:16px;background:#fff;color:#1e1b2e;box-shadow:0 10px 30px rgba(20,16,40,.28);pointer-events:auto;font-size:15px;line-height:1.45;font-weight:600;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:anywhere}
 .vz-spot-bubble p{margin:0}
-.vz-spot-close{position:absolute;top:4px;right:4px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:#5B1FC2;font-size:20px;line-height:1;cursor:pointer}
+.vz-spot-close{position:absolute;top:0;right:0;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:#5B1FC2;font-size:20px;line-height:1;cursor:pointer}
 .vz-spot-close:focus-visible{outline:2px solid #7A32F5;outline-offset:1px}
 @media (prefers-reduced-motion:reduce){.vz-spot-ring{transition:none}}
 `;

@@ -28,7 +28,7 @@ const dayMinutes=(db,date)=>Time.records(db.practices).filter(p=>p.date===date).
 
 test('the list: 계획 rows are today\'s goals with their linked minutes; 추가 rows are today\'s records linked to no goal',()=>{
   const db=seed(),before=JSON.stringify(db),x=T.build(db,{today,songTitle});
-  assert.deepEqual(x.plan.map(g=>[g.id,g.title,g.done,g.tag,g.minutes]),[['g1','2절 브릿지 호흡 위치',true,'디렉션',12],['g2','허밍 롱톤 8초',false,'계획',0],['g3','가사 1절 외우기',true,'계획',8]]);
+  assert.deepEqual(x.plan.map(g=>[g.id,g.title,g.done,g.tag,g.minutes]),[['g1','2절 브릿지 호흡 위치',true,'디렉션',12],['g2','허밍 롱톤 8초',false,'목표',0],['g3','가사 1절 외우기',true,'목표',8]]);
   assert.deepEqual(x.extra.map(r=>[r.id,r.title,r.minutes,r.editable,r.undecided]),[['p1','호흡 · On My Own',15,true,false],['p2','연습 · '+new Date(Date.UTC(2026,10,26,1,20)).getHours().toString().padStart(2,'0')+':20 · 아직 안 정함',10,true,true]]);
   // "계획 n/m" counts only 계획 rows; 추가 is its own count.
   assert.deepEqual(x.counts,{planDone:2,planTotal:3,extra:2});
@@ -64,7 +64,7 @@ test('linking an unlinked record checks the goal and moves the record under it: 
   assert.deepEqual(x.counts,{planDone:3,planTotal:3,extra:1});
   // A linked record is not offered again, and cannot be taken by another goal.
   assert.ok(!x.open.some(o=>o.id==='p2'));
-  assert.throws(()=>T.link(db,{goalId:'g3',practiceId:'p2'}),/이미 다른 계획/);
+  assert.throws(()=>T.link(db,{goalId:'g3',practiceId:'p2'}),/이미 다른 목표/);
   // Linking it to its own goal again changes nothing.
   const again=JSON.stringify(db);T.link(db,{goalId:'g2',practiceId:'p2'});assert.equal(JSON.stringify(db),again);
 });

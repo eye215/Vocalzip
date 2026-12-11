@@ -438,7 +438,8 @@ VZ.writePractice = (d, f, existing = null, extra = {}) => {
  * person's words: show it as "where it was recorded" and keep only the memo the person wrote. Display only; the stored
  * memo is never changed. */
 const PRACTICE_SOURCES = ['오늘의 연습', '보이스 체크', '따라 하기', '노래 연습실', '목표', '추천 연습'];
-VZ.practiceTitle = p => p.practiceMode === 'training' ? [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '보컬 트레이닝' : VZ.songTitle(p.songId) || (p.songId ? VZ.MISSING.song : p.practiceMode === 'song' ? '곡 연습' : [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '연습');
+// A row of 오늘의 연습 stores the same words as its category and its detail: say them once.
+VZ.practiceTitle = p => p.practiceMode === 'training' ? [p.categoryLabel, p.detail, p.detail2].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ') || '보컬 트레이닝' : VZ.songTitle(p.songId) || (p.songId ? VZ.MISSING.song : p.practiceMode === 'song' ? '곡 연습' : [p.categoryLabel, p.detail, p.detail2].filter(Boolean).join(' · ') || '연습');
 VZ.practiceSource = p => {
   const raw = String(p?.memo || ''), m = raw.match(/^\[([^\]]+)\]\s*/), tag = m && PRACTICE_SOURCES.includes(m[1]) ? m[1] : '';
   let memo = tag ? raw.slice(m[0].length) : raw;
@@ -457,7 +458,7 @@ VZ.practiceHidden = p => window.VzipRecordingTime?.retired?.(p) && !(VZ.practice
 VZ.practiceRow = (p, opts) => {
   const day = !!opts?.day; // inside a day view: no date, recordings are listed underneath
   const title = VZ.practiceTitle(p), src = VZ.practiceSource(p);
-  return '<button type="button" class="item" data-practice="' + esc(p.id) + '"><span class="avatar" style="background:var(--ok-soft);color:var(--ok)"><i class="ph ph-timer"></i></span><span class="item-main"><span class="item-title">' + esc(title) + '</span><span class="item-sub">' + esc([day ? '' : VZ.dateLabel(p.date), p.practiceTimeSource === 'unconfirmed' ? '시간 미입력' : VZ.minutes(VZ.practiceMinutes(p)) + (p.practiceTimeSource === 'recording' ? ' · 녹음으로 셈' : ''), src.label, p.rating ? '★' + p.rating : '', !day && (p.mediaIds || []).length ? '녹음 ' + p.mediaIds.length : '', src.memo ? src.memo.slice(0, 40) : ''].filter(Boolean).join(' · ')) + '</span></span><i class="ph ph-caret-right chev"></i></button>';
+  return '<button type="button" class="item" data-practice="' + esc(p.id) + '"><span class="avatar" style="background:var(--ok-soft);color:var(--ok)"><i class="ph ph-timer"></i></span><span class="item-main"><span class="item-title">' + esc(title) + '</span><span class="item-sub">' + esc([day ? '' : VZ.dateLabel(p.date), p.practiceTimeSource === 'unconfirmed' ? '시간 미입력' : VZ.minutes(VZ.practiceMinutes(p)) + (p.practiceTimeSource === 'recording' ? ' · 녹음으로 셈' : ''), src.label === title ? '' : src.label, p.rating ? '★' + p.rating : '', !day && (p.mediaIds || []).length ? '녹음 ' + p.mediaIds.length : '', src.memo ? src.memo.slice(0, 40) : ''].filter(Boolean).join(' · ')) + '</span></span><i class="ph ph-caret-right chev"></i></button>';
 };
 VZ.practiceDetail = id => {
   const p = VZ.db.practices.find(x => x.id === id); if (!p) return;
