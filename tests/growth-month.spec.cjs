@@ -692,9 +692,11 @@ test('the stars twinkle softly (한마디 and the latest point of the flow), and
   await boot(page);
   const word = page.locator('.gm-word-stars');
   await expect(word).toBeAttached();
-  const w = await word.locator('i').evaluateAll(els => els.map(i => [getComputedStyle(i).animationName, getComputedStyle(i).animationDuration]));
+  // 한마디 is drawn again when 다음 연습 is ready (paintWord): stars read from the swapped-out drawing have no animation, so read until it settles.
+  const read = () => word.locator('i').evaluateAll(els => els.map(i => [getComputedStyle(i).animationName, getComputedStyle(i).animationDuration]));
+  await expect.poll(async () => (await read()).every(a => a[0] === 'gmTwinkle')).toBe(true);
+  const w = await read();
   expect(w.length).toBeLessThanOrEqual(4);
-  expect(w.every(a => a[0] === 'gmTwinkle')).toBe(true);
   await to(page, '#/growth-metrics');
   const stars = page.locator('[data-gm-mx-flow] .gm-stars');
   await expect(stars).toBeAttached();
