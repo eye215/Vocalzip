@@ -88,16 +88,16 @@ function build(src = {}) {
     ],
     try:{label:'오늘의 연습 시작해 보기', text:'첫 칸을 눌러 오늘의 연습을 시작해 보세요. 시작하면 2장이 끝나요.', go:'#/home', target:{sel:'[data-set-go]', root:'home'}, done:{kind:'set'}}};
 
-  /* ---- 3. 레벨과 기본기 8가지 ---- */
+  /* ---- 3. 큰 단계와 기본기 8가지 ---- */
   const lv = [2, 3].map(n => ({n, at:L.levelStart(n)})), top = L.LEVELS.at(-1);
-  const ch3 = {n:3, id:'levels', title:'레벨과 기본기 ' + S.length + '가지', minutes:2, lead:'레벨은 꾸준함, 기본기 칸은 마이크로 잰 실력이에요. 둘은 섞이지 않아요.',
+  const ch3 = {n:3, id:'levels', title:'큰 단계와 기본기 ' + S.length + '가지', minutes:2, lead:'큰 단계(Lv)는 꾸준함, 기본기 칸은 마이크로 잰 실력이에요. 둘은 섞이지 않아요.',
     cards:[
-      card('레벨 점수는 꾸준함', ['오늘의 연습 세트 끝까지 ' + P.set + '점, 세트 시작만 ' + P.setStarted + '점.', '레슨 디렉션 체크 ' + P.pointRun + '점 + 지켰어요 하나에 ' + P.pointKept + '점 (최대 ' + P.pointKeptMax + '점).',
+      card('큰 단계 점수는 꾸준함', ['오늘의 연습 세트 끝까지 ' + P.set + '점, 세트 시작만 ' + P.setStarted + '점.', '부르면서 보기 ' + P.pointRun + '점 + 지켰어요 하나에 ' + P.pointKept + '점 (최대 ' + P.pointKeptMax + '점).',
         '직접 남긴 연습 기록 ' + P.record + '점, 보이스 체크 ' + P.voiceCheck + '점, 곡 녹음 ' + P.recording + '점 (몇 개든 하루 한 번).', '하루 최대 ' + P.dayCap + '점. 연습 시간과 녹음 길이는 점수가 아니에요.'],
-        {kind:'table', rows:[['세트 끝까지', P.set], ['세트 시작', P.setStarted], ['레슨 디렉션 체크', P.pointRun + '+'], ['직접 남긴 기록', P.record], ['보이스 체크', P.voiceCheck], ['곡 녹음', P.recording], ['하루 최대', P.dayCap]]},
+        {kind:'table', rows:[['세트 끝까지', P.set], ['세트 시작', P.setStarted], ['부르면서 보기', P.pointRun + '+'], ['직접 남긴 기록', P.record], ['보이스 체크', P.voiceCheck], ['곡 녹음', P.recording], ['하루 최대', P.dayCap]]},
         [P.set, P.setStarted, P.pointRun, P.pointKept, P.pointKeptMax, P.record, P.voiceCheck, P.recording, P.dayCap]),
-      card('레벨은 내려가지 않아요', ['Lv' + lv[0].n + '는 ' + lv[0].at + '점, Lv' + lv[1].n + '은 ' + lv[1].at + '점부터예요. 단계가 오를수록 다음까지 더 많이 모아요.',
-        '맨 위는 Lv' + top.n + ' “' + top.name + '”(' + L.levelStart(top.n) + '점).', '점수는 기록에서 다시 세요. 기록을 지워 점수가 줄어도 한 번 오른 레벨은 그대로예요.'],
+      card('큰 단계는 내려가지 않아요', ['Lv' + lv[0].n + '는 ' + lv[0].at + '점, Lv' + lv[1].n + '은 ' + lv[1].at + '점부터예요. 단계가 오를수록 다음까지 더 많이 모아요.',
+        '맨 위는 Lv' + top.n + ' “' + top.name + '”(' + L.levelStart(top.n) + '점).', '점수는 기록에서 다시 세요. 기록을 지워 점수가 줄어도 한 번 오른 큰 단계는 그대로예요.'],
         {kind:'levels', rows:L.LEVELS.slice(0, 4).map(x => ['Lv' + x.n, L.levelStart(x.n)])}, [lv.map(x => [x.n, x.at]), top.n, L.levelStart(top.n), L.LEVELS.slice(0, 4).map(x => [x.n, L.levelStart(x.n)])]),
       card('기본기 ' + S.length + '가지 × ' + L.STEPS + '단계', [S.map(a => a.title).join(' · ') + '.', '칸은 오늘의 연습에서 마이크로 잰 만큼만 차요. 녹음 길이나 연습 시간으로는 차지 않아요.'],
         {kind:'grid', items:S.map(a => a.title)}, [S.length, L.STEPS]),
@@ -107,7 +107,7 @@ function build(src = {}) {
       card('음역 · 고음은 편한 음만', ['편하게 ' + R.comfortSeconds + '초 넘게 유지한 음만 세요.', '가장 높이 낸 한 음이나 큰 소리는 세지 않아요. 소리 크기로 주는 단계는 없어요.'],
         {kind:'icon', icon:'arrow-fat-lines-up'}, [R.comfortSeconds])
     ],
-    try:{label:'내 단계 열어 보기', text:'레벨 칩을 눌러 내 기본기 ' + S.length + '칸을 열어 보세요. 단계 화면이 열리면 3장이 끝나요.', go:'#/home', target:{sel:'[data-home-level]', root:'home'}, done:{kind:'route', route:'levels'}}};
+    try:{label:'내 단계 열어 보기', text:'Lv 칩을 눌러 내 기본기 ' + S.length + '칸을 열어 보세요. 단계 화면이 열리면 3장이 끝나요.', go:'#/home', target:{sel:'[data-home-level]', root:'home'}, done:{kind:'route', route:'levels'}}};
 
   /* ---- 4. 곡 하나 키우기 ---- */
   const ch4 = {n:4, id:'song', title:'곡 하나 키우기', minutes:2, lead:'곡 화면 하나에 녹음 · 악보 · 디렉션 · 반주가 모여요.',
@@ -115,7 +115,7 @@ function build(src = {}) {
       card('녹음을 곡에 붙여요', ['곡 화면의 “녹음 시작”으로 녹음하면 그 곡에 붙어요.', '곡 › 녹음 탭 맨 위에는 대표 테이크와 베스트 테이크 후보가 나와요. 측정 · 내 만족도 · 듣고 고르기로 골라요.'], {kind:'icon', icon:'music-notes'}),
       card('악보를 올리면 마디별로', ['곡 › 악보 탭에 악보를 올려요. 변환한 악보로 마디 위치를 보고, 녹음을 악보의 음표와 비교해요 (시험판).'], {kind:'icon', icon:'file-text'}),
       card('반주 섞인 녹음과 MR', ['곡에 MR 파일을 붙이면 반주가 들리는 녹음을 MR을 빼고 다시 분석할 수 있어요.', 'MR은 키를 바꿔 틀 수 있어요. 저장된 파일은 바뀌지 않아요.'], {kind:'icon', icon:'speaker-high'}),
-      card('악보 필기는 레슨 디렉션으로', ['악보에 적은 디렉션은 그 레슨의 “레슨 정리”에 함께 모여요. 두 번 적지 않아도 돼요.', '곡 화면의 “레슨 디렉션 체크”로 부르면서 지켰는지 체크해요.'], {kind:'icon', icon:'pencil-simple-line'}),
+      card('악보 필기는 레슨 디렉션으로', ['악보에 적은 디렉션은 그 레슨의 디렉션 칸에 함께 모여요. 두 번 적지 않아도 돼요.', '곡 화면의 “부르면서 보기”로 부르면서 지켰는지 남겨요.'], {kind:'icon', icon:'pencil-simple-line'}),
       card('아이패드로 틀고 휴대폰으로 녹음', ['곡 화면의 “휴대폰으로 녹음”을 누르면 내 휴대폰에 그 곡 녹음 시작이 떠요. 마이크는 휴대폰에서 한 번 눌러요.'], {kind:'icon', icon:'device-mobile'})
     ],
     try:{label:'곡에 녹음 붙여 보기', text:'“녹음 시작”을 눌러 이 곡으로 한 소절 녹음해 보세요. 곡에 붙은 녹음이 저장되면 4장이 끝나요.', go:'song', target:{sel:'a[href^="#/record?song="]'}, done:{kind:'media', song:true}}};
@@ -125,23 +125,23 @@ function build(src = {}) {
   const keepN = HW.TARGET, takeSteps = ['디렉션에 녹음 붙이기', '시간 순 녹음 기록', '두 개 비교 듣기'];
   const ch5 = {n:5, id:'lesson', title:'레슨 뽕뽑기', minutes:2, lead:'예시 하나를 끝까지 따라가요: 선생님께 들은 “고음에서 턱에 힘이 들어가요”.',
     cards:[
-      card('들은 디렉션을 문제 · 방법으로', ['레슨 화면 › 레슨 정리 › + 디렉션 추가: 문제 “고음에서 턱에 힘이 들어가요”, 방법 “하품하듯 열고 롱톤”. 둘 중 하나만 적어도 돼요.', '많이 들은 순서대로 위아래로 옮기고, 심각도(내 평가)를 골라요. 레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
+      card('들은 디렉션을 두 칸으로', ['레슨 화면 › 디렉션 › + 한 줄 디렉션: 무엇을 고쳐요 “고음에서 턱에 힘이 들어가요”, 어떻게 해요 “하품하듯 열고 롱톤”. 둘 중 하나만 적어도 돼요.', '레슨 피드백에 적은 줄은 골라 넣을 수 있어요.'], {kind:'icon', icon:'chat-circle-text'}),
       card('[지켰어요] ' + keepN + '번이면 끝', ['디렉션을 적으면 이번 주에 할 디렉션이 돼요. 연습하면서 지켰으면 [지켰어요]를 눌러요.', keepN + '번 누르면 끝이에요. 녹음은 세지 않아요.'],
         {kind:'chain', items:[...Array(keepN).fill('지켰어요'), '끝']}, [keepN]),
       card('또 나오면 이어 붙이기', ['다음 레슨에서 같은 말을 또 들으면 “지난번이랑 같은 디렉션이에요?”라고 물어요. 앱은 추천만 하고, 같아요를 누른 것만 이어져요.', '“또 나옴”과 함께 몇 번 들었는지 보여요.'], {kind:'icon', icon:'clock-counter-clockwise'}),
-      card('다음 레슨 준비는 자동으로', ['다음 레슨 준비에 지켰는데 또 나온 디렉션과 아직 안 끝난 디렉션이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'}),
+      card('레슨 준비는 자동으로', ['레슨 준비에 지켰는데 또 나온 디렉션과 아직 안 끝난 디렉션이 질문 후보로 모여요.', '고쳐 쓴 준비 메모만 저장돼요.'], {kind:'icon', icon:'clipboard-text'}),
       // No 전·후 since 2026-12-08 (owner "전후개념 없애자"): a 지적's recordings are one list by time, 예시 apart.
       card('디렉션마다 녹음 기록', ['레슨 화면의 녹음 줄에서 “디렉션에 붙이기”를 눌러 그 디렉션의 녹음 기록에 붙여요. 레슨 녹음도 연습 녹음도 돼요. 녹음한 때 순서로 쌓이고, 선생님 시범은 예시로 표시해요. 녹음 파일은 그대로예요.', '디렉션 기록 화면의 “두 개 비교 듣기”로 고른 두 녹음의 같은 자리를 번갈아 들어요.'],
         {kind:'steps', items:takeSteps})
     ],
-    try:{label:'디렉션 하나 적어 보기', text:'“+ 디렉션 추가”를 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-iss-add-point]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
+    try:{label:'디렉션 하나 적어 보기', text:'“+ 한 줄 디렉션”을 눌러 이 레슨에서 들은 디렉션 하나를 적어 보세요. 저장하면 5장이 끝나요.', go:'lesson', target:{sel:'[data-ld-add]'}, done:{kind:'record', key:'scoreAnnotations', rowKind:'score-point'}}};
 
   /* ---- 6. 디렉션과 주간 목표 (+ 일지 · 컨디션) ---- */
   const faces = C.FACES;
   const ch6 = {n:6, id:'homework', title:'디렉션과 주간 목표', minutes:1, lead:'디렉션이 언제 끝나는지, 이번 주를 어떻게 보는지, 하루를 어떻게 남기는지 봐요.',
     cards:[
-      card('레슨 디렉션은 이번 주 디렉션으로', ['레슨 정리에 적은 디렉션은 바로 이번 주 디렉션이 돼요. 예전 레슨의 디렉션은 “이번 주에 하기”로 넣어요.', '마디 없는 할 일(“매일 립트릴”)도 디렉션으로 적어요. 오늘의 연습에도 이번 주 디렉션이 나와요.'], {kind:'icon', icon:'notebook'}),
-      card('디렉션이 끝나는 때', ['연습하면서 지켰으면 [지켰어요]를 눌러요. ' + keepN + '번이면 끝나요.', '녹음이 있다고, 목표를 체크했다고 끝나지 않아요.'], {kind:'icon', icon:'check-square'}, [keepN]),
+      card('레슨 디렉션은 이번 주 디렉션으로', ['레슨 화면에 적은 디렉션은 바로 이번 주 디렉션이 돼요. 예전 레슨의 디렉션은 “이번 주에 하기”로 넣어요.', '마디 없는 할 일(“매일 립트릴”)도 디렉션으로 적어요. 오늘의 연습에도 이번 주 디렉션이 나와요.'], {kind:'icon', icon:'notebook'}),
+      card('디렉션이 끝나는 때', ['연습하면서 지켰으면 [지켰어요]를 눌러요. ' + keepN + '번이면 끝나요.', '녹음이 있다고, 목표를 끝냈다고 디렉션이 끝나지는 않아요.'], {kind:'icon', icon:'check-square'}, [keepN]),
       card('이번 주 목표', ['오늘 맨 위 링이 오늘과 이번 주를 목표와 견줘 보여 줘요.', '주 목표는 설정의 하루 연습 목표를 한 주 동안 더한 시간이에요. 이번 주 목표를 따로 정했다면 그 시간이에요.',
         '못 채운 주가 이어지면 하루 목표를 직접 낮춰도 돼요. 앱이 저절로 바꾸지는 않아요.'], {kind:'icon', icon:'target'}),
       card('하루 돌아보기: 일지 · 컨디션', ['오늘 화면의 얼굴 ' + faces.length + '개(' + faces.join(' · ') + ') 중 하나를 누르면 오늘의 컨디션이 남아요.',
@@ -153,7 +153,7 @@ function build(src = {}) {
   const ch7 = {n:7, id:'growth', title:'성장 읽기', minutes:1, lead:'성장 탭은 같은 조건으로 잰 것끼리만 견줘요.',
     cards:[
       card('처음 ↔ 최근', ['성장 › 요약에서 주 · 월 · 전체를 골라요.', '전체는 같은 곡의 처음과 최근 녹음을 같은 방법으로 잰 것끼리 견줘요. 근거가 부족하면 판정을 미뤄요.'], {kind:'icon', icon:'arrows-left-right'}),
-      card('월간 리포트', ['그 달의 리포트에서 한 것(연습 시간 · 녹음 · 레슨)과 달라진 것을 한 장으로 봐요.', '기본기와 레슨 디렉션 문제도 성장 탭에서 이어서 봐요.'], {kind:'icon', icon:'calendar-check'}),
+      card('월간 리포트', ['그 달의 리포트에서 한 것(연습 시간 · 녹음 · 레슨)과 달라진 것을 한 장으로 봐요.', '기본기와 레슨 디렉션도 성장 탭에서 이어서 봐요.'], {kind:'icon', icon:'calendar-check'}),
       card('AI 종합은 묻고 보내요', ['AI 종합을 누르면 무엇을 보내는지 먼저 보여 줘요. “보내기”를 눌러야 보내요.', '측정값은 연습을 돕는 참고 자료예요. 목소리의 좋고 나쁨을 판정하지 않아요.'], {kind:'icon', icon:'sparkle'})
     ],
     try:{label:'이번 달 리포트 열어 보기', text:'이 버튼을 눌러 이번 달 리포트를 열어 보세요. 리포트가 열리면 7장이 끝나요.', go:'#/vocal-growth', target:{sel:'[data-gm-period-report]'}, done:{kind:'route', route:'growth-report'}}};
@@ -171,7 +171,7 @@ function build(src = {}) {
       ...(() => { const plan = O?.stagePlan?.({kind:'audition', date:'2000-01-31'}, '2000-01-01'); if (!plan) return [];
         return [card('남은 기간 계획', ['처음 안내에서 무대를 적으면 D-day와 함께 이렇게 나눠 보여 줘요.', ...plan.phases.map(x => x.when + ' ' + x.say + ': ' + x.text)],
           {kind:'icon', icon:'calendar-check'}, plan.phases.map(x => numbersIn(x.when + x.text)))]; })(),
-      card('목이 안 좋은 날은 소리 없이', ['보이스 체크에서 목 상태를 ' + restMax + ' 이하로 남긴 날은 곡 단계가 “' + refl.name + '”처럼 소리 내지 않는 과제로 바뀌어요.'], {kind:'icon', icon:'heart'}, [restMax])
+      card('목이 안 좋은 날은 소리 없이', ['보이스 체크에서 목 상태를 ' + restMax + ' 이하로 남긴 날은 곡 단계가 “' + refl.name + '”처럼 소리 내지 않는 연습으로 바뀌어요.'], {kind:'icon', icon:'heart'}, [restMax])
     ],
     try:{label:'공연 등록해 보기', text:'“공연 등록”을 눌러 준비 중인 무대를 적어 보세요. 저장하면 8장이 끝나요.', go:'#/performances', target:{sel:'[data-new-show]'}, done:{kind:'record', key:'performances'}}};
 

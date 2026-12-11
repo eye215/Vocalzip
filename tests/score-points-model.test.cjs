@@ -56,7 +56,7 @@ test('history: last five marked runs, 최근 5번 중 4번; five kept in a row s
   assert.deepEqual(P.history(runs, p.id), ['missed', 'kept', 'kept', 'kept', 'kept']);
   const rec = P.record(runs, p.id);
   assert.equal(P.recordText(rec), '최근 5번 중 4번 지켰어요');
-  assert.equal(P.recordText(P.record([], p.id)), '아직 체크한 적이 없어요');
+  assert.equal(P.recordText(P.record([], p.id)), '아직 부르면서 본 적 없어요');
   assert.equal(P.streak(runs, p), 4); assert.equal(P.suggestRetire(runs, p), false);
   const more = [...runs, runOf({}, 200), runOf({[p.id]:'kept'}, 201)];
   assert.equal(P.streak(more, p), 5); assert.equal(P.suggestRetire(more, p), true);
@@ -169,7 +169,7 @@ test('문제 · 방법: a 방법 is kept (and checked); a 방법 only is the lin
   assert.ok(!('how' in P.edit(old, {text:'x'})));
   assert.deepEqual(PW.fromForm(' 문제 ', ''), {text:'문제', how:''});
   assert.deepEqual(PW.fromForm('', ' 방법 '), {text:'방법', how:'방법'});
-  assert.throws(() => PW.fromForm(' ', ''), /문제나 방법/);
+  assert.throws(() => PW.fromForm(' ', ''), /고칠 것이나 방법/);
   assert.match(PW.lines(both), /<span class="pw-problem">고음에서 턱이 들려요<\/span><span class="pw-how"><b>방법<\/b> 하품하듯 열고 롱톤<\/span>/);
   assert.equal(PW.lines(only), '<span class="pw-how"><b>방법</b> 립트릴 5분</span>');
   assert.equal(PW.lines({text:'<b>'}), '<span class="pw-problem">&lt;b&gt;</span>');

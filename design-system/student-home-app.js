@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=words1-20261209';
+import {createFloatingHome} from './student-home-html.js?v=fixall1-20261211';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -78,7 +78,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   if(s.recent?.song?.id)ids.unshift(s.recent.song.id);
   return [...new Set(ids)].filter(id=>V.song(id)).slice(0,3).map(id=>({id,title:V.song(id).title}));
  }
- /* 오늘의 연습 (home step 2, 2026-11-27): ONE card — today's goals as 필수 미션 boxes, the set's steps as a bar and a row
+ /* 오늘의 연습 (home step 2, 2026-11-27): ONE card — today's goals as 오늘의 목표 boxes, the set's steps as a bar and a row
   * of tiles, the free timer in its head (design-system/practice-card-html.js). The goals are app/today-card.js's 계획
   * list; the set is VZ.practiceSetEntry (app/practice-set.js); the timer VZ.freeTimer (app/free-timer.js). Every write
   * is an existing action through VZ.change: the goal toggle (M.setGoal), the set's own start/save (VZ.dailySet.go) and the
@@ -101,7 +101,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  }
  function todayActions(refresh,refreshToday){
   return {
-   // A 필수 미션 box only checks (or unchecks) its goal, as the goal row's circle did.
+   // A 오늘의 목표 box only checks (or unchecks) its goal, as the goal row's circle did.
    onToggle:async(id,completed)=>{
     const ok=V.change(db=>{if(!M.setGoal(db,id,completed))throw Error('이 목표가 변경됐어요. 화면을 새로 열어주세요.');},{silent:true});
     if(!ok)throw Error('체크를 저장하지 못했어요. 다시 시도해 주세요.');
@@ -181,7 +181,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   const explicit=state(undefined,null,{withDefault:false}).week,dayTarget=explicit.days.find(d=>d.today)?.targetMinutes,weekTarget=explicit.targetMinutes;
   const defaultTarget=dailyTarget();
   const body='<form id="student-home-plan"><p class="vz-plan-intro">오늘 연습할 항목을 골라주세요.'+(automatic?' 하루 연습 시간은 설정에서 바꿀 수 있어요.':'')+'</p>'+
-   (choices.length?'<fieldset class="vz-plan-section"><legend>오늘 할 목표 <span data-plan-count>'+existing.length+'개 선택</span></legend><div class="vz-plan-options">'+choices.map(c=>'<label class="vz-plan-option'+(c.kept?' is-kept':'')+'"><input type="checkbox" name="goal" value="'+esc(c.key)+'"'+(c.checked?' checked':'')+(c.kept?' disabled':'')+'><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(c.goal.title)+'</span><small class="vz-plan-source">'+(c.kept?'<b>'+(c.kept==='done'?'완료':'기록 있음')+'</b> · ':'')+label(c.goal)+'</small></label>').join('')+'</div><p class="vz-plan-help">수행 체크는 디렉션 완료나 연습 시간과 별도로 기록돼요.'+(choices.some(c=>c.kept)?' 완료했거나 수행 기록이 있는 목표는 오늘 목록에 그대로 남아요.':'')+'</p></fieldset>':'')+
+   (choices.length?'<fieldset class="vz-plan-section"><legend>오늘 할 목표 <span data-plan-count>'+existing.length+'개 선택</span></legend><div class="vz-plan-options">'+choices.map(c=>'<label class="vz-plan-option'+(c.kept?' is-kept':'')+'"><input type="checkbox" name="goal" value="'+esc(c.key)+'"'+(c.checked?' checked':'')+(c.kept?' disabled':'')+'><span class="vz-plan-check" aria-hidden="true"></span><span class="vz-plan-title">'+esc(c.goal.title)+'</span><small class="vz-plan-source">'+(c.kept?'<b>'+(c.kept==='done'?'끝냄':'기록 있음')+'</b> · ':'')+label(c.goal)+'</small></label>').join('')+'</div><p class="vz-plan-help">목표를 끝냈는지는 디렉션의 지켰어요나 연습 시간과 따로 남아요.'+(choices.some(c=>c.kept)?' 끝냈거나 기록이 있는 목표는 오늘 목록에 그대로 남아요.':'')+'</p></fieldset>':'')+
    (next?.items.length?'<a class="vz-plan-next-all" href="#/next-practice" data-plan-next-all>다음 연습 전체 보기 <i class="ph ph-caret-right" aria-hidden="true"></i></a>':'')+
    '<label class="field vz-plan-personal"><span>개인 목표 <small>추가</small></span><textarea name="personal" aria-label="개인 목표" rows="2" maxlength="10000" placeholder="예: 후렴 고음에서 힘 빼기" aria-describedby="vz-plan-personal-help"></textarea><small id="vz-plan-personal-help" class="vz-plan-help">여러 목표는 한 줄에 하나씩 적어주세요.</small></label>'+
    (V.routineFields?.()||'')+
@@ -232,7 +232,7 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
     };
    },onClose:()=>{V.setGuard(null);if(beforeUnload)window.removeEventListener('beforeunload',beforeUnload);}});
  }
- V.route('home',{title:'홈',leave(){stopHome();V.homeWants=null;},render(){stopHome();return '<div data-approved-home-host></div>';},
+ V.route('home',{title:'오늘',leave(){stopHome();V.homeWants=null;},render(){stopHome();return '<div data-approved-home-host></div>';},
   async mount(main){
    const host=main.querySelector('[data-approved-home-host]');if(!host)return;
    let files=V.media.cached(),root;

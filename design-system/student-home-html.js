@@ -1,6 +1,6 @@
 /* Direct integration of the approved home HTML, including its circular quick action.
  * Demo scripts/dialogs stay inert; only root markup and style blocks are used. */
-import {createPracticeCard,PRACTICE_CARD_CSS} from './practice-card-html.js?v=onboard1-20261205';
+import {createPracticeCard,PRACTICE_CARD_CSS} from './practice-card-html.js?v=fixall1-20261211';
 export const FLOATING_HOME_SOURCE = "4985592d5e93a09ba1300cf57ba4eee866db531b";
 const tokenAsset=new URL("./tokens.css?v=14",import.meta.url);
 const asset=new URL("./Vocalzip_Floating_Record_Home.html?v="+FLOATING_HOME_SOURCE.slice(0,12),import.meta.url);
@@ -259,13 +259,13 @@ const adaptations=String.raw`
 }
 `;
 export async function createFloatingHome(opts={}){
- const template=await source(),host=el("section");host.className="vz-student-home";host.dataset.sourceBlob=FLOATING_HOME_SOURCE;host.setAttribute("aria-label","학생 홈");
+ const template=await source(),host=el("section");host.className="vz-student-home";host.dataset.sourceBlob=FLOATING_HOME_SOURCE;host.setAttribute("aria-label","오늘");
  const shadow=host.attachShadow({mode:"open"});
  template.styles.forEach((css,i)=>{const style=el("style",css);style.dataset.sourceStyle=String(i);shadow.append(style);});
  const tokenStyle=el("style",template.tokens);tokenStyle.dataset.sharedTokens="true";shadow.append(tokenStyle);
  const integration=el("style",adaptations);integration.dataset.integration="accessibility";shadow.append(integration);
  const todayStyle=el("style",PRACTICE_CARD_CSS);todayStyle.dataset.integration="today";shadow.append(todayStyle);
- const root=document.importNode(template.root,true);root.setAttribute("aria-label","Vocalzip 홈");shadow.append(root);
+ const root=document.importNode(template.root,true);root.setAttribute("aria-label","VOCAL.zip 오늘");shadow.append(root);
  // Extend only the rendered dock; keep the approved HTML file untouched.
  // On home, the ordinary .v-nav is hidden in favor of this shadow-root dock.
  const dock=root.querySelector('.vz-nav');
@@ -294,15 +294,16 @@ export async function createFloatingHome(opts={}){
  root.querySelector('.vz-floating-record svg').outerHTML='<svg class="vz-mic-anim" width="40" height="40" viewBox="-3.5 0.5 31 23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="vz-mic-body"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/><path d="M12 17v4"/></g><path class="vz-mic-wave" d="M2.5 6.5a8 8 0 0 0 0 9"/><path class="vz-mic-wave" d="M21.5 6.5a8 8 0 0 1 0 9"/><path class="vz-mic-wave vz-mic-wave2" d="M-0.5 4.5a11 11 0 0 0 0 13"/><path class="vz-mic-wave vz-mic-wave2" d="M24.5 4.5a11 11 0 0 1 0 13"/></svg>'; // 소리 물결 마이크 (공통 녹음 버튼과 같은 그림)
  const q=selector=>root.querySelector(selector);
  q("main").setAttribute("role","presentation");
- root.prepend(el("h1","홈","vz-visually-hidden"));
+ root.prepend(el("h1","오늘","vz-visually-hidden"));
  /* 알림 = only what needs a check (곡 확인 · 분석 실패, from the app as [{key,label,count}]). A small dot on the bell
   * when there is something; the sheet says "확인할 게 없어요" otherwise. */
- const bell=q('[aria-label="알림"]');bell.onclick=()=>opts.onNotifications?.();
+ // One name for the bell and the sheet it opens (확인할 것): it lists things to look at, it is not a notification inbox.
+ const bell=q('[aria-label="알림"]');bell.dataset.homeBell="";bell.setAttribute("aria-label","확인할 것");bell.onclick=()=>opts.onNotifications?.();
  const bellDot=el("span",null,"vz-bell-dot");bellDot.setAttribute("aria-hidden","true");bellDot.hidden=true;bell.append(bellDot);
  host.updateAlerts=items=>{
   const list=Array.isArray(items)?items:[],total=list.reduce((n,i)=>n+num(i?.count),0);
   bellDot.hidden=!total;bell.toggleAttribute("data-has-alert",!!total);
-  bell.setAttribute("aria-label",total?"알림, 확인할 것 "+total+"건":"알림");
+  bell.setAttribute("aria-label",total?"확인할 것 "+total+"건":"확인할 것");
  };
  host.updateAlerts(opts.alerts);
  // 설정 (화면 지도 정리 후보 5, 2026-11-26): the person icon read as "프로필" and was hard to find as the way to 설정 —
@@ -391,7 +392,7 @@ export async function createFloatingHome(opts={}){
   levelRow.hidden=!info&&!bars.length;
  };
  host.updateLevel(opts.level||null);
- /* 오늘의 연습 (home step 2, 2026-11-27): ONE card for today's goals (필수 미션), the set's steps (a bar and a row of
+ /* 오늘의 연습 (home step 2, 2026-11-27): ONE card for today's goals (오늘의 목표), the set's steps (a bar and a row of
   * tiles) and the free timer (design-system/practice-card-html.js; data and actions from the app). It takes the place
   * of the "지금 할 것" card and of the former 오늘 연습 card. */
  const todayCard=createPracticeCard(opts.todayCard||{}),practice=todayCard.el;

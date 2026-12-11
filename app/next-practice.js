@@ -245,7 +245,7 @@ async function askAi(v) {
   const R = V.practiceReviewRequest;
   if (!R || !window.vzipCloudCoach) { V.toast('지금은 AI 추천을 받을 수 없어요.'); return; }
   const ok = await V.confirm('AI에게 하나 더 받기',
-    '이번 주 연습 기록(연습 시간·메모·오늘의 목표), 진행 중인 디렉션, 다가오는 공연을 NVIDIA에 보내 오늘 할 연습 초안을 하나 만들어요.\n' +
+    '이번 주 연습 기록(연습 시간·메모·오늘의 목표), 진행 중인 디렉션, 다가오는 공연을 AI 서버에 보내 오늘 할 연습 초안을 하나 만들어요.\n' +
     '녹음 파일은 보내지 않아요. 녹음을 청취하지 않으며 수치만으로 소리나 실력 향상을 단정하지 않아요.\n받은 초안은 담기 전에 고칠 수 있어요.', {ok:'보내기'});
   if (!ok || !v.host.isConnected) return;
   v.asking = true; v.status = '기록을 정리하고 있어요…'; paint(v);

@@ -127,7 +127,7 @@ async function edit(page,dialog,name){
 async function checkOn(page,dialog,{shot=false}={}){
  const sheet=await edit(page,dialog,'숨표');
  const option=sheet.locator('[data-marker-check]');
- await expect(option).toContainText('부르면서 체크에 넣기');
+ await expect(option).toContainText('부르면서 보기에 넣기');
  await expect(option.locator('input')).not.toBeChecked(); // off at first, built-in ones too
  await option.scrollIntoViewIfNeeded();
  const box=await option.boundingBox();expect(box.height).toBeGreaterThanOrEqual(44);
@@ -264,7 +264,7 @@ test('erasing the mark keeps the point: the list says 표기가 지워졌어요;
  if(process.env.VZ_SHOTS){await page.evaluate(()=>document.querySelectorAll('.toast').forEach(t=>t.remove()));await page.screenshot({path:process.env.VZ_SHOTS+'/sing-check-mark-point-390.png'});}
  await item.getByRole('button',{name:'지켰어요'}).click();
  await run.locator('[data-pts-finish]').first().click();await run.locator('[data-pts-save]').click();
- await expect(page.locator('.toast')).toHaveText('체크를 저장했어요 · 지켰어요 1개.'); // the point is this week's homework (owner 2026-12-08)
+ await expect(page.locator('.toast')).toHaveText('저장했어요 · 지켰어요 1개.'); // the point is this week's homework (owner 2026-12-08)
 });
 
 test('필기를 디렉션으로 가져오기 skips marks that are points already (made from the mark, by its name)',async({page})=>{

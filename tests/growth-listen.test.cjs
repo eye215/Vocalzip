@@ -102,13 +102,13 @@ const presult = (date, {task = 'sustain', vowel = 'a', environment = '방', sour
   engineVersion:engine, recordedDate:date, analyzedAt:date + 'T10:00:00Z', source:{id:'m-' + date + task, revision:'1'},
   context:{owner:'u', task, vowel, environment, loudness:'normal', source}, parameters:{w:1}, scope:{start, end:start + 5},
   metrics:{f0:{value:f0, unit:'Hz', confidence:'high'}, rms:{value:rms, unit:'dB', confidence:'high'}, stability:{value:stability, unit:'cent', confidence:'high'}, sustainDuration:{value:4, unit:'s', confidence:'medium'}}});
-test('같은 과제: the first comparable session of an earlier day per task, compared by the precision report rules', () => {
+test('같은 연습: the first comparable session of an earlier day per task, compared by the precision report rules', () => {
   const api = {compare:P.compare, labels:P.LABELS, groups:PS.GROUPS};
   const r = C.taskChanges([presult('2026-09-01', {stability:6}), presult('2026-11-01', {stability:4}), presult('2026-10-01', {task:'steady', source:'unknown'}), presult('2026-11-02', {task:'steady'}),
     presult('2026-11-03', {task:'vibrato'})], api);
   assert.equal(r.items.length, 1);
   assert.equal(r.items[0].title, '편안한 아');
-  assert.equal(r.items[0].basis, '같은 과제 편안한 아 · 같은 모음·음량·환경 · 9월 → 11월');
+  assert.equal(r.items[0].basis, '같은 연습 편안한 아 · 같은 모음·음량·환경 · 9월 → 11월');
   assert.deepEqual(r.items[0].changes.map(c => c.text), ['음정 안정성 6 → 4 cent', '연속 유성음 길이 4 → 4 s']);
   assert.deepEqual(r.excluded.map(x => [x.title, x.reason]), [['일정 음높이 유지', 'withheld'], ['비브라토 지속음', 'one-day']]);
   assert.match(r.excluded[0].text, /반주 없는 목소리인지 확인되지 않았어요/);

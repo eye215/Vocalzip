@@ -286,9 +286,11 @@ test('예시: attached with "선생님 시범" from the 디렉션 screen; the ca
   await card.locator('[data-ba-examples] [data-ba-play]').click();
   await expect(card.locator('[data-ba-compare]')).toContainText('두 개 비교 듣기');
   await shot(page, 'issue-card-with-example');
-  // The 디렉션 row chip on the lesson screen, zero parts left out; the panel row says 예시 1.
+  // The 디렉션 row on the lesson screen (one lesson screen since 2026-12-10: the row itself counts them and has ▶ 듣기;
+  // 두 개 비교 is on the 디렉션 page); the panel row says the same.
   await page.evaluate(() => { location.hash = '#/lesson/L4'; });
-  await expect(page.locator('[data-ba-compare-chip="issue:I1"]').first()).toContainText('듣기 · 녹음 2개 · 예시 1개');
+  await expect(page.locator('[data-lesson-wrap] [data-ld-pt="point:p4"] .ld-pt-meta')).toContainText('녹음 2 · 예시 1');
+  await expect(page.locator('[data-lesson-wrap] [data-ld-pt="point:p4"] [data-ld-play]')).toHaveText('▶ 듣기');
   await page.evaluate(() => { location.hash = '#/song/s1'; });
   const panel = await openPanel(page);
   await expect(panel.locator('[data-ld-pt="point:p4"] .ld-pt-meta')).toContainText('녹음 2 · 예시 1');
@@ -364,7 +366,7 @@ test('compare with one recording: 녹음 올리기 opens the same sheet; a file 
 });
 
 test('레슨 정리: each 디렉션 row has a calm [올리기] icon button (44px, fits at 320 / 390 / 430) that opens the same sheet', async ({page}) => {
-  await open(page, '#/lesson-wrap/L4');
+  await open(page, '#/lesson/L4');
   const wrap = page.locator('[data-lesson-wrap]');
   const before = await page.evaluate(() => localStorage.getItem('vocal-zip_mvp_v1'));
   for (const width of [320, 390, 430]) {

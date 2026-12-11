@@ -6,15 +6,29 @@
 .vz-pts-card button:focus-visible,.vz-pts-run button:focus-visible,.vz-pts-manage button:focus-visible{outline:2px solid var(--pts-accent);outline-offset:2px}
 
 /* 곡 화면 카드 */
-.vz-pts-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:0 0 12px;padding:8px 8px 8px 4px;border-radius:20px;background:var(--pts-bg);box-shadow:0 1px 4px rgba(55,33,85,.06);min-width:0}
-.vz-pts-card-head{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;padding:0 4px 0 8px;border:0;border-radius:14px;background:transparent;color:var(--pts-ink);text-align:left}
-.vz-pts-card-head>.ph-caret-right{flex:none;color:var(--pts-muted);font-size:16px}
+.vz-pts-card{display:grid;gap:6px;margin:0 0 12px;padding:8px 12px 12px;border-radius:20px;background:var(--pts-bg);box-shadow:0 1px 4px rgba(55,33,85,.06);min-width:0}
+.vz-pts-card-head{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;color:var(--pts-ink)}
 .vz-pts-card-icon{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;background:var(--pts-soft);color:var(--pts-accent);font-size:20px}
 .vz-pts-card-main{display:grid;gap:2px;min-width:0;flex:1}
 .vz-pts-card-main strong{font-size:15px;line-height:21px;font-weight:700}
 .vz-pts-card-main small{color:var(--pts-muted);font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.vz-pts-card-all{display:inline-flex;align-items:center;gap:2px;flex:none;min-height:44px;padding:0 2px 0 8px;color:var(--pts-accent);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
+.vz-pts-card-add{display:inline-flex;align-items:center;gap:4px;flex:none;min-height:44px;padding:0 14px;border:0;border-radius:99px;background:var(--pts-soft);color:var(--pts-accent);font-size:14px;font-weight:700;white-space:nowrap}
+.vz-pts-card-rows{display:grid;min-width:0}
+.vz-pts-card-row{display:flex;align-items:center;gap:10px;min-width:0;min-height:52px;padding:6px 0;border-top:1px solid var(--pts-line);color:var(--pts-ink);text-decoration:none}
+.vz-pts-card-row>span{display:grid;flex:1;min-width:0}
+.vz-pts-card-row strong{font-size:15px;line-height:22px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vz-pts-card-row small{color:var(--pts-muted);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vz-pts-card-row>i{flex:none;color:var(--pts-muted);font-size:16px}
+/* The groups' rows come from app/issues.js (songCard): inside this card they are rows of it, without a card or heading of their own. */
+body .vz-pts-card .iss-song{display:block;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.vz-pts-card .iss-card-head{display:none}
+.vz-pts-card .iss-card-row,.vz-pts-card .iss-card-row:first-child{border-top:1px solid var(--pts-line)}
+.vz-pts-card-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.vz-pts-card-actions>button{flex:1 1 auto}
 .vz-pts-start{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;border:0;border-radius:14px;background:var(--pts-accent);color:#fff;font-size:15px;line-height:20px;font-weight:700;white-space:nowrap}
 .vz-pts-start.is-soft{background:var(--pts-soft);color:var(--pts-accent)}
+.vz-pts-start.is-quiet{min-height:44px;background:transparent;color:var(--pts-body);box-shadow:inset 0 0 0 1px #E4DDF0;font-weight:600}
 
 /* 레슨 지적 목록 · 편집 */
 .vz-pts-manage{display:grid;gap:12px;min-width:0}

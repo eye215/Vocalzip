@@ -119,5 +119,7 @@ test('songReport {sameDay}: the default is 모두 (unchanged); each mode compare
   const single = [take('2026-10-01', '09:00', {into:40}), take('2026-11-13', '09:00', {into:20})];
   for (const mode of ['average', 'reliable', 'best']) assert.deepEqual(G.songReport(single, {sameDay:mode}), G.songReport(single), mode);
   const held = [take('2026-10-01', '09:00', {into:40}), take('2026-11-13', '09:00', {into:20, ok:false}), take('2026-11-13', '10:00', {into:10, ok:false})];
-  for (const mode of ['all', 'average', 'reliable', 'best']) assert.deepEqual([G.songReport(held, {sameDay:mode}).intonation.state, G.songReport(held, {sameDay:mode}).intonation.reason], ['hold', 'no-pair'], mode);
+  // One reason per song (2026-12-11): the later day's takes are not trusted, and that is the reason said — it was 'no-pair'
+  // ("다른 날 다시 부른 녹음이 필요해요") although another day had been sung.
+  for (const mode of ['all', 'average', 'reliable', 'best']) assert.deepEqual([G.songReport(held, {sameDay:mode}).intonation.state, G.songReport(held, {sameDay:mode}).intonation.reason], ['hold', 'confidence'], mode);
 });

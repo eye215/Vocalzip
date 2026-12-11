@@ -100,8 +100,9 @@ html body[data-vz-route="growth-song"]:not(.vz-media-selecting):not(.vz-record-m
 .sa-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sa-tile{display:grid;align-content:start;gap:2px;min-width:0;min-height:56px;padding:9px 10px;border:0;border-radius:12px;background:var(--sa-soft);color:var(--sa-ink);font:inherit;text-align:left;cursor:pointer}
 .sa-tile span{color:var(--sa-muted);font-size:13px;line-height:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sa-tile b{font-size:14px;line-height:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sa-tile b{font-size:14px;line-height:20px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}   /* wraps, never cut (2026-12-11) */
 .sa-tile small{font-size:13px}
+.sa-tile small.sa-unit,.sa-mini small.sa-unit{font-size:11px;font-weight:700;color:var(--sa-muted)}
 .sa-tile[aria-pressed=true]{background:var(--sa-pick)}
 .sa-tile[aria-pressed=true] span,.sa-tile[aria-pressed=true] b{color:var(--sa-dark)}
 .sa-flow-head{margin:14px 0 4px;font-size:14px;line-height:20px;font-weight:800}
@@ -190,17 +191,17 @@ html body[data-vz-route="growth-song"]:not(.vz-media-selecting):not(.vz-record-m
 .vl-controls button:disabled{opacity:.3;cursor:default}
 .vl-internal-player{display:none}
 .vl-player-status{min-height:0;text-align:center}
-.vl-rating{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--sa-line)}
+.vl-rating{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid var(--sa-line)}
 .vl-rating>span{color:var(--sa-muted);font-size:13px}
 .vl-rating b{color:var(--sa-dark);font-size:12px}
 .vl-stars{display:flex;gap:0}
-.vl-stars button{display:grid;place-items:center;width:32px;height:44px;padding:0;border:0;background:none;color:#E6DDF6;font-size:20px;cursor:pointer}
+.vl-stars button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:#E6DDF6;font-size:20px;cursor:pointer}
 .vl-stars button[aria-pressed=true]{color:var(--sa-main)}
 /* 이 녹음 분석 */
 .sa-mini-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sa-mini{display:grid;gap:2px;min-width:0;padding:9px 10px;border-radius:12px;background:var(--sa-soft)}
 .sa-mini span{color:var(--sa-muted);font-size:13px;line-height:17px}
-.sa-mini b{font-size:14px;line-height:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sa-mini b{font-size:14px;line-height:20px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .sa-take-detail{margin-top:4px}
 .sa-take-detail>summary{display:none}
 .sa-take-detail .vl-fold-body{padding:10px 0 0;border-top:1px solid var(--sa-line);margin-top:12px}
@@ -436,7 +437,7 @@ html body[data-vz-route="growth-song"]:not(.vz-media-selecting):not(.vz-record-m
 .vl .vl-remr>i:last-child,.vl .vl-remr small{color:var(--sa-muted)}
 .vl-disclaimer{margin:20px 2px 0}
 @media (max-width:360px){.sa-card{padding:14px}.sa-tab{padding:0 10px}.sa-tile{padding:8px}.sa-tile span,.sa-mini span{font-size:12px}.vl-controls{gap:6px}.sa-pair-state{min-width:0}}
-@media (min-width:768px){.sa-tiles,.sa-mini-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+/* (was six tiles in a row from 768px: the page stays one narrow column on a tablet, so they were cut — three per row, 2026-12-11) */
 @media (prefers-reduced-motion:reduce){.vl *{transition-duration:.01ms!important;animation-duration:.01ms!important}.vl-dates{scroll-behavior:auto}}
 /* 보관함 (#/lab-reports, 성장 하위 화면 합치기 5번): chips 전체 · 월간 · 비교, white cards of rows, an empty-state card. */
 .lr{display:grid;gap:14px;min-width:0}

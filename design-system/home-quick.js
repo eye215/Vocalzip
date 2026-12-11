@@ -57,7 +57,14 @@ function create(actions = {}) {
   const act = (key, icon, label, fn) => { const b = el('button', 'vz-hq-act', svg(ICON[icon]) + '<span>' + label + '</span>'); b.type = 'button'; b.dataset.hq = key; b.onclick = () => fn?.(); row.append(b); return b; };
   act('record', 'mic', '연습 녹음', actions.onRecord);
   act('journal', 'note', '일지 쓰기', actions.onJournal);
-  const toggle = act('condition', 'face', '오늘의 컨디션', () => { faces.hidden = !faces.hidden; toggle.setAttribute('aria-expanded', String(!faces.hidden)); if (!faces.hidden) faces.querySelector('[aria-pressed="true"],button')?.focus({preventScroll:true}); });
+  // 오늘의 컨디션 shows the faces and goes to them. It never only hides them (2026-12-11: a tap that made the row vanish
+  // looked broken); once opened here they stay open while home is on screen.
+  let opened = false;
+  const toggle = act('condition', 'face', '오늘의 컨디션', () => {
+    opened = true; faces.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    const to = faces.querySelector('[aria-pressed="true"]') || faces.querySelector('button');
+    faces.scrollIntoView?.({block:'nearest'}); to?.focus({preventScroll:true});
+  });
   toggle.setAttribute('aria-controls', 'vz-hq-faces');
   const faces = el('fieldset', 'vz-hq-faces'); faces.id = 'vz-hq-faces'; faces.dataset.hqFaces = '';
   faces.append(el('legend', null, '오늘 목 상태'));
@@ -72,7 +79,7 @@ function create(actions = {}) {
   root.append(style, row, faces, note);
   function update(m = {}) {
     const words = Array.isArray(m.faces) && m.faces.length === 5 ? m.faces : ['1', '2', '3', '4', '5'];
-    faces.hidden = m.open === false; toggle.setAttribute('aria-expanded', String(!faces.hidden));
+    faces.hidden = m.open === false && !opened; toggle.setAttribute('aria-expanded', String(!faces.hidden));
     buttons.forEach((b, i) => {
       const n = i + 1, chosen = m.source === 'condition' && m.value === n, suggested = m.source === 'voice-check' && m.value === n;
       b.querySelector('span').textContent = words[i];

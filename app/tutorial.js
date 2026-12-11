@@ -122,7 +122,7 @@ async function tryIt(n) {
 /* ---------- drawing ---------- */
 const stateChip = n => {
   const at = T.doneOf(VZ.db)[n];
-  return at ? '<span class="vt-state is-done" data-guide-state="' + n + '"><i class="ph-fill ph-check-circle" aria-hidden="true"></i>완료 · ' + esc(VZ.msLabel ? VZ.msLabel(Date.parse(at)) : String(at).slice(0, 10)) + '</span>'
+  return at ? '<span class="vt-state is-done" data-guide-state="' + n + '"><i class="ph-fill ph-check-circle" aria-hidden="true"></i>끝냄 · ' + esc(VZ.msLabel ? VZ.msLabel(Date.parse(at)) : String(at).slice(0, 10)) + '</span>'
     : '<span class="vt-state" data-guide-state="' + n + '">아직 안 함</span>';
 };
 const FACE_ICONS = ['smiley-x-eyes', 'smiley-sad', 'smiley-meh', 'smiley', 'smiley-wink'];
@@ -157,7 +157,7 @@ function mineCard(i, total) {
       (x.into ? '<div><dt>음정 오차</dt><dd><b>±' + esc(x.into.value) + ' cent</b>' + esc(x.into.rate?.text || '') + '</dd></div>' : '') +
       (x.wob ? '<div><dt>흔들림</dt><dd><b>±' + esc(x.wob.value) + ' cent</b>' + esc(x.wob.rate?.text || '') + '</dd></div>' : '') +
       (x.range ? '<div><dt>주로 쓴 음역</dt><dd><b>' + esc(x.range.low) + ' ~ ' + esc(x.range.high) + '</b></dd></div>' : '') + '</dl>' +
-      '<a class="btn sm secondary" href="#/recording/' + encodeURIComponent(x.id) + '">이 녹음 보기</a>'
+      '<a class="btn sm secondary" href="#/take/' + encodeURIComponent(x.id) + '">이 녹음 보기</a>'
     : '<p>아직 분석이 끝난 녹음이 없어요. 녹음하고 분석이 끝나면 여기에서 내 숫자를 위 기준으로 읽어 줘요.</p>';
   return '<article class="vt-card vt-card-mine" data-guide-card="' + i + '" data-guide-mine aria-label="' + (i + 1) + ' / ' + total + ' 내 최근 숫자"><div class="vt-art vt-art-icon"><i class="ph ph-user-sound" aria-hidden="true"></i></div><h3>내 최근 숫자</h3>' + body + '<span class="vt-count">' + (i + 1) + ' / ' + total + '</span></article>';
 }
@@ -169,7 +169,7 @@ function tocHtml() {
   const deg = Math.round(p.done / p.total * 360);
   return '<div class="vt vt-toc" data-guide-toc>' +
     '<section class="vt-hero"><div class="vt-ring" style="--deg:' + deg + 'deg" aria-hidden="true"><b>' + p.done + '</b><small>/ ' + p.total + '</small></div><div><h2>앱 사용법 ' + list.length + '장</h2><p data-guide-progress>' + p.done + ' / ' + p.total + '장 끝냄 · 모두 읽는 데 약 ' + minutes + '분</p><p class="small">각 장 끝의 “직접 해 보기”를 실제로 하면 그 장이 끝나요.</p></div></section>' +
-    '<ol class="vt-list">' + list.map(c => '<li><a href="#/guide/' + c.n + '" data-guide-open="' + c.n + '"><span class="vt-num' + (p.chapters[c.n] ? ' is-done' : '') + '">' + (p.chapters[c.n] ? '<i class="ph-bold ph-check" aria-hidden="true"></i><span class="sr-only">' + c.n + '장 완료</span>' : c.n) + '</span>' +
+    '<ol class="vt-list">' + list.map(c => '<li><a href="#/guide/' + c.n + '" data-guide-open="' + c.n + '"><span class="vt-num' + (p.chapters[c.n] ? ' is-done' : '') + '">' + (p.chapters[c.n] ? '<i class="ph-bold ph-check" aria-hidden="true"></i><span class="sr-only">' + c.n + '장 끝냄</span>' : c.n) + '</span>' +
       '<span class="vt-list-main"><b>' + esc(c.title) + '</b><small>약 ' + c.minutes + '분 · 카드 ' + (c.cards.length + (c.mine ? 1 : 0)) + '장 · ' + esc(c.try.label) + '</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a></li>').join('') + '</ol>' +
     (inDemo() ? '<section class="vt-demo"><i class="ph ph-eye" aria-hidden="true"></i><div><h3>지금은 체험 모드예요</h3><p>예시 학생의 기록이에요. 위 노란 띠의 “나가기”를 누르면 내 기록으로 돌아가요.</p></div></section>'
       : '<section class="vt-demo" data-guide-demo><i class="ph ph-eye" aria-hidden="true"></i><div><h3>체험 모드</h3><p>예시 학생의 3개월 기록으로 앱을 둘러봐요. 무엇을 눌러도 저장되지 않고, 내 기록은 그대로예요.</p><button type="button" class="btn sm" data-demo-enter>체험 모드 열기</button></div></section>') +

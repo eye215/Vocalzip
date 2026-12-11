@@ -54,6 +54,11 @@ test('the snapshot of every 결과 리포트 number is byte-for-byte what it was
   // 11/9 – 15 (both zones): 연습한 날 4 → 2 and 연속 6 → 4 (11/11 and 11/12 hold only a 30-second 보이스 체크). Both hashes retaken.
   // 숙제 → 디렉션 (2026-12-10): the 결과 리포트 row label '숙제 연결 연습' became '디렉션 연결 연습'. Label only: stripped like
   // the phase 4 labels, the file before and after give the same `numbers`. Both hashes retaken.
+  // 성장·AI 화면 정리 (2026-12-11, on purpose): wording and what is shown moved, no measurement did — AI 월간 종합 / AI 전체
+  // 종합 names, 분석 완료 → 신뢰 가능한 분석, the 월별 측정 흐름 direction line (위가 좋아요), 전체 리포트's own picks shown only
+  // when the shared list is empty (and never an improved measure), 월별 picks without improved ones and 목표에 담기, the
+  // A/B table's units (± cent, 유지 n초) and "같은 프레이즈 n개로 견줬어요 · 옆 숫자는 녹음 전체", 과제 → 연습, 악화 → 아쉬움.
+  // The stored page heads the spec cuts were kept (the fresh capture was merged in, not written over). Both hashes retaken.
   const file = fs.readFileSync(path.join(__dirname, 'growth-characterization.snapshot.json'));
   const SONG_TAB = ['analysisTab', 'analysisRows'], PHASE4_SECTIONS = ['trainingTab', 'labStates', 'practiceNumbers'];
   const PHASE4_LABELS = new Set(['다음에 연습할 것', '추천 연습', '추천·계획', '다음 연습',
@@ -65,14 +70,14 @@ test('the snapshot of every 결과 리포트 number is byte-for-byte what it was
   const strip = v => Array.isArray(v) ? v.filter(x => !(typeof x === 'string' && PHASE4_LABELS.has(x))).map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v;
   const parsed = JSON.parse(file);
   const numbers = JSON.stringify(strip(Object.fromEntries(Object.entries(parsed).map(([zone, v]) => [zone, Object.fromEntries(Object.entries(v).filter(([k]) => !SONG_TAB.includes(k) && !PHASE4_SECTIONS.includes(k)))]))), null, 1);
-  assert.equal(crypto.createHash('sha256').update(numbers).digest('hex'), '608756ea94b386b278ed07d56996c835bd8caf354d6f78637baaf979d715ba03');
+  assert.equal(crypto.createHash('sha256').update(numbers).digest('hex'), '6357ec40c6b3bddb13c57120b03d8187926df834bd4f39ae387c6f7289d97714');
   // The numbers the removed 보컬 트레이닝 section showed, as they were: the two measured exercises, 연습실 submissions,
   // 보이스 체크 records, the practice set line and the 트레이닝 recordings (newest first) — the same in both time zones.
   for (const zone of Object.keys(parsed)) assert.deepEqual(parsed[zone].practiceNumbers, {
     tips:[['음정 안정성 (롱톤) 연습', '지속음 흔들림 ±11 cent · 최근 8개 중간값 · 권장 8분'], ['음정 정확도 연습', '음정 오차 ±14.5 cent · 최근 8개 중간값 · 권장 10분']],
     roomSubmissions:1, voiceChecks:3, practiceSet:'8개 · 약 29분', trainingTakes:['vc3', 'vc2', 'vc1', 't1', 'et', 'ex', 't2']});
   for (const zone of Object.keys(parsed)) assert.equal(JSON.stringify(parsed[zone]).includes('보컬 연구소'), false);
-  assert.equal(crypto.createHash('sha256').update(file).digest('hex'), 'dc99ef795a29997c52b0e6b759c2c187bafe7e48be5020135415c22d767b1fe9');
+  assert.equal(crypto.createHash('sha256').update(file).digest('hex'), '733b204939acba662926a3cc8514e6a8dec2c27d88aa0dc1907b0fb359529224');
 });
 
 test('"늘었나" take filter: switch off = 결과 리포트 rule verdict; on = 연습실 · 트레이닝 연습 takes too', () => {
@@ -186,4 +191,29 @@ test('a period on 같은 과제: the latest result of the period vs the latest c
   assert.deepEqual(C.taskChanges(results, api).items.map(x => [x.firstDate, x.lastDate]), [['2026-09-01', '2026-11-12']]);
   assert.deepEqual(C.taskChanges(results, api, {from:'2026-12-01'}), {items:[], excluded:[]});
   assert.equal(C.taskChanges(results, api, {from:'2026-09-01', to:'2026-09-30'}).excluded[0].reason, 'no-previous');
+});
+
+// 2026-12-11: one reason for 판정 보류 per song. A measured take of another day that is not trusted is why there is no
+// pair — both models say 측정 신뢰도 (before: 무엇이 달라졌나 said "다른 날 다시 부른 녹음이 필요해요" beside it).
+test('판정 보류 with an untrusted take on another day: the confidence reason in both models, whichever day it is', () => {
+  const G = require('../app/growth-metrics-model.js');
+  const good = take('good', '2026-11-10', v2({into:20})), weakBefore = take('weak', '2026-11-03', v2({into:22}), {ok:false}), weakAfter = take('weak', '2026-11-12', v2({into:22}), {ok:false});
+  for (const takes of [[weakBefore, good], [good, weakAfter]]) {
+    const r = C.songChange({songId:'s1', title:'T', takes});
+    assert.equal(r.excluded.reason, 'confidence');
+    assert.equal(r.excluded.text, G.holdText('confidence'));
+    assert.equal(G.pickPair(takes, 'intonation').reason, 'confidence');
+  }
+  // Still its own reasons with no such take: one take alone, or two trusted takes of one day.
+  assert.equal(C.songChange({songId:'s1', title:'T', takes:[good]}).excluded.reason, 'no-pair');
+  assert.equal(C.songChange({songId:'s1', title:'T', takes:[good, take('same', '2026-11-10', v2({into:21}))]}).excluded.reason, 'same-day');
+  assert.equal(G.pickPair([good], 'intonation').reason, 'no-pair');
+});
+test('최고음 has one rule (G.topNote): the stable highest note by its name, else the valid one by its name, never for v1', () => {
+  const G = require('../app/growth-metrics-model.js');
+  const a = range => ({v:2, metrics:{range}});
+  assert.deepEqual(G.topNote(a({stableHigh:{note:'F5'}, validHigh:{note:'G5'}})), {note:'F5', label:'안정 최고음', kind:'stable'});
+  assert.deepEqual(G.topNote(a({validHigh:{note:'G5'}})), {note:'G5', label:'유효 최고음', kind:'valid'});
+  assert.equal(G.topNote(a({})), null);
+  assert.equal(G.topNote({v:1, metrics:{range:{stableHigh:{note:'F5'}}}}), null);
 });

@@ -42,9 +42,18 @@ function belowSeed() {
 /** fingerprints of main (design-system/student-home-*.js before the A안 top), per project, for belowSeed() on TODAY. */
 // 2026-12-06 (레슨 탭): the only difference from before is 다가오는 일 without its lesson date card — the next lesson is
 // the one compact row above (app/lesson-tab.js, left out as ADDED). Was mobile 6caf30d9…, desktop a85950d5….
+// A fingerprint holds for one browser build (computed styles and rounded sizes differ by build), so each project lists
+// two: the build the pins were made on (Chrome for Testing 158) and the one the ui workflow runs
+// (mcr.microsoft.com/playwright:v1.56.1). 2026-12-10: the second ones are what that workflow drew, the same on four runs
+// from 12-09 to 12-10, while the first build drew the pin commit (7f11db4d) and this branch the same.
+// 2026-12-11 (전체 화면 정리): the card says 오늘의 목표 / + 목표 (was 필수 미션 / + 미션), its goal boxes stand 12px apart
+// (were 4px, with tap areas over each other) and the bell is named 확인할 것. The first pin of each project is this branch
+// on Chrome for Testing 158 (was mobile e25f1daa…, desktop 57ee2940…); the second (the ui workflow's build) is still the
+// old drawing and must be pinned again from that workflow's own run.
 const MAIN_BELOW = {
-  'chromium-mobile': 'e25f1daad3f5ecf3bc3f0be4dfd25de2128e7285f12693a270891d2f2ee182db',
-  'chromium-desktop': '57ee2940c3d3fcc7cbb87756330dfb1705ba270245fc9146a8e121e543e91b78'
+  'chromium-mobile': ['513b0e773ec47d235a4db9ce52938d971c2e238201351df25aee416807129247', 'ca6dd24868a10c728ab26a5173eb14d4450db1fede8897e4901adaaf10d54eb2'],
+  'chromium-desktop': ['df897d8bc6aa1a4fbb97b844034dedd7c05d3cf225385a2f0e9188d6a6b16ac6', '04a47035a4ccd5b2b4b7fd8077cd537608c145b75d3b9dc4f312697764c0cf6c'],
+  'webkit-mobile': ['03dc8751713eeb197f12b1cd654c442820490e7cf563a8b70ebaff269f86ece4']
 };
 test('everything from 오늘의 연습 down is the same as on main for the same records', async ({page}, info) => {
   await boot(page, belowSeed());
@@ -58,8 +67,9 @@ test('everything from 오늘의 연습 down is the same as on main for the same 
   }
   const hash = crypto.createHash('sha256').update(now).digest('hex');
   if (process.env.HOME_TOP_PRINT) console.log('BELOW', info.project.name, hash, now.length);
-  if (hash !== MAIN_BELOW[info.project.name]) require('fs').writeFileSync(info.outputPath('below.txt'), now);
-  expect(hash).toBe(MAIN_BELOW[info.project.name]);
+  const pins = MAIN_BELOW[info.project.name] || [];
+  if (!pins.includes(hash)) require('fs').writeFileSync(info.outputPath('below.txt'), now);
+  expect(pins).toContain(hash);
 });
 
 /* ---------- the A안 top itself ---------- */
@@ -91,7 +101,7 @@ test('A안 top, new account: the date with the bell and the gear, 0% of today, e
   const before = await db(page), m = await models(page);
   await expect(home(page).locator('.vz-header .vz-top-date')).toHaveText('11월 20일 금요일');
   await expect(home(page).locator('.vz-logo,.vz-brand')).toHaveCount(0);
-  await expect(home(page).locator('.vz-header [aria-label="알림"]')).toBeVisible(); await expect(home(page).locator('.vz-header [aria-label="설정"]')).toBeVisible();
+  await expect(home(page).locator('.vz-header [data-home-bell]')).toBeVisible(); await expect(home(page).locator('.vz-header [aria-label="설정"]')).toBeVisible();
   await expect(ring(page).locator('.vz-ring-num b')).toHaveText('0%');
   await expect(ring(page)).toHaveAccessibleName('오늘 연습 0분, 오늘 목표 30분, 달성률 0%');
   expect(await ring(page).boundingBox()).toMatchObject({width:64, height:64});
@@ -107,7 +117,7 @@ test('A안 top, new account: the date with the bell and the gear, 0% of today, e
   for (const c of await cells(page).all()) await expect(c).toHaveAttribute('data-fill', '0');
   await expect(cells(page).and(page.locator('[data-focus=true]'))).toHaveAttribute('data-home-area', m.focus.area);
   // The bell and the gear keep their own actions: the 확인할 것 sheet and 설정.
-  await home(page).locator('[aria-label="알림"]').click();
+  await home(page).locator('[data-home-bell]').click();
   await expect(page.locator('[data-attention-empty]')).toHaveText('확인할 게 없어요');
   await page.keyboard.press('Escape'); await expect(page.locator('[data-attention-empty]')).toHaveCount(0);
   await home(page).locator('[aria-label="설정"]').click(); await expect(page).toHaveURL(/#\/settings$/);
@@ -169,7 +179,7 @@ test('A안 top fits 320, 390 and 430 px and a desktop width without sideways scr
   for (const width of widths) {
     await page.setViewportSize({width, height:900}); await page.waitForTimeout(150);
     await noOverflow(page);
-    for (const t of [...await cells(page).all(), home(page).locator('[data-home-level]'), strip(page), home(page).locator('[aria-label="알림"]'), home(page).locator('[aria-label="설정"]')]) {
+    for (const t of [...await cells(page).all(), home(page).locator('[data-home-level]'), strip(page), home(page).locator('[data-home-bell]'), home(page).locator('[aria-label="설정"]')]) {
       const b = await t.boundingBox(); expect(b.height).toBeGreaterThanOrEqual(43.9); expect(b.width).toBeGreaterThanOrEqual(44);
     }
     const box = await home(page).evaluate(h => { const r = h.shadowRoot, b = s => r.querySelector(s).getBoundingClientRect();

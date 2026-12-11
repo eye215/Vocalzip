@@ -217,7 +217,7 @@ function step3(){
  }
  if(plan)body+='<div class="vz-onb-card vz-onb-plan" data-onb-plan><strong>'+esc(plan.line)+'</strong><ol>'+plan.phases.map(x=>'<li'+(x.key===plan.now?' data-now':'')+'><b>'+esc(x.when)+' '+esc(x.say)+'</b><span>'+esc(x.text)+'</span></li>').join('')+'</ol></div>';
  const pick=st.pick;
- if(pick)body+='<div class="vz-onb-card vz-onb-first" data-onb-first><span class="vz-onb-label">먼저 해 볼 것</span><strong>'+esc((exTitle(pick.exercise)||pick.title))+'</strong><p>'+esc(pick.title+' '+pick.step+'단계 · '+pick.why)+'</p><small>오늘의 연습 맨 앞에 넣어 둘게요</small></div>';
+ if(pick)body+='<div class="vz-onb-card vz-onb-first" data-onb-first><span class="vz-onb-label">먼저 해 볼 것</span><strong>'+esc((exTitle(pick.exercise)||pick.title))+'</strong><p>'+esc(pick.title+' '+pick.step+'단계 · '+pick.why)+'</p><small>오늘의 연습에 추천으로 표시해 둘게요</small></div>';
  if(songId&&V.scoreUploadSheet)body+='<div class="vz-onb-card" data-onb-score-card><p>악보를 올리면 마디별로 더 자세히 봐요</p>'+btn('data-onb-score','악보 올리기','soft')+'</div>';
  return frame(body+err(),{next:btn('data-onb-next','다음')});
 }
@@ -237,7 +237,7 @@ function step4(){
 /* 5 · 첫 곡과 주간 목표 */
 function step5(){
  const w=st.week,songs=songsNow();
- return frame('<h2 tabindex="-1">첫 곡과 주간 목표</h2><p class="vz-onb-lead">이번 주에 얼마나 연습할지 정해요. 홈의 주간 목표가 이걸로 채워져요.</p>'+
+ return frame('<h2 tabindex="-1">첫 곡과 주간 목표</h2><p class="vz-onb-lead">이번 주에 얼마나 연습할지 정해요. 오늘 화면의 주간 목표가 이걸로 채워져요.</p>'+
   (songs.length?'<p class="vz-onb-muted" data-onb-songs-line>연습할 곡: '+esc(songs.slice(0,3).map(s=>s.title).join(', '))+(songs.length>3?' 외 '+(songs.length-3)+'곡':'')+'</p>':
    '<label class="vz-onb-field"><span>연습할 첫 곡 (선택)</span><input class="vz-onb-input" name="firstSong" value="'+esc(w.song)+'" maxlength="150" placeholder="곡 이름"></label>')+
   '<div class="vz-onb-field"><span class="vz-onb-label">주에 며칠</span><div class="vz-onb-chips" role="radiogroup" aria-label="주에 며칠">'+DAY_CHIPS.map(d=>'<button type="button" class="vz-onb-chip" role="radio" data-onb-days="'+d+'" aria-checked="'+(w.days===d)+'">'+d+'일</button>').join('')+'</div></div>'+
@@ -252,10 +252,10 @@ function step6(){
  const D=window.VzipDailySet,steps=planned?.steps||[];
  const total=D?.totalMinutes?D.totalMinutes(steps):steps.reduce((n,s)=>n+(Number(s.minutes)||0),0);
  const list=steps.length?'<ol class="vz-onb-steps" data-onb-preview>'+steps.map(s=>'<li data-onb-preview-step="'+esc(s.id)+'"><span>'+esc(D?.labelOf?D.labelOf(s):'')+'</span><b>'+esc(D?.shortTitle?D.shortTitle(s):s.title||'')+'</b><small>'+esc(V.minutes(Number(s.minutes)||0))+'</small>'+(s.focus?'<em>추천</em>':'')+'</li>').join('')+'</ol>':
-  '<p class="vz-onb-muted" data-onb-preview-empty>'+(planned?'오늘 할 연습이 비어 있어요. 홈의 편집에서 넣을 수 있어요.':'오늘의 연습이 이미 진행 중이에요. 홈에서 이어서 할 수 있어요.')+'</p>';
+  '<p class="vz-onb-muted" data-onb-preview-empty>'+(planned?'오늘 할 연습이 비어 있어요. 오늘 화면의 편집에서 넣을 수 있어요.':'오늘의 연습이 이미 진행 중이에요. 오늘 화면에서 이어서 할 수 있어요.')+'</p>';
  const t=tutorial();
  return frame('<h2 tabindex="-1">오늘의 연습</h2><p class="vz-onb-lead">'+(steps.length?steps.length+'개 · 약 '+esc(V.minutes(total))+'. 매일 이렇게 골라 드려요.':'매일 할 연습을 골라 드려요.')+'</p>'+list+err(),
-  {next:(steps.length?btn('data-onb-start','지금 시작'):'')+btn('data-onb-home','홈으로',steps.length?'quiet':'primary')+(t?btn('data-onb-tutorial','앱 사용법 보기','quiet'):'')});
+  {next:(steps.length?btn('data-onb-start','지금 시작'):'')+btn('data-onb-home','오늘로',steps.length?'quiet':'primary')+(t?btn('data-onb-tutorial','앱 사용법 보기','quiet'):'')});
 }
 
 /* ---------- 레슨 질문 (레슨 탭, owner 2026-12-06): four questions before 0단계, or alone from 설정 ----------
@@ -690,7 +690,7 @@ function guide(item){
   case 'score':return unscored?{hash:'#/song/'+encodeURIComponent(unscored),target:'[data-tab="scores"]',text:'악보 탭에서 PDF를 올려요'}:{hash:'#/songs',target:'[data-add-song]',text:'먼저 곡을 넣고 악보를 올려요'};
   case 'journal':return {hash:'#/journal/'+today(),target:'textarea[name="memo"]',text:'오늘 한 줄을 적어요'};
   case 'review':return {hash:'#/growth-report/week',target:null,text:'한 주 동안 한 연습이 여기에 모여요'};
-  case 'lesson':return lesson?{hash:'#/lesson/'+encodeURIComponent(lesson.id),target:'[data-iss-add-point]',text:'레슨에서 들은 디렉션을 하나씩 적어요'}:{hash:'#/lessons',target:null,text:'레슨을 적은 뒤 디렉션을 정리해요'};
+  case 'lesson':return lesson?{hash:'#/lesson/'+encodeURIComponent(lesson.id),target:'[data-ld-add]',text:'레슨에서 들은 디렉션을 하나씩 적어요'}:{hash:'#/lessons',target:null,text:'레슨을 적은 뒤 디렉션을 정리해요'};
   case 'stage-take':return {hash:song(item.songId||most),target:'.rec-main[data-main]',text:'준비곡을 처음부터 끝까지 불러요'};
   case 'stage-score':return {hash:'#/song/'+encodeURIComponent(item.songId||unscored),target:'[data-tab="scores"]',text:'악보 탭에서 준비곡 악보를 올려요'};
  }

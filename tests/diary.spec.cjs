@@ -117,6 +117,38 @@ test('E2E-04: a day with no recording — 오늘의 컨디션 in one tap, a jour
   await expect(page.locator('[data-journal-page="2026-12-02"]')).toBeVisible();
 });
 
+// 오늘의 컨디션 (2026-12-11): the button used to hide the face row and nothing else — a tap that looked broken.
+test('오늘의 컨디션 never only hides the faces: open with nothing written today; folded once today is written, and the button opens them', async ({page}) => {
+  await boot(page, '#/home', '2026-12-02T19:00:00+09:00');
+  let block = quick(page);
+  const faces = () => quick(page).locator('[data-hq-faces]'), button = () => quick(page).locator('[data-hq="condition"]');
+  await expect(faces()).toBeVisible();
+  await expect(button()).toHaveAttribute('aria-expanded', 'true');
+  await button().click();
+  await expect(faces()).toBeVisible();
+  await button().click();
+  await expect(faces()).toBeVisible();
+  await expect(button()).toHaveAttribute('aria-expanded', 'true');
+  expect((await db(page)).conditions || []).toEqual([]); // the button itself writes nothing
+  // A face tapped now stays under the finger (the row is not folded away while home is on screen).
+  await block.locator('[data-face="4"]').click();
+  await expect(block.locator('[data-face="4"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(faces()).toBeVisible();
+  // Home drawn again with today's condition written: the faces start folded, and the button opens them at the chosen face.
+  await go(page, '#/songs');
+  await expect(page).toHaveURL(/#\/songs$/);
+  await go(page, '#/home');
+  await expect(button()).toHaveAttribute('aria-expanded', 'false');
+  await expect(faces()).toBeHidden();
+  await button().click();
+  await expect(faces()).toBeVisible();
+  await expect(button()).toHaveAttribute('aria-expanded', 'true');
+  await expect(quick(page).locator('[data-face="4"]')).toBeFocused();
+  await button().click();
+  await expect(faces()).toBeVisible();
+  expect((await db(page)).conditions).toHaveLength(1);
+});
+
 test('D5: 보이스 체크 목 상태 is shown as a suggestion with its time and source; it is written only on 저장, never overwritten', async ({page}) => {
   await boot(page, '#/condition/2026-11-26', '2026-11-29T20:00:00+09:00', {change:d => { d.practices.find(p => p.id === 'p-vc-1126').voiceCheck.at = Date.parse('2026-11-26T08:10:00+09:00'); }});
   const before = await stored(page);

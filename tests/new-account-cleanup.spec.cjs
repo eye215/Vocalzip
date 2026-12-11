@@ -127,7 +127,7 @@ test('the first-month line is gone for every account: practice only this month n
   await expect(page.locator('#view [data-gm-section="first-change"]')).toHaveCount(0);
 });
 
-test('오늘 for a new account: "n개 · 약 m분 / 편집" instead of 필수 미션 없음 · + 미션 · 타이머', async ({page}) => {
+test('오늘 for a new account: "n개 · 약 m분 / 편집" instead of 오늘의 목표 없음 · + 목표 · 타이머', async ({page}) => {
   await boot(page, fresh(2));
   const card = page.locator('.vz-student-home [data-home-practice]');
   await expect(card.locator('[data-pc-simple]')).toBeVisible();

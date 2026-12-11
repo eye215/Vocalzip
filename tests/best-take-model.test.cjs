@@ -8,7 +8,7 @@ test('ranked on every measure it has; the best take first with what it does best
   const out = B.pick([take('a', 20, 10, 3), take('b', 12, 8, 4), take('c', 15, 6, 5), take('d', 30, 20, 2)]);
   assert.deepEqual(out.map(x => x.take.id), ['c', 'b', 'a']);
   assert.deepEqual(out[0].reasons, ['소리가 가장 덜 흔들려요', '프레이즈를 가장 길게 이어요']);
-  assert.deepEqual(out[1].reasons, ['음정이 가장 정확해요']);
+  assert.deepEqual(out[1].reasons, ['가까운 반음에 가장 가까워요']);
   assert.equal(out[0].values, '음정 오차 ±15 cent · 흔들림 ±6 cent · 프레이즈 5초');
 });
 

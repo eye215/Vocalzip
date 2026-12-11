@@ -49,7 +49,7 @@ test('곡 상세 › 녹음: 베스트 테이크 후보 shows three takes with r
  await expect(rows.nth(1)).toBeVisible();
  await expect(rows.first().locator('.vz-best-chip')).toHaveText('1순위');
  await expect(rows.first()).toContainText('11월 20일');
- await expect(rows.first().locator('.vz-best-why')).toHaveText('음정이 가장 정확해요 · 내 만족도 5');
+ await expect(rows.first().locator('.vz-best-why')).toHaveText('가까운 반음에 가장 가까워요 · 내 만족도 5');
  await expect(rows.nth(1).locator('.vz-best-why')).toContainText('소리가 가장 덜 흔들려요');
  await expect(c.locator('[data-best-rep]')).toHaveCount(0);
  await expect(c.locator('.vz-media-select')).toHaveCount(0);
@@ -99,7 +99,7 @@ test('곡 분석 › 흐름: one row to the first candidate\'s 녹음 screen',as
  const row=page.locator('[data-sa-panel="flow"] [data-sa-best]');
  await expect(row).toBeVisible();
  await expect(row).toContainText('베스트 후보 1순위 · 11월 20일');
- await expect(row).toContainText('음정이 가장 정확해요');
+ await expect(row).toContainText('가까운 반음에 가장 가까워요');
  await row.click();
  await expect(page).toHaveURL(/#\/take\/t-pitch$/);
 });

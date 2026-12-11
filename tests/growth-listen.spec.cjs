@@ -50,7 +50,7 @@ async function boot(page, db = seed(), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 연습, 음역 and 뺀 것 under
 // 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
 const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
  // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
@@ -200,7 +200,7 @@ test.describe('phone 375', () => {
     expect(page.__errors).toEqual([]);
   });
 
-  test('같은 과제: comparable 발성 정밀 측정 sessions give one line per task', async ({page}) => {
+  test('같은 연습: comparable 발성 정밀 측정 sessions give one line per task', async ({page}) => {
     await boot(page);
     await page.evaluate(async () => {
       const owner = window.vzipCloudUserId?.() || window.VzipAccountScope?.owner || 'local';
@@ -212,7 +212,7 @@ test.describe('phone 375', () => {
     });
     await report(page);
     const task = page.locator('[data-gc-task="sustain|a|normal"]');
-    await expect(task.locator('.gc-basis')).toHaveText('같은 과제 편안한 아 · 같은 모음·음량·환경 · 9월 → 11월');
+    await expect(task.locator('.gc-basis')).toHaveText('같은 연습 편안한 아 · 같은 모음·음량·환경 · 9월 → 11월');
     await expect(task.locator('li')).toHaveText('음정 안정성 6.2 → 4.1 cent');
     await expect(page.locator('[data-gc-invite]')).toHaveCount(0);
     await page.locator('[data-gc-group="tasks"]').scrollIntoViewIfNeeded();

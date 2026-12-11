@@ -65,7 +65,7 @@ let currentChapterId='pitch-rhythm';
 // #/practice-room (app/practice-room.js) opens this page with past=1: only the past submissions and their AI comments.
 // New tasks come from 오늘의 연습 › 곡에 적용하기 (app/daily-set-model.js APPLY_TASKS); nothing here starts one.
 const PAST=new URLSearchParams(location.search).get('past')==='1';
-const movedHTML=()=>'<p class="room-moved" data-room-moved>새 과제는 이제 오늘의 연습 › 곡에 적용하기에서 나와요 <button class="text-link" data-action="home">홈으로 →</button></p>';
+const movedHTML=()=>'<p class="room-moved" data-room-moved>새 연습은 이제 오늘의 연습 › 곡에 적용하기에서 나와요 <button class="text-link" data-action="home">오늘로 →</button></p>';
 let view=PAST?'records':'home',current='tone',takes={},busy=false,recorder=null,stream=null,recordSlot=-1,recordStart=0,recInterval=null,ctx=null;
 let seconds=0,timerRunning=false,timerLast=Date.now(),timerRemainder=0,recordStartedTimer=false,variant='normal',playing=false,playNodes=[],playEnd=null;
 let draft={difficulty:'조금 도전적',comfort:'편안해',symptoms:[],memo:'',answers:[],demoOutcome:'review',octave:0,songId:store.lastSongId||''};

@@ -93,12 +93,12 @@ async function mount(main) {
     const n = M.backlog(load(), VZ.db).length;
     if (!n && !body) { host.innerHTML = ''; return; }
     host.innerHTML = '<h2 class="sec">지운 기록의 백업</h2><div class="card stack" data-history-purge-card>' +
-      (n ? '<p class="small muted" style="margin:0" data-history-purge-note>예전에 지운 일지·컨디션·발성 감각·문제 ' + n + '개가 서버의 복구용 백업 기록에 남아 있을 수 있어요. 녹음·곡·연습·레슨은 건드리지 않아요.</p>' +
+      (n ? '<p class="small muted" style="margin:0" data-history-purge-note>예전에 지운 일지·컨디션·발성 감각·디렉션 기록 ' + n + '개가 서버의 복구용 백업 기록에 남아 있을 수 있어요. 녹음·곡·연습·레슨은 건드리지 않아요.</p>' +
         '<button type="button" class="btn ghost" data-history-purge-run>' + BUTTON + '</button>' : '') + body + '</div>';
     host.querySelector('[data-history-purge-run]')?.addEventListener('click', () => start(n));
   };
   const start = async n => {
-    if (!await VZ.confirm('백업 기록에서도 지우기', '이미 지운 일지·컨디션·발성 감각·문제 ' + n + '개를 서버의 복구용 백업 기록에서도 지울까요?\n지금 앱에 있는 기록·녹음·곡·연습·레슨은 그대로예요.\n백업에서 지운 내용은 되돌릴 수 없어요.', {ok:'지우기', danger:true})) return;
+    if (!await VZ.confirm('백업 기록에서도 지우기', '이미 지운 일지·컨디션·발성 감각·디렉션 기록 ' + n + '개를 서버의 복구용 백업 기록에서도 지울까요?\n지금 앱에 있는 기록·녹음·곡·연습·레슨은 그대로예요.\n백업에서 지운 내용은 되돌릴 수 없어요.', {ok:'지우기', danger:true})) return;
     const s = load(); M.enqueue(s, M.backlog(s, VZ.db), {owner:owner()}); keep(s);
     draw('<p class="small" style="margin:0" data-history-purge-status>백업 기록을 정리하는 중이에요…</p>');
     if (running) await running; // a run that started before the tap did not see these: run again

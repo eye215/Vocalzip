@@ -25,7 +25,7 @@ const tech = m => (m.order === 'play-first' ? '<audio> 먼저 재생 → ' : '')
   '마이크 ' + (m.mic === 'raw' ? '원음(echoCancellation·noiseSuppression·autoGainControl 끔)' : '기본 설정(echoCancellation 켬)') +
   (m.order === 'session-after' ? ' → audioSession ' + m.session : '') +
   (m.order === 'play-first' ? '' : ' → ' + (m.player === 'audio' ? '<audio>' : 'Web Audio') + ' 재생');
-const HEARD = {bt:'블루투스 스피커', ipad:'아이패드', none:'안 들렸어요'};
+const HEARD = {bt:'블루투스 스피커', ipad:'이 기기', none:'안 들렸어요'}; // 'ipad' is the stored answer id (kept); the screen says 이 기기
 const STEP = {start:'시작', set:'설정 후', mic:'마이크 후', play:'재생 후', after:'바꾼 후', reset:'정리 후'};
 
 const supported = () => { try { const s = navigator.audioSession; return !!s && typeof s === 'object' && 'type' in s; } catch { return false; } };
@@ -124,9 +124,9 @@ const sessionLine = r => (r.session || []).map(([step, type]) => (STEP[step] || 
 
 /** The text the owner pastes back to us: device facts and one line per method. No account, no ids. */
 function report(state) {
-  const lines = ['VOCAL.zip 녹음 중 블루투스 시험', '날짜: ' + stamp(new Date()), '기기: ' + navigator.userAgent,
+  const lines = ['VOCAL.zip 블루투스 소리 확인', '날짜: ' + stamp(new Date()), '기기: ' + navigator.userAgent,
     '홈 화면 앱: ' + (standalone() ? '예' : '아니오'), '오디오 세션 설정: ' + (supported() ? '지원' : '미지원'),
-    '마이크 없이 재생: ' + (state.baseline === 'bt' ? '스피커에서 들림' : state.baseline === 'ipad' ? '아이패드에서 들림' : '확인 안 함')];
+    '마이크 없이 재생: ' + (state.baseline === 'bt' ? '스피커에서 들림' : state.baseline === 'ipad' ? '이 기기에서 들림' : '확인 안 함')];
   METHODS.forEach((m, i) => {
     const r = state.results[m.id], head = (i + 1) + '. ' + m.title + ' [' + tech(m) + ']';
     if (!supported() && needsSession(m)) { lines.push(head + ' — 건너뜀(오디오 세션 미지원)'); return; }
@@ -154,7 +154,7 @@ async function finish(answer) {
   save(state);
 }
 
-VZ.route('bt-test', {title:'녹음 중 블루투스 시험', back:true, tab:'keep', noAutoRefresh:true,
+VZ.route('bt-test', {title:'블루투스 소리 확인', back:true, tab:'keep', noAutoRefresh:true,
   render() { return '<div class="vz-bt" data-bt-test></div>'; },
   mount(main) {
     const host = main.querySelector('[data-bt-test]');
@@ -164,13 +164,13 @@ VZ.route('bt-test', {title:'녹음 중 블루투스 시험', back:true, tab:'kee
       const state = load(), ok = supported();
       const methods = METHODS.map((m, i) => {
         const r = state.results[m.id], skip = !ok && needsSession(m), running = active?.method.id === m.id;
-        const result = skip ? '<p class="vz-bt-skip">이 기기는 오디오 세션 설정을 지원하지 않아 건너뛰어요.</p>' :
+        const result = skip ? '<p class="vz-bt-skip">이 기기는 소리 나오는 곳을 바꾸는 설정을 지원하지 않아 건너뛰어요.</p>' :
           r ? '<p class="vz-bt-done">' + (r.error && !r.heard ? '시험하지 못했어요 (' + esc(r.error) + ')' : '들린 곳: <b>' + esc(HEARD[r.heard] || '답 없음') + '</b> · 마이크 ' + (r.micMoved ? '움직였어요' : '안 움직였어요') + (r.error ? ' · 오류 ' + esc(r.error) : '')) + '</p>' : '';
         return '<li class="vz-bt-method" data-method="' + m.id + '"' + (running ? ' data-running' : '') + '>' +
           '<div class="vz-bt-method-head"><span class="vz-bt-num">' + (i + 1) + '</span><div><strong>' + esc(m.title) + '</strong><small>' + esc(tech(m)) + '</small>' + (m.note ? '<small class="vz-bt-note">' + esc(m.note) + '</small>' : '') + '</div></div>' +
           (running ? '<div class="vz-bt-run"><div class="vz-bt-meter" role="meter" aria-label="마이크 소리 크기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-level></span></div>' +
             '<p class="vz-bt-status" data-run-status aria-live="polite">' + esc(status[m.id] || '준비 중이에요…') + '</p>' +
-            '<div class="vz-bt-ask" data-ask hidden><p>어디서 들렸어요?</p><div class="vz-bt-answers"><button type="button" class="btn sm" data-answer="bt">블루투스 스피커</button><button type="button" class="btn sm" data-answer="ipad">아이패드</button><button type="button" class="btn sm ghost" data-answer="none">안 들렸어요</button></div>' +
+            '<div class="vz-bt-ask" data-ask hidden><p>어디서 들렸어요?</p><div class="vz-bt-answers"><button type="button" class="btn sm" data-answer="bt">블루투스 스피커</button><button type="button" class="btn sm" data-answer="ipad">이 기기</button><button type="button" class="btn sm ghost" data-answer="none">안 들렸어요</button></div>' +
             '<button type="button" class="btn sm ghost block" data-replay><i class="ph ph-arrow-clockwise"></i>한 번 더 듣기</button></div></div>' :
             result + (skip ? '' : '<button type="button" class="btn sm secondary block" data-run' + (active ? ' disabled' : '') + '>' + (r ? '다시 시험하기' : '시험하기') + '</button>')) +
           '</li>';
@@ -180,15 +180,15 @@ VZ.route('bt-test', {title:'녹음 중 블루투스 시험', back:true, tab:'kee
         return '<tr><th scope="row">' + (i + 1) + '</th><td>' + (skip ? '건너뜀' : r ? esc(HEARD[r.heard] || '답 없음') : '—') + '</td><td>' + (skip || !r ? '—' : r.micMoved ? '움직임' : '없음') + '</td><td><small>' + (r && !skip ? esc(sessionLine(r)) + (r.error ? ' · 오류 ' + esc(r.error) : '') : '') + '</small></td></tr>';
       }).join('');
       host.innerHTML =
-        '<p class="vz-bt-intro">블루투스 스피커를 연결한 채 녹음하면 소리가 아이패드에서 나오는 문제를 살펴보는 화면이에요. 방법을 하나씩 시험하고 어디서 들렸는지 눌러 주세요. 녹음은 저장되지 않아요.</p>' +
+        '<p class="vz-bt-intro">블루투스 스피커를 연결한 채 녹음할 때 소리가 스피커가 아니라 이 기기에서 나오는지 확인하는 화면이에요. 방법을 하나씩 시험하고 어디서 들렸는지 눌러 주세요. 녹음은 저장되지 않아요.</p>' +
         '<section class="vz-bt-card" aria-labelledby="bt-step1"><h2 id="bt-step1">1. 먼저 확인해요</h2><p>블루투스 스피커를 연결하고 소리가 스피커로 나오는지 먼저 확인해요</p>' +
           '<button type="button" class="btn block" data-baseline' + (active ? ' disabled' : '') + '><i class="ph ph-speaker-high"></i>소리 들어 보기</button>' +
-          (baselineAsked ? '<div class="vz-bt-answers two"><button type="button" class="btn sm secondary" data-baseline-answer="bt">스피커에서 들렸어요</button><button type="button" class="btn sm secondary" data-baseline-answer="ipad">아이패드에서 들렸어요</button></div>' : '') +
-          (state.baseline ? '<p class="vz-bt-done" data-baseline-result>' + (state.baseline === 'bt' ? '마이크 없이 재생하면 스피커에서 들렸어요.' : '마이크 없이도 아이패드에서 들렸어요. 스피커 연결을 먼저 확인해 주세요.') + '</p>' : '') +
+          (baselineAsked ? '<div class="vz-bt-answers two"><button type="button" class="btn sm secondary" data-baseline-answer="bt">스피커에서 들렸어요</button><button type="button" class="btn sm secondary" data-baseline-answer="ipad">이 기기에서 들렸어요</button></div>' : '') +
+          (state.baseline ? '<p class="vz-bt-done" data-baseline-result>' + (state.baseline === 'bt' ? '마이크 없이 재생하면 스피커에서 들렸어요.' : '마이크 없이도 이 기기에서 들렸어요. 스피커 연결을 먼저 확인해 주세요.') + '</p>' : '') +
         '</section>' +
         '<section class="vz-bt-card" aria-labelledby="bt-step2"><h2 id="bt-step2">2. 방법을 하나씩 시험해요</h2>' +
           '<p>시험하기를 누르면 마이크가 켜지고 4초쯤 짧은 멜로디가 나와요. 막대가 움직이면 마이크가 켜진 거예요. 처음에 마이크 사용을 물어보면 허용을 눌러 주세요.</p>' +
-          (ok ? '' : '<p class="vz-bt-unsupported" data-unsupported>이 브라우저는 오디오 세션 설정(navigator.audioSession)을 지원하지 않아요. 그 설정이 필요한 방법은 건너뛰어요.</p>') +
+          (ok ? '' : '<p class="vz-bt-unsupported" data-unsupported>이 브라우저는 소리 나오는 곳을 바꾸는 설정을 지원하지 않아요. 그 설정이 필요한 방법은 건너뛰어요.</p>') +
           '<ol class="vz-bt-methods">' + methods + '</ol></section>' +
         '<section class="vz-bt-card" aria-labelledby="bt-step3"><h2 id="bt-step3">3. 결과</h2>' +
           '<table class="vz-bt-table" data-results><thead><tr><th scope="col">방법</th><th scope="col">들린 곳</th><th scope="col">마이크</th><th scope="col">세션·오류</th></tr></thead><tbody>' + rows + '</tbody></table>' +
@@ -271,7 +271,7 @@ VZ.route('bt-test', {title:'녹음 중 블루투스 시험', back:true, tab:'kee
       } else if (t.matches('[data-copy]')) {
         VZ.toast(await copyText(report(load())) ? '결과를 복사했어요.' : '복사하지 못했어요.', undefined);
       } else if (t.matches('[data-clear]')) {
-        if (!await VZ.confirm('결과 지우기', '이 기기에 남긴 블루투스 시험 결과를 지울까요?', {ok:'지우기', danger:true})) return;
+        if (!await VZ.confirm('결과 지우기', '이 기기에 남긴 블루투스 소리 확인 결과를 지울까요?', {ok:'지우기', danger:true})) return;
         try { localStorage.removeItem(KEY); } catch {}
         status = {}; paint(); VZ.toast('결과를 지웠어요.');
       }

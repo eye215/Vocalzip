@@ -46,7 +46,7 @@ function summaryCard(report){
   '<p class="growth-hero-lead">'+(valid?(complete?'같은 곡의 첫 녹음과 최근 녹음으로 변화를 살펴봤어요.':'분석된 녹음이 있어요. 같은 곡을 다른 날 다시 부르면 변화를 비교할 수 있어요.'):'분석된 곡 녹음이 쌓이면 내 목소리의 변화를 정리해 줄게요.')+'</p>'+
   '<div class="growth-kpi-grid" role="group" aria-label="전체 분석 데이터">'+
    '<div><span>곡 녹음</span><strong>'+report.recordings+'</strong><small>개</small></div>'+
-   '<div><span>분석 완료</span><strong>'+report.analysisCount+'</strong><small>개</small></div>'+
+   '<div><span>신뢰 가능한 분석</span><strong>'+report.analysisCount+'</strong><small>개</small></div>'+
    '<div><span>분석한 곡</span><strong>'+report.analyzedSongs+'</strong><small>곡</small></div>'+
    '<div><span>분석한 월</span><strong>'+report.monthCount+'</strong><small>개월</small></div></div>'+
   '<p class="growth-period-label">'+(report.firstDate?'기록 기간 '+longDate(report.firstDate)+' ~ '+longDate(report.lastDate):'아직 날짜가 있는 곡 녹음이 없어요.')+'</p>'+
@@ -162,10 +162,11 @@ function trends(report,selected){
  const byMonth=new Map(pts.map(p=>[p.month,p])),cols=[];
  if(pts.length)for(let key=pts[0].month;key<=pts.at(-1).month;key=nextMonth(key))cols.push({month:key,p:byMonth.get(key)||null});
  const shown=cols.slice(-12),n=shown.length;
- const y=v=>span>0?8+(hi-v)/span*84:50,x=i=>(i+.5)/n*100;
+ // 위가 좋아요, as 지표 and 곡 분석 draw it (2026-12-11): a measure where smaller is better is drawn upside down.
+ const y=v=>span>0?8+(metric?.direction===-1?v-lo:hi-v)/span*84:50,x=i=>(i+.5)/n*100;
  const runs=[];shown.forEach((c,i)=>{if(!c.p)return;const last=runs.at(-1);if(last&&last.at(-1).i===i-1)last.push({i,c});else runs.push([{i,c}]);});
  const lines=runs.filter(r=>r.length>1).map(r=>'<polyline points="'+r.map(({i,c})=>x(i).toFixed(2)+','+y(c.p.value).toFixed(2)).join(' ')+'"/>').join('');
- const better=metric?.direction===-1?['arrow-down','낮을수록 좋아요']:metric?.direction===1?['arrow-up','높을수록 좋아요']:null;
+ const better=metric?.direction===-1?['arrow-up','위가 좋아요 · 숫자는 낮을수록 좋아요']:metric?.direction===1?['arrow-up','위가 좋아요 · 숫자는 높을수록 좋아요']:null;
  const small=shown.some(c=>c.p&&c.p.songs<2),gaps=shown.some(c=>!c.p);
  return '<section class="growth-panel" data-overall-trend><header class="growth-panel-head"><div><p class="growth-eyebrow">TRACK YOUR VOICE</p><h2>월별 측정 흐름</h2></div>'+
   (pts.length?'<div class="growth-chart-current"><span>최근 기록</span><strong>'+esc(fmt(pts.at(-1).value,metric))+'</strong><small>'+esc(pts.at(-1).month)+'</small></div>':'')+'</header>'+
@@ -194,23 +195,28 @@ function evidence(report){
   (report.detailMissing?'<p><strong>다시 분석하면 좋은 녹음 '+report.detailMissing+'개</strong><br><small>프레이즈·음높이별 세부 측정이 없는 v2 분석 · 곡 분석에서 다시 분석할 수 있어요</small></p>':'')+'</div>'+
   '<p class="small muted">동일 곡의 서로 다른 날짜에서 측정한 첫·최근 녹음을 비교하고, 가능하면 같은 프레이즈끼리 비교해요. 최고음 하나로 실력 변화를 판단하지 않고, 신뢰도가 낮거나 데이터가 부족하면 판정을 보류해요. 곡별 가중치는 동일하며 녹음 환경, 반주, 컨디션에 따라 결과가 달라질 수 있어요.</p></section>';
 }
-const aiRunLabel=()=>(V.db.overallAiReports||[]).some(x=>x.id==='overall-ai:all')?'전체 코치 다시 분석':'AI 전체 종합 분석하기';
+// The ONE name of this request (2026-12-11): AI 전체 종합 — on the card, the button, the question and the toasts.
+const aiRunLabel=()=>(V.db.overallAiReports||[]).some(x=>x.id==='overall-ai:all')?'AI 전체 종합 다시 받기':'AI 전체 종합 받기';
+/** A failed request in plain words: a bare status ("서버 오류 500") says nothing to the person. */
+const aiFailText=err=>{const t=String(err?.message||'').trim();return !t||/^(서버 오류|server error|failed to fetch|network)/i.test(t)||/^\d{3}$/.test(t)?'AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.':t;};
 function coachCard(){
  const found=(V.db.overallAiReports||[]).find(x=>x.id==='overall-ai:all');
- return '<section class="growth-panel growth-coach" data-overall-ai><header class="growth-panel-head"><div><p class="growth-eyebrow">AI VOCAL REVIEW</p><h2>AI 전체 종합 코치</h2></div><span class="growth-state">직접 요청</span></header>'+
+ return '<section class="growth-panel growth-coach" data-overall-ai><header class="growth-panel-head"><div><p class="growth-eyebrow">AI VOCAL REVIEW</p><h2>AI 전체 종합</h2></div><span class="growth-state">직접 요청</span></header>'+
  (found?'<p class="small muted">마지막 저장 '+esc(found.createdDate||'')+'</p>'+noteHtml(found.note):
   '<p>현재까지의 같은 곡 성장 지표와 저장된 청취 코멘트를 함께 보고, 다음 연습 방향을 제안해요.</p>')+
- '<p class="small muted">버튼을 눌렀을 때만 음정 정확도·음정 안정성·호흡 유지의 비교 결과(판정 보류 포함)와 기존 AI 코멘트 최대 5건을 전송해요. 음역·최고음·고음·파사지오 값은 보내지 않아요. 원본 음성은 전송하지 않아요. 새로운 녹음을 AI가 직접 듣는 분석이 아닙니다.</p>'+
+ '<p class="small muted">버튼을 눌렀을 때만 음정 정확도·음정 안정성·호흡 유지의 비교 결과(판정 보류 포함)와 기존 AI 코멘트 최대 5건을 AI 서버로 보내요. 음역·최고음·고음·파사지오 값은 보내지 않아요. 원본 음성은 전송하지 않아요. 새로운 녹음을 AI가 직접 듣는 분석이 아닙니다.</p>'+
  '<button type="button" class="btn block" data-overall-ai-run>'+aiRunLabel()+'</button><p role="status" class="small muted" data-overall-ai-state></p></section>';
 }
 /** 다음 연습: the first three of the ONE list (VZ.nextPractice, app/next-practice.js) and 다음 연습 전체 보기; this
  * report's own picks (from its measurements, with their 목표 담기) folded under it. */
 function recommendations(report){
- const rows=report.recommendations;
- return '<section class="growth-panel"><header class="growth-panel-head"><div><p class="growth-eyebrow">NEXT PRACTICE</p><h2>다음 연습</h2></div></header>'+(V.nextPractice?.topHtml?.({limit:3})||'')+
+ // One list (2026-12-11): the shared 1-2-3 list. This report's own picks show only when that list has nothing to
+ // do, and never a measure that went the good way.
+ const top=V.nextPractice?.topHtml?.({limit:3})||'',rows=!top||top.includes('data-np-top-empty')?report.recommendations.filter(m=>m.state!=='better'):[];
+ return '<section class="growth-panel"><header class="growth-panel-head"><div><p class="growth-eyebrow">NEXT PRACTICE</p><h2>다음 연습</h2></div></header>'+top+
  (rows.length?'<details class="growth-own-picks" data-growth-own-picks><summary>이 리포트 측정으로 고른 연습 '+rows.length+'개</summary>'+rows.map((m,i)=>'<article class="growth-next-item"><span class="growth-next-index">'+String(i+1).padStart(2,'0')+'</span><div><strong>'+esc(m.title)+'</strong><p>'+esc(m.practice)+'</p><small>권장 '+m.minutes+'분 · '+(m.worsened?'변화 재확인':'기초 데이터 축적')+'</small></div>'+
- '<button type="button" class="btn sm ghost" data-overall-goal="'+m.id+'">목표 담기</button></article>').join('')+'</details>':
- '<p class="small muted">분석된 곡 녹음이 생기면 이곳에 다음 연습을 보여 드려요.</p>')+'</section>';
+ '<button type="button" class="btn sm ghost" data-overall-goal="'+m.id+'">목표에 담기</button></article>').join('')+'</details>':
+ (report.recommendations.length?'':'<p class="small muted">분석된 곡 녹음이 생기면 이곳에 다음 연습을 보여 드려요.</p>'))+'</section>';
 }
 function observationEvidence(){
  const entries=(V.db.practices||[]).filter(p=>{
@@ -235,7 +241,7 @@ function aiEvidence(report){
 /** What 보내기 sends, said before anything is sent: the card's own words with this report's counts. */
 function sendText(input){
  const names=(input.metrics||[]).map(m=>G.METRICS.find(d=>d.id===m.key)?.title||m.key).join('·')||'음정 정확도·음정 안정성·호흡 유지';
- return '버튼을 눌렀을 때만 아래 내용을 AI 서버로 보내요.\n· '+names+'의 비교 결과(판정 보류 포함) — 곡 녹음 '+input.recordingCount+'개, 신뢰 가능한 분석 '+input.analysisCount+'개, 비교한 곡 '+(input.analyzedSongs||0)+'곡'+(input.periodStart?', '+input.periodStart+'~'+(input.periodEnd||''):'')+'\n'+
+ return '버튼을 눌렀을 때만 아래 내용을 AI 서버로 보내요.\n· '+names+'의 비교 결과(판정 보류 포함) — 곡 녹음 '+input.recordingCount+'개, 신뢰 가능한 분석 '+input.analysisCount+'개, 분석한 곡 '+(input.analyzedSongs||0)+'곡'+(input.periodStart?', '+input.periodStart+'~'+(input.periodEnd||''):'')+'\n'+
   '· 기존 AI 청취 코멘트 '+(input.observations||[]).length+'건 (곡 이름·날짜·요약, 최대 5건)\n'+
   '음역·최고음·고음·파사지오 값은 보내지 않아요. 원본 음성은 전송하지 않아요. 새로운 녹음을 AI가 직접 듣는 분석이 아니에요.';
 }
@@ -290,37 +296,42 @@ function bind(host,report,{rerender,ownerIdentity}={}){
  run.onclick=async()=>{
   if(run.disabled)return;
   if(!window.vzipCloudSignedIn?.()||!window.vzipCloudCoach){
-   V.toast('AI 분석을 이용하려면 로그인과 서버 연결이 필요해요.','error');return;
+   V.toast('AI 전체 종합을 받으려면 로그인과 서버 연결이 필요해요.','error');return;
   }
   const input=aiEvidence(report);
   if(!input.analysisCount&&!input.observations.length){
-   V.toast('전체 분석에 사용할 녹음이나 청취 기록이 없어요.','error');return;
+   V.toast('AI 전체 종합에 쓸 녹음이나 청취 기록이 없어요.','error');return;
   }
   // Asked first (큰 정리 3번): what is sent is said, and nothing goes out before 보내기 or after 취소.
+  // The screen can be drawn again while the question is open or the answer is on its way (the recordings list
+  // arriving, a sync): that is still this screen, so the words go to the part drawn now. Only another screen stops it.
+  // (Before, 보내기 after such a redraw did nothing and said nothing — the full run failed on this every time.)
+  const at=location.hash,here=()=>location.hash===at,cur=sel=>(host.isConnected?host:document).querySelector(sel);
   run.disabled=true;
   const ok=await V.confirm('AI 전체 종합 받기',sendText(input),{ok:'보내기'});
-  if(!ok||!host.isConnected){run.disabled=false;return;}
+  if(!ok||!here()){run.disabled=false;return;}
   const identity=ownerIdentity?.()||{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()};
-  const status=host.querySelector('[data-overall-ai-state]');run.disabled=true;run.textContent='분석 중…';
-  if(status)status.textContent='기존 측정값과 청취 기록을 정리하고 있어요.';
+  const say=text=>{const el=cur('[data-overall-ai-state]');if(el)el.textContent=text;};
+  {const b=cur('[data-overall-ai-run]');if(b){b.disabled=true;b.textContent='받는 중…';}}
+  say('기존 측정값과 청취 기록을 정리하고 있어요.');
   try{
    const output=await window.vzipCloudCoach(input);
    const now=ownerIdentity?.()||{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()};
-   if(!host.isConnected||!window.vzipCloudSignedIn?.()||identity.owner!==now.owner||identity.session!==now.session||
+   if(!here()||!window.vzipCloudSignedIn?.()||identity.owner!==now.owner||identity.session!==now.session||
       output?.mode!=='overall'||output.month!=='all')throw Error('화면 또는 계정이 변경되어 결과를 저장하지 않았어요.');
    const note=String(output.note||'').trim().slice(0,1800);
-   if(!note)throw Error('AI 분석 결과가 비어 있어요.');
+   if(!note)throw Error('AI 전체 종합 결과가 비어 있어요.');
    const ok=V.change(db=>{db.overallAiReports||=[];
     const row={id:'overall-ai:all',note,created:Date.now(),createdDate:V.today(),analysisCount:input.analysisCount};
     const at=db.overallAiReports.findIndex(x=>x.id===row.id);
     if(at<0)db.overallAiReports.push(row);else db.overallAiReports[at]=row;
    },{silent:true});
-   if(!ok)throw Error('AI 분석을 저장하지 못했어요.');
-   if(host.isConnected)rerender?.();
-   V.toast('전체 AI 분석을 저장했어요.');
-  }catch(err){if(status?.isConnected)status.textContent=err.message||'분석에 실패했어요.';V.toast('전체 AI 분석에 실패했어요. 기존 기록은 유지돼요.','error');}
+   if(!ok)throw Error('AI 전체 종합을 저장하지 못했어요.');
+   if(here())rerender?.();
+   V.toast('AI 전체 종합을 저장했어요.');
+  }catch(err){if(here())say(aiFailText(err));V.toast('AI 전체 종합을 받지 못했어요. 기존 기록은 그대로예요.','error');}
   // After an error the saved result (if any) is still on screen: keep the matching label.
-  finally{if(run.isConnected){run.disabled=false;run.textContent=aiRunLabel();}}
+  finally{run.disabled=false;const b=here()?cur('[data-overall-ai-run]'):null;if(b){b.disabled=false;b.textContent=aiRunLabel();}}
  };
 }
 function bindChart(host,report){

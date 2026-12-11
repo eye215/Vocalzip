@@ -42,3 +42,11 @@ test('statistics count only appeared unique sessions and exclude cancelled shows
  const p={id:'a',status:'completed',role:'배역',songLinks:[{songId:'s1'}],sessions:[{id:'s',date:'2026-11-06',appeared:true},{id:'s',date:'2026-11-06',appeared:true},{id:'t',date:'2026-11-07',appeared:false}]};
  assert.deepEqual(A.stats([p,{...p,id:'b',status:'cancelled'}]),{productions:1,sessions:1,roles:1,songs:1,years:{2026:1}});
 });
+test('statistics use one rule: a finished show without a 회차 marked counts once in all four numbers; a show still 준비 중 counts in none',()=>{
+ const done={id:'a',status:'completed',start:'2025-05-01',role:'엘파바',songLinks:[{songId:'s1'}],sessions:[{id:'x',date:'2025-05-01',appeared:false}]};
+ const coming={id:'b',status:'preparing',start:'2027-01-10',role:'글린다',songLinks:[{songId:'s2'}],sessions:[]};
+ assert.deepEqual(A.stats([done,coming]),{productions:1,sessions:1,roles:1,songs:1,years:{2025:1}});
+ assert.deepEqual(A.stats([coming]),{productions:0,sessions:0,roles:0,songs:0,years:{}});
+ // A 준비 중 show with a 회차 already sung counts by that 회차.
+ assert.deepEqual(A.stats([{...coming,sessions:[{id:'y',date:'2026-12-01',appeared:true,role:'앙상블'}]}]),{productions:1,sessions:1,roles:1,songs:1,years:{2026:1}});
+});

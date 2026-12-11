@@ -82,3 +82,10 @@ body[data-vz-route="settings"] #view{padding-bottom:12px}
 
 /* 파일 상태 row: a failed import or upload reads in the danger colour (details on 처리 내역). */
 .vz-settings-list .item[data-state=error] .item-sub{color:var(--vz-color-danger,#c93a3a);font-weight:600}
+
+/* 2026-12-10: a row's second line wraps instead of ending in "…"; a switch row is tappable as a whole and every switch in
+ * 설정 is drawn the same way (the app's accent colour). */
+.vz-settings-list .item .item-main{min-width:0}
+.vz-settings-list .item .item-sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.vz-settings-list .item:has(>.switch:not(:disabled)){cursor:pointer}
+.vz-settings-list .switch[aria-checked="true"]{background:var(--vz-color-accent)}

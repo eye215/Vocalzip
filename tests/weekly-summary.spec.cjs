@@ -147,7 +147,7 @@ test('previous / next week with the ‹ › of the report page, empty week and t
   await boot(page,{hash:'#/growth-flow?period=all'});
   await period(page, 'week');
   await expect(page).toHaveURL(/#\/growth-report\/week\/2026-11-16$/);
-  await expect(page.locator('[data-gm-week-ai]')).toContainText('주간 AI 종합은 아직 없어요');
+  await expect(page.locator('[data-gm-week-ai]')).toContainText('주간 AI 종합은 없어요');
   const s = summary(page), label = page.locator('[data-gm-label]'), move = d => page.locator('[data-gm-move="' + d + '"]');
   await expect(label).toHaveText('2026년 11월 16일 – 22일 이번 주');
   await expect(move(1)).toBeDisabled();
@@ -245,4 +245,24 @@ test('optional voice check and practice-set sections appear only with their data
   await expect(s.locator('[data-ws-section=voice-check]')).toContainText('체크 1번 · 측정 참고값');
   await expect(s.locator('[data-ws-section=practice-set]')).toContainText('1세트 · 1일');
   await expect(s.locator('[data-ws-minutes]')).toHaveText('1시간 12분');   // set minutes counted once
+});
+
+// 2026-12-11: a lesson that has not happened yet was listed as "피드백 미작성" in this week's summary.
+test('주간 요약 of this week: a lesson later than today is 예정된 레슨, a past one without notes is 피드백 미작성',async({page})=>{
+  await boot(page);
+  const days = await page.evaluate(() => {
+    const today = VZ.today(), shift = n => new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    // Monday of this week … Sunday: the lesson "ahead" is the week's Sunday unless today is Sunday (then there is none ahead).
+    const dow = (new Date(Date.parse(today + 'T00:00:00Z')).getUTCDay() + 6) % 7, sunday = shift(6 - dow);
+    VZ.change(d => { d.lessons.push({id:'l-today', date:today, startTime:'10:00', status:'done', songIds:['s1'], feedback:''});
+      if (sunday > today) d.lessons.push({id:'l-ahead', date:sunday, startTime:'10:00', status:'scheduled', songIds:['s1'], feedback:''}); }, {silent:true});
+    return {today, sunday};
+  });
+  test.skip(days.sunday <= days.today, 'the fixture day is a Sunday: no later day in the week');
+  await page.evaluate(() => VZ.nav('#/growth-report/week'));
+  const card = page.locator('[data-ws-section=lessons]');
+  await expect(card.locator('a[href="#/lesson/l-today"]')).toContainText('피드백 미작성');
+  await expect(card.locator('a[href="#/lesson/l-ahead"]')).toContainText('예정된 레슨');
+  await expect(card.locator('a[href="#/lesson/l-ahead"]')).not.toContainText('피드백 미작성');
+  await expect(card.locator('[data-ws-lesson-ahead]')).toHaveCount(1);
 });

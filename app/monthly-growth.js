@@ -68,8 +68,8 @@ function monthlyAggregates(current,previous){
 }
 function narrative(rows, month, previous, song='') {
  const gains=rows.filter(r=>r.c?.state==='better'), losses=rows.filter(r=>r.c?.state==='worse');
- let header='비교 가능한 동일 곡의 녹음이 부족해 아직 좋아진 점과 나빠진 점을 판단할 수 없어요.';
- if(gains.length||losses.length)header=[gains.length?'좋아진 항목: '+gains.map(x=>x.d.title).join(', '):'뚜렷한 개선 항목은 없어요',losses.length?'보완이 필요한 항목: '+losses.map(x=>x.d.title).join(', '):'뚜렷한 악화 항목은 없어요'].join(' · ');
+ let header='비교 가능한 동일 곡의 녹음이 부족해 아직 좋아진 점과 아쉬운 점을 판단할 수 없어요.';
+ if(gains.length||losses.length)header=[gains.length?'좋아진 항목: '+gains.map(x=>x.d.title).join(', '):'뚜렷한 개선 항목은 없어요',losses.length?'보완이 필요한 항목: '+losses.map(x=>x.d.title).join(', '):'뚜렷하게 아쉬운 항목은 없어요'].join(' · ');
  else if(rows.some(r=>r.c))header='비교 가능한 지표에서 큰 변화가 확인되지 않았어요.';
  // song: 월별 분석 › 곡별 (one song's month, its own wording).
  const basis=song?(previous?previous+' 대비 · 이 곡의 녹음만 · 같은 분석 버전끼리 비교':'지난달과 비교할 녹음이 없어요. 이번 달 값만 보여 드려요.'):
@@ -84,9 +84,9 @@ function rowsHtml(rows) {
  * own rule-based picks (from its measurements, with their 오늘의 목표에 추가) folded under it. */
 function prescriptions(rows){
  const judged=rows.filter(r=>r.d.judged&&r.d.practice);
- const ranked=judged.filter(r=>r.c?.state==='worse').concat(judged.filter(r=>r.c&&r.c.state!=='worse')).concat(judged.filter(r=>!r.c&&r.current.value!=null));
+ const ranked=judged.filter(r=>r.c?.state==='worse').concat(judged.filter(r=>r.c&&r.c.state!=='worse'&&r.c.state!=='better')).concat(judged.filter(r=>!r.c&&r.current.value!=null));
  const chosen=ranked.slice(0,3);
- return '<section class="card growth-section"><h2>다음 연습</h2>'+(V.nextPractice?.topHtml?.({limit:3})||'')+(chosen.length?'<details class="growth-own-picks" data-growth-own-picks><summary>이 달 측정으로 고른 연습 '+chosen.length+'개</summary><p class="small muted">실측 변화에 기반해 규칙으로 고른 연습이에요. AI 청취 진단이나 의학적 판단이 아니에요.</p>'+chosen.map((r,i)=>'<div class="growth-task"><span class="growth-task-number">'+(i+1)+'</span><div><strong>'+e(r.d.title)+'</strong><p>'+e(r.d.practice)+'</p><p class="small muted">권장 '+r.d.minutes+'분 · '+(r.c?.state==='worse'?'전월 대비 악화된 지표':r.c?'유지·강화':'비교 데이터 부족')+'</p><button type="button" class="btn sm ghost" data-growth-goal="'+r.d.id+'">오늘의 목표에 추가</button></div></div>').join('')+'</details>':'<p>분석된 녹음이 쌓이면 우선 연습 과제를 제안할게요.</p>')+'</section>';
+ return '<section class="card growth-section"><h2>다음 연습</h2>'+(V.nextPractice?.topHtml?.({limit:3})||'')+(chosen.length?'<details class="growth-own-picks" data-growth-own-picks><summary>이 달 측정으로 고른 연습 '+chosen.length+'개</summary><p class="small muted">실측 변화에 기반해 규칙으로 고른 연습이에요. AI 청취 진단이나 의학적 판단이 아니에요.</p>'+chosen.map((r,i)=>'<div class="growth-task"><span class="growth-task-number">'+(i+1)+'</span><div><strong>'+e(r.d.title)+'</strong><p>'+e(r.d.practice)+'</p><p class="small muted">권장 '+r.d.minutes+'분 · '+(r.c?.state==='worse'?'지난달보다 아쉬운 지표':r.c?'유지·강화':'비교 데이터 부족')+'</p><button type="button" class="btn sm ghost" data-growth-goal="'+r.d.id+'">목표에 담기</button></div></div>').join('')+'</details>':'<p>분석된 녹음이 쌓이면 먼저 할 연습을 제안할게요.</p>')+'</section>';
 }
 
 const previousMonth = k => { const [y,m]=k.split('-').map(Number);return (m===1?y-1:y)+'-'+String(m===1?12:m-1).padStart(2,'0'); };
@@ -178,7 +178,7 @@ function listeningEvidence(month){
   return {date:String(p.date||v.date||'').slice(0,10),at:Number(p.created)||0,title:V.songTitle(p.songId||v.songId)||v.title||'곡 미지정',note:String(v.aiCoach||''),check:!!v.aiConditionCheck,set:false};});
  // Newest first across the 노래 연습실 and 오늘의 연습, the same limit of 5.
  const entries=[...room,...setListeningEntries(month)].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
- if(!entries.length)return '<section class="card growth-section"><h2>AI 청취 관찰</h2><p>이달에 저장된 AI 청취 코멘트가 아직 없어요.</p><p class="small muted">곡으로 지정된 연습실 녹음이나 오늘의 연습 녹음에 AI 코멘트를 요청하면 여기에도 연결돼요. 트레이닝 과제의 코멘트는 제외해요.</p></section>';
+ if(!entries.length)return '<section class="card growth-section"><h2>AI 청취 관찰</h2><p>이달에 저장된 AI 청취 코멘트가 아직 없어요.</p><p class="small muted">곡으로 지정된 연습실 녹음이나 오늘의 연습 녹음에 AI 코멘트를 요청하면 여기에도 연결돼요. 트레이닝 연습의 코멘트는 제외해요.</p></section>';
  const quotes=entries.slice(0,5).map(x=>{
   const note=x.note;
   const audible=note.match(/(?:^|\n)\s*들리는 특징\s*[:：]\s*([^\n]+)/)?.[1]||note.split('\n')[0];
@@ -190,7 +190,7 @@ function listeningEvidence(month){
    '</article>';
  }).join('');
  return '<section class="card growth-section"><h2>AI 청취 관찰</h2><p class="small muted">직접 요청해 저장한 AI 청취 코멘트 '+entries.length+'건 · 최근 최대 5건 표시</p>'+
- quotes+'<p class="small muted">청취 코멘트는 참고 의견입니다. 월별 개선·악화 판정은 위의 동일 곡 정량 비교만 사용합니다. AI가 듣지 않은 녹음의 특징은 추정하지 않아요.</p></section>';
+ quotes+'<p class="small muted">청취 코멘트는 참고 의견입니다. 월별 좋아짐·아쉬움 판정은 위의 동일 곡 정량 비교만 사용합니다. AI가 듣지 않은 녹음의 특징은 추정하지 않아요.</p></section>';
 }
 
 
@@ -219,14 +219,18 @@ function monthlySendText(x){
   '· 저장된 AI 청취 코멘트 '+(x.observations||[]).length+'건 (곡 이름·날짜·들린 특징·다음 시도, 최대 5건)\n'+
   '원본 음원은 보내지 않으며, 음역·최고음 값도 보내지 않아요. AI 의견은 참고용이에요.';
 }
+// The ONE name of this request (2026-12-11): AI 월간 종합 — on the card, the button, the question and the toasts.
+const monthlyAiLabel=month=>(V.db.monthlyAiReports||[]).some(x=>x.id==='monthly-ai:'+month)?'AI 월간 종합 다시 받기':'AI 월간 종합 받기';
+/** A failed request in plain words: a bare status ("서버 오류 500") says nothing to the person. */
+const aiFailText=err=>{const t=String(err?.message||'').trim();return !t||/^(서버 오류|server error|failed to fetch|network)/i.test(t)||/^\d{3}$/.test(t)?'AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.':t;};
 function monthlyAiCard(month){
  const found=(V.db.monthlyAiReports||[]).find(x=>x.id==='monthly-ai:'+month);
- return '<section class="card growth-section" data-monthly-ai><h2>AI 월간 종합 코치</h2>'+
-  (found?'<p class="small muted">저장된 AI 분석 · '+e(String(found.createdDate||'').slice(0,10))+'</p>'+
+ return '<section class="card growth-section" data-monthly-ai><h2>AI 월간 종합</h2>'+
+  (found?'<p class="small muted">저장된 AI 월간 종합 · '+e(String(found.createdDate||'').slice(0,10))+'</p>'+
     (window.VzipOverallGrowthUI?.noteHtml?.(found.note)||'<div class="growth-ai-note">'+e(found.note||'').replace(/\n/g,'<br>')+'</div>'):
     '<p>이달의 측정 결과와 이미 저장된 AI 청취 코멘트를 종합해 개선점과 다음 연습을 제안해요.</p>')+
-  '<p class="small muted">버튼을 누를 때만 측정 요약과 기존 AI 청취 텍스트가 서버로 전송돼요. 원본 음원은 보내지 않으며 AI API 호출이 발생합니다. AI 의견은 참고용이며 녹음 상태가 달라지면 결과도 달라질 수 있어요.</p>'+
-  '<button type="button" class="btn ghost" data-monthly-ai-run>'+ (found?'분석 다시 생성':'AI 월간 종합 분석하기')+'</button>'+
+  '<p class="small muted">버튼을 누를 때만 측정 요약과 기존 AI 청취 텍스트가 AI 서버로 전송돼요. 원본 음원은 보내지 않아요. AI 의견은 참고용이며 녹음 상태가 달라지면 결과도 달라질 수 있어요.</p>'+
+  '<button type="button" class="btn ghost" data-monthly-ai-run>'+ monthlyAiLabel(month)+'</button>'+
   '<p class="small muted" role="status" data-monthly-ai-state></p></section>';
 }
 
@@ -295,7 +299,7 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
    host.innerHTML=scope+tiles+
    '<nav class="growth-jumps growth-month-jumps" aria-label="월별 성장 빠른 이동">'+
      '<button type="button" data-monthly-jump="results">변화</button>'+
-     '<button type="button" data-monthly-jump="ai">AI 코치</button>'+
+     '<button type="button" data-monthly-jump="ai">AI 월간 종합</button>'+
      '<button type="button" data-monthly-jump="practice">다음 연습</button>'+
      '<button type="button" data-monthly-jump="history">지난 기록</button></nav>'+
    '<div class="growth-month-group" data-month-section="results">'+narrative(rows,selected,previous.length?prev:'')+
@@ -306,13 +310,13 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
    '<details class="growth-secondary"><summary><span><i class="ph ph-waveform" aria-hidden="true"></i> AI 청취 기록</span><small>저장된 청취 의견</small></summary>'+listeningEvidence(selected)+'</details>'+
    '<details class="growth-secondary" data-month-section="history"><summary><span><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i> 지난 기록·보관 리포트</span><small>월별 기록과 보관 결과</small></summary>'+
      archiveCard(selected)+history(months)+'</details>'+
-   '<p class="small muted growth-disclaimer">곡·녹음 환경·반주에 따라 수치가 달라질 수 있어요. 동일 곡의 전월 기록만 개선·악화로 비교하고, 최고음 하나로 실력 변화를 판단하지 않아요. 파사지오는 음정 데이터만으로 판별할 수 없어 참고로만 보여 줘요. 호흡 지지·발성 건강·감정 표현은 이 수치로 판단하지 않아요. AI 분석은 버튼을 누를 때만 실행해요.</p>';
+   '<p class="small muted growth-disclaimer">곡·녹음 환경·반주에 따라 수치가 달라질 수 있어요. 동일 곡의 전월 기록만 좋아짐·아쉬움으로 비교하고, 최고음 하나로 실력 변화를 판단하지 않아요. 파사지오는 음정 데이터만으로 판별할 수 없어 참고로만 보여 줘요. 호흡 지지·발성 건강·감정 표현은 이 수치로 판단하지 않아요. AI 월간 종합은 버튼을 누를 때만 보내요.</p>';
 
    const aiButton=host.querySelector('[data-monthly-ai-run]');
    if(aiButton)aiButton.onclick=async()=>{
     if(monthlyAiBusy)return;
     if(!window.vzipCloudSignedIn?.()||!window.vzipCloudCoach){
-      V.toast('AI 분석을 이용하려면 로그인과 서버 연결이 필요해요.','error');return;
+      V.toast('AI 월간 종합을 받으려면 로그인과 서버 연결이 필요해요.','error');return;
     }
     const evidence=monthlyAiEvidence(selected,rows,current);
     if(!evidence.analysisCount&&!evidence.observations.length){
@@ -328,7 +332,7 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
     if(!ok||!stillHere())return;
     const month=selected,owner=window.vzipCloudUserId?.(),origin=window.vzipCloudSessionId?.();
     const state=host.querySelector('[data-monthly-ai-state]');
-    monthlyAiBusy=true;aiButton.disabled=true;aiButton.textContent='AI 분석 중…';
+    monthlyAiBusy=true;aiButton.disabled=true;aiButton.textContent='받는 중…';
     if(state)state.textContent='요약 데이터를 분석하고 있어요. 화면을 닫으면 완료 결과가 저장되지 않을 수 있어요.';
     try{
       const response=await window.vzipCloudCoach(evidence);
@@ -338,7 +342,7 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
           origin!==window.vzipCloudSessionId?.()||response?.mode!=='monthly'||response.month!==month)
         throw Error('화면이나 계정이 변경되어 결과를 저장하지 않았어요.');
       const note=String(response.note||'').trim().slice(0,1800);
-      if(!note)throw Error('AI 분석 결과가 비어 있어요.');
+      if(!note)throw Error('AI 월간 종합 결과가 비어 있어요.');
       const ok=V.change(db=>{
         db.monthlyAiReports||=[];
         const id='monthly-ai:'+month,at=db.monthlyAiReports.findIndex(x=>x.id===id);
@@ -346,14 +350,14 @@ async function mount(host,{kind='month',month='',onMonth=null}={}){
           analysisCount:evidence.analysisCount,observationsCount:evidence.observations.length};
         if(at===-1)db.monthlyAiReports.push(row);else db.monthlyAiReports[at]=row;
       },{silent:true});
-      if(!ok)throw Error('AI 리포트 저장에 실패했어요.');
+      if(!ok)throw Error('AI 월간 종합을 저장하지 못했어요.');
       // A different month can be selected while the model is generating.
       // Never replace the currently displayed month's card with the old result.
       if(my===request&&visibleSerial===renderSerial&&selected===month)render();
       else if(drawn&&drawn.my===request&&drawn.month()===month)drawn.render(); // drawn again meanwhile: the newest drawing shows it
-      V.toast('월간 AI 리포트를 저장했어요.');
-    }catch(err){if(state?.isConnected)state.textContent=err.message||'AI 리포트 생성에 실패했어요.';V.toast('월간 분석에 실패했어요. 기존 기록은 유지돼요.','error');}
-    finally{monthlyAiBusy=false;if(aiButton.isConnected){aiButton.disabled=false;aiButton.textContent='AI 월간 종합 분석하기';}}
+      V.toast('AI 월간 종합을 저장했어요.');
+    }catch(err){if(state?.isConnected)state.textContent=aiFailText(err);V.toast('AI 월간 종합을 받지 못했어요. 기존 기록은 그대로예요.','error');}
+    finally{monthlyAiBusy=false;if(aiButton.isConnected){aiButton.disabled=false;aiButton.textContent=monthlyAiLabel(month);}}
    };
 
    host.querySelectorAll('[data-monthly-jump]').forEach(button=>button.onclick=()=>{

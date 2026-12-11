@@ -10,6 +10,11 @@
 .ld-songs{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px}
 .ld-songs li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
 .ld-songs li span{font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-songs li>a:first-child{font-weight:650;min-width:0;min-height:44px;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none}
+.ld-hist{align-items:center;min-height:44px;color:inherit;text-decoration:none}
+.ld-hist .hw-again{margin-top:0}
+.ld-hist>i{color:var(--vz-color-ink-muted,#8b879c);font-size:14px}
+.ld-wrap.ld-part{margin-top:4px}
 .ld-part{display:grid;gap:10px}
 .ld-part>h2.sec{margin:6px 0 0}
 .ld-tick{color:var(--vz-color-success,#23855c);font-size:14px}
@@ -30,7 +35,7 @@ span.ld-state{display:inline-flex;align-items:center;font-size:13px;min-height:3
 .ld-pt{background:var(--surface,#fff);border:1px solid var(--line,#ece8f3);border-radius:16px;padding:10px 12px;display:grid;gap:8px}
 .ld-pt-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
 .ld-pt-m{font-size:12px;font-weight:800;color:var(--accent,#7a32f5);background:var(--accent-soft,#f1ebfd);border-radius:99px;padding:2px 8px}
-.ld-pt-text{border:0;background:none;padding:0;font:inherit;font-weight:650;text-align:left;color:inherit;flex:1 1 60%;min-width:0;min-height:32px;cursor:pointer}
+.ld-pt-text{border:0;background:none;padding:0;font:inherit;font-weight:650;text-align:left;color:inherit;flex:1 1 60%;min-width:0;min-height:44px;cursor:pointer}
 .ld-pt-meta{flex-basis:100%;color:var(--muted,#6b6680);font-size:12px}
 .ld-pt-meta:empty{display:none}
 .ld-same{border:1px dashed var(--accent,#7a32f5);background:var(--accent-soft,#f1ebfd);color:var(--accent,#7a32f5);border-radius:99px;font:inherit;font-size:12px;font-weight:700;padding:3px 10px;min-height:28px}
@@ -78,8 +83,10 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 .iss-same-text{display:grid;gap:2px;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .iss-same-text small{font-size:12px}
 .iss-same-row .btn{min-height:44px;min-width:64px;flex:none}
-.iss-same-pick{margin:4px 0 0}
-.iss-same-pick summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--accent,#7a32f5);cursor:pointer}
+.iss-same-pick,.iss-more{margin:4px 0 0}
+.iss-same-pick summary,.iss-more summary{min-height:44px;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--accent,#7a32f5);cursor:pointer}
+.iss-more summary small{font-weight:500}
+.iss-more[open] summary{margin-bottom:6px}
 /* The lesson screen's 디렉션 chip carries the longer "같은 디렉션 n번 받았어요": let it shrink to its ellipsis at 320px. */
 .iss-point{grid-template-columns:minmax(0,1fr)}
 /* The score panel's row: ● 이 디렉션 녹음 (main) · 녹음 올리기 · 악보에서 보기 (owner 2026-12-08), one size, 44px targets;
@@ -88,3 +95,6 @@ body .score-ink-sheet .sheet-head:has(>.ld-viewer-chips) h2{min-width:0;overflow
 /* 레슨 정리's calm third button: 올리기 with its icon (owner 2026-12-08 "다 업로드 가능하게"), a 44px target */
 .ld-up.icon{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:44px;padding:0 12px}
 .ld-up.icon i{font-size:18px}
+/* 2026-12-11 화면 점검: every tap target on the lesson screen is at least 44px tall. */
+.ld-same{min-height:44px;padding:3px 12px}
+.ld-rec,.ld-act{min-height:44px}

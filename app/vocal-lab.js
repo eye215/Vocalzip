@@ -94,13 +94,13 @@ function waveform(m) {
   const values = []; for(let i=0;i<data.length;i+=step) values.push(Math.max(...data.slice(i,i+step)));
   return '<div class="vl-wave" aria-label="녹음 파형">'+values.map(v=>'<span style="height:'+Math.max(12,Math.min(100,Math.round(Number(v||0)*90+10)))+'%"></span>').join('')+'</div>';
 }
-function plot(vals, {height=142, highlighted=-1, interactive=false}={}) {
+function plot(vals, {height=142, highlighted=-1, interactive=false, flip=false}={}) {
   const rows=vals.filter(p=>valid(p.value)!=null), W=340, H=height, pad=20;
   if (!rows.length) return '<p class="vl-muted">측정된 값이 없어요.</p>';
   let lo=Math.min(...rows.map(p=>+p.value)), hi=Math.max(...rows.map(p=>+p.value));
   const spread=Math.max(hi-lo, 2); lo-=spread*.18; hi+=spread*.18;
   const x=i=>rows.length===1?W/2:pad+i*(W-pad*2)/(rows.length-1);
-  const y=v=>H-pad-(v-lo)/(hi-lo)*(H-pad*2);
+  const y=v=>flip?pad+(v-lo)/(hi-lo)*(H-pad*2):H-pad-(v-lo)/(hi-lo)*(H-pad*2);   // flip: smaller is better, drawn higher (위가 좋아요)
   const points=rows.map((p,i)=>[x(i),y(+p.value)]);
   const line=points.length>1?'<polyline points="'+points.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')+'"/>':'';
   const dots=points.map((p,i)=>{
@@ -195,9 +195,9 @@ function growthParts(s){
   '<div class="vl-growth-top"><h4 class="vl-growth-title">지표별 자세히</h4><span class="vl-growth-count" data-growth-count>'+count+'</span></div>'+
   '<p class="vl-growth-intro">'+intro+' <small>같은 곡·같은 측정 방법·같은 분석 버전·다른 날의 녹음만, 가능하면 같은 프레이즈끼리 비교해요. 최고음 하나로 판단하지 않아요.'+(ref?' 악보 기준 음역 '+esc(ref.low+'–'+ref.high)+'을 함께 봐요.':'')+'</small></p>'+
   section('좋아진 부분',strong,'good')+section('아쉬운 부분',weak,'bad')+section('비슷함·변화 관찰',neutral,'neutral')+section('판정 보류',held,'hold')+rating+
-  (rows.length?'<p class="vl-growth-caution">판정 보류는 신뢰도·데이터·같은 프레이즈·분석 버전 중 근거가 부족하다는 뜻이에요. 최고음의 변화는 곡의 구간·발성 방식에 따라 달라지며, 측정값만으로 실력 향상이나 악화를 단정하지 않아요.</p>':'')+
+  (rows.length?'<p class="vl-growth-caution">판정 보류는 신뢰도·데이터·같은 프레이즈·분석 버전 중 근거가 부족하다는 뜻이에요. 최고음의 변화는 곡의 구간·발성 방식에 따라 달라지며, 측정값만으로 실력이 늘었다거나 줄었다고 단정하지 않아요.</p>':'')+
   '</section>';
- const ai=judged?'<div class="vl-growth-ai"><div class="vl-growth-ai-head"><strong>AI 해석</strong><button type="button" class="sa-btn" data-growth-ai '+(s.growthPending?'disabled':'')+'>'+(saved?'다시 생성':'AI로 종합 해석')+'</button></div>'+
+ const ai=judged?'<div class="vl-growth-ai"><div class="vl-growth-ai-head"><strong>AI 해석</strong><button type="button" class="sa-btn" data-growth-ai '+(s.growthPending?'disabled':'')+'>'+(saved?'AI 해석 다시 받기':'AI 해석 받기')+'</button></div>'+
     '<p class="vl-growth-ai-status" data-growth-ai-status role="status">'+(s.growthPending?'AI가 측정 기록을 해석하고 있어요…':saved?'이 비교의 AI 해석을 저장해 두었어요.':older?'예전에 저장한 해석이에요. 그때 고른 녹음 기준이라 지금 비교와 다를 수 있어요.':'음정 정확도·음정 안정성·호흡 유지의 비교 결과(판정 보류 포함)만 보내 해석해요. 음역·최고음은 보내지 않아요. 보내기 전에 먼저 물어봐요.')+'</p>'+
     (saved||older?'<div class="vl-growth-ai-text"'+(saved?'':' data-growth-ai-older')+'>'+esc((saved||older).text)+'</div>':'<div class="vl-growth-ai-text" data-growth-ai-result hidden></div>')+'</div>':
     older?'<div class="vl-growth-ai"><div class="vl-growth-ai-head"><strong>AI 해석</strong></div><p class="vl-growth-ai-status">예전에 저장한 해석이에요. 그때 고른 녹음 기준이라 지금 비교와 다를 수 있어요.</p><div class="vl-growth-ai-text" data-growth-ai-older>'+esc(older.text)+'</div></div>':
@@ -338,7 +338,7 @@ function metricsHtml(s){
  const state=id=>{const r=report?.[id];return r&&r.state!=='hold'&&id!=='passaggio'?(id==='range'?(r.delta>0?'better':r.delta<0?'worse':'similar'):r.state):'';};
  const tiles='<div class="sa-tiles" role="group" aria-label="지표 고르기">'+FLOW_ORDER.map(id=>{
   const st=state(id),arrow=FLOW_ARROW[st]||'';
-  return '<button type="button" class="sa-tile" data-sa-metric="'+id+'" aria-pressed="'+(id===sel)+'"><span>'+FLOW_NAME[id]+'</span><b>'+esc(latest(id))+(arrow?' <small>'+arrow+'</small>':'')+'</b></button>';
+  return '<button type="button" class="sa-tile" data-sa-metric="'+id+'" aria-pressed="'+(id===sel)+'"><span>'+FLOW_NAME[id]+'</span><b>'+esc(latest(id)).replace(/ cent$/,'<small class="sa-unit"> cent</small>')+(arrow?' <small>'+arrow+'</small>':'')+'</b></button>';
  }).join('')+'</div>';
  const pts=series[sel]||[],dir=d(sel).direction||0,st=state(sel);
  const headWord=sel==='passaggio'?'참고':st?(sel==='range'?(st==='better'?'높아짐':st==='worse'?'낮아짐':'같음'):FLOW_WORD[st]):'';
@@ -350,7 +350,8 @@ function metricsHtml(s){
  }else if(pts.length<2)body='<p class="sa-note" data-sa-flow-empty>'+(pts.length?'믿을 만한 녹음이 하나 더 쌓이면 흐름을 그려요.':'이 지표를 잰 녹음이 아직 없어요.')+'</p>';
  else body=flowSvg(s,sel,pts,dir);
  const sts=window.VzipGrowthMe?.stats?.(pts.map(p=>p.value),dir),val=v=>esc(flowText(sel,sel==='range'?Math.round(v/100)*100:v).replace(/ cent$/,''));
- const stats=sts?.count&&sel!=='passaggio'?'<p class="sa-flow-stats" data-sa-flow-stats><span>처음 <b>'+val(sts.first)+'</b></span><span>평균 <b>'+val(sts.avg)+'</b></span><span>'+(dir?'최고':'가장 높음')+' <b>'+val(sts.best)+'</b></span><span>녹음 '+sts.count+'개</span></p>':'';
+ const stats=sts?.count&&sel!=='passaggio'?'<p class="sa-flow-stats" data-sa-flow-stats><span>처음 <b>'+val(sts.first)+'</b></span><span>평균 <b>'+val(sts.avg)+'</b></span><span>'+(dir?'최고':'가장 높음')+' <b>'+val(sts.best)+'</b></span><span>녹음 '+sts.count+'개</span></p>'+
+  '<p class="sa-note sa-flow-basis" data-sa-flow-basis>'+(sel==='range'?'위 음역은 최근 녹음의 주 가창 음역, 처음·평균·가장 높음은 안정 최고음이에요. ':'위 큰 숫자는 ‘처음 vs 최근’의 최근 값이에요. ')+'처음·평균·'+(dir?'최고':'가장 높음')+'는 믿을 만한 녹음 '+sts.count+'개로 냈어요'+(/cent/.test(flowText(sel,sts.first))?' · 단위 cent':'')+'.</p>':'';
  return '<header class="sa-card-head"><h2>지표 흐름</h2><small>믿을 만한 녹음 전체</small></header>'+tiles+head+body+stats;
 }
 /** 약한 곳 (약한 곳 탭): the measures of the pair that went the other way (최근) and 파사지오 (참고) — what recurs over
@@ -434,10 +435,10 @@ function trend(s) {
  const choice='<p class="vl-muted vl-trend-basis" data-song-trend-basis>위에서 고른 녹음을 바로 앞 녹음과 견준 참고 그래프예요. 연습 녹음도 들어가고, 위 ‘처음 vs 최근’과는 기준이 달라요. 같은 날 여러 번 부른 녹음을 세는 방법은 깊이 보기에서 바꿔요.</p>'+
   (mode==='all'||!G?.SAME_DAY_NOTE?'':'<p class="vl-sameday-note" data-same-day-note><strong>'+esc(G.SAME_DAY_NOTE[mode])+'</strong> 이 선택은 이 그래프와 아래 날짜별 처음·최근에만 적용돼요. ‘처음 vs 최근’과 이번 달·결과 리포트는 모든 녹음으로 계산해요.</p>');
  return '<section class="vl-trend">'+choice+'<div class="vl-metrics" role="group" aria-label="변화 지표">'+METRICS.map(x=>'<button type="button" data-metric="'+x.key+'" aria-pressed="'+(s.metric===x.key)+'">'+x.label+'</button>').join('')+'</div>'+
-  '<p class="vl-metric-guide"><strong>'+esc(metric.label)+' · '+esc(metric.better===-1?'낮을수록 좋아요':metric.better===1?'대체로 높을수록 좋아요':'높낮이만으로 판단하지 않아요')+'</strong><span>'+esc(metric.guide)+'</span></p>'+
+  '<p class="vl-metric-guide"><strong>'+esc(metric.label)+' · '+esc(metric.better===-1?'숫자가 낮을수록 좋아요 · 그래프는 위가 좋아요':metric.better===1?'대체로 높을수록 좋아요 · 그래프는 위가 좋아요':'높낮이만으로 판단하지 않아요')+'</strong><span>'+esc(metric.guide)+'</span></p>'+
   (last?'<p class="vl-change '+state+'" role="status">'+esc('최근 변화 · '+explanation)+'</p>':'')+
   '<p class="vl-legend"><span class="good">● 좋아진 방향</span><span class="bad">● 아쉬운 방향</span><span class="neutral">● 비슷함·판단 보류</span></p>'+
-  (measured.length?'<div class="vl-plot-scroll" tabindex="0" role="region" aria-label="녹음별 변화 그래프, 좌우로 스크롤 가능"><div class="vl-plot-track" style="--vl-points:'+measured.length+'">'+plot(series,{highlighted:measured.findIndex(x=>x.day?x.day.ids.includes(s.active):x.m.id===s.active),interactive:true})+'<div class="vl-plot-dates">'+measured.map(x=>'<button type="button" data-point="'+esc(x.m.id)+'"'+(x.day&&x.day.n>1?' data-day="'+esc(x.day.date)+'"':'')+' aria-label="'+esc(pointLabel(x)+' '+metric.label+' '+pointValue(metric,x)+(x.day&&x.day.n>1?' · 그날 녹음 보기':' 상세 보기'))+'">'+esc(pointLabel(x))+'</button>').join('')+'</div></div></div>':'<p class="vl-muted">분석된 녹음이 없어요. 녹음을 선택해 분석을 시작해 주세요.</p>')+
+  (measured.length?'<div class="vl-plot-scroll" tabindex="0" role="region" aria-label="녹음별 변화 그래프, 좌우로 스크롤 가능"><div class="vl-plot-track" style="--vl-points:'+measured.length+'">'+plot(series,{highlighted:measured.findIndex(x=>x.day?x.day.ids.includes(s.active):x.m.id===s.active),interactive:true,flip:metric.better===-1})+'<div class="vl-plot-dates">'+measured.map(x=>'<button type="button" data-point="'+esc(x.m.id)+'"'+(x.day&&x.day.n>1?' data-day="'+esc(x.day.date)+'"':'')+' aria-label="'+esc(pointLabel(x)+' '+metric.label+' '+pointValue(metric,x)+(x.day&&x.day.n>1?' · 그날 녹음 보기':' 상세 보기'))+'">'+esc(pointLabel(x))+'</button>').join('')+'</div></div></div>':'<p class="vl-muted">분석된 녹음이 없어요. 녹음을 선택해 분석을 시작해 주세요.</p>')+
   (measured.length?'<p class="vl-muted">'+(mode==='all'?'그래프의 점이나 날짜를 누르면 해당 녹음의 상세 팝업을 볼 수 있어요. 색상은 이전 녹음과의 비교이며 첫 점은 중립이에요.':'하루에 점 하나예요. 점이나 날짜를 누르면 그날 녹음 목록(여러 번 부른 날)이나 녹음 상세가 열려요. 색상은 이전 날과의 비교이며 첫 점은 중립이에요.')+'</p>':'')+dayReport(s)+'</section>';
 }
 /** 이 녹음 분석 (녹음별): six small results of the take (the measures 성장 reads, G.single), 처음 녹음과 비교 and 구간 자세히
@@ -446,13 +447,15 @@ function analysisCard(s,m){
   const a=analysis(m);
   let one=null;
   try{one=a&&G?G.single(a,{reliable:V.analysisReliable(a),reference:songReference(s.song)}):null;}catch(error){console.error(error);}
-  const val=(id,x)=>!x||x.state==='hold'?'—':id==='range'?(x.main?x.main.low+'–'+x.main.high:x.stable||'—'):id==='high'?'±'+x.wobble:id==='top'?x:G.fmt(id,x.value).replace(/ cent$/,id==='intonation'?' cent':'');
-  const top=a?.v>=2?(a.metrics?.range?.validHigh?.note||a.metrics?.range?.stableHigh?.note||null):null;
-  const tiles=[['intonation','음정',one?.intonation],['stability','안정성',one?.stability],['top','최고음',top],['range','음역',one?.range],['phrase','호흡',one?.phrase],['high','고음',one?.high]];
+  const val=(id,x)=>!x||x.state==='hold'?'—':id==='range'?(x.main?x.main.low+'–'+x.main.high:x.stable||'—'):id==='high'?'±'+x.wobble+' cent':id==='top'?x:G.fmt(id,x.value);
+  // The ONE 최고음 rule (G.topNote, also #/take): the stable highest note, named for what it is.
+  const topOf=a?G.topNote?.(a)||null:null,top=topOf?.note||null;
+  const unit=t=>t.replace(/ cent$/,'<small class="sa-unit"> cent</small>');
+  const tiles=[['intonation','음정',one?.intonation],['stability','안정성',one?.stability],['top',topOf?.label||'최고음',top],['range','음역',one?.range],['phrase','호흡',one?.phrase],['high','고음',one?.high]];
   const first=s.items[0],self=first&&first.id===m.id;
   const open=foldOpen(s,'take');
   return '<section class="sa-card sa-ana" data-sa-analysis><header class="sa-card-head"><h2>이 녹음 분석</h2>'+(a&&!V.analysisReliable(a)?'<small>신뢰도 낮음 · 참고</small>':'')+'</header>'+
-    (a?'<div class="sa-mini-tiles">'+tiles.map(([id,label,x])=>'<div class="sa-mini" data-sa-take-metric="'+id+'"><span>'+label+'</span><b>'+esc(val(id,x))+'</b></div>').join('')+'</div>'
+    (a?'<div class="sa-mini-tiles">'+tiles.map(([id,label,x])=>'<div class="sa-mini" data-sa-take-metric="'+id+'"><span>'+label+'</span><b>'+unit(esc(val(id,x)))+'</b></div>').join('')+'</div>'
       :'<p class="sa-note" data-sa-take-none>이 녹음은 아직 분석 전이에요. 구간 자세히에서 분석할 수 있어요.</p>')+
     '<div class="sa-btns sa-btns-2"><button type="button" class="sa-btn" data-sa-compare-first'+(s.items.length<2?' disabled':'')+'>'+(self?'최근 녹음과 비교':'처음 녹음과 비교')+'</button>'+
     '<button type="button" class="sa-btn" data-sa-take-detail aria-expanded="'+open+'" aria-controls="sa-take-detail">구간 자세히</button></div>'+
@@ -607,7 +610,7 @@ function recommendationList(recs,songId,aiTip=null) {
     (rows?'<div class="vl-next" data-vl-next>'+rows+'</div>':'<p class="sa-note" data-vl-next-empty>'+esc(empty)+'</p>')+
     (rows&&!recs.enough?'<p class="vl-muted">'+esc(empty)+'</p>':'')+
     (recs.note?'<p class="vl-muted" data-tip-skipped>'+esc(recs.note)+'</p>':'')+'</section>'+
-    '<div class="vl-recommend-actions"><button type="button" class="sa-btn sa-btn-pill" data-repeat-practice><i class="ph-fill ph-play" aria-hidden="true"></i>약한 구간 반복 듣기</button><button type="button" class="sa-text-btn" data-ai-exercise>AI 추천 하나 더</button></div>'+
+    '<div class="vl-recommend-actions"><button type="button" class="sa-btn sa-btn-pill" data-repeat-practice><i class="ph-fill ph-play" aria-hidden="true"></i><span data-repeat-word>이 녹음 반복 듣기</span></button><button type="button" class="sa-text-btn" data-ai-exercise>AI 추천 하나 더</button></div>'+
     '<p class="vl-muted sa-ai-status" data-ai-status role="status">지금 고른 녹음의 구간 기록으로 위 목록에 없는 연습 하나를 추천해요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p>'+
     '<div class="vl-tip-list" data-ai-tip>'+(aiTip?tipCard(aiTip,songId):'')+'</div>'+
     '<a class="sa-row-card" href="#/next-practice" data-vl-next-all><span><strong>다음 연습 전체 보기</strong><small>모든 곡 · 기본기</small></span><i class="ph ph-caret-right" aria-hidden="true"></i></a>';
@@ -649,6 +652,11 @@ function comparePanel(s) {
 const fold=(key,title,sub,body,open)=>'<details class="vl-fold" data-song-fold="'+key+'"'+(open?' open':'')+'><summary><span>'+title+'</span>'+(sub?'<small>'+sub+'</small>':'')+'<i class="ph ph-caret-down" aria-hidden="true"></i></summary><div class="vl-fold-body">'+body+'</div></details>';
 /** The recordings a section can be listened to in (audio the device can open; as the plan screen picks them), newest first. */
 const audible=s=>s.items.filter(m=>!M.isVideo?.(m)&&(!m.size||m.size<=60*1024*1024)).slice().reverse();
+/** 반복 듣기 starts at the first 음높이 확인 구간 found for THIS take (약한 곳 › 구간 찾기) when there is one — then the
+ * button says 약한 구간 반복 듣기; with none it loops the take's chosen 16 seconds and says 이 녹음 반복 듣기 (2026-12-11). */
+const weakStart=(s,m)=>m&&s.weak?.id===m.id&&s.weak.found?.length?Math.max(0,Math.floor(Number(s.weak.found[0].start)||0)):null;
+const loopStart=(s,m)=>s.weakLoop&&m&&s.weakLoop.id===m.id?s.weakLoop.at:(s.start[m.id]||0);
+function repeatWord(s){const el=s.host?.querySelector?.('[data-repeat-word]'),m=s.items?.find(x=>x.id===s.active);if(el)el.textContent=weakStart(s,m)!=null?'약한 구간 반복 듣기':'이 녹음 반복 듣기';}
 function stopWeak(s){s.weakToken=(s.weakToken||0)+1;const w=s.weakAudio;if(w){try{w.audio.pause();w.audio.removeAttribute('src');w.audio.load();}catch{}w.revoke?.();}s.weakAudio=null;}
 /** 음높이 확인 구간 (app/weak-phrase.js): places in ONE recording far from the nearest semitone, to listen to — candidates, never a verdict. */
 function paintPhrases(s){
@@ -690,7 +698,7 @@ function paintPhrases(s){
       if(token!==s.weakToken||s.dead||!out.isConnected)return;
       if(!V.analysisReliable(result.summary)){out.textContent='목소리가 짧거나 반주가 커서 구간 찾기를 보류했어요.';return;}
       const found=window.VzipWeakPhrase.candidates(result)||[];
-      s.weak={id:item.id,found};
+      s.weak={id:item.id,found};repeatWord(s);
       if(!found.length){out.textContent='확인해 볼 만큼 차이가 큰 곳을 찾지 못했어요.';return;}
       show(item,found);
     }catch(error){if(token===s.weakToken&&out.isConnected)out.textContent=error.message||'녹음을 살펴보지 못했어요.';}
@@ -708,11 +716,11 @@ function paintPoints(s){
   const kept=rows.reduce((n,x)=>n+x.r.kept,0),total=rows.reduce((n,x)=>n+x.r.total,0);
   // The points missed most in the last checks first: those are the weak places.
   const shown=rows.slice().sort((x,y)=>(y.r.total-y.r.kept)-(x.r.total-x.r.kept)||y.r.total-x.r.total);
-  host.innerHTML='<header class="sa-card-head"><h2>레슨 디렉션</h2><small data-weak-points-sum>'+(on.length?'디렉션 '+on.length+'개 · '+(total?'최근 체크 '+total+'번 중 '+kept+'번 지켰어요':'아직 체크 전'):'적어 둔 디렉션 없음')+'</small></header>'+
+  host.innerHTML='<header class="sa-card-head"><h2>레슨 디렉션</h2><small data-weak-points-sum>'+(on.length?'디렉션 '+on.length+'개 · '+(total?'최근 '+total+'번 중 '+kept+'번 지켰어요':'아직 부르면서 보기 전'):'적어 둔 디렉션 없음')+'</small></header>'+
     (shown.length?'<ul class="sa-points">'+shown.map(({p,r})=>'<li data-weak-point="'+esc(p.id)+'"><button type="button" class="sa-point" data-sa-point-edit="'+esc(p.id)+'" aria-label="'+esc(P.label(p.measures)+' '+p.text+' · '+P.recordText(r)+' · 고치기')+'"><span class="sa-point-where">'+esc(P.label(p.measures))+'</span><span class="sa-point-text">'+esc(p.text)+'</span>'+
       '<b'+(r.total?'':' class="is-none"')+' title="'+esc(P.recordText(r))+'">'+(r.total?'지켰어요 '+r.kept+'/'+r.total:'아직')+'</b></button></li>').join('')+'</ul>'
       :'<p class="sa-note">레슨에서 들은 디렉션을 마디에 적어 두면 부를 때 체크할 수 있어요.</p>')+
-    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>체크 시작</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 디렉션 추가</button>'+
+    '<div class="sa-btns">'+(on.length?'<button type="button" class="sa-btn" data-pts-start>부르면서 보기</button>':'')+'<button type="button" class="sa-btn" data-pts-add>+ 디렉션 추가</button>'+
     '<button type="button" class="sa-text-btn" data-pts-manage>전체 보기</button></div>';
   host.querySelector('[data-pts-start]')?.addEventListener('click',()=>(SP.begin||SP.start)(s.song.id));
   host.querySelector('[data-pts-add]').onclick=()=>SP.editor(s.song.id);
@@ -963,16 +971,16 @@ function paintVerdict(s){
           periodStart:M.dateOf(records[0])||'',periodEnd:M.dateOf(records.at(-1))||'',metrics:measured,observations:[]
         });
         if(s.dead||!host0(s)||growthEvidenceKey(s)!==key||labGrowthId(s)!==id)return;
-        if(response?.mode!=='overall')throw Error('AI 결과 형식이 달라요. 다시 생성해 주세요.');
+        if(response?.mode!=='overall')throw Error('AI 결과 형식이 달라요. 다시 눌러 주세요.');
         const textResult=String(response.note||'').trim();
-        if(!textResult)throw Error('AI 해석이 비어 있어요. 다시 생성해 주세요.');
+        if(!textResult)throw Error('AI 해석이 비어 있어요. 다시 눌러 주세요.');
         const report={id,period:'vocal-growth-ai',songId:s.song.id,mediaIds:records.map(m=>m.id),evidenceKey:key,text:textResult.slice(0,5000),updatedAt:Date.now()};
         const stored=V.change(db=>{db.practicePlans||=[];const existing=db.practicePlans.find(p=>p.id===id);if(existing)Object.assign(existing,report);else db.practicePlans.push(report);},{silent:true});
-        if(!stored)throw Error('AI 리포트 저장에 실패했어요.');
+        if(!stored)throw Error('AI 해석을 저장하지 못했어요.');
         if(output?.isConnected){output.hidden=false;output.removeAttribute('data-growth-ai-older');output.textContent=report.text;}
-        if(status.isConnected)status.textContent='AI 종합 리포트를 저장했어요. 다시 열어도 확인할 수 있어요.';
-        growthButton.textContent='다시 생성';
-      }catch(e){if(!s.dead&&status.isConnected)status.textContent='AI 해석 생성 실패: '+String(e?.message||e)+' · 위 측정 기반 요약은 그대로 볼 수 있어요.';}
+        if(status.isConnected)status.textContent='AI 해석을 저장했어요. 다시 열어도 확인할 수 있어요.';
+        growthButton.textContent='AI 해석 다시 받기';
+      }catch(e){if(!s.dead&&status.isConnected)status.textContent='AI 해석을 받지 못했어요'+(/^(서버 오류|\d{3}$|failed to fetch)/i.test(String(e?.message||''))||!e?.message?'. AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.':': '+String(e.message))+' 위 측정 기반 요약은 그대로 볼 수 있어요.';}
       finally{s.growthPending=false;if(growthButton.isConnected)growthButton.disabled=false;}
     };
   }
@@ -1010,7 +1018,7 @@ function deepHtml(s,m){
   const reports=(V.db.comparisonReports||[]).filter(r=>r.kind!=='listen-verdict'&&!(V.db.deleted?.comparisonReports||[]).includes(r.id)).length;
   return (V.voicePathLink?V.voicePathLink(s.song,m):'')+
     // data-precision-lab-entry: app/precision-report-ui.js adds its own link to this screen unless one is here already.
-    (window.VzipPrecisionReport?deepLink('precision','#/precision-report','발성 정밀 리포트','표준 과제로 잰 결과를 과제별로 비교해요',' data-precision-lab-entry'):'')+
+    (window.VzipPrecisionReport?deepLink('precision','#/precision-report','발성 정밀 리포트','표준 연습으로 잰 결과를 연습별로 비교해요',' data-precision-lab-entry'):'')+
     deepLink('reports','#/lab-reports','보관함',reports?'저장한 리포트 '+reports+'개':'저장한 리포트가 아직 없어요')+
     deepLink('basis','#/growth-basis','분석 기준','어떤 녹음을 세고, 무엇을 왜 비교에서 뺐는지 봐요')+
     deepLink('library','#/library','녹음을 직접 골라 분석','전체 녹음에서 선택한 뒤 분석을 눌러요')+
@@ -1114,7 +1122,7 @@ function screen(s) {
   const carrier=T.querySelector('[data-carousel]'), player=M.player(T.querySelector('[data-player]'),m,{prefetch:true}); s.player=player;
   const el=player.el, play=T.querySelector('[data-play]'), seek=T.querySelector('[data-seek]'), status=T.querySelector('[data-player-status]');
   const paint=()=>{const d=el.duration||Number(m.durationSeconds)||0;const timeEl=T.querySelector('[data-time]'),durationEl=T.querySelector('[data-duration]');if(!timeEl||!durationEl)return;/* the lab was redrawn (selection changed) while this player's audio was still reporting */seek.value=d?Math.round(el.currentTime/d*1000):0;timeEl.textContent=time(el.currentTime);durationEl.textContent=time(d);const running=!el.paused;play.setAttribute('aria-label',running?'일시정지':'재생');play.innerHTML='<i class="ph-fill ph-'+(running?'pause':'play')+'"></i>';status.textContent=T.querySelector('[data-player] [data-msg]')?.textContent||'';};
-  el.addEventListener('timeupdate',()=>{if(s.loop&&el.currentTime>=Math.min(el.duration||Infinity,(s.start[m.id]||0)+16))el.currentTime=s.start[m.id]||0;paint();}); el.addEventListener('play',()=>{if(s.heroPlayer)stopHero(s);paint();});el.addEventListener('pause',paint);el.addEventListener('loadedmetadata',paint); el.addEventListener('error',paint);paint();
+  el.addEventListener('timeupdate',()=>{if(s.loop&&el.currentTime>=Math.min(el.duration||Infinity,loopStart(s,m)+16))el.currentTime=loopStart(s,m);paint();}); el.addEventListener('play',()=>{if(s.heroPlayer)stopHero(s);paint();});el.addEventListener('pause',paint);el.addEventListener('loadedmetadata',paint); el.addEventListener('error',paint);paint();
   V.vocalRangeBind?.(T,s.song,()=>{if(!s.dead)screen(s);});
   V.scoreNoteBind?.(T,{song:s.song,item:m,player,full:()=>s.results.get(m.id),keep:full=>{if(!s.dead)s.results.set(m.id,full);}});
   V.arNoteBind?.(T,{song:s.song,item:m,player,full:()=>s.results.get(m.id),keep:full=>{if(!s.dead)s.results.set(m.id,full);}});
@@ -1187,8 +1195,8 @@ function screen(s) {
   carrier.tabIndex=0;carrier.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1);}};
   const savedRate=Number(rates()[m.id])||1;player.setRate(savedRate);T.querySelector('[data-speed]').textContent=savedRate.toFixed(1)+'×';
   T.querySelector('[data-speed]').onclick=()=>V.collectionChoice('이 녹음의 배속',[[.5,'0.5×'],[.75,'0.75×'],[1,'1.0×'],[1.25,'1.25×'],[1.5,'1.5×']].map(([v,l])=>[String(v),l]),String(player.el.playbackRate),value=>{const rate=Number(value);player.setRate(rate);T.querySelector('[data-speed]').textContent=rate.toFixed(rate%1?2:1).replace(/0×$/,'×');try{speedStore.setItem(speedKey,JSON.stringify({...rates(),[m.id]:rate}));}catch{V.toast('배속을 저장하지 못했어요.','error');}});
-  T.querySelector('[data-loop]').onclick=e=>{s.loop=!s.loop;e.currentTarget.setAttribute('aria-pressed',String(s.loop));if(s.loop)player.seek(s.start[m.id]||0);};
-  T.querySelector('[data-start]').onchange=e=>{s.start[m.id]=Number(e.target.value);const pos=el.currentTime;screen(s);s.player.seek(pos);};
+  T.querySelector('[data-loop]').onclick=e=>{s.weakLoop=null;s.loop=!s.loop;e.currentTarget.setAttribute('aria-pressed',String(s.loop));if(s.loop)player.seek(s.start[m.id]||0);};
+  T.querySelector('[data-start]').onchange=e=>{s.weakLoop=null;s.start[m.id]=Number(e.target.value);const pos=el.currentTime;screen(s);s.player.seek(pos);};
   T.querySelector('[data-analyze]')?.addEventListener('click',async e=>{
     const btn=e.currentTarget;btn.disabled=true;status.textContent='녹음을 분석하고 있어요…';
     try{const full=await V.analyzeRecording(m,{onStage:t=>{if(!s.dead)status.textContent=t;}});if(s.dead||s.active!==m.id)return;s.results.set(m.id,full);m.analysis=full.summary;s.dirty=true;screen(s);}
@@ -1202,7 +1210,8 @@ function screen(s) {
   });
   T.querySelectorAll('[data-rating]').forEach(b=>b.onclick=async()=>{const score=Number(b.dataset.rating);try{await M.update(m,{rating:score});m.rating=score;T.querySelectorAll('[data-rating]').forEach(star=>star.setAttribute('aria-pressed',String(Number(star.dataset.rating)<=score)));T.querySelector('.vl-rating b').textContent=score+'/5';}catch(err){V.toast('만족도를 저장하지 못했어요: '+err.message,'error');}});
   // 약한 구간 반복 듣기: the take's chosen section (구간 자세히) on repeat, in the player of 녹음별.
-  host.querySelector('[data-repeat-practice]').onclick=()=>{s.loop=true;T.querySelector('[data-loop]').setAttribute('aria-pressed','true');setTab(s,'takes');player.seek(s.start[m.id]||0);player.play();T.querySelector('[data-carousel]')?.scrollIntoView({block:'nearest'});};
+  repeatWord(s);
+  host.querySelector('[data-repeat-practice]').onclick=()=>{const at=weakStart(s,m);s.weakLoop=at==null?null:{id:m.id,at};s.loop=true;T.querySelector('[data-loop]').setAttribute('aria-pressed','true');setTab(s,'takes');player.seek(loopStart(s,m));player.play();T.querySelector('[data-carousel]')?.scrollIntoView({block:'nearest'});};
   bindNext(s);
   host.querySelectorAll('[data-practice-tip]').forEach(button=>button.onclick=()=>{
     const tip=[savedAITip(s)].filter(Boolean).find(x=>x.key===button.dataset.practiceTip);
@@ -1216,7 +1225,7 @@ function screen(s) {
     if(s.aiPending)return;const context=aiContext(s),status=host.querySelector('[data-ai-status]');
     // Asked first: nothing is sent before 보내기 (as 다음 연습's "AI에게 하나 더 받기").
     s.aiPending=true;aiButton.disabled=true;
-    const ok=await V.confirm('다른 연습 하나 AI 추천받기','이 곡 제목, 지금 고른 녹음의 날짜·측정값·메모와 구간 위치, 마지막 연습 기록의 메모·컨디션, 위 다음 연습 목록을 NVIDIA에 보내 겹치지 않는 연습 한 가지를 만들어요.\n녹음 파일은 보내지 않아요. 녹음을 청취하지 않으며 수치만으로 소리나 실력 향상을 단정하지 않아요.',{ok:'보내기'});
+    const ok=await V.confirm('다른 연습 하나 AI 추천받기','이 곡 제목, 지금 고른 녹음의 날짜·측정값·메모와 구간 위치, 마지막 연습 기록의 메모·컨디션, 위 다음 연습 목록을 AI 서버에 보내 겹치지 않는 연습 한 가지를 만들어요.\n녹음 파일은 보내지 않아요. 녹음을 청취하지 않으며 수치만으로 소리나 실력 향상을 단정하지 않아요.',{ok:'보내기'});
     if(!ok||s.dead||!host.isConnected||aiContext(s)!==context){s.aiPending=false;if(!s.dead&&host.isConnected){const button=host.querySelector('[data-ai-exercise]');if(button)button.disabled=false;}return;}
     status.textContent='겹치지 않는 연습 한 가지를 찾고 있어요…';
     try{
@@ -1238,7 +1247,11 @@ function screen(s) {
   host.querySelector('[data-save-report]').onclick=()=>{
     const selected=s.selected.map(id=>s.items.find(x=>x.id===id)).filter(Boolean);
     const record={kind:'vocal-lab',songId:s.song.id,song:s.song.title,mediaIds:selected.map(x=>x.id),activeId:m.id,metric:s.metric,snapshots:selected.map(x=>({id:x.id,date:M.dateOf(x),name:M.label(x),rating:x.rating??null,analysis:analysis(x)}))};
-    if(V.change(d=>{d.comparisonReports||=[];d.comparisonReports.push({id:V.uid(),created:Date.now(),...record});},{silent:true}))V.toast('리포트를 전체 녹음에 저장했어요.');
+    // The same report is kept once (2026-12-11): the same takes, chosen take and measure with the same analyses.
+    const same=x=>x&&x.kind==='vocal-lab'&&x.songId===record.songId&&x.activeId===record.activeId&&x.metric===record.metric&&JSON.stringify(x.mediaIds||[])===JSON.stringify(record.mediaIds)&&
+      JSON.stringify((x.snapshots||[]).map(p=>[p.id,p.rating??null,p.analysis?.at??null,p.analysis?.v??null]))===JSON.stringify(record.snapshots.map(p=>[p.id,p.rating??null,p.analysis?.at??null,p.analysis?.v??null]));
+    if((V.db.comparisonReports||[]).some(same)){V.toast('이미 보관함에 저장한 리포트예요.');return;}
+    if(V.change(d=>{d.comparisonReports||=[];d.comparisonReports.push({id:V.uid(),created:Date.now(),...record});},{silent:true}))V.toast('보관함에 저장했어요.');
   };
 }
 V.route('vocal-lab',{title:'곡 분석',back:true,tab:'growth',noAutoRefresh:true,

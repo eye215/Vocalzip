@@ -38,7 +38,7 @@ test('plan: lists what is broken, matches the audit, and changes nothing', () =>
   assert.equal(p.counts.shown, p.counts.total - p.counts.fixable);
   const show = p.items.filter(i => i.fix === 'show').map(i => i.id + ':' + i.why);
   assert.deepEqual(show, ['pDup:duplicate', 'pDup:duplicate', 'monthly-plan:ended:2026-12-10:ended-plan', 'l1:song']);
-  assert.equal(R.text(p.items[0]), '11월 2일 연습 · 지워진 디렉션 2개를 ‘완료’로 가리켜요');
+  assert.equal(R.text(p.items[0]), '11월 2일 연습 · 지워진 디렉션 2개를 ‘지켰어요’로 가리켜요');
   assert.match(R.text(p.items.find(i => i.id === 'g1')), /^11월 2일 목표 ‘롱톤’ · 지워진 디렉션을 가리켜요$/);
 });
 

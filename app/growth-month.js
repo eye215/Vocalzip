@@ -9,7 +9,7 @@
  *   지표  #/growth-metrics   지표 6가지 (tiles, the chosen measure's flow as period averages, 처음 · 평균 · 최고) · 어느 곡에서
  *                           변했나 (the chosen measure per song, before → after, each row → its 곡 분석; the 연습 녹음 포함
  *                           switch; folded under it 곡별로 달라진 것 — the one line with 두 녹음 듣기, every song's one-line
- *                           changes with ▶ 듣기 and 그 사이에 한 것, 같은 과제, 음역, 뺀 것: what 곡마다 자세히 was) · 음역 ·
+ *                           changes with ▶ 듣기 and 그 사이에 한 것, 같은 연습, 음역, 뺀 것: what 곡마다 자세히 was) · 음역 ·
  *                           분석 기준. &gc=<songId> opens that fold at the song's line.
  *   기간 리포트  #/growth-report/<week|month|all>[/<at>] (the 리포트 screen, app/growth-lab.js, links to it): 주 · 월 · 전체
  *                           pill tabs with ‹ ›, and the period's report — 주 → 주간 요약 (app/weekly-summary.js); 월 → 월별
@@ -239,6 +239,13 @@ const noteOf = cents => G.noteName(G.midiOf(cents));
 /** "±12 cent", "3.4초", "F5" — the value of a measure as the reports say it (a note name stays as it is). */
 const valueText = (id, x) => id === 'range' && typeof x === 'string' ? x : x == null || !Number.isFinite(Number(x)) ? '—' : id === 'range' ? noteOf(x) : G.fmt(id, x);
 const shortText = (id, x) => valueText(id, x).replace(/ cent$/, '');
+/** "±14 → ±11 cent" (the unit once, on the later value). 고음 안정성 is judged from the wobble AND the hold time: when the
+ * two wobbles read the same, the hold time that decided it is shown instead ("유지 0.9초 → 1.2초"), 2026-12-11. */
+function pairText(id, x) {
+  if (id === 'high' && shortText(id, x.before) === shortText(id, x.after) && Number.isFinite(Number(x.heldBefore)) && Number.isFinite(Number(x.heldAfter)) && x.heldBefore !== x.heldAfter)
+    return ['유지 ' + r1(x.heldBefore) + '초', r1(x.heldAfter) + '초'];
+  return [shortText(id, x.before), valueText(id, x.after)];
+}
 function overview(v) {
   const p = v.period, k = p.kind, today = todayOf(), o = {today};
   const first = v.first && v.first <= today ? v.first : today;
@@ -294,7 +301,7 @@ function wordHtml(v) {
   const s = fresh ? null : suggestion(v), done = !!s?.inGoals;
   const pick = s ? '<button type="button" class="gm-wpill gm-wpill-goal" data-gm-suggest="' + e(s.id) + '"' + (done ? ' disabled' : '') + ' aria-label="' + e(s.action.title + (done ? ' · 오늘 목표에 담았어요' : ' · 오늘 목표에 담기')) + '"><span class="gm-pill-t">‘' + e(s.title) + '’</span><span>' + (done ? ' 담김' : ' 목표에 담기') + '</span></button>' : '';
   // AI 종합: the report's own button (월별 · 전체 리포트) on the report page, so what it sends is asked first exactly as there.
-  const ai = k === 'week' || fresh ? '' : '<a class="gm-wpill" href="' + e(reportHash(p) + '?ai=1') + '" data-gm-ai>AI 종합</a>';
+  const ai = k === 'week' || fresh ? '' : '<a class="gm-wpill" href="' + e(reportHash(p) + '?ai=1') + '" data-gm-ai>' + (k === 'all' ? 'AI 전체 종합' : 'AI 월간 종합') + '</a>';
   const report = fresh ? '' : '<a class="gm-wpill" href="' + e(reportHash(p)) + '" data-gm-period-report><span>' + e(reportName(p)) + '</span>' + chevS + '</a>';
   const basis = [WORDS[k].changes, '분석한 녹음 ' + (o.analysed || 0) + '개', '측정값 기반 참고'].join(' · ');
   return '<section class="gm-word" data-gm-section="word" aria-labelledby="gm-word-title">' + stars() + '<h2 id="gm-word-title" class="gm-word-title">' + e(wordTitle(p)) + '</h2>' +
@@ -305,7 +312,7 @@ function wordHtml(v) {
 const CHANGED_WORD = {better:'좋아짐', wider:'넓어짐', worse:'아쉬움'};
 function changedItems(o) {
   const judged = o.metrics.filter(m => m.judged && !m.reference && m.compared && m.before != null && m.after != null);
-  const better = judged.filter(m => m.state === 'better').slice(0, 2).map(m => ({id:m.id, title:m.title, word:'better', before:m.before, after:m.after}));
+  const better = judged.filter(m => m.state === 'better').slice(0, 2).map(m => ({id:m.id, title:m.title, word:'better', before:m.before, after:m.after, heldBefore:m.heldBefore, heldAfter:m.heldAfter}));
   // 음역 is never judged: it is said only when every compared song's stable top went up (the song that rose the most).
   const range = o.metrics.find(m => m.id === 'range');
   const rose = (range?.rows || []).filter(x => (x.state === 'changed' || x.state === 'similar') && Number.isFinite(x.delta));
@@ -313,14 +320,15 @@ function changedItems(o) {
     const top = rose.slice().sort((a, b) => b.delta - a.delta)[0];
     better.push({id:'range', title:'최고음', word:'wider', before:top.before, after:top.after});
   }
-  const worse = judged.filter(m => m.state === 'worse').slice(0, 2).map(m => ({id:m.id, title:m.title, word:'worse', before:m.before, after:m.after}));
+  const worse = judged.filter(m => m.state === 'worse').slice(0, 2).map(m => ({id:m.id, title:m.title, word:'worse', before:m.before, after:m.after, heldBefore:m.heldBefore, heldAfter:m.heldAfter}));
   return {list:[...better, ...worse], compared:o.metrics.some(m => m.compared && !m.reference)};
 }
 function changedHtml(v) {
   const o = v.o, p = v.period, {list, compared} = changedItems(o);
-  const span = o.mp ? '지난달 → ' + (o.mp.from === GM.period('month', o.today).from ? '이번 달' : monthWord(o.mp)) : '처음 → 최근';
+  // A week reads its month's numbers (overview), so the week view says which month these are (2026-12-11).
+  const span = o.mp ? (p.kind === 'week' ? monthWord(o.mp) + ' 기준 · ' : '') + '지난달 → ' + (o.mp.from === GM.period('month', o.today).from ? '이번 달' : monthWord(o.mp)) : '처음 → 최근';
   const body = list.length ? '<ul class="gm-changed">' + list.map(x => '<li data-gm-changed="' + x.id + '" data-state="' + x.word + '"><span class="gm-word-chip" data-state="' + x.word + '">' + CHANGED_WORD[x.word] + '</span>' +
-      '<span class="gm-changed-name">' + e(x.title) + '</span><span class="gm-changed-vals"><span>' + e(shortText(x.id, x.before)) + '</span><i aria-hidden="true">→</i><b>' + e(shortText(x.id, x.after)) + '</b></span></li>').join('') + '</ul>'
+      '<span class="gm-changed-name">' + e(x.title) + '</span><span class="gm-changed-vals"><span>' + e(pairText(x.id, x)[0]) + '</span><i aria-hidden="true">→</i><b>' + e(pairText(x.id, x)[1]) + '</b></span></li>').join('') + '</ul>'
     : '<p class="gm-empty" data-gm-changed-empty>' + (compared ? '견준 지표가 모두 비슷해요. 좋아지거나 아쉬운 쪽으로 뚜렷하게 움직인 지표가 없어요.'
       : (o.mp ? '지난달' : '처음') + '과 견줄 같은 곡 녹음이 아직 없어요. 같은 곡을 다시 녹음하고 분석하면 여기에 보여 드려요.') + '</p>';
   return '<section class="gm-card gm-changed-card" data-gm-section="changed" aria-labelledby="gm-changed-title"><header class="gm-card-head"><h2 id="gm-changed-title">달라진 것</h2><span>' + e(span) + '</span></header>' + body +
@@ -354,7 +362,7 @@ function dotsHtml(o) {
 function tilesHtml(v) {
   const o = v.o, k = v.period.kind, pr = o.prac, c = o.cond;
   const avg = pr ? Math.round(pr.avg) : 0, last = LAST_WORD[k];
-  const trend = !pr ? ['', ''] : pr.trend === 'up' ? ['늘었어요', '↗ ' + last + '보다 +' + pr.delta] : pr.trend === 'down' ? ['줄었어요', '↘ ' + last + '보다 −' + Math.abs(pr.delta)]
+  const trend = !pr ? ['', ''] : pr.trend === 'up' ? ['늘었어요', '↗ ' + last + '보다 +' + pr.delta + '분'] : pr.trend === 'down' ? ['줄었어요', '↘ ' + last + '보다 −' + Math.abs(pr.delta) + '분']
     : pr.trend === 'same' ? ['비슷해요', '→ ' + last + ME.josa(last, '과', '와') + ' 같아요'] : ['연습한 날', pr.practised + '일'];
   const cAvg = c?.avg == null ? '—' : r1(c.avg).toFixed(1);
   const cWord = c?.avg != null ? c.word : c?.checkedDays ? '점수 없음' : '기록 없음';
@@ -404,7 +412,7 @@ function firstChangeHtml(v) {
 }
 
 /* ---------- 지표 ---------- */
-const SHORT = {passaggio:'파사지오', range:'음역'};
+const SHORT = {passaggio:'파사지오', range:'안정 최고음'};   // the tile's note is the latest stable highest note (음역 is the card below)
 // The order of the tiles: the three judged pitch/breath measures first, then 고음, 음역 and the reference one.
 const ORDER = ['intonation', 'stability', 'phrase', 'high', 'range', 'passaggio'];
 const STATE_WORD = {better:'좋아짐', worse:'아쉬움', similar:'비슷함', mixed:'엇갈림', changed:'달라짐', reference:'참고', hold:'판정 보류'};
@@ -464,7 +472,8 @@ function flowHtml(v) {
   else body = flowSvg(m, o, pts, raw.length) + '<p class="gm-mx-unit" data-gm-mx-unit>점 하나 = ' + e(unit) + ' 평균' + (wk ? ' · ' + (wk.current ? '이번 주' : GM.md(wk.from) + ' 주') : '') + '</p>';
   // 처음 · 최고 are of the averaged points (one stray take is not the best); 평균 and the count are of every take.
   const st = {...ME.stats(pts.map(p => p.value), m.direction), avg:ME.stats(raw.map(p => p.value)).avg, count:raw.length}, val = x => e(valueText(m.id, x).replace(/ cent$/, ''));
-  const stats = st.count && m.id !== 'passaggio' ? '<p class="gm-mx-stats" data-gm-mx-stats><span>처음 <b>' + val(st.first) + '</b></span><span>평균 <b>' + val(m.id === 'range' ? Math.round(st.avg / 100) * 100 : st.avg) + '</b></span><span>' + (m.direction ? '최고' : '가장 높음') + ' <b>' + val(st.best) + '</b></span><span>녹음 ' + st.count + '개</span></p>' : '';
+  const stats = st.count && m.id !== 'passaggio' ? '<p class="gm-mx-stats" data-gm-mx-stats><span>처음 <b>' + val(st.first) + '</b></span><span>평균 <b>' + val(m.id === 'range' ? Math.round(st.avg / 100) * 100 : st.avg) + '</b></span><span>' + (m.direction ? '최고' : '가장 높음') + ' <b>' + val(st.best) + '</b></span><span>녹음 ' + st.count + '개</span></p>' +
+    '<p class="gm-note gm-mx-basis" data-gm-mx-basis>' + (m.id === 'range' ? '' : '위 큰 숫자는 ' + (o.mp ? '월별' : '전체') + ' 리포트가 견준 곡의 평균이에요. ') + '처음·평균·' + (m.direction ? '최고' : '가장 높음') + '는 그래프에 그린 녹음 ' + st.count + '개로 냈어요' + (/ cent$/.test(valueText(m.id, st.first)) ? ' · 단위 cent' : '') + '.</p>' : '';
   return '<div class="gm-mx-flow" data-gm-mx-flow="' + m.id + '">' + head + body + stats + '</div>';
 }
 function metricsHtml(v) {
@@ -473,7 +482,7 @@ function metricsHtml(v) {
     (v.period.kind === 'week' && o.mp ? '<p class="gm-note gm-mx-month" data-gm-mx-month>' + Number(o.mp.from.slice(5, 7)) + '월 기준 숫자예요 · 흐름은 이 주만 그려요</p>' : '') +
     '<div class="gm-mx-tiles" role="group" aria-label="지표 고르기">' + o.metrics.map(m => {
       const arrow = m.id === 'passaggio' || !m.compared ? '' : ARROW[m.state] || '';
-      return '<button type="button" class="gm-mx-tile" data-gm-metric="' + m.id + '" aria-pressed="' + (m.id === sel) + '"><span>' + e(SHORT[m.id] || m.title) + '</span><b>' + e(shownValue(m, o)) + (arrow ? ' <small>' + arrow + '</small>' : '') + '</b></button>';
+      return '<button type="button" class="gm-mx-tile" data-gm-metric="' + m.id + '" aria-pressed="' + (m.id === sel) + '"><span>' + e(SHORT[m.id] || m.title) + '</span><b>' + e(shownValue(m, o)).replace(/ cent$/, '<small class="gm-u"> cent</small>') + (arrow ? ' <small>' + arrow + '</small>' : '') + '</b></button>';
     }).join('') + '</div><div class="gm-mx-rule"></div>' + flowHtml(v) + '</section>';
 }
 /* 어느 곡에서 변했나: the chosen measure per song in the period's comparison (the report's own per-song rows) */
@@ -500,7 +509,7 @@ function whereHtml(v) {
   const held = all.filter(x => x.state === 'hold').length;
   const body = m.id === 'passaggio' ? '<p class="gm-empty" data-gm-where-empty>파사지오는 곡끼리 견주지 않고 참고로만 봐요.</p>'
     : rows.length ? '<ul class="gm-where">' + rows.map(x => '<li><a href="' + e(songHref(x.songId, month)) + '" data-gm-where="' + e(x.songId) + '" data-state="' + x.state + '"><span class="gm-where-name">' + e(x.title || V.songTitle(x.songId) || '곡') + '</span>' +
-        '<span class="gm-where-vals"><span>' + e(shortText(m.id, x.before)) + '</span><i aria-hidden="true">→</i><b>' + e(shortText(m.id, x.after)) + '</b></span><span class="gm-where-word">' + e(STATE_WORD[x.state] || '') + '</span>' + chevS + '</a></li>').join('') + '</ul>'
+        '<span class="gm-where-vals"><span>' + e(pairText(m.id, x)[0]) + '</span><i aria-hidden="true">→</i><b>' + e(pairText(m.id, x)[1]) + '</b></span><span class="gm-where-word">' + e(STATE_WORD[x.state] || '') + '</span>' + chevS + '</a></li>').join('') + '</ul>'
     : '<p class="gm-empty" data-gm-where-empty>' + (month ? '이 기간에 지난달 녹음과 견줄 수 있는 같은 곡이 없어요.' : '처음과 최근을 견줄 수 있는 곡이 아직 없어요.') + '</p>';
   const note = v.practice ? '연습실·트레이닝 연습 녹음도 넣어 견줘요. 끄면 리포트와 같은 기준이에요.' : '곡 녹음만 견줘요. 켜면 연습실·트레이닝 연습 녹음도 넣어요.';
   return '<section class="gm-card gm-where-card" data-gm-section="where" aria-labelledby="gm-where-title"><header class="gm-card-head"><h2 id="gm-where-title">어느 곡에서 변했나</h2><span data-gm-where-metric>' + e(m.title) + '</span></header>' + body +
@@ -631,7 +640,7 @@ function paint(v) {
     // loaded, a record added) never drops what is open or running in it.
     kept = v.reportKey === key ? v.host.querySelector('[data-gm-report]') : null;
     // 한 것 (이번 달에 한 것 …) is on 연습 시간 (#/practice-stats): one quiet link instead of the tiles.
-    html += (k === 'week' ? '<p class="growth-flow-note" data-gm-week-ai><i class="ph ph-info" aria-hidden="true"></i><span>주간 AI 종합은 아직 없어요. 월·전체 탭에서 받을 수 있어요.</span></p>' : '') +
+    html += (k === 'week' ? '<p class="growth-flow-note" data-gm-week-ai><i class="ph ph-info" aria-hidden="true"></i><span>주간 AI 종합은 없어요. 월·전체 탭에서 AI 월간 종합 · AI 전체 종합을 받을 수 있어요.</span></p>' : '') +
       '<div class="gm-report ' + (k === 'week' ? 'ws-page' : 'growth-page') + '" data-gm-report="' + k + '"' + (k === 'week' ? ' data-weekly-summary' : ' data-growth') + '></div>' +
       moreLink('#/practice-stats', '이 기간에 한 것 · 연습 시간', ' data-gm-practice-stats');
   } else {
@@ -776,7 +785,7 @@ V.growthMixHtml = (items, span, title = '연습 구성') => {
   const body = bars || rec ? bars + rec : '<p class="gm-empty" data-gm-mix-empty>이 기간에 적은 연습 시간이나 녹음이 아직 없어요.</p>';
   return '<section class="gm-card gm-mix" data-gm-section="mix" aria-labelledby="gm-mix-title"><header class="gm-card-head"><h2 id="gm-mix-title">' + e(title) + '</h2>' +
     (x && x.total > 0 ? '<span data-gm-mix-total>합계 ' + time(x.total) + '</span>' : '') + '</header>' + body +
-    '<p class="gm-mix-note">곡·기본기는 직접 적은 연습 시간이에요. 녹음한 길이는 녹음 파일의 길이라 연습 시간에 더하지 않아요.</p></section>';
+    '<p class="gm-mix-note">곡·기본기는 직접 적은 연습 시간이에요. 곡 녹음만 하고 시간을 적지 않은 날은 그 곡 녹음 길이로 세요. 아래 ‘녹음한 길이’는 참고라 합계에 더하지 않아요.</p></section>';
 };
 const here = () => document.querySelector('[data-growth-month]') && view?.host?.isConnected ? view : null;
 // A recording added or analysed meanwhile: everything again, at the same period.

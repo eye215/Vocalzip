@@ -126,14 +126,14 @@ async function boot(page, value = seed()) {
   await ready(page);
 }
 const db = page => page.evaluate(() => JSON.parse(JSON.stringify(VZ.db)));
-// 오늘의 연습 (design-system/practice-card-html.js, home step 2): today's goals are 필수 미션 boxes (buttons, aria-pressed),
+// 오늘의 연습 (design-system/practice-card-html.js, home step 2): today's goals are 오늘의 목표 boxes (buttons, aria-pressed),
 // the set's steps a bar and tiles. The goal rows (계획 · 추가), the "지금 할 것" card and the small rows left home.
 const goals = page => page.locator('[data-home-today] [data-mission]');
 const todayCount = page => page.locator('[data-home-today] [data-mission-count]');
 const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const mission = (page, title) => page.locator('[data-home-today]').getByRole('button',{name:new RegExp('^필수 미션 '+reEsc(title)+', (완료|아직)$')});
+const mission = (page, title) => page.locator('[data-home-today]').getByRole('button',{name:new RegExp('^오늘의 목표 '+reEsc(title)+', (완료|아직)$')});
 const done = (locator, yes = true) => expect(locator).toHaveAttribute('aria-pressed', String(yes));
-const addMission = page => page.getByRole('button',{name:'필수 미션 넣기',exact:true});
+const addMission = page => page.getByRole('button',{name:'오늘의 목표 넣기',exact:true});
 // v4 home: 다가오는 일 (date cards, home step 3) and 오늘 부를 곡 chips.
 // 오늘 위쪽 (home top, 2026-11-27): today's minutes as a ring against the day target, and this week's days as one button to
 // the week sheet. They replace the one-line 오늘 · 이번 주 summary row (and the date/streak/level line above the cards).
@@ -214,12 +214,12 @@ test('uploaded HTML blob and all original stylesheet blocks are reused literally
  const fonts=await page.evaluate(()=>[...document.fonts].filter(f=>f.family.replace(/[\"']/g,'')==='Pretendard').map(f=>({weight:f.weight,status:f.status})));
  expect(fonts.sort((a,b)=>Number(a.weight)-Number(b.weight))).toEqual([{weight:'400',status:'loaded'},{weight:'600',status:'loaded'},{weight:'700',status:'loaded'}]);
 });
-test('reading home preserves source records; a 필수 미션 box checks its goal exactly as the goal row did and it persists after refresh',async({page})=>{
+test('reading home preserves source records; a 오늘의 목표 box checks its goal exactly as the goal row did and it persists after refresh',async({page})=>{
  await boot(page);const before=await db(page);
- await expect(todayCount(page)).toHaveText('필수 미션 1/3');
+ await expect(todayCount(page)).toHaveText('오늘의 목표 1/3');
  await mission(page,'호흡을 길게 유지하기').click();
- await expect(todayCount(page)).toHaveText('필수 미션 2/3');await done(mission(page,'호흡을 길게 유지하기'));
- await expect(mission(page,'호흡을 길게 유지하기')).toHaveAccessibleName('필수 미션 호흡을 길게 유지하기, 완료');
+ await expect(todayCount(page)).toHaveText('오늘의 목표 2/3');await done(mission(page,'호흡을 길게 유지하기'));
+ await expect(mission(page,'호흡을 길게 유지하기')).toHaveAccessibleName('오늘의 목표 호흡을 길게 유지하기, 완료');
  await page.reload();await ready(page);
  await done(mission(page,'호흡을 길게 유지하기'));
  const after=await db(page);for(const key of ['songs','lessons','assignments','practices','performances','practicePlans'])expect(after[key]).toEqual(before[key]);
@@ -227,7 +227,7 @@ test('reading home preserves source records; a 필수 미션 box checks its goal
  expect(after.dailyGoals).toEqual(before.dailyGoals.map(g=>g.id==='g1'?{...g,completed:true,updatedAt:expect.any(Number)}:g));
  expect(after.practices).toEqual(before.practices);
 });
-test('persistence failure restores the 필수 미션 box and retry succeeds',async({page})=>{
+test('persistence failure restores the 오늘의 목표 box and retry succeeds',async({page})=>{
  await boot(page);const before=await db(page);
  await page.evaluate(()=>{window.__homeSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='vocal-zip_mvp_v1')throw new Error('fixture quota failure');return window.__homeSetItem.call(this,key,value);};});
  const box=mission(page,'호흡을 길게 유지하기');await box.click();await done(box,false);await expect(page.locator('.vz-save-error')).toContainText('다시 눌러');
@@ -239,18 +239,18 @@ test('900 goals keep their order; five boxes show first and the rest open in pla
  const value=seed();value.dailyGoals=Array.from({length:900},(_,i)=>({id:'many-'+i,date:TODAY,title:'연습 목표 '+String(i).padStart(3,'0'),source:'personal',completed:false,order:i}));
  await boot(page,value);await expect(goals(page)).toHaveCount(5);
  const more=page.locator('[data-home-today] [data-more]');
- await expect(more).toHaveText('+895');await expect(more).toHaveAccessibleName('필수 미션 895개 더 보기');await more.click();await expect(goals(page)).toHaveCount(900);await expect(goals(page).nth(899)).toBeVisible();await expect(more).toHaveText('접기');
+ await expect(more).toHaveText('+895');await expect(more).toHaveAccessibleName('오늘의 목표 895개 더 보기');await more.click();await expect(goals(page)).toHaveCount(900);await expect(goals(page).nth(899)).toBeVisible();await expect(more).toHaveText('접기');
  await goals(page).nth(600).click();await done(goals(page).nth(600));await expect(goals(page).nth(899)).toBeVisible();
- expect((await db(page)).dailyGoals.map(g=>g.id)).toEqual(value.dailyGoals.map(g=>g.id));await expect(todayCount(page)).toHaveText('필수 미션 1/900');
+ expect((await db(page)).dailyGoals.map(g=>g.id)).toEqual(value.dailyGoals.map(g=>g.id));await expect(todayCount(page)).toHaveText('오늘의 목표 1/900');
  expect((await db(page)).dailyGoals.filter(g=>g.completed).map(g=>g.id)).toEqual(['many-600']);
  await noOverflow(page);
 });
 test('empty state removes all sample data and connects songs and goal setup',async({page})=>{
  const value={categories:[],songs:[],lessons:[],assignments:[],practices:[],performances:[],comparisonReports:[]};await boot(page,value);
  await noSample(page);
- // No goals: the 필수 미션 box says so and opens the goal sheet. (The "지금 할 것" card with 첫 곡 추가하기 / 첫 녹음하기 left
+ // No goals: the 오늘의 목표 box says so and opens the goal sheet. (The "지금 할 것" card with 첫 곡 추가하기 / 첫 녹음하기 left
  // home in step 2; adding a song is 내 곡.) No summary rows (today and this week are the ring and the days at the top), no recent songs.
- await expect(goals(page)).toHaveCount(0);await expect(page.locator('[data-home-today] [data-mission-empty]')).toHaveText('필수 미션 없음 · + 미션');
+ await expect(goals(page)).toHaveCount(0);await expect(page.locator('[data-home-today] [data-mission-empty]')).toHaveText('오늘의 목표 없음 · + 목표');
  await expect(page.locator('.vz-event')).toHaveCount(0);
  await expect(page.locator('.vz-up-card')).toHaveCount(0);await expect(page.locator('[data-home-upcoming]')).toBeHidden();await expect(page.locator('[data-home-weekly]')).toBeHidden();await expectTop(page,'0분','30분','0분','3시간 30분');
  await expect(ringSay(page)).toHaveText('30분 더 하면 오늘 목표 · 이번 주 0분');
@@ -258,7 +258,7 @@ test('empty state removes all sample data and connects songs and goal setup',asy
  await expect(weekStrip(page).locator('.vz-week-strip-text')).toHaveText('이번 주 0일 연습');await expect(weekStrip(page)).toHaveAttribute('data-streak','0');
  await expect(weekStrip(page).locator('.vz-week-dots [data-practiced=true]')).toHaveCount(0);
  await page.getByRole('navigation',{name:'하단 메뉴'}).getByRole('button',{name:'내 곡',exact:true}).click();await expect(page).toHaveURL(/#\/songs$/);
- // + 미션 and the empty 필수 미션 box both open the goal sheet.
+ // + 목표 and the empty 오늘의 목표 box both open the goal sheet.
  await page.goto('/#/home');await ready(page);
  for(const open of [addMission(page),page.locator('[data-home-today] [data-mission-empty]')]){
   await open.click();
@@ -269,7 +269,7 @@ test('empty state removes all sample data and connects songs and goal setup',asy
 });
 test('homework 따라 하기 (a set of one step): saving it counts one practice of the homework and checks the goal, which home shows as done',async({page})=>{
  await boot(page);
- // The open homework is today's goal g1: a 필수 미션 box on home; its 따라 하기 is on the homework page.
+ // The open homework is today's goal g1: a 오늘의 목표 box on home; its 따라 하기 is on the homework page.
  await done(mission(page,'호흡을 길게 유지하기'),false);
  await page.evaluate(()=>{location.hash='#/homework';});await expect(page).toHaveURL(/#\/homework$/);
  await page.locator('[data-lt-seg="doing"]').click(); // #/homework is the 디렉션 list on 이번 주 since 2026-12-06
@@ -295,9 +295,9 @@ test('homework 따라 하기 (a set of one step): saving it counts one practice 
  expect(value.practices.some(p=>p.id==='goal:g1')).toBe(false);
  await page.getByRole('link',{name:'연습 기록 보기',exact:true}).click();
  await expect(page).toHaveURL(/#\/practices$/);
- await page.goto('/#/home');await ready(page);await done(mission(page,'호흡을 길게 유지하기'));await expect(todayCount(page)).toHaveText('필수 미션 2/3');
+ await page.goto('/#/home');await ready(page);await done(mission(page,'호흡을 길게 유지하기'));await expect(todayCount(page)).toHaveText('오늘의 목표 2/3');
 });
-test('다음 연습 (the homework due soonest first) is one tap from + 미션; home itself no longer has the "지금 할 것" card or "n개 더"',async({page})=>{
+test('다음 연습 (the homework due soonest first) is one tap from + 목표; home itself no longer has the "지금 할 것" card or "n개 더"',async({page})=>{
  const value=seed();
  value.assignments.push({id:'a2',title:'립트릴로 고음 연결하기',status:'active',startDate:'2026-11-01',dueDate:'2026-11-07'},{id:'a3',title:'모음 고르게 읽기',status:'active',startDate:'2026-11-01',dueDate:'2026-11-09'});
  await boot(page,value);const before=await db(page);
@@ -469,7 +469,7 @@ test('the bell holds only what needs a check (곡 확인 · 분석 실패), with
  const rows=page.locator('[data-home-upcoming] .vz-up-card'),bell=page.locator('.vz-header-actions button').first(),dot=page.locator('.vz-bell-dot');
  const sheet=page.getByRole('dialog',{name:'확인할 것',exact:true});
  // Nothing to check: no dot, and the sheet says so (다음 레슨 · 무대 are in 요약 and 숙제 in 오늘의 연습, not here).
- await expect(rows).toHaveCount(1);await expect(dot).toBeHidden();await expect(bell).toHaveAttribute('aria-label','알림'); // 무대 (the lesson is the row above since 2026-12-06)
+ await expect(rows).toHaveCount(1);await expect(dot).toBeHidden();await expect(bell).toHaveAttribute('aria-label','확인할 것'); // 무대 (the lesson is the row above since 2026-12-06)
  await bell.click();await expect(sheet).toBeVisible();await expect(sheet).toContainText('확인할 게 없어요');
  await expect(sheet).not.toContainText('다음 레슨');await expect(sheet).not.toContainText('디렉션');
  await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);
@@ -477,7 +477,7 @@ test('the bell holds only what needs a check (곡 확인 · 분석 실패), with
  await page.evaluate(c=>{VZ.serverAnalysisCounts=()=>c;VZ.render();},counts(2,1,1));await ready(page);
  // The same counts the 확인 필요 summary row used: shown once, in the bell — 다가오는 일 keeps its card.
  await expect(rows).toHaveCount(1);await expect(page.locator('.vz-student-home [data-row=attention]')).toHaveCount(0);
- await expect(dot).toBeVisible();await expect(bell).toHaveAttribute('aria-label','알림, 확인할 것 4건');
+ await expect(dot).toBeVisible();await expect(bell).toHaveAttribute('aria-label','확인할 것 4건');
  for(const [key,text,route] of [['review','곡 확인 2건','song-suggest'],['failed','분석 실패 2건','processing-log']]){
   await bell.click();await expect(sheet).toBeVisible();
   const item=sheet.locator('[data-attention='+key+']');await expect(item).toHaveText(text);
@@ -487,7 +487,7 @@ test('the bell holds only what needs a check (곡 확인 · 분석 실패), with
  // The counts arriving after home is drawn (the server queue loads later) put the dot on without drawing home again.
  await page.evaluate(c=>{VZ.serverAnalysisCounts=()=>c;VZ.render();},counts(0,0,0));await ready(page);await expect(dot).toBeHidden();
  await page.evaluate(c=>{VZ.serverAnalysisCounts=()=>c;window.dispatchEvent(new Event('vzip:server-analysis-updated'));},counts(1,0,0));
- await expect(dot).toBeVisible();await expect(bell).toHaveAttribute('aria-label','알림, 확인할 것 1건');
+ await expect(dot).toBeVisible();await expect(bell).toHaveAttribute('aria-label','확인할 것 1건');
  const after=await db(page);for(const key of ['songs','lessons','assignments','practices','dailyGoals','practicePlans'])expect(after[key]).toEqual(before[key]);
 });
 test('오늘 부를 곡: at most three of my songs with the reason for today, each opening that song to record',async({page})=>{
@@ -552,7 +552,7 @@ test('daily routine repeats a personal goal, records optional real minutes once,
  expect(routine).toMatchObject({title:'립트릴 10분',days:3,startDate:TODAY,endDate:'2026-11-06',archived:false});
  expect(value.dailyGoals.filter(g=>g.sourceId===routine.id).map(g=>g.date)).toEqual([TODAY,'2026-11-05','2026-11-06']);
  expect(value.dailyGoals.filter(g=>['g1','g2','g3'].includes(g.id)).map(g=>[g.id,g.title,g.completed])).toEqual(seed().dailyGoals.map(g=>[g.id,g.title,g.completed]));
- // The 필수 미션 box only checks. The time is written later in the recorder's 시간·녹음 sheet (home has no time rows any
+ // The 오늘의 목표 box only checks. The time is written later in the recorder's 시간·녹음 sheet (home has no time rows any
  // more, home step 2), the goal's own minutes preselected.
  const goalId=routine.id+':'+TODAY;
  await mission(page,'립트릴 10분').click();await done(mission(page,'립트릴 10분'));
@@ -592,7 +592,7 @@ test('routine progress on home, record later, adjust remaining days, missed days
  value.dailyGoals.push({id:'routine:past:2026-10-30',date:'2026-10-30',title:'지난 반복',source:'personal',sourceId:'routine:past',routine:true,completed:true},
   {id:'routine:past:2026-10-31',date:'2026-10-31',title:'지난 반복',source:'personal',sourceId:'routine:past',routine:true,completed:false});
  await boot(page,value);
- // Home shows today's day of the routine as a 필수 미션 box (its 반복 n/m count is in the goal sheet below).
+ // Home shows today's day of the routine as a 오늘의 목표 box (its 반복 n/m count is in the goal sheet below).
  const box=mission(page,'허밍 5분');
  await done(box,false);
  await box.click();await done(box);
@@ -643,11 +643,11 @@ test('routine progress on home, record later, adjust remaining days, missed days
  await expect(mission(page,'호흡을 길게 유지하기')).toBeVisible();
  await noOverflow(page);
 });
-// ----- 필수 미션: a box only checks its goal. The goal's time is written in the recorder's 시간·녹음 sheet (the rows with
+// ----- 오늘의 목표: a box only checks its goal. The goal's time is written in the recorder's 시간·녹음 sheet (the rows with
 // 시간 적고 체크 / 시간 고치기 and their preselected minutes left home in step 2, 2026-11-27). -----
 // Today 12 minutes (p1) against the 30-minute day plan; week plan 3 hours.
 const timeSeed=()=>{const value=seed();value.practices=[{id:'p1',date:TODAY,manualMinutes:12,songId:'s1',practiceMode:'song'}];return value;};
-test('the 필수 미션 box keeps a check without time: nothing opens on check or untick, and nothing is recorded',async({page})=>{
+test('the 오늘의 목표 box keeps a check without time: nothing opens on check or untick, and nothing is recorded',async({page})=>{
  await phoneWidth(page);await boot(page,timeSeed());
  const before=await db(page),box=mission(page,'호흡을 길게 유지하기');
  await box.click();await done(box);
@@ -738,7 +738,7 @@ test('the 오늘의 연습 card at 320px: long goals and many steps stay inside;
  value.dailyGoals.push({id:'g4',date:TODAY,title:'후렴 고음에서 힘 빼고 길게 끌기 연습을 세 번 반복하기',source:'homework',sourceId:'a1',completed:true,order:3,performance:{minutes:90,mediaIds:[],at:1}});
  value.practices.push({id:'goal:g4',date:TODAY,minutes:90,manualMinutes:90,practiceTimeSource:'goal',practiceMode:'training',goalId:'g4',mediaIds:[],completed:['a1']});
  await boot(page,value);
- await expect(goals(page)).toHaveCount(4);await expect(todayCount(page)).toHaveText('필수 미션 2/4');
+ await expect(goals(page)).toHaveCount(4);await expect(todayCount(page)).toHaveText('오늘의 목표 2/4');
  const card=await page.locator('[data-home-today]').boundingBox();
  for(const el of [...await goals(page).all(),...await page.locator('[data-home-today] .vz-pc-head button').all()]){const b=await el.boundingBox();expect(b.height).toBeGreaterThanOrEqual(44);expect(b.width).toBeGreaterThanOrEqual(40);expect(b.x).toBeGreaterThanOrEqual(card.x-1);expect(b.x+b.width).toBeLessThanOrEqual(card.x+card.width+1);}
  for(const el of await page.locator('[data-home-today] .vz-pc-tile').all()){const b=await el.boundingBox();expect(b.height).toBeGreaterThanOrEqual(44);expect(b.width).toBeGreaterThanOrEqual(44);}
@@ -1080,10 +1080,10 @@ test('goal sheet locks completed and recorded goals and asks once before removin
  // Completed goals read as done and cannot be unticked.
  for(const id of ['g2','routine:r:'+TODAY]){
   await expect(row(id).locator('input')).toBeChecked();await expect(row(id).locator('input')).toBeDisabled();
-  await expect(row(id).locator('.vz-plan-source')).toContainText('완료');
+  await expect(row(id).locator('.vz-plan-source')).toContainText('끝냄');
   await row(id).click({force:true});await expect(row(id).locator('input')).toBeChecked();
  }
- await expect(row('g1').locator('input')).toBeEnabled();await expect(row('g1').locator('.vz-plan-source')).not.toContainText('완료');
+ await expect(row('g1').locator('input')).toBeEnabled();await expect(row('g1').locator('.vz-plan-source')).not.toContainText('끝냄');
  await row('g1').click();await row('g3').click();
  await expect(sheet.locator('[data-plan-count]')).toHaveText('2개 선택');
  // One question for both removals; 취소 changes nothing and keeps the sheet and the choices.
@@ -1279,18 +1279,18 @@ test('source HTML and hydrated home comparison use the same supplied layout',asy
 
 
 
-test('오늘의 연습 shows five 필수 미션 boxes first and opens the rest in place, in order, without changing records',async({page})=>{
+test('오늘의 연습 shows five 오늘의 목표 boxes first and opens the rest in place, in order, without changing records',async({page})=>{
  const value=seed();value.dailyGoals=Array.from({length:7},(_,i)=>({id:'goal-'+i,date:TODAY,title:'목표 '+(i+1),source:'personal',completed:i===6,order:i}));
  await boot(page,value);
  const more=page.locator('[data-home-today] [data-more]');
  await expect(goals(page)).toHaveCount(5);
- expect(await goals(page).evaluateAll(list=>list.map(b=>b.getAttribute('aria-label')))).toEqual([1,2,3,4,5].map(i=>'필수 미션 목표 '+i+', 아직'));
- await expect(todayCount(page)).toHaveText('필수 미션 1/7');
+ expect(await goals(page).evaluateAll(list=>list.map(b=>b.getAttribute('aria-label')))).toEqual([1,2,3,4,5].map(i=>'오늘의 목표 목표 '+i+', 아직'));
+ await expect(todayCount(page)).toHaveText('오늘의 목표 1/7');
  await expect(more).toHaveText('+2');await expect(more).toHaveAttribute('aria-expanded','false');expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
  await more.click();await expect(more).toHaveText('접기');await expect(more).toHaveAttribute('aria-expanded','true');
  await expect(goals(page)).toHaveCount(7);
  await done(goals(page).nth(6));
- await mission(page,'목표 6').click();await expect(todayCount(page)).toHaveText('필수 미션 2/7');
+ await mission(page,'목표 6').click();await expect(todayCount(page)).toHaveText('오늘의 목표 2/7');
  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(goals(page)).toHaveCount(7); // still open after the check
  await expect.poll(async()=>(await db(page)).dailyGoals.find(g=>g.id==='goal-5').completed).toBe(true);
  await more.click();await expect(goals(page)).toHaveCount(5);await expect(more).toHaveText('+2');await expect(more).toHaveAttribute('aria-expanded','false');
@@ -1449,7 +1449,7 @@ test('Homework integrity counts unique sessions in tally and detail without chan
  const before=await db(page);
  expect(await page.evaluate(()=>VZ.taskTally(VZ.db.assignments[0]))).toEqual({sessions:2,reps:5,last:TODAY});
  await page.evaluate(()=>VZ.taskSheet({task:VZ.db.assignments[0]}));
- const sheet=page.getByRole('dialog',{name:'이번 주 디렉션',exact:true});
+ const sheet=page.getByRole('dialog',{name:'할 일 디렉션 고치기',exact:true});
  await expect(sheet.locator('[data-practice]')).toHaveCount(2);
  await expect(sheet).toContainText('연습 2번 · 5회');
  await sheet.getByRole('button',{name:'돌아가기',exact:true}).click();

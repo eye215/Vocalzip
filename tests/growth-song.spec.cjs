@@ -299,10 +299,10 @@ test('약한 곳: 파사지오 참고, 음높이 확인 구간, 레슨 디렉션
   await expect(weak.locator('.vl-weak-item b')).toHaveText(['0:10–0:16', '0:38–0:43']);
   await expect(weak.locator('.vl-weak-item').first()).toContainText('가까운 반음과 +38 cent · 정답 판정 아님');
   // 레슨 지적: how many, how the last checks went (the most missed first), and 부르면서 체크.
-  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('디렉션 2개 · 최근 체크 4번 중 2번 지켰어요');
+  await expect(weak.locator('[data-weak-points-sum]')).toHaveText('디렉션 2개 · 최근 4번 중 2번 지켰어요');
   expect(await weak.locator('[data-weak-point]').evaluateAll(els => els.map(e => e.textContent))).toEqual(['12–14마디끝음을 끝까지 유지하기지켰어요 0/2', '20마디숨을 미리 쉬기지켰어요 2/2']);
   const start = weak.locator('[data-pts-start]');
-  await expect(start).toHaveText('체크 시작');
+  await expect(start).toHaveText('부르면서 보기');
   await expect(weak.locator('[data-pts-add]')).toHaveText('+ 디렉션 추가');
   expect((await start.boundingBox()).height).toBeGreaterThanOrEqual(44);
   // 구간 A/B: the panel of 집중 연습 계획, here without a plan.
@@ -401,6 +401,20 @@ test('깊이 보기: 소리 길 흔적, MR로 다시 분석, 정밀 리포트, �
   // 리포트 저장 → 보관함, and back to this song from there.
   await deep.locator('[data-save-report]').click();
   await expect.poll(() => page.evaluate(() => (VZ.db.comparisonReports || []).filter(r => r.kind === 'vocal-lab' && r.songId === 's5').length)).toBe(1);
+  // It says where it went (보관함), and the same report is not kept twice (2026-12-11: every tap saved another copy).
+  await expect(page.locator('.toast').last()).toContainText('보관함에 저장했어요');
+  await deep.locator('[data-save-report]').click();
+  await expect(page.locator('.toast').last()).toContainText('이미 보관함에 저장한 리포트예요');
+  expect(await page.evaluate(() => (VZ.db.comparisonReports || []).filter(r => r.kind === 'vocal-lab' && r.songId === 's5').length)).toBe(1);
+  // 반복 듣기 says what it plays: no 음높이 확인 구간 found for this take yet → the take itself; with one → that place.
+  await expect(page.locator('[data-repeat-word]')).toHaveText('이 녹음 반복 듣기');
+  expect(await page.evaluate(() => { const b = document.querySelector('[data-repeat-word]'); return b.closest('button').textContent.trim(); })).toBe('이 녹음 반복 듣기');
+  // One 최고음 rule on this take's tile and on its own screen (#/take): the stable highest note, named so.
+  const topTile = await page.evaluate(() => { const el = document.querySelector('[data-sa-take-metric="top"]'); return el ? [el.querySelector('span').textContent, el.querySelector('b').textContent] : null; });
+  if (topTile && topTile[1] !== '—') {
+    const notes = await page.evaluate(async () => (await VZ.media.list()).filter(m => m.songId === 's5' && m.analysis).map(m => window.VzipGrowthMetrics.topNote(m.analysis)).filter(Boolean).map(x => x.label + ' ' + x.note));
+    expect(notes).toContain(topTile[0] + ' ' + topTile[1]);
+  }
   await deep.locator('[data-song-deep="reports"]').click();
   await expect(page).toHaveURL(/#\/lab-reports$/);
   await page.locator('.vl-reports .vl-report').first().click();
@@ -471,7 +485,7 @@ for (const [w, h] of [[390, 844], [820, 1180], [1180, 820]]) test('화면 폭 ' 
     expect(await overflow(page), k).toBeLessThanOrEqual(0);
     const outside = await page.evaluate(() => [...document.querySelectorAll('[data-lab] *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.vl-dates,.vl-metrics,.vl-plot-scroll,.sa-tabs'); }).map(e => e.tagName + '.' + e.className).slice(0, 5));
     expect(outside, k).toEqual([]);
-    for (const sel of sels[k]) for (const el of await page.locator('[data-lab] ' + sel).all()) { if (!await el.isVisible()) continue; const box = await el.boundingBox(); expect(box && box.height, sel).toBeGreaterThanOrEqual(44); }
+    for (const sel of sels[k]) for (const el of await page.locator('[data-lab] ' + sel).all()) { if (!await el.isVisible()) continue; const box = await el.boundingBox(); if (!box) continue; /* drawn again between the two reads */ expect(box.height, sel).toBeGreaterThanOrEqual(44); }
   }
   // The light cards keep dark text on white.
   expect(await page.locator('.sa-gc .gc-basis').first().evaluate(el => [getComputedStyle(el).color, getComputedStyle(el.closest('.growth-panel')).backgroundColor])).toEqual(['rgb(102, 112, 133)', 'rgb(255, 255, 255)']);

@@ -120,7 +120,8 @@ test('녹음별 변화 speaks in each metric\'s unit, and its 판정 보류 reas
   // 이 곡의 변화 is the ONE verdict 이번 달 shows too (성장 개편 phase 3): one reliable take of the song → 판정 보류 with
   // the reason 무엇이 달라졌나 gives, and no measure rows (before: the lab's own rows said "측정 신뢰도가 낮아요").
   await expect(page.locator('[data-song-verdict]')).toHaveAttribute('data-song-verdict', 'hold');
-  await expect(page.locator('[data-song-basis]')).toHaveText(await page.evaluate(() => window.VzipGrowthMetrics.holdText('no-pair')));
+  // One reason per song (2026-12-11): the other day's take is not trusted, so the verdict says that too — not “다른 날 다시 부른 녹음이 필요해요”.
+  await expect(page.locator('[data-song-basis]')).toHaveText(await page.evaluate(() => window.VzipGrowthMetrics.holdText('confidence')));
   await expect(page.locator('[data-growth-report] [data-growth-row]')).toHaveCount(0);
   // No "판정 보류 … 판정 보류" in any one line of the screen.
   for (const line of (await page.locator('#view').innerText()).split('\n')) expect(count(line, '판정 보류'), line).toBeLessThan(2);
@@ -203,11 +204,15 @@ test('small things: AI label after an error, chart at the newest point, 44px tap
   await page.goto('/#/growth-flow?period=all');
   await page.evaluate(() => { window.vzipCloudSignedIn = () => true; window.vzipCloudUserId = () => 'u'; window.vzipCloudSessionId = () => 's'; window.vzipCloudCoach = async () => { throw Error('서버 오류'); }; });
   const run = page.locator('[data-overall-ai-run]');
-  await expect(run).toHaveText('전체 코치 다시 분석');
+  await expect(run).toHaveText('AI 전체 종합 다시 받기');
   await run.click();
+  await expect(page.locator('.sheet [data-ok]')).toBeVisible();
+  // The screen is drawn again while the question is open (a list arriving, a sync): 보내기 still sends and says what happened.
+  await page.evaluate(() => VZ.render());
   await page.locator('.sheet [data-ok]').click();                     // asked first (큰 정리 3번)
-  await expect(page.locator('[data-overall-ai-state]')).toHaveText('서버 오류');
-  await expect(run).toHaveText('전체 코치 다시 분석');               // was reset to "AI 전체 종합 분석하기"
+  // A bare status says nothing to the person: a plain line instead (2026-12-11). The saved note stays.
+  await expect(page.locator('[data-overall-ai-state]')).toHaveText('AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+  await expect(run).toHaveText('AI 전체 종합 다시 받기');               // was reset to "AI 전체 종합 분석하기"
   await expect(page.locator('.growth-ai-note')).toContainText('저장된 결과예요');
   // ⓘ: the icon looks small, its hit area (.info-btn::before) is 44px.
   const info = page.locator('[data-growth-metric="intonation"] .info-btn');

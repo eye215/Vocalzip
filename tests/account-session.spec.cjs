@@ -183,6 +183,13 @@ test('missing server RPC fails closed with no sync or token access',async({page}
 test('legacy copy preserves source bytes and IDs and never overwrites current data',async({page})=>{
  await setup(page);
  await expect(page.locator('#vzip-auth-screen')).toBeHidden();
+ // 설정 (2026-12-10): the one-time copy is a row inside the folded 동기화·백업 도구, not a loose button under the account card.
+ await page.evaluate(()=>{location.hash='#/settings';});
+ await expect(page.locator('.cloud-more .cloud-actions #vzip-legacy-import')).toHaveCount(1);
+ await expect(page.locator('#vzip-legacy-import')).toBeHidden();
+ await page.getByText('동기화·백업 도구').click();
+ await expect(page.locator('#vzip-legacy-import')).toBeVisible();
+ await page.evaluate(()=>{location.hash='#/home';});
  const report=await page.evaluate(async()=>{
   const request=indexedDB.open('vocalzip_media_v1',1);
   const db=await new Promise((resolve,reject)=>{request.onupgradeneeded=()=>request.result.createObjectStore('recordings',{keyPath:'id'});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});

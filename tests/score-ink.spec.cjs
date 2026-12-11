@@ -316,7 +316,7 @@ test('tablet default favors Pencil and two-finger pinch zoom changes only the vi
 test('fullscreen-capable browsers keep the editor open when the explicit exit control is used',async({page})=>{
  await setup(page);const dialog=await open(page);await act(dialog,'전체화면');
  await expect(dialog).toHaveClass(/score-ink-fullscreen/);
- // 전체화면 종료 lives in 더보기 (compact viewer, 2026-11-11), which stays reachable in fullscreen.
+ // 전체화면 종료 is a button of its own in row 1 since 2026-12-11 (it was only inside 더보기); 더보기 stays reachable too.
  await dialog.locator('[data-ink-more]').click();await expect(dialog.getByRole('button',{name:'전체화면 종료',exact:true})).toBeVisible();
  await dialog.getByRole('button',{name:'전체화면 종료',exact:true}).click();await expect(dialog).toBeVisible();await expect(dialog).not.toHaveClass(/score-ink-fullscreen/);
 });

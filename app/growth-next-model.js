@@ -80,7 +80,7 @@ const item = (source, {id, title, why = '', songId = '', measures = null, due = 
 /* ---------- homework ---------- */
 function dueText(due, today) {
   const d = daysBetween(today, due);
-  if (!Number.isFinite(d)) return '선생님 디렉션';
+  if (!Number.isFinite(d)) return '디렉션'; // the same word with or without a date (was 선생님 디렉션, 2026-12-10)
   return '디렉션 · ' + (d <= 0 ? '오늘까지' : d === 1 ? '내일까지' : md(due) + '까지 (D-' + d + ')');
 }
 /** Open assignments as 다음 연습 추천 reads them (practice-review-model context: started, not past due, not done). */
@@ -168,11 +168,11 @@ function fromPrecision({session = null, results = null, changes = null} = {}) {
   const go = (id, title, why, href = '#/precision-measurement') => [item('precision', {id, title, why, action:{kind:'route', href}, links:['precision:' + id]})];
   if (session && S) {
     const p = S.progress(session), started = list(session.tasks).some(t => list(t.attempts).length);
-    if (started && p.complete + p.failed < p.total) return go('resume', '발성 정밀 측정 이어서 하기', '정밀 측정 · ' + p.total + '개 과제 중 ' + p.complete + '개 했어요');
+    if (started && p.complete + p.failed < p.total) return go('resume', '발성 정밀 측정 이어서 하기', '정밀 측정 · ' + p.total + '개 연습 중 ' + p.complete + '개 했어요');
   }
-  if (Array.isArray(results) && !results.length) return go('start', '발성 정밀 측정 표준 과제 녹음하기', '정밀 측정 · 같은 과제·모음·음량끼리 비교하려면 기준 측정이 있어야 해요');
+  if (Array.isArray(results) && !results.length) return go('start', '발성 정밀 측정 표준 연습 녹음하기', '정밀 측정 · 같은 연습·모음·음량끼리 비교하려면 기준 측정이 있어야 해요');
   const once = list(changes?.excluded).filter(x => x?.kind === 'task' && x.reason === 'one-day');
-  if (once.length) return go('again', '발성 정밀 측정 다른 날 한 번 더 하기', '정밀 측정 · 다른 날 잰 같은 과제가 아직 없어요 (' + once.length + '개 과제)');
+  if (once.length) return go('again', '발성 정밀 측정 다른 날 한 번 더 하기', '정밀 측정 · 다른 날 잰 같은 연습이 아직 없어요 (' + once.length + '개 연습)');
   return [];
 }
 

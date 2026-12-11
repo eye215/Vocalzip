@@ -83,7 +83,7 @@ const PART_WORDS={
 const HOW=[
   ['오늘의 연습 한 세트를 끝까지',POINTS.set+'점'],['오늘의 연습을 시작만 했을 때 (하나 이상)',POINTS.setStarted+'점'],['그날 직접 남긴 연습 기록',POINTS.record+'점'],
   ['보이스 체크',POINTS.voiceCheck+'점'],['곡 녹음 (몇 개든 하루 한 번)',POINTS.recording+'점'],
-  ['레슨 디렉션 체크',POINTS.pointRun+'점 + 지켰어요 하나에 '+POINTS.pointKept+'점 (최대 '+POINTS.pointKeptMax+'점)']
+  ['부르면서 보기',POINTS.pointRun+'점 + 지켰어요 하나에 '+POINTS.pointKept+'점 (최대 '+POINTS.pointKeptMax+'점)']
 ];
 const blankDay=()=>({set:0,record:false,voice:false,recording:false,run:false,kept:0});
 /**

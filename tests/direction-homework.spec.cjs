@@ -41,7 +41,7 @@ const row = (page, id) => wrap(page).locator('[data-ld-pt="' + id + '"]');
 test('a new 디렉션 becomes this week\'s homework (0/3); [지켰어요] ×3 finishes it, each tap undoable; opening writes nothing', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   const before = await stored(page);
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(wrap(page)).toBeVisible();
   // Old 디렉션s without a homework stay so (never retroactive); no separate check box anywhere.
   await expect(wrap(page).locator('[data-hw-keep]')).toHaveCount(0);
@@ -51,6 +51,7 @@ test('a new 디렉션 becomes this week\'s homework (0/3); [지켰어요] ×3 fi
   await wrap(page).locator('[data-ld-add]').click();
   const add = page.getByRole('dialog', {name:'디렉션 추가'});
   await add.locator('textarea[name=text]').fill('모음을 세로로');
+  await add.locator('[data-iss-more] summary').click(); // 마디 · 분류 are folded (글만 적어도 돼요)
   await add.locator('select[name=song]').selectOption('s1');
   await add.locator('[name=from]').fill('40');
   await page.locator('button[form=iss-point-form]').click();
@@ -126,7 +127,7 @@ test('a 디렉션 for an older lesson gets no homework; a recording or a "missed
 test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션; an ungrouped overlap is only a question; fits 320/390/430 with 44px buttons', async ({page}) => {
   await boot(page, day(), {time:KST('2026-12-05', '20:30')});
   const before = await stored(page);
-  await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/lesson/LD');
   await expect(row(page, 'point:again').locator('[data-hw-again]')).toHaveText('또 나옴 · 2번째 (11/28 · 12/5)');
   await expect(row(page, 'point:again').locator('[data-hw-after-done]')).toHaveText('지켰는데 또 나옴 (12/5)');
   await expect(row(page, 'point:b').locator('[data-ld-same]')).toHaveText('같은 디렉션일 수 있어요 · 확인');
@@ -135,12 +136,14 @@ test('또 나옴 · n번째 and 디렉션 끝낸 뒤 또 나옴 on the 디렉션
   await shot(page, 'hw-repeat-marks');
   // The 디렉션 page of the group shows the same.
   await go(page, '#/issue/issue:G1');
-  await expect(page.locator('[data-iss-again] [data-hw-again]')).toHaveText('또 나옴 · 2번 (11/28 · 12/5)');
+  // … said once there (owner 2026-12-11): "또 나옴 · 2번" in the numbers line, by the same rule (the lessons it was given in).
+  await expect(page.locator('[data-iss-numbers]')).toContainText('또 나옴 · 2번');
+  await expect(page.locator('[data-iss-again] [data-hw-again]')).toHaveCount(0);
   await expect(page.locator('[data-iss-again] [data-hw-after-done]')).toBeVisible();
   expect(await stored(page)).toBe(before); // nothing written by opening
   // Make one homework so a [지켰어요] is on screen, then check every width.
   await page.evaluate(() => VZ.change(d => { window.VzipIssueModel.addPoint(d, {text:'아주 긴 디렉션 문장이 좁은 화면에서도 넘치지 않는지 보는 줄이에요', lessonId:'LD', songId:'s1', measures:{from:50, to:52}}, {now:Date.now(), uid:'long'}); }, {silent:true}));
-  await go(page, '#/home'); await go(page, '#/lesson-wrap/LD');
+  await go(page, '#/home'); await go(page, '#/lesson/LD');
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({width, height:844});
     await expect(row(page, 'point:long').locator('[data-hw-keep]')).toBeVisible();
@@ -165,11 +168,12 @@ test('homework list, lesson detail and the edit sheet: [지켰어요 n/3] instea
   await keep.click();
   await expect(page.locator('[data-hw-keep="' + id + '"]')).toHaveText('지켰어요 1/3');
   await shot(page, 'hw-homework-list');
-  // The edit sheet: no 숙제 완료 check box; 몇 번 하면 끝낼까요 → 1번 finishes it (one tap already kept).
+  // The edit sheet: no 숙제 완료 check box; 몇 번 지키면 끝낼까요 → 1번 finishes it (one tap already kept).
   await page.locator('[data-task="' + id + '"]').click();
   const sheet = page.locator('.sheet, [role=dialog]').filter({has:page.locator('.hw-target')});
   await expect(sheet).toBeVisible();
   await expect(sheet.locator('input[name=done]')).toHaveCount(0);
+  await sheet.locator('[data-task-more] summary').click(); // 기간 · 레슨 · 몇 번 are folded (owner 2026-12-11)
   await sheet.locator('.hw-target select').selectOption('1');
   await page.locator('button[form=task-form]').click();
   await expect.poll(async () => (await db(page)).assignments.find(t => t.id === id).status).toBe('done');

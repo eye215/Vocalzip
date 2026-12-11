@@ -9,7 +9,7 @@
  *                      never paired with it (the song is listed under 비교할 수 없어 뺀 것 with the two methods and the take
  *                      to measure again with the MR removed: remeasure). The pair
  *                      is compared by app/growth-metrics-model.js comparePair (the 결과 리포트 rules, 판정 보류 included).
- *   3. 같은 과제        발성 정밀 측정 results (app/precision-session-model.js tasks): per task · vowel · loudness, the latest
+ *   3. 같은 연습        발성 정밀 측정 results (app/precision-session-model.js tasks): per task · vowel · loudness, the latest
  *                      result and the earliest result of an earlier day that app/precision-report-model.js compare calls
  *                      comparable. Without any result: an invitation instead.
  *   4. 음역            처음·지금 of app/growth-range-model.js, only when both windows hold enough recordings.
@@ -111,7 +111,10 @@ function songChange({songId, title = '', takes = [], reference = null, period = 
   const same = earlier.filter(t => methodOf(t.a) === method);
   if (!earlier.length) {
     if (p) return out({reason:'no-previous', text:NO_PREVIOUS});
-    return out({reason:list.length > 1 ? 'same-day' : 'no-pair', text:G.holdText(list.length > 1 ? 'same-day' : 'no-pair')});
+    // A measured take of another day that is not trusted is why there is no pair: the reason every screen gives
+    // (pickPair, app/growth-metrics-model.js) — never "다른 날 다시 부른 녹음이 필요해요" beside it (2026-12-11).
+    const why = measuredTakes.some(t => !t.ok && t.date && t.date !== last.date) ? 'confidence' : list.length > 1 ? 'same-day' : 'no-pair';
+    return out({reason:why, text:G.holdText(why)});
   }
   let alt = null;
   if (!same.length) {
@@ -147,9 +150,9 @@ function songChange({songId, title = '', takes = [], reference = null, period = 
     basis:'같은 곡 ' + title + ' · ' + measured(pairMethod) + ' 녹음 ' + (count > 2 ? count + '개 중 처음·최근' : '2개') + (alt ? ' ' + VIA_ALT : '') + ' · ' + from + ARROW + to}};
 }
 
-/* ---------- 3. 같은 과제 (발성 정밀 측정) ---------- */
+/* ---------- 3. 같은 연습 (발성 정밀 측정) ---------- */
 const PRECISION_REASON = {
-  'version-mismatch':'분석 버전이 달라요', 'task-mismatch-or-missing':'과제가 달라요', 'vowel-mismatch-or-missing':'모음이 달라요',
+  'version-mismatch':'분석 버전이 달라요', 'task-mismatch-or-missing':'연습이 달라요', 'vowel-mismatch-or-missing':'모음이 달라요',
   'environment-mismatch-or-missing':'녹음 환경이 달라요', 'loudness-mismatch-or-missing':'음량 단계가 달라요', 'owner-mismatch-or-missing':'다른 계정의 결과예요',
   'source-not-clean':'반주 없는 목소리인지 확인되지 않았어요', 'parameters-mismatch':'측정 설정이 달라요', 'scope-mismatch':'잰 구간 길이가 달라요',
   'pitch-mismatch-or-missing':'부른 음높이가 반음 넘게 달라요', 'level-mismatch-or-missing':'소리 크기가 달라요'
@@ -183,7 +186,7 @@ function taskChanges(results, {compare, labels = {}, groups = []} = {}, period =
     const sorted = p ? all.filter(r => within(pdate(r), p)) : all;
     if (!sorted.length) continue;
     const last = sorted.at(-1), earlier = p ? all.filter(r => pdate(r) < p.from).reverse() : sorted.filter(r => pdate(r) < pdate(last));
-    if (!earlier.length) { excluded.push({kind:'task', key, title, reason:p ? 'no-previous' : 'one-day', text:p ? '이 기간 전에 잰 같은 과제가 없어요' : '다른 날 잰 같은 과제가 아직 없어요'}); continue; }
+    if (!earlier.length) { excluded.push({kind:'task', key, title, reason:p ? 'no-previous' : 'one-day', text:p ? '이 기간 전에 잰 같은 연습이 없어요' : '다른 날 잰 같은 연습이 아직 없어요'}); continue; }
     const first = earlier.find(r => compare(r, last).state === 'comparable');
     if (!first) {
       const why = [...new Set(compare(earlier[0], last).reasons || [])].map(x => PRECISION_REASON[x]).filter(Boolean);
@@ -196,7 +199,7 @@ function taskChanges(results, {compare, labels = {}, groups = []} = {}, period =
     if (!changes.length) { excluded.push({kind:'task', key, title, reason:'no-metric', text:'두 측정에 함께 잰 값이 없어요'}); continue; }
     const [from, to] = L.dayLabels(pdate(first), pdate(last));
     items.push({kind:'task', key, title, firstDate:pdate(first), lastDate:pdate(last), changes,
-      basis:'같은 과제 ' + title + ' · 같은 모음·음량·환경 · ' + from + ARROW + to});
+      basis:'같은 연습 ' + title + ' · 같은 모음·음량·환경 · ' + from + ARROW + to});
   }
   return {items, excluded};
 }

@@ -40,7 +40,7 @@ function states(v) {
   const out = {}, items = v.items, lab = window.VzipGrowthChangesUI?.lab;
   const n = (count, unit, none = NONE) => count ? [unit.replace('#', count), true] : [none, false];
   const p = (() => { try { return V.precisionMeasurement?.summary?.()?.progress || null; } catch { return null; } })();
-  out.precision = p ? ['과제 ' + p.complete + '/' + p.total + ' 완료', p.complete > 0] : [NONE, false];
+  out.precision = p ? ['연습 ' + p.complete + '/' + p.total + ' 완료', p.complete > 0] : [NONE, false];
   const c = savedCounts();
   out.reports = c.month + c.compare ? [['월간 ' + c.month, '비교 ' + c.compare].join(' · '), true] : [NONE, false];
   if (!items) { out.basis = ['', false]; return out; }
@@ -76,12 +76,12 @@ function aiHtml() {
   const found = (V.db.overallAiReports || []).find(x => x.id === 'overall-ai:all');
   const last = found?.createdDate ? '마지막: ' + Number(found.createdDate.slice(5, 7)) + '월 ' + Number(found.createdDate.slice(8, 10)) + '일' : '아직 받은 적 없어요';
   return '<p class="gr-text">지표 요약과 청취 기록만 보내요. 녹음 파일은 보내지 않아요. 보내기 전에 무엇을 보내는지 먼저 보여 드려요.</p>' +
-    '<div class="gr-ai"><a class="gr-ai-btn" href="#/growth-report/all?ai=1" data-gr-ai>AI 종합 받기</a><span class="gr-sub" data-gr-ai-last>' + e(last) + '</span></div>';
+    '<div class="gr-ai"><a class="gr-ai-btn" href="#/growth-report/all?ai=1" data-gr-ai>AI 전체 종합 받기</a><span class="gr-sub" data-gr-ai-last>' + e(last) + '</span></div>';
 }
 function html(v) {
   const st = states(v);
   return card('periods', '기간 리포트', periodsHtml(v), '주 · 월 · 전체') +
-    (window.VzipOverallGrowthUI ? card('ai', 'AI 종합', aiHtml()) : '') +
+    (window.VzipOverallGrowthUI ? card('ai', 'AI 전체 종합', aiHtml()) : '') +
     '<section class="gr-card" data-gr-card="tools" data-lab-tools aria-label="보관함과 기준">' + TOOLS.filter(r => r[4]()).map(r => toolRow(r, r[0] in st ? st[r[0]] : null)).join('') + '</section>' +
     '<p class="small muted growth-disclaimer">수치는 음성 측정에 기반한 참고 정보예요. 발성 건강을 진단하지 않아요.</p>';
 }
@@ -179,7 +179,7 @@ subPage('growth-basis', '분석 기준·뺀 것', (items, results) => {
   return '<section class="gl-lead"><p class="growth-lab-lead">성장 화면이 무엇을 세고 무엇을 왜 뺐는지 모았어요. 뺀 것도 기록은 그대로 있어요.</p>' + ruleLine() + '</section>' +
     '<div data-lab-basis>' + (basis || '<p class="growth-hub-note">분석 기준을 만들지 못했어요.</p>') + '</div>' +
     '<section class="growth-panel growth-lab-excluded" data-lab-excluded aria-labelledby="growth-lab-excluded-title"><h2 id="growth-lab-excluded-title">비교할 수 없어 뺀 것 <small>' + (c ? c.excluded + '개' : '') + '</small></h2>' +
-    fold('<p class="small muted">같은 곡·같은 과제라도 잰 방법이나 분석 버전이 다르거나 견줄 다른 날 녹음이 없으면 비교에서 빼요.</p>') +
+    fold('<p class="small muted">같은 곡·같은 연습이라도 잰 방법이나 분석 버전이 다르거나 견줄 다른 날 녹음이 없으면 비교에서 빼요.</p>') +
     (lab?.excludedHtml(items, results, {practice:practice()}) || '') + '</section>' +
     (c?.earExcluded ? '<a class="gl-link" href="#/listen?ear=1" data-lab-basis-ear><span>귀와 숫자에서 뺀 평가 ' + c.earExcluded + '개 보기</span><i class="ph ph-caret-right" aria-hidden="true"></i></a>' : '');
 });

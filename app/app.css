@@ -589,6 +589,15 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{f
 .pick-check{color:var(--accent);font-size:20px}
 .pick-list .pick-row+.pick-row{border-top:1px solid var(--line)}
 .pick-none{text-align:center;margin:16px 0}
+/* A short pick list opens as the dark menu (VZ.menu): its words are light there, the chosen one a light purple, and a long
+ * name ends in … inside the menu instead of running past its edge. */
+body .sheet-menu .pick-list .pick-row{min-width:0;max-width:100%}
+body .sheet-menu .pick-list .pick-row+.pick-row{border-top:0}
+body .sheet-menu .pick-row .item-main{display:grid;flex:1;min-width:0;text-align:left}
+body .sheet-menu .pick-row .item-title,body .sheet-menu .pick-row .item-sub{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body .sheet-menu .pick-row .item-title{color:#fff}
+body .sheet-menu .pick-row .item-sub{color:#e0d9e7}
+body .sheet-menu .pick-list .pick-row[aria-selected="true"] .item-title,body .sheet-menu .pick-row .pick-check{color:#d9c2ff}
 /* 보관함 선택 모드 (app/library-select.js): rows tick instead of opening; actions in a glass bar above the tab bar. */
 .lib-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .lib-tools .lib-summary{flex:1;min-width:0}
@@ -612,7 +621,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{f
 /* iPhone: messages stay above the selection bar; landscape keeps clear of the notch. */
 body:has(.sel-bar) .toast{bottom:calc(var(--nav-h) + var(--safe-b) + 140px)}
 .v-app{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
-#vz-offline{position:fixed;left:50%;top:calc(var(--safe-t) + 8px);transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 32px);padding:8px 14px;border-radius:999px;background:rgba(30,27,46,.88);color:#fff;font-size:13px;font-weight:600;backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:0 6px 18px rgba(20,16,40,.2)}
+#vz-offline{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:rgba(30,27,46,.88);color:#fff;font-size:13px;line-height:18px;font-weight:600}
+#vz-offline span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* 10-7 touch audit leftovers: section-header actions and chart rows that are links answer a 44pt tap too. */
 h2.sec a,h2.sec button{display:inline-flex;align-items:center;justify-content:flex-end;min-width:44px}
 .bars a.bar{min-height:44px}

@@ -75,12 +75,12 @@ test.describe('phone 375', () => {
     const vertices = g.lines.flat();
     expect(vertices.length).toBe(g.dots.length);
     for (const [i, dot] of g.dots.entries()) { expect(Math.abs(dot.x - vertices[i].x), dot.month + ' x').toBeLessThanOrEqual(1.5); expect(Math.abs(dot.y - vertices[i].y), dot.month + ' y').toBeLessThanOrEqual(1.5); }
-    // A higher value is higher on the chart; equal spacing by month, the gap keeping its place.
+    // 위가 좋아요 (2026-12-11): 음정 정확도 is better when smaller, so a smaller value is higher on the chart; equal spacing by month, the gap keeping its place.
     const y = Object.fromEntries(g.dots.map(d => [d.month, d.y])), x = g.dots.map(d => d.x);
-    expect(y['2026-06']).toBeLessThan(y['2026-07']); expect(y['2026-07']).toBeLessThan(y['2026-09']); expect(y['2026-10']).toBeLessThan(y['2026-11']);
+    expect(y['2026-06']).toBeGreaterThan(y['2026-07']); expect(y['2026-07']).toBeGreaterThan(y['2026-09']); expect(y['2026-10']).toBeGreaterThan(y['2026-11']);
     expect(Math.abs((x[2] - x[1]) - 2 * (x[1] - x[0]))).toBeLessThanOrEqual(1.5);
     // The good direction is said; the hollow point and the gap are explained; the latest value is still in the head.
-    await expect(trend.locator('[data-overall-direction]')).toHaveText('낮을수록 좋아요');
+    await expect(trend.locator('[data-overall-direction]')).toHaveText('위가 좋아요 · 숫자는 낮을수록 좋아요');
     await expect(trend.locator('.growth-line-legend')).toContainText('속이 빈 점은 한 곡만으로 낸 달'); await expect(trend.locator('.growth-line-legend')).toContainText('값이 없는 달은 선을 잇지 않아요');
     await expect(trend.locator('.growth-chart-current strong')).toHaveText('±16.3 cent');
     await expect(trend.locator('[data-overall-basis]')).toContainText('곡마다 그 곡의 평소 값과 견줘서 곡 영향을 뺐어요');
@@ -137,11 +137,11 @@ test.describe('phone 375', () => {
     await boot(page, '');
     // Every take of Defying Gravity chosen: the report line is the recurring zone.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's1')); });
-    await expect(page.locator('[data-growth-row="passaggio"] p')).toHaveText('최근 8개 중 8개에서 E4~F4 근처 · 지속음 흔들림 ±14 cent, 평소 ±6 cent');
+    await expect(page.locator('[data-growth-row="passaggio"] p.sa-weak-line')).toHaveText('최근 8개 중 8개에서 E4~F4 근처 · 지속음 흔들림 ±14 cent, 평소 ±6 cent');
     await expect(page.locator('[data-growth-row="passaggio"] small')).toHaveText('음정 데이터만으로 판별 불가, 선생님 판단 참고');
     // On My Own: a different place every time.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's2')); });
-    await expect(page.locator('[data-growth-row="passaggio"] p')).toHaveText('판정 보류 · 녹음마다 다르게 나와요 (최근 5개 중 가장 많이 겹친 곳도 1개)');
+    await expect(page.locator('[data-growth-row="passaggio"] p.sa-weak-line')).toHaveText('판정 보류 · 녹음마다 다르게 나와요 (최근 5개 중 가장 많이 겹친 곳도 1개)');
     await shot(page, '[data-growth-report]', 'phone-375-lab-passaggio-hold.png');
     // One recording on its own: the value of that recording, and that it is only that.
     await page.evaluate(async () => { VZ.openAnalysisSelection((await VZ.media.list()).filter(m => m.songId === 's2').slice(0, 1)); });

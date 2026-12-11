@@ -412,6 +412,10 @@ test('mic refused: the steps that listen fall back to a timer and say so, once',
   await expect(run(page).locator('[data-run-notice]')).toHaveText('마이크 없이 타이머로 진행해요.');
   await elapse(page, 5 * (1.2 + 6 + .9) + 3);
   await expect(page.locator('.pset-summary .pset-row').nth(2)).toContainText('타이머로 했어요');
+  // A skipped step says only 건너뜀: never how it was "done" (it used to read 타이머로 했어요 / 영상과 함께 했어요).
+  const skippedRows = page.locator('.pset-summary .pset-row[data-state="skipped"]');
+  expect(await skippedRows.count()).toBeGreaterThan(0);
+  for (const r of await skippedRows.all()) await expect(r).not.toContainText('했어요');
   await page.getByRole('button', {name:'기록 저장'}).click();
   const row = (await db(page)).practices[0];
   expect(row.dailySet.items.slice(2).map(x => [x.state, x.timer, x.accuracy, x.holdSeconds])).toEqual([['done', true, undefined, undefined], ['done', true, undefined, undefined]]);
@@ -426,6 +430,26 @@ test('mic refused: the steps that listen fall back to a timer and say so, once',
   await expect(run(page).locator('[data-run-notice]')).toHaveText('마이크 없이 타이머로 진행해요.');
   await expect(run(page)).toHaveAttribute('data-state', 'doing');
   expect(await page.evaluate(() => window.__mic.opened)).toBe(0);
+});
+
+// 2026-12-11: a step skipped while the mic was off used to read "타이머로 했어요" in 정리 (its result says timer).
+test('a step skipped in timer mode says only 건너뜀 in 정리: never "타이머로 했어요"', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  await boot(page);
+  await page.evaluate(() => { window.__mic.deny = true; });
+  await start(page);
+  await skipTo(page, 'hold');
+  await primary(page).click();
+  await primary(page).click();
+  await expect(run(page)).toHaveAttribute('data-state', 'doing');
+  await elapse(page, 1.3);
+  await expect(sub(page)).toContainText('마이크 없이 타이머로 해요');
+  // Skip it part-way, and every step after it.
+  for (let i = 0; i < 12 && await run(page).locator('[data-run-skip]').count(); i++) await run(page).locator('[data-run-skip]').click();
+  const rows = page.locator('.pset-summary .pset-row');
+  await expect(rows.first()).toBeVisible();
+  expect(await page.locator('.pset-summary .pset-row[data-state="done"]').count()).toBe(0);
+  for (const r of await rows.all()) { await expect(r).toContainText('건너뜀'); await expect(r).not.toContainText('했어요'); }
 });
 
 test('the comfortable range is asked once when nothing is known, and kept', async ({page}) => {
@@ -631,9 +655,9 @@ test('곡: the set ends with 곡에 적용하기 and an optional 녹음, the doi
   await expect(run(page).locator('[data-run-name] span').first()).toHaveText('곡에 적용하기 · This Is the Moment');
   await expect(say(page)).toHaveText(task.name);
   await expect(run(page).locator('[data-run-why]')).toHaveText(task.text);
-  await expect(run(page).locator('[data-run-task="' + task.key + '"]')).toHaveText('가사·표현 과제 5개가 돌아가며 나와요 · 원래 노래 연습실 과제');
+  await expect(run(page).locator('[data-run-task="' + task.key + '"]')).toHaveText('가사·표현 연습 5개가 돌아가며 나와요 · 원래 노래 연습실에 있던 연습');
   await expect(run(page).locator('[data-song-open]')).toHaveText('곡 열기');
-  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 디렉션 1개 · 부르면서 체크');
+  await expect(run(page).locator('[data-song-points]')).toHaveText('레슨 디렉션 1개 · 부르면서 보기');
   await targets(run(page).locator('.pset-links a'));
   await noOverflow(page);
   await primary(page).click();
@@ -805,7 +829,7 @@ test('녹음 step › AI 청취 코멘트: nothing is sent over 5 MB or before �
   await expect(run(page).locator('[data-linked]')).toContainText('녹음 2개');
   await run(page).locator('[data-ai-coach]').click();
   const dialog = page.locator('.sheet').filter({hasText:'AI 청취 코멘트 받기'});
-  await expect(dialog).toContainText('이 단계의 마지막 녹음, 오늘 과제(“' + task.name + '” · ' + task.text + '), 곡 제목(“This Is the Moment”)을 보내요.');
+  await expect(dialog).toContainText('이 단계의 마지막 녹음, 오늘 연습(“' + task.name + '” · ' + task.text + '), 곡 제목(“This Is the Moment”)을 보내요.');
   await expect(dialog).toContainText('가사나 메모, 다른 기록은 보내지 않아요.');
   expect(await calls(page)).toBe(0);
   await page.getByRole('button', {name:'취소'}).click();

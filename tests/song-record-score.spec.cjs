@@ -78,7 +78,8 @@ test.describe('아이패드', () => {
     await expect(page.getByLabel('PDF 파일')).toBeAttached();
   });
 
-  test('녹음: 휴대폰으로 녹음 for the song set, not without a song nor while a take runs', async ({page}) => {
+  test('녹음: 휴대폰으로 녹음 for the song set, not without a song nor while a take runs', async ({page, browserName}) => {
+    test.skip(browserName === 'webkit', 'the recorder needs the fake microphone, which only the Chromium projects have');
     await setup(page);
     await page.goto('/#/record');
     await expect(page.locator('[data-record-handoff-slot]')).toBeHidden();
@@ -96,7 +97,8 @@ test.describe('아이패드', () => {
     await expect(page.locator('[data-rh-sheet]')).toContainText('Defying Gravity');
   });
 
-  test('악보 보며 녹음 from the dark recorder opens the score on the light screen; no MR: MR 올리기 opens the song’s MR 추가', async ({page}) => {
+  test('악보 보며 녹음 from the dark recorder opens the score on the light screen; no MR: MR 올리기 opens the song’s MR 추가', async ({page, browserName}) => {
+    test.skip(browserName === 'webkit', 'the recorder needs the fake microphone, which only the Chromium projects have');
     await setup(page);
     await page.goto('/#/record?song=s1');
     await expect(page.locator('body')).toHaveClass(/vz-record-mode/);

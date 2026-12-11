@@ -29,7 +29,8 @@ function heroHtml(song, h, takes, o = {}) {
   // 분석 전: the line says it once; otherwise the word, then why.
   const word = !h ? '' : state === 'none'
     ? '<p class="gsp-word">' + period + '<span data-gsp-line' + attr + (h.overall ? ' data-song-basis' : '') + '>' + e(h.text || '분석한 녹음이 아직 없어요') + '</span></p>'
-    : '<p class="gsp-word">' + period + '<span class="gsp-chip" data-state="' + e(state) + '"' + attr + '>' + e(h.word) + '</span><span class="gsp-dot" aria-hidden="true">·</span>' +
+    : '<p class="gsp-word">' + period + '<span class="gsp-chip" data-state="' + e(state) + '"' + attr + '>' + e(h.word) + '</span>' +   // no "·" after the chip: wrapped, it was left alone at the line's end
+
       '<span data-gsp-line' + (h.overall ? ' data-song-basis' : '') + '>' + e(h.text || '') + '</span></p>';
   const actions = o.empty
     ? (o.toAnalyse ? '<button type="button" class="gsp-play" data-sa-analyse>녹음 분석하기</button>'

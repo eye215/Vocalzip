@@ -51,7 +51,7 @@ test("a song's keys: the song first, an older score's keys until the song's keys
   assert.equal(K.of({repertoire:{practiceKey:'-2키'}}).suggested, -2);
   assert.equal(K.of({repertoire:{originalKey:'C', practiceKey:'+8'}}).suggested, null);
   assert.deepEqual(K.of(null), {originalKey:'', practiceKey:'', stageKey:'', suggested:null});
-  assert.equal(K.summary({repertoire:{originalKey:'E', practiceKey:'D', stageKey:'Eb'}}), '원키 E · 연습키 D · 공연키 Eb');
+  assert.equal(K.summary({repertoire:{originalKey:'E', practiceKey:'D', stageKey:'Eb'}}), '원키 E · 연습 키 D · 공연키 Eb');
   assert.equal(K.summary({}), '');
 });
 test('reading never changes the song or its scores', () => {

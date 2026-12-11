@@ -22,6 +22,17 @@ test('Login and separate signup screen keep account actions usable',async({page}
   await screen.locator('#cloud-password').fill('password123');
   await screen.getByRole('button',{name:'로그인',exact:true}).click();
   await expect(screen.locator('#vzip-auth-message')).toContainText('이메일 또는 비밀번호가 맞지 않아요');
+  // The message is inside the card, right above its main button (2026-12-10) — and on screen on a small phone too.
+  const placed=()=>screen.evaluate(root=>{const m=root.querySelector('#vzip-auth-message'),card=[...root.querySelectorAll('.vzip-auth-card')].find(c=>!c.hidden),r=m.getBoundingClientRect(),main=card.querySelector('.cloud-actions,.vzip-auth-submit').getBoundingClientRect();return {inCard:card.contains(m),above:r.bottom<=main.top+1,shown:!m.hidden&&r.height>0,onScreen:r.top>=0&&r.bottom<=innerHeight};});
+  expect(await placed()).toEqual({inCard:true,above:true,shown:true,onScreen:true});
+  const size=page.viewportSize();
+  await page.setViewportSize({width:320,height:568});
+  await screen.getByRole('button',{name:'로그인',exact:true}).click();
+  await expect(screen.locator('#vzip-auth-message')).toContainText('이메일 또는 비밀번호가 맞지 않아요');
+  expect(await placed()).toEqual({inCard:true,above:true,shown:true,onScreen:true});
+  await page.setViewportSize(size);
+  // Small text buttons are full-size targets.
+  for(const sel of ['#cloud-reset','#cloud-signup']){const box=await screen.locator(sel).boundingBox();expect(Math.min(box.width,box.height)).toBeGreaterThanOrEqual(44);}
   await screen.getByRole('button',{name:'비밀번호를 잊으셨나요?'}).click();
   await expect(screen.locator('.vzip-auth-recovery-card')).toBeVisible();
   await expect(screen.locator('#cloud-recovery-email')).toHaveValue('test@example.com');
@@ -50,6 +61,8 @@ test('Login and separate signup screen keep account actions usable',async({page}
   await screen.locator('#cloud-signup-confirm').fill('different123');
   await screen.locator('#cloud-signup-submit').click();
   await expect(screen.locator('#vzip-auth-message')).toContainText('일치하지 않아요');
+  expect(await placed()).toMatchObject({inCard:true,above:true,shown:true});
+  {const box=await screen.locator('#cloud-signup-login').boundingBox();expect(Math.min(box.width,box.height)).toBeGreaterThanOrEqual(44);}
   expect(await page.evaluate(()=>window.__signupCalls.length)).toBe(0);
   await screen.locator('#cloud-signup-confirm').fill('password123');
   await screen.locator('#cloud-signup-submit').click();

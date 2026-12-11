@@ -331,7 +331,7 @@ let cmpPlayer = null;
 const stopCmp = () => { cmpPlayer?.destroy(); cmpPlayer = null; };
 function compareView(r) {
   const id = r.params[0], row = IM.issue(VZ.db, id);
-  if (!row) return VZ.empty('stack', PW.of('을/를') + ' 찾을 수 없어요.', '<a class="btn sm" href="#/issues">' + N + ' 목록</a>');
+  if (!row) return VZ.empty('stack', PW.of('을/를') + ' 찾을 수 없어요.', '<a class="btn sm" href="#/homework">' + N + ' 목록</a>');
   return '<div class="ba-compare" data-ba-compare-screen="' + esc(id) + '">' + (VZ.loadingRows?.(2) || '') + '</div>';
 }
 async function compareMount(main, r) {

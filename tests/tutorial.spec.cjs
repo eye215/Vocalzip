@@ -38,7 +38,7 @@ test('a chapter: cards carry the models’ numbers; reading every chapter writes
   await expect(cards.nth(0)).toContainText('하루 최대 ' + m.cap + '점');
   await expect(cards.nth(1)).toContainText('Lv2는 ' + m.lv2 + '점');
   await expect(cards.nth(3)).toContainText('처음 ' + m.cal + '번');
-  await expect(page.locator('#top h1')).toHaveText('레벨과 기본기 ' + m.skills + '가지');
+  await expect(page.locator('#top h1')).toHaveText('큰 단계와 기본기 ' + m.skills + '가지');
   // Next card moves the row.
   await page.locator('[data-guide-step="1"]').click();
   await expect.poll(() => page.locator('[data-guide-cards]').evaluate(el => el.scrollLeft)).toBeGreaterThan(100);
@@ -71,7 +71,7 @@ test('직접 해 보기: the spotlight lights the real button; only the real act
   await expect(page).toHaveURL(/#\/home/);
   const bubble = page.locator('[data-spot-bubble]');
   await expect(bubble).toBeVisible();
-  await expect(bubble).toContainText('레벨 칩을 눌러');
+  await expect(bubble).toContainText('Lv 칩을 눌러');
   await expect(page.locator('[data-spot-ring]')).toBeVisible();
   const chip = await page.locator('.vz-student-home [data-home-level]').boundingBox(), ring = await page.locator('[data-spot-ring]').boundingBox();
   expect(Math.abs(ring.x - (chip.x - 6))).toBeLessThan(2);
@@ -95,17 +95,21 @@ test('직접 해 보기: the spotlight lights the real button; only the real act
   await expect(page.locator('[data-guide-progress]')).toContainText('2 / 9장 끝냄');
   await expect(page.locator('[data-guide-open="3"] .vt-num.is-done')).toHaveCount(1);
   await page.goto('/#/guide/3');
-  await expect(page.locator('[data-guide-state="3"]')).toContainText('완료');
+  await expect(page.locator('[data-guide-state="3"]')).toContainText('끝냄');
   await page.goto('/#/settings');
   await expect(page.locator('[data-guide-settings]')).toContainText('9장 중 2장 끝냄');
   expect(page.__errors).toEqual([]);
 });
 
-test('직접 해 보기 for 5장 opens the latest lesson with “+ 디렉션 추가” lit', async ({page}) => {
+test('직접 해 보기 for 5장 opens the latest lesson with “+ 한 줄 디렉션” lit', async ({page}) => {
   await F.boot(page, F.rich(), {hash:'#/guide/5'});
   await page.locator('[data-guide-try-go]').click();
   await expect(page).toHaveURL(/#\/lesson\/L4/);
-  await expect(page.locator('[data-spot-bubble]')).toContainText('디렉션 추가');
+  await expect(page.locator('[data-spot-bubble]')).toContainText('한 줄 디렉션');
+  // The light is on the button itself (the lesson screen's own add button since the two lesson screens became one).
+  await expect(page.locator('[data-spot-ring]')).toBeVisible();
+  const lit = await page.evaluate(() => { const r = document.querySelector('[data-spot-ring]').getBoundingClientRect(), b = document.querySelector('[data-ld-add]').getBoundingClientRect(); return Math.abs(r.left - (b.left - 6)) < 2 && Math.abs(r.top - (b.top - 6)) < 2; });
+  expect(lit).toBe(true);
   await page.locator('[data-spot-close]').click();
   await expect(page.locator('[data-spotlight]')).toHaveCount(0);
   // Leaving the lit screen takes the line away with it.

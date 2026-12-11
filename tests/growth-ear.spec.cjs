@@ -57,7 +57,7 @@ async function boot(page, db = seed(ALL), takes = TAKES) {
     await VZ.media.list(true);
   }, takes);
 }
-// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 과제, 음역 and 뺀 것 under
+// 무엇이 달라졌나 is in two places now (성장 하위 화면 합치기 2·3번, 2026-11-29): the song lines, 같은 연습, 음역 and 뺀 것 under
 // 지표 › 어느 곡에서 변했나 › 곡별로 달라진 것 (전체); 들어 본 평가 with 귀와 숫자 under them on 듣고 고르기 (#/listen).
 const report = async page => { await page.evaluate(() => { location.hash = '#/growth-metrics?period=all'; });
  // The page is drawn again once the whole list is read: a tap that lands on the first drawing is tried again.
@@ -94,6 +94,8 @@ test.describe('phone 375', () => {
     await listen(page);
     const ear = page.locator('[data-growth-ear]');
     // Under the card, closed by default, one summary line.
+    // Both are drawn a moment after the verdicts (the list is read again): wait for them before comparing places.
+    await expect(page.locator('[data-growth-changes-card]')).toBeAttached(); await expect(ear).toBeAttached();
     expect(await page.evaluate(() => { const c = document.querySelector('[data-growth-changes-card]'), x = document.querySelector('[data-growth-ear]'); return !!(c.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
     await expect(ear.locator('[data-gc-ear]')).not.toHaveAttribute('open', '');
     await expect(ear.locator('[data-gc-ear-summary]')).toHaveText('평가 4개와 견줘 봤어요 · 이 곡들에서는 지속음 흔들림 숫자가 귀와 가장 자주 같은 쪽으로 움직였어요 (3번 중 3번)');

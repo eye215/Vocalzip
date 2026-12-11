@@ -17,10 +17,12 @@ const task = id => (VZ.db.assignments || []).find(t => t && String(t.id) === Str
 const live = () => { const dead = new Set((VZ.db.deleted?.assignments || []).map(String)); return (VZ.db.assignments || []).filter(t => t && t.id != null && !dead.has(String(t.id))); };
 const lessonIdsOf = t => H.lessonIdsOf(t);
 
+/** One word on every such button (owner 2026-12-10 "합쳐"): a 할 일 디렉션 said [했어요] before. */
+const WORD = '지켰어요';
 /** The button (or the done line) of one homework row. */
 function keepButton(t) {
   if (!t) return '';
-  const {n, target, done} = H.progress(t), word = t.pointId ? '지켰어요' : '했어요';
+  const {n, target, done} = H.progress(t), word = WORD;
   if (done) return '<span class="hw-done" data-hw-done="' + esc(t.id) + '"><span aria-hidden="true">✓</span> 끝' + (Array.isArray(t.kept) || t.doneBy === 'kept' ? ' <b>' + Math.max(n, target) + '/' + target + '</b>' : '') + '</span>';
   return '<button type="button" class="hw-keep" data-hw-keep="' + esc(t.id) + '" aria-label="' + esc((t.title || '') + ' · ' + word + ', 이번 주 ' + n + '/' + target) + '">' + word + ' <b>' + n + '/' + target + '</b></button>';
 }
@@ -44,7 +46,7 @@ function keepTap(id) {
   if (!ok || !res) return false;
   refresh(id);
   window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, ...res}}));
-  const word = t.pointId ? '지켰어요' : '했어요';
+  const word = WORD;
   undoToast(res.finished ? '끝! ' + res.n + '/' + res.target + ' ' + word : word + ' · 이번 주 ' + res.n + '/' + res.target, () => {
     if (VZ.change(d => { H.unkeep(d, id, res.at); }, {silent:true})) { refresh(id); window.dispatchEvent(new CustomEvent('vzip:homework', {detail:{id, undo:true}})); if (res.finished) VZ.render(); /* back among the active rows */ VZ.toast('되돌렸어요.'); }
   });
@@ -77,8 +79,19 @@ function pointsOf(p) {
   const g = p.issueId && M.issue(VZ.db, p.issueId) ? M.resolve(VZ.db, p.issueId) : '';
   return g ? M.pointsOf(VZ.db, g, dayOf) : [p];
 }
-const repeatOf = p => H.repeats(VZ.db, pointsOf(p), {dayOf});
-const repeatOfGroup = g => { const M = IM(); return M && g ? H.repeats(VZ.db, M.pointsOf(VZ.db, g, dayOf), {dayOf}) : null; };
+/** One rule for "또 나옴 · n번" on every screen (owner 2026-12-11): the lessons the 디렉션 was given in. A lesson deleted
+ * since still counts, on the day its 디렉션 was given (D8: deleting a lesson keeps its 디렉션). */
+function repeatsOf(points) {
+  const r = H.repeats(VZ.db, points, {dayOf}), M = IM();
+  if (!M?.lessonGone || !M.occDate) return r;
+  const gone = new Map();
+  for (const p of points || []) if (p && M.lessonGone(VZ.db, p) && !gone.has(p.lessonId)) { const date = M.occDate(VZ.db, p, dayOf); if (date) gone.set(p.lessonId, {id:p.lessonId, date, deleted:true}); }
+  if (!gone.size) return r;
+  const lessons = [...r.lessons, ...gone.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.id < b.id ? -1 : 1));
+  return {...r, lessons, n:lessons.length};
+}
+const repeatOf = p => repeatsOf(pointsOf(p));
+const repeatOfGroup = g => { const M = IM(); return M && g ? repeatsOf(M.pointsOf(VZ.db, g, dayOf)) : null; };
 function repeatHtml(r, {lessonId = ''} = {}) {
   const a = H.repeatText(r, {lessonId}), b = H.afterDoneText(r);
   return (a ? '<span class="hw-again" data-hw-again="' + r.n + '">' + esc(a) + '</span>' : '') + (b ? '<span class="hw-again hw-after" data-hw-after-done>' + esc(b) + '</span>' : '');

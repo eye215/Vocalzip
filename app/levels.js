@@ -115,7 +115,7 @@ function focusCard(r){
   const b=r.basis;
   const basis='<p class="lv-basis" data-rm-basis>'+(b.enough?'최근 분석된 녹음 '+b.count+'개'+(b.range?' · 음역 '+esc(b.range):'')+'를 보고 정했어요. 새 녹음이 분석되면 바로 다시 정해요.':
     '분석된 녹음이 3개를 넘으면 녹음을 보고 정해요'+(b.count?' (지금 '+b.count+'개)':'')+'. 그 전에는 기본기 기록으로 정해요.')+'</p>';
-  const record='<a class="lv-row" href="#/record" data-rm-record><span class="lv-row-main"><strong>곡 녹음하기</strong><small>음정·지속음·비브라토·호흡은 녹음에서, 나머지는 오늘의 연습에서 재요</small></span>'+chev+'</a>';
+  const record='<a class="lv-row" href="#/record" data-rm-record><span class="lv-row-main"><strong>곡 녹음하기</strong><small>먼저 볼 기본기는 녹음(음정·지속음·비브라토·호흡)을 보고 정해요. 단계는 오늘의 연습에서만 올라요</small></span>'+chev+'</a>';
   const body=r.focus.length?'<ol class="rm-focus-list">'+r.focus.map(focusHtml).join('')+'</ol>'+
       '<a class="lv-btn1" href="#/practice-set" data-rm-go><i class="ph ph-play" aria-hidden="true"></i>오늘의 연습 하기</a>'+record:
     '<div class="lv-emptycard" data-rm-empty><span class="lv-empty-ico" aria-hidden="true"><i class="ph ph-compass"></i></span><strong>아직 손볼 곳을 정할 기록이 없어요</strong>'+
@@ -142,10 +142,10 @@ function tile(a,rm){
 function badgesCard(){
   const rows=L.badges(V.db);
   return '<section class="lv-card" data-lv-badges aria-labelledby="lv-badges-title"><header class="lv-head"><h2 id="lv-badges-title">선생님 디렉션 배지</h2>'+(rows.length?'<span>'+rows.length+'개</span>':'')+'</header>'+
-    '<p class="lv-basis">레슨 디렉션 가운데 “이제 됐어요”로 넘긴 것들이에요. 숫자와는 따로 모아요.</p>'+
+    '<p class="lv-basis">레슨 디렉션 가운데 몸에 붙어서 그만 보기로 한 것들이에요. 숫자와는 따로 모아요.</p>'+
     (rows.length?'<ul class="lv-badges">'+rows.map(b=>'<li class="lv-badge" data-badge><span class="lv-badge-mark" aria-hidden="true"><i class="ph ph-seal-check"></i></span><span class="lv-badge-copy"><strong>'+esc(b.text)+'</strong>'+
       '<small>'+esc([b.song,b.date?day(b.date)+' 몸에 붙었어요':''].filter(Boolean).join(' · '))+'</small></span></li>').join('')+'</ul>':
-      '<p class="lv-empty">아직 없어요. 곡 화면의 레슨 디렉션에서 “이제 됐어요”를 고르면 여기에 모여요.</p>')+'</section>';
+      '<p class="lv-empty">아직 없어요. 곡 화면의 레슨 디렉션에서 몸에 붙은 디렉션을 그만 보기로 하면 여기에 모여요.</p>')+'</section>';
 }
 function moreCard(){
   const rooms=(V.db.practices||[]).filter(p=>p?.practiceRoom&&!p.practiceRoom.demo&&!(V.db.deleted?.practices||[]).includes(p.id)).length;
@@ -242,7 +242,7 @@ function areaHtml(a){
     (a.base?'<p class="lv-note" data-lv-base>처음 음역 · '+esc(L.noteName(a.base.low)+'–'+L.noteName(a.base.high))+(a.base.closed?'':' (첫 주라 아직 재는 중이에요)')+'</p>':''):
     '<p class="lv-empty">'+(a.state==='soon'?'재는 연습이 생기면 여기에 쌓여요.':'아직 기록이 없어요.')+'</p>')+'</section>';
   const steps='<section class="lv-card" data-lv-steps><h3>단계 기준</h3><ol class="lv-steps">'+a.steps.map(s=>'<li data-step="'+s.step+'" data-state="'+s.state+'"><span class="lv-step-n" aria-hidden="true">'+(s.state==='earned'?'<i class="ph ph-check"></i>':s.step)+'</span>'+
-    '<span class="lv-step-copy"><strong>'+s.step+'단계'+(s.state==='earned'?' · 했어요'+(s.date?' ('+esc(day(s.date))+')':''):s.state==='next'?' · 다음':'')+'</strong><span>'+esc(s.say)+'</span>'+(s.soon?'<small>재는 연습 준비 중</small>':'')+'</span></li>').join('')+'</ol>'+
+    '<span class="lv-step-copy"><strong>'+s.step+'단계'+(s.state==='earned'?' · '+(s.date?esc(day(s.date)):'올랐어요'):s.state==='next'?' · 다음':'')+'</strong><span>'+esc(s.say)+'</span>'+(s.soon?'<small>재는 연습 준비 중</small>':'')+'</span></li>').join('')+'</ol>'+
     '<p class="lv-note">첫 초안이에요. 처음 두 주의 기록을 보고 숫자를 맞춰 가요.</p></section>';
   const names=exerciseNames(a);
   const how='<section class="lv-card" data-lv-exercise><h3>이 연습으로 재요</h3>'+(names.length?'<ul class="lv-ex">'+names.map(e=>'<li><i class="ph ph-'+(e.mic?'microphone':'timer')+'" aria-hidden="true"></i><span><strong>'+esc(e.title)+'</strong><small>'+esc(e.group)+(e.timed?' · 마이크 없이도 시간은 재요':e.mic?' · 마이크를 켜고 할 때만 재요':' · 마이크 없이 타이머로 재요')+'</small></span></li>').join('')+'</ul>'+

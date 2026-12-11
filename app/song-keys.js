@@ -62,6 +62,6 @@ function of(song) {
     suggested:move != null ? (Math.abs(move) <= 6 ? move : null) : practiceKey && originalKey ? interval(originalKey, practiceKey) : null};
 }
 /** "원키 E · 연습키 D · 공연키 Eb" for the keys that are filled in. */
-const summary = (song, {practice = '연습키'} = {}) => { const k = of(song); return [k.originalKey && '원키 ' + k.originalKey, k.practiceKey && practice + ' ' + k.practiceKey, k.stageKey && '공연키 ' + k.stageKey].filter(Boolean).join(' · '); };
+const summary = (song, {practice = '연습 키'} = {}) => { const k = of(song); return [k.originalKey && '원키 ' + k.originalKey, k.practiceKey && practice + ' ' + k.practiceKey, k.stageKey && '공연키 ' + k.stageKey].filter(Boolean).join(' · '); };
 return {NAMES, OPTIONS, parse, relative, interval, of, summary};
 });

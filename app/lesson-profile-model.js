@@ -211,7 +211,8 @@ const taskDay = (t, dayOf) => Number(t.doneAt) > 0 && dayOf ? dayOf(Number(t.don
  * The 디렉션 list: the groups (app/issue-model.js) and the assignment-only rows, newest first.
  * IM: app/issue-model.js · D: app/lesson-day-model.js (이번 주) · lessonId: the lesson 이번 주 is read for (weekLesson).
  * → [{kind:'issue', id, title, status, last, songIds, trials, count, week}
- *    | {kind:'task', id, title, status:'active'|'done', last, songId, pointId, week}]
+ *    | {kind:'task', id, title, status:'active'|'done', last, songId, pointId, week}
+ *    | {kind:'point', id, title, status:'open', last, songId, lessonId, week:false}]   (한 번 나온 디렉션, not yet 이번 주)
  * A row with pointId whose point is in a group marks that group (week) and is not listed again; one whose point is in
  * no group is listed as a row of its own.
  */
@@ -226,18 +227,22 @@ function directionRows(data, {IM = null, D = null, lessonId = '', today = '', da
   }
   // done: every [지켰어요] of the group's 디렉션 is finished (owner 2026-12-09: [지켰어요] 3번 = 끝; no status to pick).
   const rows = [...groups.map(x => ({kind:'issue', id:x.issueId, title:x.title, status:x.status, last:x.last || '', songIds:x.songIds || [], trials:x.trials || 0, count:x.count || 0, week:marked.has(x.issueId), done:!!hw.get(x.issueId)?.length && hw.get(x.issueId).every(Boolean)})), ...tasks];
-  return rows.sort((a, b) => b.week - a.week || String(b.last).localeCompare(String(a.last)));
+  // 한 번 나온 디렉션 (owner 2026-12-10 "목록은 하나"): a point in no group and with no homework row yet — listed too, so
+  // nothing a lesson gave is only on another screen. Its row offers 이번 주에 하기.
+  const held = new Set(live(data, 'assignments').map(t => t.pointId).filter(Boolean));
+  const points = IM?.unlinked ? IM.unlinked(data).filter(p => !held.has(p.id)).map(p => ({kind:'point', id:String(p.id), title:String(p.text || ''), status:'open', last:IM.occDate ? IM.occDate(data, p, dayOf) || '' : '', songId:typeof p.songId === 'string' ? p.songId : '', lessonId:p.lessonId || '', week:false})) : [];
+  return [...rows, ...points].sort((a, b) => b.week - a.week || String(b.last).localeCompare(String(a.last)));
 }
 /** 끝 for either kind: an assignment-only row done; a group whose [지켰어요] are all finished (or set 안정화 before). */
-const settled = r => r.kind === 'task' ? r.status === 'done' : !!r.done || r.status === 'stable';
+const settled = r => r.kind === 'point' ? false : r.kind === 'task' ? r.status === 'done' : !!r.done || r.status === 'stable';
 /**
  * 지난 레슨 → 다음 레슨 (the summary card): counts from records that exist, after the last lesson's day up to today.
  * IM: app/issue-model.js, T: app/practice-time-model.js, D: app/lesson-day-model.js. Each part is null / 0 when there is
  * nothing to count.
  * → {from, directions:{tried, total}|null, week:{tried, total}|null, practices, takes} or null without a last lesson.
  *   directions: the 디렉션 groups not yet 안정화, and how many got a trial or a take (a recording on it) since;
- *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many were tried since that lesson's day —
- *         a trial or 전·후 take of the group, or a practice record that did the row.
+ *   week: the 이번 주 디렉션 (weekLesson's rows, a group counted once) and how many have a [지켰어요] tap that counts
+ *         now (or are finished). Taps only.
  */
 function progress(data, {IM = null, T = null, D = null, last = null, today = '', dayOf} = {}) {
   if (!last || !isDay(last.date)) return null;
@@ -245,7 +250,8 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   let directions = null, takes = 0;
   // A 예시 take (a teacher demonstration, owner 2026-12-08) is not the person's own try: only the person's own takes count.
   const mine = t => t.role !== 'example';
-  const groupTried = id => IM.solutionsOf(data, id).some(sol => list(sol.rep?.list).some(t => after(t.date))) || IM.takesOf(data, id).some(t => mine(t) && after(t.date));
+  // 해봤어요 (a solution's trials) is no longer on screen (owner 2026-12-09), so it is not counted: a recording on the 디렉션 is.
+  const groupTried = id => IM.takesOf(data, id).some(t => mine(t) && after(t.date));
   if (IM) {
     const rows = IM.tops(data).map(r => IM.summary(data, r.id, {today, dayOf})).filter(x => x && x.status !== 'stable');
     if (rows.length) directions = {tried:rows.filter(x => groupTried(x.issueId)).length, total:rows.length};
@@ -254,20 +260,21 @@ function progress(data, {IM = null, T = null, D = null, last = null, today = '',
   let week = null;
   const wl = weekLesson(data, today);
   if (D && wl) {
-    const since = d => isDay(d) && d >= wl.date && (!today || d <= today);
-    const done = t => T ? T.homeworkRows(data, t.id).some(p => since(p.date)) : false;
+    // 지켰어요 (owner 2026-12-11: the line says 지켰어요, so only that button counts): a [지켰어요] tap that counts now,
+    // or the row finished. A recording or a practice record is not a tap — they are the line under it.
+    const tapped = t => t.status === 'done' || (Array.isArray(t.kept) ? t.kept : []).some(ms => Number(ms) > 0 && Number(ms) >= (Number(t.since) || 0));
     const targets = new Map();
     for (const t of D.weekRows(data, wl.id)) {
       const g = t.pointId ? groupOf(data, IM, t.pointId) : '', key = g && IM?.issue(data, g) ? 'g:' + g : 't:' + t.id;
-      targets.set(key, targets.get(key) || done(t) || (key.startsWith('g:') && (IM.solutionsOf(data, g).some(sol => list(sol.rep?.list).some(x => since(x.date))) || IM.takesOf(data, g).some(x => x.role !== 'example' && since(x.date)))));
+      targets.set(key, targets.get(key) || tapped(t));
     }
     if (targets.size) week = {tried:[...targets.values()].filter(Boolean).length, total:targets.size};
   }
   const practices = T ? T.period(data, {from:addDays(from, 1), to:today, today}).count : 0;
   return {from, directions, week, practices, takes};
 }
-/** The 디렉션 list's parts: 이번 주 · 하는 중 (not 끝) · 끝 · 전체. */
-const SEGMENTS = Object.freeze([['week', '이번 주'], ['doing', '하는 중'], ['stable', '끝'], ['all', '전체']]);
+/** The 디렉션 list's parts: 이번 주 · 남은 것 (not 끝, 이번 주 or not) · 끝 · 전체. */
+const SEGMENTS = Object.freeze([['week', '이번 주'], ['doing', '남은 것'], ['stable', '끝'], ['all', '전체']]);
 /** r: a directionRows row (or, as before, a status string: a group's status). */
 const inSegment = (seg, r) => {
   const row = typeof r === 'string' ? {kind:'issue', status:r, week:false} : r;

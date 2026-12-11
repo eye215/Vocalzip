@@ -15,16 +15,16 @@ function uploadSheet(p){
  const pending=()=>{try{return JSON.parse(localStorage.getItem(journal)||'[]')}catch{return []}};
  const keep=asset=>localStorage.setItem(journal,JSON.stringify([...pending().filter(x=>x.asset.id!==asset.id),{performanceId:p.id,asset}]));
  const forget=id=>localStorage.setItem(journal,JSON.stringify(pending().filter(x=>x.asset.id!==id)));
- rows=pending().filter(x=>x.performanceId===p.id).map(x=>({id:x.asset.id,asset:x.asset,file:null,status:'메타데이터 저장 대기',done:false}));
- const api=V.sheet({title:'공연 자료 업로드',body:'<div class="archive-page"><label class="field"><span>포스터·사진·공연 영상·PDF·문서</span><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.pdf,.txt,.docx" data-files></label><p class="small muted">공연 영상은 영상 그대로 보관합니다. 파일당 최대 1GB이며 비공개 R2에 저장해요.</p><div data-queue></div></div>',
+ rows=pending().filter(x=>x.performanceId===p.id).map(x=>({id:x.asset.id,asset:x.asset,file:null,status:'목록에 넣는 중이에요',done:false}));
+ const api=V.sheet({title:'공연 자료 업로드',body:'<div class="archive-page"><label class="field"><span>포스터·사진·영상·PDF·문서</span><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.mp4,.mov,.webm,.pdf,.txt,.docx" data-files></label><p class="small muted">고른 파일을 그대로 올려 두고, 이 공연에서만 다시 열어요. 파일 하나에 1GB까지 올릴 수 있어요.</p><div data-queue></div></div>',
  onMount:(el,close)=>{
   el.classList.add('archive-sheet');
   el.querySelector('[data-files]').onchange=e=>{if(running)return;rows=rows.filter(r=>r.asset&&!r.done).concat([...e.target.files].map(file=>({file,id:'performance-'+V.uid(),status:'대기',done:false,asset:null})));draw()};
-  function draw(){el.querySelector('[data-queue]').innerHTML=rows.map((r,i)=>'<div class="archive-asset"><strong>'+E(r.file?.name||r.asset.name)+'</strong><span>'+E(r.status)+'</span><button class="btn sm secondary" data-upload="'+i+'"'+(r.done||running?' disabled':'')+'>'+(r.done?'저장 완료':r.asset?'메타데이터 저장 재시도':'업로드·재시도')+'</button></div>').join('');el.querySelectorAll('[data-upload]').forEach(b=>b.onclick=()=>run(rows[+b.dataset.upload]))}
+  function draw(){el.querySelector('[data-queue]').innerHTML=rows.map((r,i)=>'<div class="archive-asset"><strong>'+E(r.file?.name||r.asset.name)+'</strong><span>'+E(r.status)+'</span><button class="btn sm secondary" data-upload="'+i+'"'+(r.done||running?' disabled':'')+'>'+(r.done?'저장 완료':r.asset?'목록에 다시 넣기':'올리기·다시 시도')+'</button></div>').join('');el.querySelectorAll('[data-upload]').forEach(b=>b.onclick=()=>run(rows[+b.dataset.upload]))}
   async function run(r){
    if(running)return;running=true;abort=new AbortController();r.status='연결 확인';el.querySelector('[data-files]').disabled=true;draw();
    try{
-    alive(p,account);if(!window.VzipR2?.configured()||!await VzipR2.ready())throw Error('R2 연결을 확인해 주세요.');
+    alive(p,account);if(!window.VzipR2?.configured()||!await VzipR2.ready())throw Error('클라우드 저장 연결을 확인해 주세요.');
     const ext=r.file?.name.split('.').pop().toLowerCase(),type=r.asset?.type||types[ext];if(!type)throw Error('지원하지 않는 자료 형식이에요.');if(!r.asset&&(!r.file.size||r.file.size>1024**3))throw Error('빈 파일 또는 1GB 초과 파일은 올릴 수 없어요.');
     if(!r.asset){const result=await VzipR2.upload(r.file,{mediaId:r.id,type,purpose:'performance',signal:abort.signal,onProgress:n=>{r.status=n+'%';draw()}});r.asset={id:r.id,ownerId:account,key:result.key,name:r.file.name,type,size:result.size,created:Date.now()};keep(r.asset)}
     attach(p,r.asset,account);forget(r.asset.id);r.done=true;r.status='저장 완료';

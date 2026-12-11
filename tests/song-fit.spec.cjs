@@ -323,14 +323,18 @@ test('the run row keeps its basis; a 기초 set the same day is its own row; son
 test('VzipMyScore (내 버전 · 연습키) is used when it is there; the screen fits at 320 and 390 px', async ({page}) => {
   await boot(page, seed({practicePlans:[{id:'practice-basis', kind:'practice-basis', v:1, mode:'lesson', songId:'s1', updatedAt:5}]}), {myScore:() => {
     window.__my = [];
-    window.VzipMyScore = {partFor(db, songId, scoreId, part) { window.__my.push([songId, scoreId]); return {...part, events:part.events.map(e => ({...e}))}; }, transposeOf(db, songId) { return songId === 's1' ? -2 : 0; }};
+    const stub = {partFor(db, songId, scoreId, part) { window.__my.push([songId, scoreId]); return {...part, events:part.events.map(e => ({...e}))}; }, transposeOf(db, songId) { return songId === 's1' ? -2 : 0; }};
+    // The app's own model (app/my-score-model.js) sets window.VzipMyScore when it loads, after this script: keep what it
+    // has, with these two in front, so the plan is seen to ask whatever VzipMyScore is there.
+    let real = {};
+    Object.defineProperty(window, 'VzipMyScore', {configurable:true, get:() => ({...real, ...stub}), set:v => { real = v || {}; }});
   }});
   await openPlan(page);
   await ready(page);
   expect(await page.evaluate(() => window.__my)).toEqual([['s1', 'sc-a']]);
   const card = page.locator('[data-basis-card]');
   await expect(card).toContainText('내 버전');
-  await expect(card).toContainText('연습키 −2');
+  await expect(card).toContainText('연습 키 −2');
   await expect(page.locator('[data-step="ex-ear-scale"]')).toContainText('스케일 · F 장조');
   await expect(page.locator('[data-step="ex-loosen-siren"] [data-fit-why]')).toContainText('최저음 C4 ↔ 최고음 D5');
   for (const width of [320, 390]) {
