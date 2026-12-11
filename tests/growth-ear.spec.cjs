@@ -94,6 +94,8 @@ test.describe('phone 375', () => {
     await listen(page);
     const ear = page.locator('[data-growth-ear]');
     // Under the card, closed by default, one summary line.
+    // Both are drawn a moment after the verdicts (the list is read again): wait for them before comparing places.
+    await expect(page.locator('[data-growth-changes-card]')).toBeAttached(); await expect(ear).toBeAttached();
     expect(await page.evaluate(() => { const c = document.querySelector('[data-growth-changes-card]'), x = document.querySelector('[data-growth-ear]'); return !!(c.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
     await expect(ear.locator('[data-gc-ear]')).not.toHaveAttribute('open', '');
     await expect(ear.locator('[data-gc-ear-summary]')).toHaveText('평가 4개와 견줘 봤어요 · 이 곡들에서는 지속음 흔들림 숫자가 귀와 가장 자주 같은 쪽으로 움직였어요 (3번 중 3번)');
