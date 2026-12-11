@@ -121,7 +121,7 @@ test('#/practice-room lists past submissions and their AI comments, starts nothi
  const room=page.frameLocator('iframe.vzip-practice-room-frame');
  await expect(room.locator('.record-history')).toHaveCount(1);
  await expect(room.locator('.record-history h3')).toHaveText('가사를 말로 전하기');
- await expect(room.locator('[data-room-moved]')).toContainText('새 과제는 이제 오늘의 연습 › 곡에 적용하기에서 나와요');
+ await expect(room.locator('[data-room-moved]')).toContainText('새 연습은 이제 오늘의 연습 › 곡에 적용하기에서 나와요');
  await expect(room.locator('[data-task]')).toHaveCount(0);
  await expect(room.locator('[data-nav="home"]')).toBeHidden();await expect(room.locator('[data-nav="roadmap"]')).toBeHidden();
  await room.locator('[data-result-id="past-room-0001"]').click();

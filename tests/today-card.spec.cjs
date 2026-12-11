@@ -1,4 +1,4 @@
-// 오늘의 연습 — ONE card on home (home step 2, 2026-11-27): today's goals as 필수 미션 boxes, the set's steps as a bar and
+// 오늘의 연습 — ONE card on home (home step 2, 2026-11-27): today's goals as 오늘의 목표 boxes, the set's steps as a bar and
 // tiles, and the free timer in its head (design-system/practice-card-html.js, app/today-card.js, app/free-timer.js).
 // What the former 오늘 연습 card also did on home — 오늘 기록 연결, 시간 적고 체크, + 직접 적기, the 추가 rows' 곡·분류·메모 and
 // the 반복 계획 hint — is not on home any more (직접 적기 is in 기록); those tests went with it.
@@ -89,7 +89,7 @@ async function ready(page) {
 }
 const db = page => page.evaluate(() => JSON.parse(JSON.stringify(VZ.db)));
 const card = page => page.locator('.vz-student-home [data-home-today]');
-const box = (page, title) => card(page).getByRole('button', {name:new RegExp('^필수 미션 ' + title + ', ')});
+const box = (page, title) => card(page).getByRole('button', {name:new RegExp('^오늘의 목표 ' + title + ', ')});
 const count = page => card(page).locator('[data-mission-count]');
 const timerButton = page => card(page).locator('[data-timer-start]');
 const sheets = page => page.locator('.sheet-back, .sheet, [role=dialog]');
@@ -101,16 +101,16 @@ const pill = page => page.locator('.pset-mini');
 const KEYS = ['id','date','minutes','manualMinutes','practiceTimeSource','mediaSeconds','mediaIds','practiceMode','technique','songId','categoryId','categoryLabel','detail','detail2',
   'recommendationSource','recommendationSourceId','rating','memo','completed','assignmentReps','assignmentNotes'];
 
-test('the card: 필수 미션 n/m with one box per goal of today, the set as a bar and tiles, + 미션 · 편집 · timer; the old rows are gone', async ({page}) => {
+test('the card: 오늘의 목표 n/m with one box per goal of today, the set as a bar and tiles, + 목표 · 편집 · timer; the old rows are gone', async ({page}) => {
   await boot(page);
   const before = await db(page);
   await expect(card(page).locator('h2')).toHaveText('오늘의 연습');
-  await expect(count(page)).toHaveText('필수 미션 1/3');
+  await expect(count(page)).toHaveText('오늘의 목표 1/3');
   const boxes = card(page).locator('[data-mission]');
   await expect(boxes).toHaveCount(3);
   expect(await boxes.evaluateAll(list => list.map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]))).toEqual([
-    ['필수 미션 2절 브릿지 호흡 위치, 완료', 'true'], ['필수 미션 허밍 롱톤 8초, 아직', 'false'], ['필수 미션 가사 1절 외우기, 아직', 'false']]);
-  await expect(card(page).getByRole('button', {name:'필수 미션 넣기', exact:true})).toHaveText('+ 미션');
+    ['오늘의 목표 2절 브릿지 호흡 위치, 완료', 'true'], ['오늘의 목표 허밍 롱톤 8초, 아직', 'false'], ['오늘의 목표 가사 1절 외우기, 아직', 'false']]);
+  await expect(card(page).getByRole('button', {name:'오늘의 목표 넣기', exact:true})).toHaveText('+ 목표');
   await expect(card(page).getByRole('button', {name:'오늘의 연습 편집', exact:true})).toHaveText('편집');
   await expect(timerButton(page)).toHaveAccessibleName('타이머 켜기');
   await expect(card(page).locator('[data-set-bar] > i').first()).toBeVisible();
@@ -125,18 +125,18 @@ test('the card: 필수 미션 n/m with one box per goal of today, the set as a b
   expect(await db(page)).toEqual(before);
 });
 
-test('a 필수 미션 box only checks: no time sheet, no popup, no record; the count follows', async ({page}) => {
+test('a 오늘의 목표 box only checks: no time sheet, no popup, no record; the count follows', async ({page}) => {
   await boot(page);
   await box(page, '허밍 롱톤 8초').click();
-  await expect(count(page)).toHaveText('필수 미션 2/3');
+  await expect(count(page)).toHaveText('오늘의 목표 2/3');
   await expect(box(page, '허밍 롱톤 8초')).toHaveAttribute('aria-pressed', 'true');
-  await expect(box(page, '허밍 롱톤 8초')).toHaveAccessibleName('필수 미션 허밍 롱톤 8초, 완료');
+  await expect(box(page, '허밍 롱톤 8초')).toHaveAccessibleName('오늘의 목표 허밍 롱톤 8초, 완료');
   await page.waitForTimeout(300);
   await expect(sheets(page)).toHaveCount(0);
   expect((await db(page)).dailyGoals.find(g => g.id === 'g2').completed).toBe(true);
   expect((await db(page)).practices.length).toBe(2);
   await box(page, '허밍 롱톤 8초').click();
-  await expect(count(page)).toHaveText('필수 미션 1/3');
+  await expect(count(page)).toHaveText('오늘의 목표 1/3');
   await expect(sheets(page)).toHaveCount(0);
   expect((await db(page)).dailyGoals.find(g => g.id === 'g2').completed).toBe(false);
 });
@@ -275,7 +275,7 @@ test('the bar: one segment per step (by minutes); a flag under each step that is
   expect((await card(page).locator('[data-set-flags]').innerText()).trim()).toBe('');
   // Goal steps: a 2px purple border and a 필수 pill.
   const tile = card(page).locator('.vz-pc-tile[data-step="' + goalSteps[0].id + '"]');
-  await expect(tile).toHaveAttribute('data-goal', 'true');await expect(tile).toContainText('필수');
+  await expect(tile).toHaveAttribute('data-goal', 'true');await expect(tile).toContainText('목표');
   await expect(tile).toHaveCSS('border-top-width', '2px');
   // Before the set starts, a goal checked with its box is no step of today's set any more (a fresh set leaves done goals
   // out: app/practice-set-model.js), so its segment, flag and tile go.

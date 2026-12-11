@@ -47,7 +47,7 @@ textarea.vz-onb-input{min-height:72px;resize:vertical}
 .vz-onb-check input{width:20px;height:20px;accent-color:#7A32F5}
 .vz-onb-link{min-height:44px;margin-top:4px;padding:0;border:0;background:none;color:#5B1FC2;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .vz-onb-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
-.vz-onb-chip{min-height:40px;padding:0 14px;border-radius:99px;border:1.5px solid #E1D8F3;background:#fff;font:inherit;font-size:15px;font-weight:700;color:#4A4560;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vz-onb-chip{min-height:44px;padding:0 14px;border-radius:99px;border:1.5px solid #E1D8F3;background:#fff;font:inherit;font-size:15px;font-weight:700;color:#4A4560;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vz-onb-chip[aria-checked=true],.vz-onb-chip[aria-pressed=true]{background:#7A32F5;border-color:#7A32F5;color:#fff}
 .vz-onb-how{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:how}
 .vz-onb-how li{display:grid;grid-template-columns:32px 1fr;column-gap:12px;padding:14px;border-radius:16px;background:#fff;border:1px solid #EEE7FB;counter-increment:how}

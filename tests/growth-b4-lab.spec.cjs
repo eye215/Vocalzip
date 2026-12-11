@@ -63,7 +63,7 @@ const overflow = page => page.evaluate(() => {
 test.use({viewport:{width:390, height:844}});
 test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
 
-test('오늘 › 오늘의 연습: ONE card — 필수 미션, the set as a bar and tiles; 매일 보이스 체크 is its first step, not a row — and nothing twice', async ({page}) => {
+test('오늘 › 오늘의 연습: ONE card — 오늘의 목표, the set as a bar and tiles; 매일 보이스 체크 is its first step, not a row — and nothing twice', async ({page}) => {
   await boot(page);
   await expect(section(page).locator('h2')).toHaveText('오늘의 연습');
   // The small rows (매일 보이스 체크 · 내 로드맵 · 주간 돌아보기) left home in step 2 (2026-11-27): 내 로드맵 and 주간 돌아보기
@@ -80,7 +80,7 @@ test('오늘 › 오늘의 연습: ONE card — 필수 미션, the set as a bar 
     }
   }).toPass({timeout:5000});
   expect(await overflow(page)).toEqual({wide:false, over:0});
-  // The separate 오늘의 목표 card and the "지금 할 것" card are gone (the goals are this card's 필수 미션).
+  // The separate 오늘의 목표 card and the "지금 할 것" card are gone (the goals are this card's 오늘의 목표).
   expect(await page.evaluate(() => { const r = document.querySelector('.vz-student-home').shadowRoot; return [r.querySelectorAll('.vz-goals').length, r.querySelectorAll('.vz-event').length]; })).toEqual([0, 0]);
   // Nothing is shown twice: the single 연습 세트 row and the separate 보이스 체크 card are gone; each name appears once on home.
   await expect(page.locator('.vz-student-home .vz-pset-entry')).toHaveCount(0);

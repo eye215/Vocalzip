@@ -46,9 +46,13 @@ function belowSeed() {
 // two: the build the pins were made on (Chrome for Testing 158) and the one the ui workflow runs
 // (mcr.microsoft.com/playwright:v1.56.1). 2026-12-10: the second ones are what that workflow drew, the same on four runs
 // from 12-09 to 12-10, while the first build drew the pin commit (7f11db4d) and this branch the same.
+// 2026-12-11 (전체 화면 정리): the card says 오늘의 목표 / + 목표 (was 필수 미션 / + 미션), its goal boxes stand 12px apart
+// (were 4px, with tap areas over each other) and the bell is named 확인할 것. The first pin of each project is this branch
+// on Chrome for Testing 158 (was mobile e25f1daa…, desktop 57ee2940…); the second (the ui workflow's build) is still the
+// old drawing and must be pinned again from that workflow's own run.
 const MAIN_BELOW = {
-  'chromium-mobile': ['e25f1daad3f5ecf3bc3f0be4dfd25de2128e7285f12693a270891d2f2ee182db', '76634f8809e42ab724dbd80996e9cd54fcba50bc9ea76dc606df247e1c2cc13a'],
-  'chromium-desktop': ['57ee2940c3d3fcc7cbb87756330dfb1705ba270245fc9146a8e121e543e91b78', 'dc1fe72e0f4a03748f95acbc221a0e01d872494ebf23e533d89fe7579555efa3'],
+  'chromium-mobile': ['513b0e773ec47d235a4db9ce52938d971c2e238201351df25aee416807129247', '76634f8809e42ab724dbd80996e9cd54fcba50bc9ea76dc606df247e1c2cc13a'],
+  'chromium-desktop': ['df897d8bc6aa1a4fbb97b844034dedd7c05d3cf225385a2f0e9188d6a6b16ac6', 'dc1fe72e0f4a03748f95acbc221a0e01d872494ebf23e533d89fe7579555efa3'],
   'webkit-mobile': ['0a2ec6a869aa2e95791ef8801e8f63e122395f94d10aa6a0bd157fcc57840cc3']
 };
 test('everything from 오늘의 연습 down is the same as on main for the same records', async ({page}, info) => {
@@ -97,7 +101,7 @@ test('A안 top, new account: the date with the bell and the gear, 0% of today, e
   const before = await db(page), m = await models(page);
   await expect(home(page).locator('.vz-header .vz-top-date')).toHaveText('11월 20일 금요일');
   await expect(home(page).locator('.vz-logo,.vz-brand')).toHaveCount(0);
-  await expect(home(page).locator('.vz-header [aria-label="알림"]')).toBeVisible(); await expect(home(page).locator('.vz-header [aria-label="설정"]')).toBeVisible();
+  await expect(home(page).locator('.vz-header [data-home-bell]')).toBeVisible(); await expect(home(page).locator('.vz-header [aria-label="설정"]')).toBeVisible();
   await expect(ring(page).locator('.vz-ring-num b')).toHaveText('0%');
   await expect(ring(page)).toHaveAccessibleName('오늘 연습 0분, 오늘 목표 30분, 달성률 0%');
   expect(await ring(page).boundingBox()).toMatchObject({width:64, height:64});
@@ -113,7 +117,7 @@ test('A안 top, new account: the date with the bell and the gear, 0% of today, e
   for (const c of await cells(page).all()) await expect(c).toHaveAttribute('data-fill', '0');
   await expect(cells(page).and(page.locator('[data-focus=true]'))).toHaveAttribute('data-home-area', m.focus.area);
   // The bell and the gear keep their own actions: the 확인할 것 sheet and 설정.
-  await home(page).locator('[aria-label="알림"]').click();
+  await home(page).locator('[data-home-bell]').click();
   await expect(page.locator('[data-attention-empty]')).toHaveText('확인할 게 없어요');
   await page.keyboard.press('Escape'); await expect(page.locator('[data-attention-empty]')).toHaveCount(0);
   await home(page).locator('[aria-label="설정"]').click(); await expect(page).toHaveURL(/#\/settings$/);
@@ -175,7 +179,7 @@ test('A안 top fits 320, 390 and 430 px and a desktop width without sideways scr
   for (const width of widths) {
     await page.setViewportSize({width, height:900}); await page.waitForTimeout(150);
     await noOverflow(page);
-    for (const t of [...await cells(page).all(), home(page).locator('[data-home-level]'), strip(page), home(page).locator('[aria-label="알림"]'), home(page).locator('[aria-label="설정"]')]) {
+    for (const t of [...await cells(page).all(), home(page).locator('[data-home-level]'), strip(page), home(page).locator('[data-home-bell]'), home(page).locator('[aria-label="설정"]')]) {
       const b = await t.boundingBox(); expect(b.height).toBeGreaterThanOrEqual(43.9); expect(b.width).toBeGreaterThanOrEqual(44);
     }
     const box = await home(page).evaluate(h => { const r = h.shadowRoot, b = s => r.querySelector(s).getBoundingClientRect();

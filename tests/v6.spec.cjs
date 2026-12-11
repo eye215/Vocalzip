@@ -344,7 +344,7 @@ test('Bottom navigation reaches the four main screens and the record button with
   await expect(page.locator('#top h1')).toHaveText(heading);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  }
  await page.goto('/#/home');await expect(page.locator('.vz-student-home')).toBeVisible();
- await expect(page.locator('.vz-nav-item')).toHaveCount(4);await expect(page.locator('[data-home-today]')).toContainText('+ 미션');await expect(page.locator('.vz-recent-pill')).toContainText(['This Is the Moment']);
+ await expect(page.locator('.vz-nav-item')).toHaveCount(4);await expect(page.locator('[data-home-today]')).toContainText('+ 목표');await expect(page.locator('.vz-recent-pill')).toContainText(['This Is the Moment']);
  const songsButton=page.getByRole('navigation',{name:'하단 메뉴'}).getByRole('button',{name:'내 곡',exact:true});
  await expect(songsButton).toBeVisible();
  await expect.poll(async()=>Math.round((await songsButton.boundingBox())?.height||0)).toBeGreaterThanOrEqual(44);
@@ -1637,7 +1637,7 @@ test('Practice time excludes recording/import lengths while file metadata remain
   await expect(page.locator('[data-file-time]')).toHaveCount(0);
   await expect.poll(async () => Math.round((await page.evaluate(() => window.vzipReadMedia())).find(m => m.id === 'm3').durationSeconds)).toBe(1);
   await expect(page.locator('.bars')).toContainText('This Is the Moment');
-  await expect(page.getByText('녹음 3개를 남겼어요. 녹음 길이는 연습 시간에 자동으로 더하지 않아요.')).toBeVisible();
+  await expect(page.getByText('녹음 3개를 남겼어요. 시간을 적지 않은 날의 곡 녹음만 녹음 길이로 세요.')).toBeVisible();
   // Song list/detail use the same rule.
   await page.goto('/#/song/s1');
   await expect(page.locator('[data-summary]')).toContainText('연습 25분');

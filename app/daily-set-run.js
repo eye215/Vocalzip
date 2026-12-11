@@ -320,7 +320,7 @@ const ENGINES={
   voice(r){
     return {custom:true,say:()=>'30초 보이스 체크로 오늘 목 상태를 남겨요',
       stage:()=>'<div class="dset-voice" data-run-voice><p class="dset-rule">이 단계는 오늘의 연습 시간에 넣지 않아요. 보이스 체크 시간은 보이스 체크 기록에만 들어가요.</p></div>',
-      ready(){r.word('준비되면 시작해요','wait');r.sub('목 상태가 1–2점이면 오늘 곡 과제를 소리 없이 하는 것으로 바꿔요');},
+      ready(){r.word('준비되면 시작해요','wait');r.sub('목 상태가 1–2점이면 오늘 곡 연습을 소리 없이 하는 것으로 바꿔요');},
       primaryText:()=>'보이스 체크 시작',
       begin(){r.ctx.voiceCheck?.();},
       press(){},

@@ -464,7 +464,7 @@ test('곡에 적용하기 carries ONE 가사·표현 task of the former 노래 �
   // The words are the room's: name and its one-line instruction (practice-room/app.js TASKS).
   const st=songStep(D.build(db,{today:TODAY,recentSongId:'s1'})),info=D.applyInfo(st);
   assert.deepEqual([info.name,info.text],[D.APPLY_TASKS[st.roomTask].name,D.APPLY_TASKS[st.roomTask].text]);
-  assert.equal(info.why,'가사·표현 과제 5개가 돌아가며 나와요 · 원래 노래 연습실 과제');
+  assert.equal(info.why,'가사·표현 연습 5개가 돌아가며 나와요 · 원래 노래 연습실에 있던 연습');
   const app=require('node:fs').readFileSync(require('node:path').join(__dirname,'../practice-room/app.js'),'utf8');
   for(const [key,t] of Object.entries(D.APPLY_TASKS)){
     assert.ok(app.includes(key+":{name:'"+t.name),key+' name');

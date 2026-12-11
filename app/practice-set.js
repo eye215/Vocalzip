@@ -345,7 +345,7 @@ function voiceSheet(){
   const pf=D.prefs(V.db);
   V.sheet({title:'보이스 체크 30초',
     body:'<div class="pset-group-form" data-voice-sheet><p class="pset-help">오늘 보이스 체크를 아직 안 했으면 첫 단계로 넣어요. 보이스 체크 시간은 보이스 체크 기록에만 세고, 오늘의 연습 시간에는 더하지 않아요.</p>'+
-      '<p class="pset-help">목 상태를 1–2점으로 고르면 오늘 곡 과제를 소리 없이 하는 것으로 바꿔요.</p>'+
+      '<p class="pset-help">목 상태를 1–2점으로 고르면 오늘 곡 연습을 소리 없이 하는 것으로 바꿔요.</p>'+
       '<button type="button" class="pset-chip pset-rest" data-rest><i class="ph ph-moon" aria-hidden="true"></i>보이스 체크 빼기</button></div>',
     onMount:(el,close)=>{
       el.querySelector('[data-rest]').onclick=()=>{if(keepPrefs({...pf,groupsOff:{...pf.groupsOff,[D.VOICE.id]:true}},'보이스 체크를 세트에서 뺐어요. 연습 추가에서 다시 넣을 수 있어요.'))close();};
@@ -679,8 +679,8 @@ async function askCoach(stid){
   if(blob&&blob.size>COACH_LIMIT)return say(COACH_TOO_BIG);
   const task=coachTask(s,st),song=st.songId?V.song(st.songId):null;
   const ok=await V.confirm('AI 청취 코멘트 받기',
-    '이 단계의 마지막 녹음, 오늘 과제(“'+task.name+'” · '+task.text+')'+(song?', 곡 제목(“'+song.title+'”)':'')+'을 보내요.\n'+
-    '녹음은 Gemini에 보내 소리를 듣고, 그 관찰과 과제'+(song?'·곡 제목':'')+'을 NVIDIA에 보내 한국어 코멘트를 작성해요. 가사나 메모, 다른 기록은 보내지 않아요.\n'+
+    '이 단계의 마지막 녹음, 오늘 연습(“'+task.name+'” · '+task.text+')'+(song?', 곡 제목(“'+song.title+'”)':'')+'을 보내요.\n'+
+    '녹음은 Gemini에 보내 소리를 듣고, 그 관찰과 연습 내용'+(song?'·곡 제목':'')+'을 NVIDIA에 보내 한국어 코멘트를 작성해요. 가사나 메모, 다른 기록은 보내지 않아요.\n'+
     'AI 답변은 진단이 아닌 연습 참고용이에요.',{ok:'보내기'});
   if(!ok||session!==s)return;
   const who=owner();coaching={sid:s.id,stid};say('');repaintCoach();
@@ -739,7 +739,7 @@ function whyOf(st){
   if(st.why)return st.why;
   if(st.kind==='goal'){
     const g=(V.db.dailyGoals||[]).find(x=>x.id===st.goalId);
-    return g?.recommendation?.reason||(st.source==='homework'?'마치면 오늘의 목표가 체크되고 디렉션에 연습이 연결돼요':'마치면 오늘의 목표가 체크돼요');
+    return g?.recommendation?.reason||(st.source==='homework'?'마치면 오늘의 목표가 끝난 것으로 남고 디렉션에 연습이 연결돼요':'마치면 오늘의 목표가 끝난 것으로 남아요');
   }
   return st.kind==='record'?'오늘 한 것을 한 번 남겨 두면 다음에 들어 볼 수 있어요':st.apply?'방금 푼 목과 숨을 그대로 곡에서 써 봐요':st.kind==='song'?'정한 구간을 천천히 반복해요':'';
 }
@@ -853,6 +853,8 @@ const STATE={done:'완료',skipped:'건너뜀',left:'안 함'};
 function resultText(r){
   const x=r.result||{};
   if(r.kind==='voice-check')return r.state==='done'?'보이스 체크 기록에 시간을 따로 셌어요':'';
+  // Only a step that was done says how (a skipped one used to read "타이머로 했어요").
+  if(r.state!=='done')return '';
   if(x.mode==='hold'&&!x.timer&&Array.isArray(x.notes))return '음 '+x.notes.length+'개 중 '+x.notes.filter(n=>n.ok).length+'개'+(x.accuracy!=null?' · 맞은 시간 '+x.accuracy+'%':'');
   if(x.mode==='hold'&&x.timer)return '타이머로 했어요';
   if(x.mode==='guide')return x.timer?'타이머로 했어요':'영상과 함께 했어요';
@@ -863,12 +865,12 @@ function resultText(r){
 function summaryHtml(){
   const s=session,rows=D.summary(s),stale=s.date!==V.today(),left=rows.some(r=>r.state==='left');
   return '<section class="pset pset-summary" aria-labelledby="pset-summary-title"><h2 id="pset-summary-title">오늘의 연습 정리</h2>'+
-    '<p class="pset-help">'+(stale?esc(V.dateLabel?.(s.date)||s.date)+' 연습이에요. ':'')+'실제로 연습한 시간만 기록해요. 녹음 길이는 더하지 않아요.</p>'+
+    '<p class="pset-help">'+(stale?esc(V.dateLabel?.(s.date)||s.date)+' 연습이에요. ':'')+'실제로 연습한 시간만 기록해요. 여기서 한 녹음의 길이는 따로 더하지 않아요.</p>'+
     '<ul class="pset-list pset-sum-list">'+rows.map((r,i)=>{const st=s.steps[i],extra=resultText(r);
       return '<li class="pset-row" data-step="'+esc(r.id)+'" data-state="'+r.state+'"'+(r.measured?' data-measured':'')+'><span class="pset-row-copy"><small>'+esc(r.label)+' · <b class="pset-state">'+STATE[r.state]+'</b></small><strong>'+esc(r.title)+'</strong>'+
         (extra?'<em>'+esc(extra)+'</em>':'')+
         (st.fit?.tag==='song'&&r.state==='done'?'<em class="sfit-sum" data-song-basis>곡 기준 · 기본기 단계에는 세지 않아요</em>':'')+
-        (st.kind==='goal'?'<label class="pset-check"><input type="checkbox" data-done'+(r.done?' checked':'')+'><span>목표 완료로 체크</span></label>':'')+
+        (st.kind==='goal'?'<label class="pset-check"><input type="checkbox" data-done'+(r.done?' checked':'')+'><span>이 목표를 끝냈어요</span></label>':'')+
         (r.mediaIds.length?'<em>녹음 '+r.mediaIds.length+'개 연결</em>':'')+(st.kind==='record'&&(r.mediaIds.length||st.aiCoach)?coachSlot(st,{ask:r.mediaIds.length>0}):'')+'</span>'+
         (r.measured?'<span class="pset-fixed"><b data-sec="'+r.seconds+'">'+(st.kind==='take'?'—':st.kind==='voice-check'?'따로':took(r.seconds))+'</b></span>':
           '<label class="pset-min"><input type="number" inputmode="numeric" min="0" max="600" value="'+r.minutes+'" data-min aria-label="'+esc(st.title)+' 연습한 시간(분)"><span>분</span></label>')+'</li>';}).join('')+'</ul>'+
@@ -933,9 +935,9 @@ function doneHtml(){
     notes.map(x=>'<div class="pset-coach-item"><small>'+esc(x.title||'')+'</small>'+coachNoteHtml(x.aiCoach)+'</div>').join('')+
     (waiting?'<p class="pset-note" role="status" data-coach-wait>코멘트를 받는 중이에요. 오면 여기와 연습 기록에 저장돼요.</p>':'')+'</section>':'';
   return '<section class="pset pset-done" aria-labelledby="pset-done-title"><span class="pset-done-mark" aria-hidden="true"><i class="ph ph-check"></i></span>'+
-    '<h2 id="pset-done-title">오늘 연습을 기록했어요</h2><p class="pset-help">연습 '+saved.minutes+'분'+(saved.count?' · '+saved.count+'개 중 '+saved.did+'개':'')+(saved.goals?' · 목표 '+saved.goals+'개 체크':'')+'</p>'+
+    '<h2 id="pset-done-title">오늘 연습을 기록했어요</h2><p class="pset-help">연습 '+saved.minutes+'분'+(saved.count?' · '+saved.count+'개 중 '+saved.did+'개':'')+(saved.goals?' · 목표 '+saved.goals+'개 끝냄':'')+'</p>'+
     (saved.basis&&window.VzipSongFit?'<p class="pset-note sfit-done" data-done-basis>'+esc(window.VzipSongFit.MODE_TITLE[saved.basis.mode]+' · '+(songTitle(saved.basis.songId)||'곡'))+'에 맞춰 했어요 · 곡 기준으로 잰 것은 기본기 단계에는 세지 않아요</p>':'')+(V.levels?.newsHtml?.(saved.news)||'')+today+pair+coach+
-    '<a class="btn block" href="#/home">홈으로</a><a class="btn secondary block" href="#/practices">연습 기록 보기</a></section>';
+    '<a class="btn block" href="#/home">오늘로</a><a class="btn secondary block" href="#/practices">연습 기록 보기</a></section>';
 }
 
 /* ---------- 화면 ---------- */

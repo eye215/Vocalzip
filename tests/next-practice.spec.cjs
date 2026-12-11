@@ -1,4 +1,4 @@
-// 다음 연습 하나로 (2026-11-26): ONE 다음 연습 list (VZ.nextPractice, app/next-practice.js) — the goal sheet (+ 미션 on 홈)
+// 다음 연습 하나로 (2026-11-26): ONE 다음 연습 list (VZ.nextPractice, app/next-practice.js) — the goal sheet (+ 목표 on 홈)
 // offers its top items and links to it (홈's "지금 할 것" card left in home step 2), #/next-practice shows the whole list (rank, every source, 담김, 오늘 한 것), and
 // "AI에게 하나 더 받기" asks before anything is sent. Fake data only; the AI server is a stub.
 const {test, expect} = require('@playwright/test');
@@ -85,7 +85,7 @@ test('#/next-practice: one ranked list — every source on one row, 담김, 목�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
-test('home has no "지금 할 것" card any more (home step 2): 다음 연습 item #1 is reached from + 미션; no 따라 하기 row, no 손볼 곳 panel, no AI 오늘 추천', async ({page}) => {
+test('home has no "지금 할 것" card any more (home step 2): 다음 연습 item #1 is reached from + 목표; no 따라 하기 row, no 손볼 곳 panel, no AI 오늘 추천', async ({page}) => {
   await boot(page);
   await expect(page.locator('.vz-student-home .vz-event')).toHaveCount(0);
   await expect(page.locator('.vz-student-home [data-home-next-more]')).toHaveCount(0);
@@ -95,7 +95,7 @@ test('home has no "지금 할 것" card any more (home step 2): 다음 연습 it
   await expect(page.locator('.vz-student-home [data-home-practice] [data-row="roadmap"]')).toHaveCount(0);
   await expect(page.locator('.vz-student-home')).not.toContainText('손볼 곳');
   await expect(page.getByRole('button', {name:'AI로 오늘 할 일 추천받기'})).toHaveCount(0);
-  await page.getByRole('button', {name:'필수 미션 넣기', exact:true}).click();
+  await page.getByRole('button', {name:'오늘의 목표 넣기', exact:true}).click();
   const sheet = page.getByRole('dialog', {name:'오늘의 목표', exact:true});
   await sheet.locator('[data-plan-next-all]').click();
   await expect(page).toHaveURL(/#\/next-practice$/);
@@ -108,7 +108,7 @@ test('오늘의 목표 sheet offers the top three of 다음 연습 not yet 담�
   await boot(page);
   await expect(page.locator('.vz-student-home [data-home-practice]')).toBeVisible();
   const top = await page.evaluate(() => VZ.nextPractice().items.filter(x => !x.doneToday && !x.inGoals && x.canAdd).slice(0, 3).map(x => x.title));
-  await page.getByRole('button', {name:'필수 미션 넣기', exact:true}).click();
+  await page.getByRole('button', {name:'오늘의 목표 넣기', exact:true}).click();
   const sheet = page.getByRole('dialog', {name:'오늘의 목표', exact:true});
   await expect(sheet).toBeVisible();
   const offered = sheet.locator('.vz-plan-option:not(:has(input:checked)) .vz-plan-title');

@@ -66,7 +66,7 @@ test('오늘: the "Lv · 이름" chip leads the 단계 chips and opens 단계; t
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     // No two targets overlap: its box does not intersect the bell, the settings button, the week's days or any card of the home.
     const hits = await page.evaluate(() => { const root = document.querySelector('.vz-student-home').shadowRoot, c = root.querySelector('[data-home-level]').getBoundingClientRect();
-      const others = [...root.querySelectorAll('[aria-label="알림"],[aria-label="설정"],.vz-week-strip,.vz-card,.vz-upcoming')].filter(e => e.getClientRects().length);
+      const others = [...root.querySelectorAll('[data-home-bell],[aria-label="설정"],.vz-week-strip,.vz-card,.vz-upcoming')].filter(e => e.getClientRects().length);
       return {checked:others.length, first:!!root.querySelector('[data-home-practice]')?.getClientRects().length,
         over:others.filter(e => { const r = e.getBoundingClientRect(); return r.left < c.right - .5 && r.right > c.left + .5 && r.top < c.bottom - .5 && r.bottom > c.top + .5; }).map(e => e.getAttribute('aria-label') || e.className)}; });
     expect(hits.checked).toBeGreaterThanOrEqual(4); expect(hits.first).toBe(true); expect(hits.over).toEqual([]);
@@ -159,7 +159,7 @@ test('단계: the level with today\'s points and how to earn them, 기본기 til
   expect((await plans(page, 'skill-step')).map(p => p.id)).toEqual(['skill-step:pitch:1']);
   // A record with nothing in it: no badge yet, said plainly.
   await page.evaluate(() => VZ.change(d => { d.scoreAnnotations = []; }));
-  await expect(host(page).locator('[data-lv-badges] .lv-empty')).toHaveText('아직 없어요. 곡 화면의 레슨 디렉션에서 “이제 됐어요”를 고르면 여기에 모여요.');
+  await expect(host(page).locator('[data-lv-badges] .lv-empty')).toHaveText('아직 없어요. 곡 화면의 레슨 디렉션에서 몸에 붙은 디렉션을 그만 보기로 하면 여기에 모여요.');
 });
 
 test('an area: the next step in plain words, "2번 중 n번 했어요", how close today is, recent values, what measures it — in each state', async ({page}) => {
@@ -198,7 +198,7 @@ test('an area: the next step in plain words, "2번 중 n번 했어요", how clos
   expect(await host(page).innerText()).not.toMatch(/잘해요|재능|못해요|부족/);
   // The five steps: done (with its day), next, later — every one measured by an exercise now.
   expect(await host(page).locator('[data-lv-steps] li').evaluateAll(els => els.map(e => e.dataset.state))).toEqual(['earned', 'next', 'later', 'later', 'later']);
-  await expect(host(page).locator('[data-lv-steps] li').first().locator('strong')).toHaveText('1단계 · 했어요 (11.15 (일))');
+  await expect(host(page).locator('[data-lv-steps] li').first().locator('strong')).toHaveText('1단계 · 11.15 (일)');
   await expect(host(page).locator('[data-lv-steps] li').nth(2)).not.toContainText('재는 연습 준비 중');
   // What measures it, and the way into 오늘의 연습 고르기.
   await expect(host(page).locator('[data-lv-exercise] li')).toHaveText(['음 따라 부르기음감 · 마이크를 켜고 할 때만 재요', '스케일 따라 부르기음감 · 마이크를 켜고 할 때만 재요']);

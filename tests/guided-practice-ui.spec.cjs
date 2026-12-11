@@ -204,7 +204,7 @@ test('the homework row\'s 따라 하기 opens a set of one step; while the video
   const before = await db(page);
   await summary.locator('[data-save]').click();
   await expect(page.locator('.pset-done')).toBeVisible();
-  await expect(page.locator('.pset-done .pset-help')).toContainText('목표 1개 체크');
+  await expect(page.locator('.pset-done .pset-help')).toContainText('목표 1개 끝냄');
   const after = await db(page);
   const runs = after.practices.filter(p => p.dailySet);
   expect(runs).toHaveLength(1);

@@ -159,7 +159,7 @@ const APPLY_TASKS={
 };
 const ROTATION=['connect','reflection','delivery','expressive','scene'],PERFORMANCE_DAYS=30;
 /** Why a task is today's: the small line under it on the doing screen. */
-const APPLY_WHY={rotation:'가사·표현 과제 5개가 돌아가며 나와요 · 원래 노래 연습실 과제',rest:'직접 남긴 불편함이나 목 상태를 우선했어요 · 소리 없이 해요',
+const APPLY_WHY={rotation:'가사·표현 연습 5개가 돌아가며 나와요 · 원래 노래 연습실에 있던 연습',rest:'직접 남긴 불편함이나 목 상태를 우선했어요 · 소리 없이 해요',
   performance:'공연이 30일 안에 있어서 공연 연습을 해요'};
 const daysBetween=(a,b)=>dayNumber(b)-dayNumber(a);
 /** Days to the next performance (나의 공연 still in preparation: its next session not cancelled or done, else its
@@ -428,7 +428,7 @@ const shortTitle=s=>{const k=KIND[s.kind];return k&&String(s.title).startsWith(k
 /**
  * The vertical timeline of a set. steps: a built set's steps, or a session's (then `session` gives the states):
  * state 'done' | 'skipped' | 'next' (the one to do now) | 'left'. kind / group / goalId (when the step has them) say what
- * the step is and which of today's goals it is (오늘's 오늘의 연습 card: its icon and 필수 미션 flag); nothing more is read.
+ * the step is and which of today's goals it is (오늘's 오늘의 연습 card: its icon and 오늘의 목표 flag); nothing more is read.
  */
 function timeline(steps,session=null){
   const run=!!session&&session.phase!=='summary';

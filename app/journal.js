@@ -49,7 +49,8 @@ function faceState(date) {
   return {value:t.value, source:t.source, suggestion, note, guide:[g.text, g.longer].filter(Boolean).join(' ')};
 }
 /** 빠른 입력 (07 §4.1) in the light DOM: 기록 › 일. Home has the same faces in its own block. */
-function faceRow(date) {
+// detail:false — the card around it already has its own 자세히 link (one link, not two).
+function faceRow(date, {detail = true} = {}) {
   const s = faceState(date), off = !writesOn();
   const buttons = C.FACES.map((word, i) => {
     const n = i + 1, chosen = s.source === 'condition' && s.value === n, suggested = s.source === 'voice-check' && s.value === n;
@@ -58,7 +59,7 @@ function faceRow(date) {
   const vc = s.suggestion ? '<span class="vz-src" data-vc-chip>보이스 체크 · ' + esc(s.suggestion.label) + (s.suggestion.time ? ' · ' + esc(s.suggestion.time) : '') + '</span>' : '';
   const line = off ? '<p class="vz-jr-muted">' + esc(OFF) + '</p>' :
     s.source === 'voice-check' ? '<p class="vz-face-note">' + vc + ' <span>맞으면 얼굴을 눌러 남겨요</span></p>' :
-    s.note ? '<p class="vz-face-note" data-tone="' + s.note.tone + '"><b>' + esc(s.note.text) + '</b> ' + (s.note.tone === 'low' ? '<a href="#/condition/' + date + '?slot=day#care">체크리스트 보기</a>' : '<a href="#/condition/' + date + '">자세히</a>') + (vc ? ' ' + vc : '') + '</p>' : '';
+    s.note ? '<p class="vz-face-note" data-tone="' + s.note.tone + '"><b>' + esc(s.note.text) + '</b> ' + (s.note.tone === 'low' ? '<a href="#/condition/' + date + '?slot=day#care">체크리스트 보기</a>' : detail ? '<a href="#/condition/' + date + '">자세히</a>' : '') + (vc ? ' ' + vc : '') + '</p>' : '';
   return '<fieldset class="vz-faces" data-faces="' + date + '"><legend class="sr-only">목 상태</legend>' + buttons + '</fieldset>' + line + (s.guide && !off ? '<p class="vz-guide" data-guide>' + esc(s.guide) + '</p>' : '');
 }
 function tapFace(date, n) {
@@ -124,16 +125,16 @@ function dayHtml(date) {
   if (d.empty && !Object.values(cond).some(Boolean) && C.throat(VZ.db, date).source == null) {
     return nav + (lessonChips ? '<div class="vz-day-chips">' + lessonChips + '</div>' : '') +
       VZ.empty('notebook', '이 날 기록이 없어요.' + (future ? ' 아직 오지 않은 날이에요.' : ' 녹음이 없어도 일지를 남길 수 있어요.'), future ? '' : '<a class="btn" href="#/journal/' + date + '" data-day-write>일지 쓰기</a>') +
-      (future ? '' : card('condition', '컨디션', faceRow(date), '<a class="vz-day-link" href="#/condition/' + date + '">자세히</a>'));
+      (future ? '' : card('condition', '컨디션', faceRow(date, {detail:false}), '<a class="vz-day-link" href="#/condition/' + date + '">자세히</a>'));
   }
   const summary = ['pre', 'post'].filter(p => cond[p]).map(p => C.PHASE_LABEL[p] + ' ' + (p === 'post' ? [cond[p].keyFit ? '키 ' + {low:'낮음', ok:'맞음', high:'높음'}[cond[p].keyFit] : '', cond[p].voiceFatigue ? '목소리 피로 ' + cond[p].voiceFatigue : ''].filter(Boolean).join(' · ') || '기록 있음' : [cond[p].throat ? '목 상태 ' + C.FACES[cond[p].throat - 1] : '', Number.isFinite(cond[p].sleepHours) ? '잠 ' + cond[p].sleepHours + '시간' : ''].filter(Boolean).join(' · ') || '기록 있음')).join(' / ');
   const blocks = [];
-  if (!future) blocks.push(card('condition', '컨디션', faceRow(date) + (summary ? '<p class="vz-jr-muted" data-cond-summary>' + esc(summary) + '</p>' : ''), '<a class="vz-day-link" href="#/condition/' + date + '">자세히</a>'));
+  if (!future) blocks.push(card('condition', '컨디션', faceRow(date, {detail:false}) + (summary ? '<p class="vz-jr-muted" data-cond-summary>' + esc(summary) + '</p>' : ''), '<a class="vz-day-link" href="#/condition/' + date + '">자세히</a>'));
   blocks.push(card('practice', '한 일', (practices.length ? '<div class="vz-jr-rows">' + practices.map(practiceLine).join('') + '</div>' : '<p class="vz-jr-muted">이 날 연습 기록은 없어요.</p>') +
     '<p class="vz-day-total" data-day-total>합계 ' + esc(VZ.minutes(d.minutes)) + ' · 연습 ' + d.count + '회</p>' +
-    '<div class="vz-day-actions">' + (future ? '' : '<button type="button" class="btn sm secondary" data-day-add-practice>연습 추가</button>') + '<a class="btn sm ghost" href="#/practices" data-day-all>이 날 기록 전체</a></div>'));
+    '<div class="vz-day-actions">' + (future ? '' : '<button type="button" class="btn sm secondary" data-day-add-practice>연습 추가</button>') + '<a class="btn sm ghost" href="#/practices" data-day-all>연습 기록 전체</a></div>'));
   blocks.push(card('recordings', '녹음', '<div class="vz-rec-chips" data-day-recs>' + (d.recordings.length ? d.recordings.map(recChip).join('') : '<p class="vz-jr-muted">이 날 녹음은 없어요.</p>') + '</div>'));
-  blocks.push(card('checklist', '체크리스트', '<div data-day-checklist>' + checklistHtml(date, {add:!future}) + '</div>'));
+  blocks.push(card('checklist', '목표 · 할 일', '<div data-day-checklist>' + checklistHtml(date, {add:!future}) + '</div>'));
   if (d.lessons.length) blocks.push(card('lesson', '레슨', d.lessons.map(lessonHtml).join('')));
   if (!future) blocks.push(card('journal', '일지', journalSummary(journal), '<a class="btn sm" href="#/journal/' + date + '" data-day-write>' + (journal ? '일지 고치기' : '일지 쓰기') + '</a>'));
   return nav + (lessonChips ? '<div class="vz-day-chips">' + lessonChips + '</div>' : '') + blocks.join('');
@@ -189,7 +190,7 @@ function journalHtml(date) {
   return '<p class="vz-jr-date" data-jr-date>' + esc(when(date)) + '</p>' +
     (off ? '<p class="ana-note warn" data-jr-off>' + esc(OFF) + '</p>' : '') +
     '<details class="card vz-jr-done" open data-jr-block="done"><summary><h3>' + (date === VZ.today() ? '오늘' : '이 날') + ' 한 일</h3><i class="ph ph-caret-down" aria-hidden="true"></i></summary>' + done +
-      '<h4 class="vz-jr-sub">체크리스트</h4><div data-jr-checklist>' + checklistHtml(date) + '</div></details>' +
+      '<h4 class="vz-jr-sub">목표 · 할 일</h4><div data-jr-checklist>' + checklistHtml(date) + '</div></details>' +
     '<form class="vz-jr-form" data-jr-form novalidate>' +
       '<fieldset class="card vz-jr-sat"><legend>하루 만족도 <small>선택</small></legend><div class="vz-scale" data-sat>' +
         J.SATISFACTION.map((w, i) => '<button type="button" data-v="' + (i + 1) + '" aria-pressed="' + (sat === i + 1) + '"><b>' + (i + 1) + '</b><span>' + esc(w) + '</span></button>').join('') +
@@ -417,7 +418,9 @@ VZ.diary = {
     const Q = window.VzipHomeQuick, shadow = host?.shadowRoot;
     if (!Q || !shadow || shadow.querySelector('[data-home-quick]')) return null;
     const date = () => VZ.today();
-    let open = true;
+    // The faces are folded only when today's condition is already written (the line under the buttons says it; 오늘의
+    // 컨디션 opens them again). Decided once, when home is drawn: a face tapped now does not fold them under the finger.
+    const open = faceState(date()).source !== 'condition';
     const songOfToday = () => {
       const gone = new Set(VZ.db.deleted?.dailyGoals || []);
       return (VZ.db.dailyGoals || []).find(g => g && g.date === date() && !gone.has(g.id) && g.songId && !g.completed && VZ.song(g.songId))?.songId || '';
