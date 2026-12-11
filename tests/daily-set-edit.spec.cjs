@@ -98,7 +98,8 @@ test('편집 on a phone: the order, 디렉션 · 레슨 디렉션 moved / retime
   await expect(row(page, '곡에 적용하기').locator('strong')).toHaveText('곡에 적용하기 · Memory');
   // 오늘's card follows.
   await page.evaluate(() => { location.hash = '#/home'; }); await ready(page);
-  expect(await card(page).locator('.vz-pc-tile').evaluateAll(els => els.map(e => e.dataset.label)).then(x => x.slice(-4))).toEqual(['디렉션', '개인', '곡', '녹음']);
+  // The card's tiles are drawn a moment after the screen itself: wait for them rather than read once.
+  await expect.poll(() => card(page).locator('.vz-pc-tile').evaluateAll(els => els.map(e => e.dataset.label)).then(x => x.slice(-4))).toEqual(['디렉션', '개인', '곡', '녹음']);
   // Start: the set runs in that order (each step skipped to see the next).
   await card(page).locator('[data-set-pick]').tap();
   await plan(page).locator('[data-start]').tap();

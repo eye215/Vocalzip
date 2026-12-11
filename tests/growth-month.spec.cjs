@@ -617,7 +617,8 @@ test('iPad 820 × 1180: 요약 and 지표 in two columns, nothing wider than the
   await boot(page);
   await expect(section(page, 'next').locator('.gm-next-item').first()).toBeVisible();
   const box = sel => page.locator(sel).evaluate(e => e.getBoundingClientRect().toJSON());
-  expect((await box('[data-gm-section="next"]')).left).toBeGreaterThan((await box('[data-gm-section="changed"]')).right);
+  // 다음 연습 is drawn again when its list is ready (paintNext swaps the section): a box read from the swapped-out one is all 0, so read until it settles.
+  await expect.poll(async () => (await box('[data-gm-section="next"]')).left - (await box('[data-gm-section="changed"]')).right).toBeGreaterThan(0);
   expect((await box('[data-gme-lv]')).height).toBeGreaterThanOrEqual(44);
   expect(await overflow(page)).toEqual({wide:false, over:0});
   await to(page, '#/growth-metrics');
