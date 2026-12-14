@@ -973,6 +973,63 @@ test('자동 보컬 분석: unmeasured recordings are analyzed in the background
   await expect(row).toContainText('꺼져 있어요.');
 });
 
+test('자동 보컬 분석 gives way to ANY playback and to a busy screen: a running analysis stops at once, is not a failure, and runs again after', async ({page}) => {
+  test.setTimeout(180000);
+  const {synth} = require('./synth-vocal.cjs');
+  const wavOf = ({samples, sr}) => { const b = Buffer.alloc(44 + samples.length * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(samples.length * 2, 40); samples.forEach((v, i) => b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32767))), 44 + i * 2)); return b; };
+  await page.route('**/__take.wav', r => r.fulfill({contentType:'audio/wav', body:wavOf(synth({sr:22050}))}));
+  await page.addInitScript(() => { window.__vzipAutoAnalysis = true; window.__vzipAutoAnalysisDelay = 300; });
+  await boot(page, {media:false});
+  // The analysis waits at its start while __hold is set, so it is certainly running when the sound starts.
+  await page.evaluate(() => {
+    const real = VZ.analyzeRecording; window.__calls = []; window.__hold = true;
+    VZ.analyzeRecording = async (item, o = {}) => {
+      const call = {id:item.id, aborted:false}; window.__calls.push(call);
+      o.signal?.addEventListener('abort', () => { call.aborted = true; });
+      await new Promise((res, rej) => { const t = setInterval(() => { if (o.signal?.aborted) { clearInterval(t); rej(new DOMException('분석 중단', 'AbortError')); } else if (!window.__hold) { clearInterval(t); res(); } }, 40); });
+      return real(item, o);
+    };
+  });
+  const store = (id, date) => page.evaluate(async ([id, date]) => {
+    await window.vzipStorePracticeMedia({id, name:'연습 ' + id, created:new Date(date + 'T20:00:00').getTime(), recordedDate:date, dateSource:'metadata', type:'audio/wav', source:'practice', songId:'s1', blob:await (await fetch('/__take.wav')).blob(), durationSeconds:20});
+    VZ.media.invalidate(); window.dispatchEvent(new Event('vzip:media-saved'));
+  }, [id, date]);
+  const measured = () => page.evaluate(async () => (await window.vzipReadMedia()).filter(x => x.analysis?.v).map(x => x.id).sort());
+  const status = () => page.evaluate(() => VZ.autoAnalysisStatus());
+  const calls = () => page.evaluate(() => window.__calls.map(c => c.id + (c.aborted ? ':stopped' : '')));
+  const failed = () => page.evaluate(() => JSON.parse(localStorage.getItem('vzip_auto_analysis_failed_v1') || '{}'));
+  await store('a1', '2026-10-01');
+  await expect.poll(async () => (await status()).running, {timeout:30000}).toBe(true);
+  // A player of its own, never put in the page (곡 분석, MR, 듣고 고르기 … are like this): the shared player does not know it.
+  await page.evaluate(async () => { const a = window.__a = new Audio('/__take.wav'); a.loop = true; await a.play(); });
+  expect(await page.evaluate(() => VZ.media.playing())).toBe(false);
+  await expect.poll(async () => (await status()).running).toBe(false);
+  expect(await calls()).toEqual(['a1:stopped']);
+  expect(await failed()).toEqual({});
+  expect((await status()).playing).toBe(true);
+  // While it sounds nothing starts, even with the analysis free to run.
+  await page.evaluate(() => { window.__hold = false; });
+  await page.waitForTimeout(3000);
+  expect(await calls()).toEqual(['a1:stopped']);
+  expect(await measured()).toEqual([]);
+  // Sound off: the same recording is analysed after all.
+  await page.evaluate(() => window.__a.pause());
+  await expect.poll(measured, {timeout:60000}).toEqual(['a1']);
+  expect(await failed()).toEqual({});
+  // A muted element (the app's own format probes) is not playback.
+  await page.evaluate(async () => { window.__hold = true; const m = window.__m = new Audio('/__take.wav'); m.muted = true; m.loop = true; await m.play(); });
+  await store('a2', '2026-11-01');
+  await expect.poll(async () => (await status()).running, {timeout:30000}).toBe(true);
+  // A busy screen (recording) opening stops it too.
+  await page.evaluate(() => { location.hash = '#/record'; });
+  await expect.poll(async () => (await status()).running).toBe(false);
+  expect((await calls()).slice(-1)).toEqual(['a2:stopped']);
+  expect(await failed()).toEqual({});
+  await page.evaluate(() => { window.__hold = false; location.hash = '#/home'; });
+  await expect.poll(measured, {timeout:60000}).toEqual(['a1', 'a2']);
+  expect(page.__errors).toEqual([]);
+});
+
 test('서버 자동 분석: progress card, AI / needs-a-look labels, live refresh when the server saves, browser analysis stands down', async ({page}) => {
   await boot(page, {media:false});
   await page.evaluate(async () => {

@@ -212,13 +212,16 @@ test('small things: AI label after an error, chart at the newest point, 44px tap
   await page.locator('.sheet [data-ok]').click();                     // asked first (큰 정리 3번)
   // A bare status says nothing to the person: a plain line instead (2026-12-11). The saved note stays.
   await expect(page.locator('[data-overall-ai-state]')).toHaveText('AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+  // A redraw after the answer (the list arriving, a sync) keeps the line.
+  await page.evaluate(() => VZ.render());
+  await expect(page.locator('[data-overall-ai-state]')).toHaveText('AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
   await expect(run).toHaveText('AI 전체 종합 다시 받기');               // was reset to "AI 전체 종합 분석하기"
   await expect(page.locator('.growth-ai-note')).toContainText('저장된 결과예요');
   // ⓘ: the icon looks small, its hit area (.info-btn::before) is 44px.
   const info = page.locator('[data-growth-metric="intonation"] .info-btn');
-  const hit = await info.evaluate(b => { b.scrollIntoView({block:'center'}); const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    return [[-20, 0], [20, 0], [0, -20], [0, 20]].map(([dx, dy]) => b.contains(document.elementFromPoint(cx + dx, cy + dy))); });
-  expect(hit).toEqual([true, true, true, true]);
+  // Read until it settles: the error toast just shown can lie over the button for a moment.
+  await expect.poll(() => info.evaluate(b => { b.scrollIntoView({block:'center'}); const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return [[-20, 0], [20, 0], [0, -20], [0, 20]].map(([dx, dy]) => b.contains(document.elementFromPoint(cx + dx, cy + dy))); }), {timeout:8000}).toEqual([true, true, true, true]);
   await page.evaluate(() => { window.vzipCloudSignedIn = () => false; });
 
   await openWith(page, 's1', ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
