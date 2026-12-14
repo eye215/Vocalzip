@@ -196,6 +196,8 @@ function evidence(report){
   '<p class="small muted">동일 곡의 서로 다른 날짜에서 측정한 첫·최근 녹음을 비교하고, 가능하면 같은 프레이즈끼리 비교해요. 최고음 하나로 실력 변화를 판단하지 않고, 신뢰도가 낮거나 데이터가 부족하면 판정을 보류해요. 곡별 가중치는 동일하며 녹음 환경, 반주, 컨디션에 따라 결과가 달라질 수 있어요.</p></section>';
 }
 // The ONE name of this request (2026-12-11): AI 전체 종합 — on the card, the button, the question and the toasts.
+/** The last line said under the AI button, for the address it was said on (redraws show it again). */
+let aiState={at:"",text:""};
 const aiRunLabel=()=>(V.db.overallAiReports||[]).some(x=>x.id==='overall-ai:all')?'AI 전체 종합 다시 받기':'AI 전체 종합 받기';
 /** A failed request in plain words: a bare status ("서버 오류 500") says nothing to the person. */
 const aiFailText=err=>{const t=String(err?.message||'').trim();return !t||/^(서버 오류|server error|failed to fetch|network)/i.test(t)||/^\d{3}$/.test(t)?'AI 서버가 지금 답하지 못했어요. 잠시 뒤 다시 눌러 주세요.':t;};
@@ -205,7 +207,7 @@ function coachCard(){
  (found?'<p class="small muted">마지막 저장 '+esc(found.createdDate||'')+'</p>'+noteHtml(found.note):
   '<p>현재까지의 같은 곡 성장 지표와 저장된 청취 코멘트를 함께 보고, 다음 연습 방향을 제안해요.</p>')+
  '<p class="small muted">버튼을 눌렀을 때만 음정 정확도·음정 안정성·호흡 유지의 비교 결과(판정 보류 포함)와 기존 AI 코멘트 최대 5건을 AI 서버로 보내요. 음역·최고음·고음·파사지오 값은 보내지 않아요. 원본 음성은 전송하지 않아요. 새로운 녹음을 AI가 직접 듣는 분석이 아닙니다.</p>'+
- '<button type="button" class="btn block" data-overall-ai-run>'+aiRunLabel()+'</button><p role="status" class="small muted" data-overall-ai-state></p></section>';
+ '<button type="button" class="btn block" data-overall-ai-run>'+aiRunLabel()+'</button><p role="status" class="small muted" data-overall-ai-state>'+esc(aiState.at===location.hash?aiState.text:'')+'</p></section>';
 }
 /** 다음 연습: the first three of the ONE list (VZ.nextPractice, app/next-practice.js) and 다음 연습 전체 보기; this
  * report's own picks (from its measurements, with their 목표 담기) folded under it. */
@@ -311,7 +313,8 @@ function bind(host,report,{rerender,ownerIdentity}={}){
   const ok=await V.confirm('AI 전체 종합 받기',sendText(input),{ok:'보내기'});
   if(!ok||!here()){run.disabled=false;return;}
   const identity=ownerIdentity?.()||{owner:window.vzipCloudUserId?.(),session:window.vzipCloudSessionId?.()};
-  const say=text=>{const el=cur('[data-overall-ai-state]');if(el)el.textContent=text;};
+  // Kept for this address too: a redraw after it (the list arriving, a sync) draws the same line again (2026-12-14).
+  const say=text=>{aiState={at,text};const el=cur('[data-overall-ai-state]');if(el)el.textContent=text;};
   {const b=cur('[data-overall-ai-run]');if(b){b.disabled=true;b.textContent='받는 중…';}}
   say('기존 측정값과 청취 기록을 정리하고 있어요.');
   try{
@@ -327,6 +330,7 @@ function bind(host,report,{rerender,ownerIdentity}={}){
     if(at<0)db.overallAiReports.push(row);else db.overallAiReports[at]=row;
    },{silent:true});
    if(!ok)throw Error('AI 전체 종합을 저장하지 못했어요.');
+   aiState={at:'',text:''};
    if(here())rerender?.();
    V.toast('AI 전체 종합을 저장했어요.');
   }catch(err){if(here())say(aiFailText(err));V.toast('AI 전체 종합을 받지 못했어요. 기존 기록은 그대로예요.','error');}
