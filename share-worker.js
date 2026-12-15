@@ -1,9 +1,12 @@
 importScripts('chunk-media-core.js');
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
-/* App shell cache (offline launch). Online the app is never older than the server:
- * - pages (navigations): network first; the kept copy is used only when the network fails
- * - same-origin static files (with or without ?v=): network first, kept copy only when the network fails, so a file
- *   changed without a ?v= bump is never stuck on an old copy (the browser's own HTTP cache works as before)
+/* App shell cache (offline launch, and a fast launch: owner 2026-12-15 "앱 켜는 속도도 고쳐줘").
+ * - pages (navigations): network first, so a deploy (new ?v= in the page) is picked up on the next launch; the kept
+ *   copy is used when the network fails, or when it has not answered in PAGE_WAIT ms (slow mobile network)
+ * - same-origin files with ?v= (every script and style the page names): the kept copy at once, then checked with the
+ *   server in the background (stale-while-revalidate). A new ?v= is not kept yet, so it comes from the network. A file
+ *   changed on the server WITHOUT a ?v= bump shows up one launch later (never stuck: the background check keeps it)
+ * - same-origin static files without ?v=: network first, kept copy only when the network fails
  * - the version-pinned CDN libraries (exact x.y.z in the address): kept copy first, they never change
  * - the app's own piano sounds (sounds/piano/*.mp3, app/piano.js): like the static files, so 기준음 works offline once heard
  * Never kept: POST, range requests, media, the playback stream, share inbox, Supabase/R2/Worker/API calls (other origins). */
@@ -34,6 +37,33 @@ async function networkFirst(request,key){
   }
   return response;
  }catch(error){const copy=await kept(key);if(copy)return copy;throw error}
+}
+// Background checks: at most REFRESH_AT_ONCE at a time (a launch names ~250 files), each file at most once per REFRESH_GAP.
+const PAGE_WAIT=3000,REFRESH_AT_ONCE=4,REFRESH_GAP=10*60*1000;
+const checked=new Map(),waiting=[];let running=0;
+function refresh(request,key){
+ const now=Date.now();
+ if(now-(checked.get(key)||0)<REFRESH_GAP)return Promise.resolve();
+ checked.set(key,now);
+ return new Promise(done=>{
+  waiting.push(()=>networkFirst(request,key).catch(()=>{}).finally(()=>{running--;done();next()}));next();
+ });
+}
+function next(){while(running<REFRESH_AT_ONCE&&waiting.length){running++;waiting.shift()()}}
+async function keptFirst(event,key){
+ const copy=await kept(key).catch(()=>null);
+ if(!copy)return networkFirst(event.request,key);
+ event.waitUntil(refresh(event.request,key));
+ return copy;
+}
+async function pageFirst(event,key){
+ const net=networkFirst(event.request,key);
+ const copy=await kept(key).catch(()=>null);
+ if(!copy)return net;
+ event.waitUntil(net.catch(()=>{}));
+ let timer;
+ const slow=new Promise(resolve=>{timer=setTimeout(()=>resolve(copy),PAGE_WAIT)});
+ return Promise.race([net.catch(()=>copy),slow]).finally(()=>clearTimeout(timer));
 }
 async function cacheFirst(request,key,load=()=>fetch(request)){
  const copy=await kept(key);if(copy)return copy;
@@ -111,7 +141,8 @@ self.addEventListener('fetch',event=>{
  }else if(u.pathname===scope.pathname+'share-inbox'&&event.request.method==='POST'){
   event.respondWith((async()=>{try{const form=await event.request.formData();const files=form.getAll('files').filter(x=>x instanceof File);if(!files.length)throw Error('No files');await store(files);return Response.redirect(scope.href+'?shared=1',303)}catch{return Response.redirect(scope.href+'?share_error=1',303)}})());
  }else if(event.request.method==='GET'&&!event.request.headers.has('range')&&u.pathname.startsWith(scope.pathname)){
-  if(event.request.mode==='navigate')event.respondWith(networkFirst(event.request,pageKey(u)));
+  if(event.request.mode==='navigate')event.respondWith(pageFirst(event,pageKey(u)));
+  else if(STATIC.test(u.pathname)&&u.searchParams.has('v'))event.respondWith(keptFirst(event,u.href));
   else if(STATIC.test(u.pathname)||APP_SOUND.test(u.pathname))event.respondWith(networkFirst(event.request,u.searchParams.has('v')?u.href:u.origin+u.pathname));
  }
 });
