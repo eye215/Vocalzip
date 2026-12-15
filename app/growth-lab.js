@@ -72,6 +72,12 @@ function periodsHtml(v) {
   return week + row('data-gr-month="' + now + '"', '#/growth-report/month/' + now, '월', e(Number(now.slice(5, 7)) + '월 ' + lastDay(now) + '일까지 · 끝나면 보관함에 자동 보관'), '<span class="gr-chip">진행 중</span>') +
     row('data-gr-all', '#/growth-report/all', '전체', '처음부터 지금까지 · 음역 흐름');
 }
+/** 한 해 돌아보기 (app/year-review.js): the year's numbers and my own lines, one row. */
+function yearHtml() {
+  if (!V.yearReviewYear) return '';
+  const y = V.yearReviewYear(), saved = window.VzipJournal?.yearReview?.(V.db, y);
+  return card('year', '', '<a class="gr-row" href="#/year-review/' + y + '" data-gr-year="' + y + '"><span class="gr-main gr-inline"><strong>' + y + ' 돌아보기</strong><span class="gr-sub">연습 시간 · 무대 · 레슨 · 녹음 · 성장 · 내년 계획' + (saved ? ' · 쓴 내용 있음' : '') + '</span></span>' + chev + '</a>', '', y + ' 돌아보기');
+}
 function aiHtml() {
   const found = (V.db.overallAiReports || []).find(x => x.id === 'overall-ai:all');
   const last = found?.createdDate ? '마지막: ' + Number(found.createdDate.slice(5, 7)) + '월 ' + Number(found.createdDate.slice(8, 10)) + '일' : '아직 받은 적 없어요';
@@ -80,7 +86,7 @@ function aiHtml() {
 }
 function html(v) {
   const st = states(v);
-  return card('periods', '기간 리포트', periodsHtml(v), '주 · 월 · 전체') +
+  return card('periods', '기간 리포트', periodsHtml(v), '주 · 월 · 전체') + yearHtml() +
     (window.VzipOverallGrowthUI ? card('ai', 'AI 전체 종합', aiHtml()) : '') +
     '<section class="gr-card" data-gr-card="tools" data-lab-tools aria-label="보관함과 기준">' + TOOLS.filter(r => r[4]()).map(r => toolRow(r, r[0] in st ? st[r[0]] : null)).join('') + '</section>' +
     '<p class="small muted growth-disclaimer">수치는 음성 측정에 기반한 참고 정보예요. 발성 건강을 진단하지 않아요.</p>';
