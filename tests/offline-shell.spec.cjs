@@ -1,4 +1,5 @@
-// Offline launch: the service worker keeps the app's own files, and never serves an old app while online.
+// Offline launch: the service worker keeps the app's own files. A fast launch: a kept ?v= file is served at once and
+// checked in the background; the page itself is asked from the network, so a deploy (new ?v=) is picked up.
 const {test,expect}=require('@playwright/test');
 require('./legacy-session-mode.cjs')(test);
 // Let context.route answer the worker's own requests too (Chromium).
@@ -38,9 +39,13 @@ test('online: the page comes from the network, a changed ?v= fetches the new fil
  await boot(page,context);
  await expect.poll(async()=>(await keptUrls(page)).some(u=>/\/app\/app\.js\?v=/.test(u)),{timeout:20000}).toBe(true);
  const old=(await keptUrls(page)).find(u=>/\/app\/metric-help\.js\?v=/.test(u));expect(old).toBeTruthy();
- // Same version, file changed on the server without a ?v= bump: online the server's file wins (never stuck on the kept copy).
+ // Same version, file changed on the server without a ?v= bump: the kept copy answers at once (fast launch) and is
+ // checked in the background, so the server's file is there from the next load on (never stuck on the kept copy).
  let hits=0;await context.route('**/app/metric-help.js?v=*',r=>{hits++;return r.fulfill({contentType:'application/javascript',body:'window.__metricHelp="'+new URL(r.request().url()).searchParams.get('v')+'"'})});
- expect(await page.evaluate(u=>fetch(u,{cache:'no-store'}).then(r=>r.text()),old)).toContain('__metricHelp');expect(hits).toBe(1);
+ expect(await page.evaluate(u=>fetch(u,{cache:'no-store'}).then(r=>r.text()),old)).not.toContain('__metricHelp');
+ await expect.poll(()=>hits).toBe(1);
+ await expect.poll(()=>page.evaluate(u=>fetch(u,{cache:'no-store'}).then(r=>r.text()),old)).toContain('__metricHelp');
+ expect(hits).toBe(1); // checked once, not on every load
  // New version: fetched from the network, kept, and the old version is removed.
  const next=old.replace(/\?v=.*/,'?v=next-test');
  expect(await page.evaluate(u=>fetch(u).then(r=>r.text()),next)).toContain('next-test');expect(hits).toBe(2);
@@ -53,4 +58,19 @@ test('online: the page comes from the network, a changed ?v= fetches the new fil
  // POST, range requests and other origins are left alone.
  expect(await page.evaluate(()=>fetch('icon.svg',{headers:{Range:'bytes=0-9'}}).then(r=>r.status))).toBeGreaterThanOrEqual(200);
  expect((await keptUrls(page)).filter(u=>!u.startsWith(new URL('/',page.url()).origin)&&!u.startsWith('https://cdn.jsdelivr.net/npm/'))).toEqual([]);
+});
+
+test('slow network: the kept page opens after a short wait, and the late answer is kept for the next launch',async({page,context,browserName})=>{
+ test.skip(browserName!=='chromium','service worker network control is Chromium-only in this suite');
+ await boot(page,context);
+ await expect.poll(async()=>(await keptUrls(page)).includes(new URL('/',page.url()).href),{timeout:20000}).toBe(true);
+ const html=await (await context.request.get('/')).text();
+ let asked=0;
+ await context.route(u=>u.pathname==='/',async r=>{asked++;await new Promise(x=>setTimeout(x,6000));await r.fulfill({contentType:'text/html',body:html.replace('<title>','<meta name="vz-test" content="late"><title>')}).catch(()=>{})});
+ const t=Date.now();
+ await page.reload();await expect(page.locator('#top h1')).toBeVisible();
+ expect(Date.now()-t).toBeLessThan(5500);                       // did not wait for the 6 s answer
+ await expect(page.locator('meta[name=vz-test]')).toHaveCount(0); // the kept page
+ expect(asked).toBe(1);                                          // the network was still asked
+ await expect.poll(()=>page.evaluate(async()=>{const r=await caches.match(new URL('/',location.href).href);return r?(await r.text()).includes('vz-test'):false}),{timeout:15000}).toBe(true);
 });
