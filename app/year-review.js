@@ -43,7 +43,7 @@ function data(items, year) {
   const media = items.filter(m => !gone('media', m.id)).map(m => ({id:m.id, songId:m.songId, date:String(M.dateOf(m) || ''), rating:m.rating, title:V.songTitle?.(m.songId) || m.name || '녹음'}));
   return Y.build({year, entries:V.timeEntries(), lessons:(V.db.lessons || []).filter(l => !gone('lessons', l.id)),
     shows:(V.db.performances || []).filter(p => p.ownerId === owner() && !!owner() && !gone('performances', p.id)),
-    media, best:bestTakes(items, year), aggregate:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
+    media, lessonMinutes:window.VzipRecordWeek?.lessonMinutes, best:bestTakes(items, year), aggregate:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
 }
 
 /* ---------- drawing ---------- */
@@ -51,9 +51,21 @@ const section = (n, key, title, body, side = '') => '<section class="gr-card yr-
 const empty = text => '<p class="gr-text yr-empty">' + e(text) + '</p>';
 const big = (value, sub = '') => '<p class="yr-big"><strong>' + e(value) + '</strong>' + (sub ? '<span>' + e(sub) + '</span>' : '') + '</p>';
 const md = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
-function months(values, word) {
+/** Twelve bars; under each the month and a short value (hours as "3.4", the unit written once above), words for screen readers. */
+function months(values, word, unit, show, say) {
   const max = Math.max(1, ...values);
-  return '<ol class="yr-months" aria-label="월별 ' + e(word) + '">' + values.map((v, i) => '<li><span class="yr-bar" style="--h:' + Math.round(v / max * 100) + '%"></span><b>' + (i + 1) + '</b><span class="yr-v">' + e(v ? (word === '레슨' ? String(v) : Y.hours(v)) : '') + '</span><span class="sr-only">' + (i + 1) + '월 ' + e(word === '레슨' ? v + '번' : Y.hours(v)) + '</span></li>').join('') + '</ol>';
+  return '<p class="yr-unit" aria-hidden="true">단위: ' + e(unit) + '</p><ol class="yr-months" aria-label="월별 ' + e(word) + '">' + values.map((v, i) => '<li><span class="yr-bar" style="--h:' + Math.round(v / max * 100) + '%"></span><b>' + (i + 1) + '</b><span class="yr-v">' + e(v ? show(v) : '') + '</span><span class="sr-only">' + (i + 1) + '월 ' + e(say(v)) + '</span></li>').join('') + '</ol>';
+}
+const hourBars = (values, word) => months(values, word, '시간', Y.hoursDecimal, Y.hours);
+/** 4 레슨: 번 and, when lessons have start–end times, 시간 too (owner 2026-12-15 "레슨도 시간기준도 볼수있게"). */
+function lessonBody(ls, year) {
+  if (!ls.count) return empty(year + '년에 마친 레슨 기록이 없어요.');
+  const count = months(ls.byMonth, '레슨 횟수', '번', String, v => v + '번');
+  if (!ls.minutes) return big(ls.count + '번', '마친 레슨') + count + '<p class="small muted">레슨에 시작·끝 시간을 적으면 시간으로도 볼 수 있어요.</p>';
+  return big(ls.count + '번', '마친 레슨 · ' + Y.hours(ls.minutes)) +
+    '<div class="yr-switch" role="group" aria-label="레슨 보기"><button type="button" data-yr-lesson-view="count" aria-pressed="true">횟수</button><button type="button" data-yr-lesson-view="time" aria-pressed="false">시간</button></div>' +
+    '<div data-yr-lesson="count">' + count + '</div><div data-yr-lesson="time" hidden>' + hourBars(ls.minutesByMonth, '레슨 시간') +
+    (ls.timed < ls.count ? '<p class="small muted">시작·끝 시간이 적힌 레슨 ' + ls.timed + '번만 시간에 셌어요.</p>' : '') + '</div>';
 }
 const chip = (attr, id, title, on, sub = '') => '<button type="button" class="yr-chip" ' + attr + '="' + e(id) + '" aria-pressed="' + on + '">' + e(title) + (sub ? '<small>' + e(sub) + '</small>' : '') + '</button>';
 function songPicker(key, picked, songs) {
@@ -68,7 +80,7 @@ function html(d, saved) {
   const top = p.topMonth ? '가장 많이 한 달 ' + p.topMonth + '월' : '';
   const out = [];
   out.push('<header class="yr-hero"><h2>' + d.year + '년 돌아보기</h2><p>숫자는 이 앱에 남은 기록으로 셌어요. 아래 칸은 직접 쓰고 고르는 곳이에요.</p></header>');
-  out.push(section(1, 'practice', '연습 시간', p.minutes ? big(Y.hours(p.minutes), '연습한 날 ' + p.days + '일' + (top ? ' · ' + top : '')) + months(p.byMonth, '연습 시간') : empty(d.year + '년에 남은 연습 기록이 없어요.')));
+  out.push(section(1, 'practice', '연습 시간', p.minutes ? big(Y.hours(p.minutes), '연습한 날 ' + p.days + '일' + (top ? ' · ' + top : '')) + hourBars(p.byMonth, '연습 시간') : empty(d.year + '년에 남은 연습 기록이 없어요.')));
   out.push(section(2, 'stages', '무대', st.count ? big(st.count + '번', '공연·오디션 ' + st.shows + '개') + '<ul class="yr-list">' + st.items.map(x =>
     '<li><a href="#/show/' + encodeURIComponent(x.id) + '"><strong>' + e(x.title) + '</strong><span>' + e([x.dates.map(md).join(', '), x.kind, x.role ? '배역 ' + x.role : '', x.venue].filter(Boolean).join(' · ')) + '</span>' + (x.songs.length ? '<span>' + e(x.songs.join(' · ')) + '</span>' : '') + '</a></li>').join('') + '</ul>' : empty('이 해에 기록된 무대가 없어요. 레슨 › 나의 공연에 적으면 여기에 나와요.')));
   const best = d.best || [];
@@ -79,7 +91,7 @@ function html(d, saved) {
     '<p class="small muted">같은 곡의 ' + d.year + '년 녹음끼리 음정·흔들림·프레이즈를 견줘 골랐어요. 곡마다 어렵기가 달라서 다른 곡끼리는 견주지 않아요. 참고값이에요.</p>'
     : empty('같은 곡을 ' + d.year + '년에 두 번 넘게 분석한 녹음이 없어서 고르지 못했어요.')) +
     (lk.count ? (best.length ? '<details class="yr-more" data-yr-liked><summary>내가 별점 4개 이상 준 녹음 ' + lk.count + '개</summary>' + likedList + '</details>' : '<p class="gr-text">내가 별점 4개 이상 준 녹음 ' + lk.count + '개</p>' + likedList) : ''), '녹음 기준'));
-  out.push(section(4, 'lessons', '레슨', ls.count ? big(ls.count + '번', '마친 레슨') + months(ls.byMonth, '레슨') : empty(d.year + '년에 마친 레슨 기록이 없어요.')));
+  out.push(section(4, 'lessons', '레슨', lessonBody(ls, d.year)));
   out.push(section(5, 'growth', '많이 는 것', g.rows.length ? (g.top ? big(g.top.title, '좋아진 곡 ' + g.top.better + '개 · 아쉬운 곡 ' + g.top.worse + '개') : big('비슷해요', '좋아진 곡과 아쉬운 곡이 비슷해요')) +
     '<ul class="yr-list yr-metrics">' + g.rows.map(x => '<li><strong>' + e(x.title) + '</strong><span>좋아짐 ' + x.better + ' · 비슷함 ' + x.similar + ' · 아쉬움 ' + x.worse + '</span></li>').join('') + '</ul>' +
     '<p class="small muted">' + d.year + '년 녹음만으로, 같은 곡의 처음과 최근을 같은 방법으로 잰 결과예요. 참고값이에요.</p>'
@@ -113,6 +125,13 @@ const touch = main => { dirty = true; main.dataset.dirty = '1'; };
 function wire(main, host, year) {
   host.addEventListener('input', ev => { if (ev.target.matches('[data-yr-text]')) touch(main); });
   host.addEventListener('click', ev => {
+    const view = ev.target.closest('[data-yr-lesson-view]');
+    if (view) {
+      const want = view.dataset.yrLessonView;
+      host.querySelectorAll('[data-yr-lesson-view]').forEach(x => x.setAttribute('aria-pressed', String(x === view)));
+      host.querySelectorAll('[data-yr-lesson]').forEach(x => { x.hidden = x.dataset.yrLesson !== want; });
+      return;
+    }
     const b = ev.target.closest('[data-yr-song],[data-yr-concern]');
     if (b) {
       const on = b.getAttribute('aria-pressed') === 'true', box = b.closest('[data-yr-pick]');

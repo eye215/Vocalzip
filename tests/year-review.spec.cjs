@@ -9,7 +9,7 @@ const seed = () => ({categories:[], comparisonReports:[],
   songs:[{id:'a', title:'노래 A'}, {id:'b', title:'노래 B'}, {id:'c', title:'아주 긴 노래 제목이 들어가도 줄이 넘치지 않는지 보는 곡'}],
   practices:[{id:'p1', date:'2026-03-02', songId:'a', minutes:60}, {id:'p2', date:'2026-03-05', songId:'', minutes:30}, {id:'p3', date:'2026-07-10', songId:'b', minutes:90},
     {id:'p-old', date:'2025-12-31', songId:'a', minutes:500}],
-  lessons:[{id:'l1', date:'2026-01-10', status:'done', recordings:[]}, {id:'l2', date:'2026-01-24', status:'done', recordings:[]}, {id:'l3', date:'2026-05-03', recordings:[]},
+  lessons:[{id:'l1', date:'2026-01-10', status:'done', startTime:'18:30', endTime:'19:30', recordings:[]}, {id:'l2', date:'2026-01-24', status:'done', recordings:[]}, {id:'l3', date:'2026-05-03', startTime:'10:00', endTime:'11:30', recordings:[]},
     {id:'l-next', date:'2026-12-30', status:'scheduled', recordings:[]}, {id:'l-old', date:'2025-11-01', status:'done', recordings:[]}],
   performances:[{id:'show1', ownerId:'ui-test-user', title:'지킬 앤 하이드', start:'2026-10-23', status:'done', sessions:[{id:'s1', date:'2026-10-23', appeared:true}, {id:'s2', date:'2026-10-24', appeared:false}], songLinks:[{songId:'a'}]},
     {id:'show2', ownerId:'ui-test-user', title:'위키드 오디션', role:'엘파바', start:'2026-06-01', status:'done', sessions:[]},
@@ -69,6 +69,21 @@ test('2026 돌아보기: the year in numbers from the records only, my picks and
   await expect(s.locator('[data-yr="liked"] a')).toHaveAttribute('href', '#/take/r1');
   // 4 레슨: done lessons of 2026 (a lesson without status is done).
   await expect(s.locator('[data-yr="lessons"] .yr-big strong')).toHaveText('3번');
+  await expect(s.locator('[data-yr="lessons"] .yr-big')).toContainText('마친 레슨 · 2시간 30분');
+  // Month labels are short hours ("1.5"), the unit written once; 레슨 switches between 횟수 and 시간.
+  await expect(s.locator('[data-yr="practice"] .yr-months li').nth(2).locator('.yr-v')).toHaveText('1.5');
+  await expect(s.locator('[data-yr="practice"] .yr-unit')).toHaveText('단위: 시간');
+  const L = s.locator('[data-yr="lessons"]');
+  await expect(L.locator('[data-yr-lesson="count"] .yr-months li').first().locator('.yr-v')).toHaveText('2');
+  await expect(L.locator('[data-yr-lesson="time"]')).toBeHidden();
+  await L.locator('[data-yr-lesson-view="time"]').click();
+  await expect(L.locator('[data-yr-lesson-view="time"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(L.locator('[data-yr-lesson="count"]')).toBeHidden();
+  await expect(L.locator('[data-yr-lesson="time"] .yr-months li').nth(4).locator('.yr-v')).toHaveText('1.5');
+  await expect(L.locator('[data-yr-lesson="time"]')).toContainText('시작·끝 시간이 적힌 레슨 2번만 시간에 셌어요.');
+  if (process.env.VZ_SHOTS) await L.screenshot({path:process.env.VZ_SHOTS + '/yr-lessons-time.png'});
+  await L.locator('[data-yr-lesson-view="count"]').click();
+  await expect(L.locator('[data-yr-lesson="count"]')).toBeVisible();
   // 5 많이 는 것: no analysed takes → says so, never a guess.
   await expect(s.locator('[data-yr="growth"]')).toContainText('비교하지 못했어요');
   // 6 고민: only the problem that is not 안정화.
