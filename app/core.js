@@ -99,7 +99,7 @@ function stampedText(before, after) {
 }
 let lastParts = null;
 const quotaError = error => error?.name === 'QuotaExceededError' || error?.code === 22 || /quota|exceeded/i.test(error?.message || '');
-const write = stored => { if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1'); localStorage.setItem(KEY, stored); };
+const write = stored => { rev++; if(window.VzipAccountScope)localStorage.setItem('vzip_account_dirty','1'); localStorage.setItem(KEY, stored); };
 VZ.change = (mutate, {silent, homework = true} = {}) => {
   if(accountFrozen)return false;
   let before = null, stored;
@@ -128,7 +128,7 @@ VZ.change = (mutate, {silent, homework = true} = {}) => {
     }
     if (failure) {
       // Back to the state before the change, rebuilt from its text (the store is JSON: this is what a reload would read).
-      if (before) db = JSON.parse(storeText(before));
+      if (before) { db = JSON.parse(storeText(before)); rev++; }
       saveFailed(failure, {silent});
       if (quotaError(failure)) window.VzipDeviceStore?.migrate?.('quota').catch(() => {});
       return false;
@@ -141,6 +141,10 @@ VZ.change = (mutate, {silent, homework = true} = {}) => {
   if (!silent) VZ.render();
   return true;
 };
+/** Counts every write of the record (and every revert): with the identity of db (a new object on each read), a result worked
+ *  out from db can be kept until either changes. Declared here, after VZ.change: write() only runs once this file has loaded. */
+let rev = 0;
+VZ.dataRev = () => rev;
 /** The row store changed (loaded, or rows pulled from the cloud): read the record again with it joined. Writes nothing. */
 VZ.rowsRecompose = () => {
   db = read();
@@ -222,7 +226,12 @@ VZ.taskSongId = t => t.songId || VZ.taskLessons(t).map(id => db.lessons.find(l =
 // Recording length is evidence, not performed practice time. Legacy stored minutes remain a fallback.
 VZ.practiceMinutes = p => window.VzipPracticeTime.actualMinutes(p);
 // live(practices): one row per id, deleted ids left out — the one definition every time total and count uses.
-VZ.timeEntries = (_media = []) => window.VzipPracticeTime.entries(window.VzipPracticeTime.live(db));
+// Worked out once per version of the record (홈 asked for it many times per drawing); each caller gets its own array.
+let entriesMemo = null;
+VZ.timeEntries = (_media = []) => {
+  if (!entriesMemo || entriesMemo.db !== db || entriesMemo.rev !== rev) entriesMemo = {db, rev, rows:window.VzipPracticeTime.entries(window.VzipPracticeTime.live(db))};
+  return entriesMemo.rows.slice();
+};
 /** Practice count (D2): deduped practice records with at least 1 minute of actual practice. */
 VZ.practiceCount = rows => window.VzipPracticeTime.practiceCount(rows);
 /** One wording for a reference whose record is gone (display only; the reference itself is kept). */
