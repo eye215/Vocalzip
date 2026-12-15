@@ -92,6 +92,12 @@ test('a whole-range shift (another key) withholds range and high-note judgements
   const a = v2({main:[6000, 7400]}), b = v2({main:[6300, 7700], stable:8000});
   assert.equal(G.compareMetric('range', take('a', '2026-09-01', a), take('b', '2026-11-01', b)).reason, 'key-shift');
   assert.equal(G.compareMetric('high', take('a', '2026-09-01', a), take('b', '2026-11-01', b)).reason, 'key-shift');
+  // Still on hold, but what each take measured is kept as `ref` (values only), never as before/after.
+  const r = G.compareMetric('range', take('a', '2026-09-01', a), take('b', '2026-11-01', b));
+  assert.equal(r.state, 'hold'); assert.equal(r.before, undefined);
+  assert.ok(r.ref && r.ref.before && r.ref.after && r.ref.main && r.ref.main.before !== r.ref.main.after);
+  const agg = G.aggregate([{songId:'s', report:{range:r}}]).find(x => x.id === 'range');
+  assert.equal(agg.better + agg.worse, 0);
 });
 
 test('high-note stability uses the same zone in both takes, wobble and hold time together', () => {

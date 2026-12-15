@@ -146,6 +146,20 @@ function keyShift(a, b) {
   const dl = y.low - x.low, dh = y.high - x.high;
   return Math.sign(dl) === Math.sign(dh) && dl !== 0 && Math.min(Math.abs(dl), Math.abs(dh)) >= RULES.keyShift;
 }
+/** 판정 보류 still shows what each take measured, as `ref` (never before/after, so nothing judges or adds it up):
+ * 안정 최고음 and 주 가창 음역 of each take; 고음 흔들림 of each take in ITS OWN top zone (another key = another zone). */
+function rangeRef(a, b) {
+  const ga = a.metrics.range, gb = b.metrics.range, note = g => g?.stableHigh?.note || (Number.isFinite(g?.stableHigh?.cents) ? noteName(midiOf(g.stableHigh.cents)) : null);
+  const before = note(ga), after = note(gb);
+  if (!before || !after) return null;
+  return {before, after, main:ga?.main?.low && gb?.main?.low ? {before:ga.main.low + '–' + ga.main.high, after:gb.main.low + '–' + gb.main.high} : null};
+}
+function highRef(a, b) {
+  const own = t => { const m = mainMidi(t)?.high, top = topBand(t); if (m == null || top == null || top < m) return null;
+    const z = zoneStats(t, m, top); return z.n >= RULES.high.minNotes && z.wobble != null ? z.wobble : null; };
+  const before = own(a), after = own(b);
+  return before == null || after == null ? null : {before, after, own:true};
+}
 /** Where sustained-note wobble jumps by pitch (reference only). */
 function passaggioOf(a) {
   if (!(a?.v >= 2)) return {state:'hold', reason:a?.metrics ? 'v1' : 'no-data'};
@@ -302,13 +316,14 @@ function compareMetricRaw(id, first, last, {reference = null, sameDay = false, s
     const pairs = matchPhrases(a.metrics.phrases.rows, b.metrics.phrases.rows);
     if (pairs.length < RULES.match.minPairs) return {...base, state:'hold', reason:'few-phrases', matched:pairs.length};
     const tempo = tempoRatio(pairs);
-    if (tempo < RULES.match.tempo[0] || tempo > RULES.match.tempo[1]) return {...base, state:'hold', reason:'tempo', matched:pairs.length, tempo:Math.round(tempo * 100) / 100};
+    if (tempo < RULES.match.tempo[0] || tempo > RULES.match.tempo[1]) return {...base, state:'hold', reason:'tempo', matched:pairs.length, tempo:Math.round(tempo * 100) / 100,
+      ref:{before:r1(median(pairs.map(p => p[0][1]))), after:r1(median(pairs.map(p => p[1][1])))}};
     const before = r1(median(pairs.map(p => p[0][1]))), after = r1(median(pairs.map(p => p[1][1] / tempo)));
     const delta = r1(median(pairs.map(p => p[1][1] / tempo - p[0][1])));
     return {...base, state:direction(d, delta, RULES.phrase, before), before, after, delta, basis:'phrases', matched:pairs.length, tempo:Math.round(tempo * 100) / 100};
   }
   if (id === 'range') {
-    if (keyShift(a, b)) return {...base, state:'hold', reason:'key-shift'};
+    if (keyShift(a, b)) return {...base, state:'hold', reason:'key-shift', ref:rangeRef(a, b)};
     const ga = a.metrics.range, gb = b.metrics.range, s = semitones(ga.stableHigh.cents, gb.stableHigh.cents);
     const ma = mainMidi(a), mb = mainMidi(b);
     const vsScore = reference && Number.isFinite(reference.highMidi) ? {scoreHigh:reference.high, before:midiOf(ga.stableHigh.cents) - reference.highMidi, after:midiOf(gb.stableHigh.cents) - reference.highMidi} : null;
@@ -316,7 +331,7 @@ function compareMetricRaw(id, first, last, {reference = null, sameDay = false, s
       main:ma && mb && ma.high != null && mb.high != null ? {before:ga.main.low + '–' + ga.main.high, after:gb.main.low + '–' + gb.main.high, highDelta:mb.high - ma.high, lowDelta:mb.low - ma.low} : null, vsScore};
   }
   if (id === 'high') {
-    if (keyShift(a, b)) return {...base, state:'hold', reason:'key-shift'};
+    if (keyShift(a, b)) return {...base, state:'hold', reason:'key-shift', ref:highRef(a, b)};
     const fromScore = reference && Number.isFinite(reference.highMidi);
     const ma = mainMidi(a)?.high, mb = mainMidi(b)?.high;
     const from = fromScore ? reference.highMidi - RULES.high.belowScoreTop : ma == null || mb == null ? null : Math.min(ma, mb);

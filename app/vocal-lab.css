@@ -79,7 +79,7 @@ html body[data-vz-route="growth-song"]:not(.vz-media-selecting):not(.vz-record-m
 .sa-pair-vals b{font-size:14px;font-weight:800}
 .sa-pair-state{flex:none;min-width:64px;text-align:right;color:var(--sa-dark);font-size:13px;line-height:18px;font-weight:800;white-space:nowrap}
 .sa-pair-state i{font-style:normal}
-.sa-pair-row[data-state=similar] .sa-pair-state,.sa-pair-row[data-state=mixed] .sa-pair-state,.sa-pair-row[data-state=changed] .sa-pair-state{color:var(--sa-muted)}
+.sa-pair-row[data-state=hold] .sa-pair-state,.sa-pair-row[data-state=similar] .sa-pair-state,.sa-pair-row[data-state=mixed] .sa-pair-state,.sa-pair-row[data-state=changed] .sa-pair-state{color:var(--sa-muted)}
 .sa-pair-row[data-state=worse] .sa-pair-state{color:#8E66D9}
 .sa-pair-row[data-state=hold] .sa-pair-vals b{color:var(--sa-muted);font-size:13px;font-weight:700}
 .sa-pair-why{flex:1 0 100%;color:var(--sa-faint);font-size:12px;line-height:17px;overflow-wrap:anywhere}
