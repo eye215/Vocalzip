@@ -7,8 +7,9 @@
  *   3 가장 좋았던 녹음 per song, the 1순위 of that year's takes measured against each other (app/best-take-model.js:
  *                   음정 오차 · 흔들림 · 프레이즈, my rating, 듣고 고르기); songs are never ranked against each other.
  *                   Below it the takes I rated 4–5 (the app keeps sound, not video)
- *   4 레슨           done lessons of the year, by month
- *   5 많이 는 것      the 성장 verdicts of the songs measured this year (참고값; judged measures only)
+ *   4 레슨           done lessons of the year, by month: how many, and how long (start–end times the lesson has)
+ *   5 많이 는 것      연초 against 연말 (owner 2026-12-15 "연초 연말로 나누자"): per song, a take of 1–3월 against one of
+ *                   10–12월 (the same 성장 verdict, made from those takes only); a song not sung in both is left out (참고값)
  *   6 아직 못 푼 고민 디렉션 기록 problems not 안정화 (picked), or written
  *   7 자신 있는 곡 · 내년에 하고 싶은 곡 (picked from my songs; next year may be written too)
  *   8 2027 실천 계획 · 9 나에게 해주고 싶은 말 (written)
@@ -25,6 +26,12 @@ function hours(minutes){
  const m=Math.round(num(minutes)),h=Math.floor(m/60),r=m%60;
  return h?h+'시간'+(r?' '+r+'분':''):r+'분';
 }
+/** Minutes as hours with one decimal, for the small month labels (owner 2026-12-15 "3.4시간 이런식으로"): 204 → "3.4",
+ * 120 → "2", 0 → "". The unit is written once above the bars. */
+function hoursDecimal(minutes){
+ const m=Math.round(num(minutes));if(m<=0)return '';
+ const h=Math.round(m/6)/10;return h>0?String(h):'0.1';
+}
 function practice(entries,year){
  const rows=list(entries).filter(e=>e&&inYear(e.date,year)&&num(e.minutes)>0);
  const byMonth=Array(12).fill(0),days=new Set();
@@ -32,10 +39,17 @@ function practice(entries,year){
  const total=byMonth.reduce((a,b)=>a+b,0),top=total?byMonth.indexOf(Math.max(...byMonth)):-1;
  return {minutes:Math.round(total),days:days.size,byMonth:byMonth.map(Math.round),topMonth:top>=0?top+1:null};
 }
-function lessons(rows,year){
+/** minutesOf(lesson): its length from its times, 0 when not written (VzipRecordWeek.lessonMinutes). Lessons without
+ * times are counted in 번 but not in 시간; `timed` says how many had them, so the screen can say so. */
+function lessons(rows,year,minutesOf=()=>0){
  const done=list(rows).filter(l=>l&&(l.status||'done')==='done'&&inYear(l.date,year));
- const byMonth=Array(12).fill(0);for(const l of done)byMonth[monthOf(l.date)]++;
- return {count:done.length,byMonth};
+ const byMonth=Array(12).fill(0),minutesByMonth=Array(12).fill(0);let timed=0;
+ for(const l of done){
+  const i=monthOf(l.date);byMonth[i]++;
+  let m=0;try{m=num(minutesOf(l));}catch{m=0;}
+  if(m>0){minutesByMonth[i]+=m;timed++;}
+ }
+ return {count:done.length,byMonth,minutes:Math.round(minutesByMonth.reduce((a,b)=>a+b,0)),minutesByMonth:minutesByMonth.map(Math.round),timed};
 }
 function stages(shows,year,songTitle=()=>''){
  const items=[];
@@ -72,6 +86,14 @@ function bestOfYear(media,{year,pick,dateOf=m=>m.date,title=()=>'',max=5}={}){
  }
  return out.sort((a,b)=>b.takes-a.takes||a.title.localeCompare(b.title,'ko')).slice(0,max);
 }
+/** 연초 1–3월 · 연말 10–12월 of the year. */
+const EARLY=[1,3],LATE=[10,12];
+const monthIn=(date,year,[a,b])=>inYear(date,year)&&monthOf(date)+1>=a&&monthOf(date)+1<=b;
+/** 'early' · 'late' · '' for a take's day. */
+function season(date,year){return monthIn(date,year,EARLY)?'early':monthIn(date,year,LATE)?'late':'';}
+/** verdicts: [{songId, firstDate, lastDate, ...}] made from 연초 and 연말 takes only; the ones whose pair really is
+ * 연초 → 연말 (both ends can fall in one season when the other season's takes could not be measured the same way). */
+function yearEnds(verdicts,year){return list(verdicts).filter(v=>v&&season(String(v.firstDate||''),year)==='early'&&season(String(v.lastDate||''),year)==='late');}
 /** aggregate: VzipGrowthMetrics.aggregate rows. Judged measures that were compared, most "좋아진 곡" over "아쉬운 곡" first. */
 function growth(aggregate){
  const rows=list(aggregate).filter(x=>x&&x.judged&&num(x.compared)>0)
@@ -91,7 +113,7 @@ function songChoices(songs,media,year){
 function build(input={}){
  const year=input.year,title=input.songTitle||(()=>'');
  return {year,practice:practice(input.entries,year),stages:stages(input.shows,year,title),liked:liked(input.media,year),best:list(input.best),
-  lessons:lessons(input.lessons,year),growth:growth(input.aggregate),concerns:concerns(input.problems),songs:songChoices(input.songs,input.media,year)};
+  lessons:lessons(input.lessons,year,input.lessonMinutes),growth:{...growth(input.ends?.rows),pairs:list(input.ends?.songs)},concerns:concerns(input.problems),songs:songChoices(input.songs,input.media,year)};
 }
-return {hours,practice,lessons,stages,liked,bestOfYear,growth,concerns,songChoices,build};
+return {hours,hoursDecimal,practice,lessons,stages,liked,bestOfYear,season,yearEnds,growth,concerns,songChoices,build};
 });

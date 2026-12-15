@@ -13,6 +13,17 @@ test('practice time and lessons count the year only, by month', () => {
   assert.equal(Y.practice([], 2026).topMonth, null);
 });
 
+test('month labels are hours with one decimal; lessons count their time when it is written', () => {
+  assert.deepEqual([204, 120, 786, 59, 2, 0].map(Y.hoursDecimal), ['3.4', '2', '13.1', '1', '0.1', '']);
+  const W = require('../app/record-week-model.js');
+  const l = Y.lessons([{date:'2026-01-10', startTime:'18:30', endTime:'19:30'}, {date:'2026-01-20'}, {date:'2026-03-05', startTime:'10:00', endTime:'11:30'},
+    {date:'2026-04-01', startTime:'00:00', endTime:'01:00', importedFrom:'billing'}, {date:'2026-05-01', startTime:'10:00', endTime:'11:00', status:'cancelled'}], 2026, W.lessonMinutes);
+  assert.deepEqual([l.count, l.timed, l.minutes, l.minutesByMonth[0], l.minutesByMonth[2], l.minutesByMonth[3]], [4, 2, 150, 60, 90, 0]);
+  const bare = Y.lessons([{date:'2026-01-10'}], 2026);
+  assert.deepEqual([bare.count, bare.minutes, bare.timed], [1, 0, 0]);
+  assert.equal(Y.lessons([{date:'2026-01-10'}], 2026, () => { throw Error('x'); }).minutes, 0);
+});
+
 test('stages: sessions I appeared in, else the start day; cancelled ones and other years are left out', () => {
   const s = Y.stages([
     {id:'a', title:'공연', status:'done', sessions:[{date:'2026-10-23'}, {date:'2026-10-24', appeared:false}, {date:'2026-10-25', status:'cancelled'}], songLinks:[{songId:'x'}]},
@@ -73,4 +84,15 @@ test("best of the year: one 1순위 per song from that year's takes, songs with 
   assert.equal(out[0].title, '나'); assert.deepEqual(out[0].reasons, ['소리가 가장 덜 흔들려요']);
   assert.deepEqual(Y.bestOfYear(media, {year:2026}), []);
   assert.deepEqual(Y.bestOfYear(media, {year:2026, pick:() => { throw Error('x'); }}), []);
+});
+
+test('많이 는 것: 연초 (1–3월) against 연말 (10–12월) only, the pair really across the year', () => {
+  assert.deepEqual(['2026-01-01', '2026-03-31', '2026-04-01', '2026-09-30', '2026-10-01', '2026-12-31', '2025-12-31', ''].map(d => Y.season(d, 2026)),
+    ['early', 'early', '', '', 'late', 'late', '', '']);
+  const kept = Y.yearEnds([{songId:'a', firstDate:'2026-02-01', lastDate:'2026-11-01'}, {songId:'b', firstDate:'2026-11-01', lastDate:'2026-12-01'},
+    {songId:'c', firstDate:'2026-01-01', lastDate:'2026-03-01'}, {songId:'d', firstDate:'2025-02-01', lastDate:'2026-11-01'}, {songId:'e'}], 2026);
+  assert.deepEqual(kept.map(x => x.songId), ['a']);
+  const d = Y.build({year:2026, ends:{rows:[], songs:[{songId:'a', title:'A', first:'2026-02-01', last:'2026-11-01'}]}});
+  assert.deepEqual([d.growth.rows.length, d.growth.pairs.length], [0, 1]);
+  assert.deepEqual(Y.build({year:2026}).growth.pairs, []);
 });
