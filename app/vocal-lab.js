@@ -151,6 +151,20 @@ const TONE={better:'good',worse:'bad',similar:'neutral',mixed:'neutral',changed:
 /** The words of a compared measure in the 처음 vs 최근 rows (purple only; the arrow says the way it moved). */
 const PAIR_NAME={intonation:'음정 정확도',stability:'음정 안정성',range:'안정 최고음',phrase:'호흡 유지',high:'고음 안정성'};
 const PAIR_WORD={better:['좋아짐','↗'],worse:['아쉬움','↘'],similar:['비슷함','→'],mixed:['엇갈림','↕'],changed:['달라짐','↕']};
+/** 판정 보류 with what each take measured (r.ref: values only, no good/bad), else 판정 보류 alone. */
+function holdVals(x,r){
+ const v=r?.ref;
+ if(!v)return '<span class="sa-pair-vals"><b>판정 보류</b></span>';
+ const f=n=>x.id==='range'?n:G.fmt(x.id,n);
+ return '<span class="sa-pair-vals" data-hold-ref><s>'+esc(f(v.before))+'</s><i aria-hidden="true">→</i><b>'+esc(f(v.after))+'</b></span><span class="sa-pair-state">판정 보류</span>';
+}
+/** The reason, plus what the values are when they are shown (주 가창 음역 for a key change, 각자 고음 구간 for 고음). */
+function holdWhy(x,r){
+ const v=r?.ref;
+ if(!v)return x.text;
+ const extra=v.main?' · 주 가창 음역 '+v.main.before+' → '+v.main.after:v.own?' · 각 녹음의 고음 구간 흔들림, 참고값':x.id==='phrase'?' · 템포 보정 전 값, 참고값':'';
+ return x.text+extra;
+}
 /** One row of 처음 vs 최근: 이름 · 처음 → 최근 · 좋아짐 ↗ / 비슷함 → / 아쉬움 ↘ (판정 보류 with its reason). */
 function pairRow(x,report){
  const r=report?.[x.id],hold=x.state==='hold'||!r;
@@ -161,7 +175,7 @@ function pairRow(x,report){
  }
  const name=PAIR_NAME[x.id]||x.title;
  return '<li class="sa-pair-row '+TONE[x.state]+'" data-growth-row="'+x.id+'" data-state="'+esc(x.state)+'"><span class="sa-pair-name">'+esc(name)+'</span>'+
-  (hold?'<span class="sa-pair-vals"><b>판정 보류</b></span><small class="sa-pair-why">'+esc(x.text)+'</small>':
+  (hold?holdVals(x,r)+'<small class="sa-pair-why">'+esc(holdWhy(x,r))+'</small>':
    '<span class="sa-pair-vals"><s>'+esc(before)+'</s><i aria-hidden="true">→</i><b>'+esc(after)+'</b></span><span class="sa-pair-state">'+esc(word[0])+' <i aria-hidden="true">'+word[1]+'</i></span>')+'</li>';
 }
 /** 처음 vs 최근 — the measures of the ONE pair of the song's verdict (처음·최근, same method and version), 판정 보류

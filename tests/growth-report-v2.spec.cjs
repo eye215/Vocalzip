@@ -14,10 +14,10 @@ const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), prevMonth = pre
 const older = new Date(now.getFullYear(), now.getMonth() - 3, 1), olderMonth = older.getFullYear() + '-' + pad(older.getMonth() + 1);
 const note = c => ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][Math.round(c / 100) % 12] + (Math.floor(Math.round(c / 100) / 12) - 1);
 // A v2 summary with the growth-report detail. phrases: [start, dur, midi, intonation, wobble]; bands: [midi, n, held, longest, nw, wobble].
-const v2 = ({into, wob, longer = 0, highWob = 12, stable = 7700}) => ({v:2, at:Date.now(), seconds:120, metrics:{voicedSeconds:60,
+const v2 = ({into, wob, longer = 0, highWob = 12, stable = 7700, main = [6000, 7400]}) => ({v:2, at:Date.now(), seconds:120, metrics:{voicedSeconds:60,
   intonation:{meanAbsCents:into + 3, within20:70, notes:40}, stability:{wobbleCents:wob + 1, notes:15}, vibrato:{share:20, notes:10},
   range:{validHigh:{note:note(stable + 200), cents:stable + 200}, stableHigh:{note:note(stable), cents:stable}, instantaneous:{note:'C7', cents:9600, t:30},
-    main:{low:'C4', high:'D5', lowCents:6000, highCents:7400}},
+    main:{low:note(main[0]), high:note(main[1]), lowCents:main[0], highCents:main[1]}},
   breath:{phrases:5, medianPhrase:3 + longer},
   phrases:{v:1, rows:[[10, 3 + longer, 64, into, wob], [15, 2.5 + longer, 67, into, wob], [20, 3.5 + longer, 69, into, wob], [26, 4 + longer, 72, into, wob], [32, 2 + longer, 71, into, wob]]},
   pitchBands:{v:1, rows:[[60, 4, .6, 1, 3, 6], [62, 4, .6, 1, 3, 6], [64, 5, .7, 1.2, 4, 7], [65, 3, .5, .8, 2, 19], [67, 4, .6, 1, 3, 6], [72, 3, .8, 1.2, 3, highWob], [74, 2, .8, 1, 2, highWob]]}},
@@ -31,7 +31,7 @@ const TAKES = [
   ['b1', 's2', olderMonth + '-05', v1(40)],
   ['b2', 's2', thisMonth + '-01', v2({into:12, wob:9})]
 ];
-async function boot(page) {
+async function boot(page, takes = TAKES) {
   page.__errors = [];
   page.on('pageerror', e => page.__errors.push(e.message));
   await page.route('**/supabase.min.js', r => r.fulfill({contentType:'application/javascript', body:stub}));
@@ -51,7 +51,7 @@ async function boot(page) {
     for (const m of await VZ.media.list(true)) { const t = takes.find(x => x[0] === m.id); if (t) await VZ.media.update(m, {analysis:t[3]}, {quiet:true}); }
     VZ.media.invalidate();
     window.dispatchEvent(new Event('vzip:media-updated'));
-  }, TAKES);
+  }, takes);
   await page.waitForTimeout(400);
 }
 /** No horizontal page scroll and no visible element past the right edge. */
@@ -112,6 +112,21 @@ test('성장 tab · 월별 분석 compares last month with this month per song a
   await expect(page.locator('[data-month-section="results"]')).toContainText('좋아진 항목: 음정 정확도, 호흡 유지, 고음 안정성');
   expect(await fits(page)).toMatchObject({width:320, scroll:320, over:[]});
   await shot(page, 'growth-monthly-320');
+});
+
+test('처음 vs 최근: 판정 보류 (키가 달랐을 수 있어요) still shows what each take measured, with no good/bad word (320px)', async ({page}) => {
+  await page.setViewportSize({width:320, height:740});
+  // The whole range moved up 3 semitones (another key): 안정 최고음 F5 → A5 is shown, not judged.
+  await boot(page, [['k1', 's1', prevMonth + '-10', v2({into:20, wob:10, stable:7700})], ['k2', 's1', thisMonth + '-01', v2({into:18, wob:9, stable:8100, main:[6300, 7700]})]]);
+  await page.goto('/#/vocal-lab/s1');
+  const row = page.locator('[data-growth-report] [data-growth-row="range"]');
+  await expect(row).toHaveAttribute('data-state', 'hold');
+  await expect(row.locator('[data-hold-ref]')).toHaveText('F5→A5');
+  await expect(row.locator('.sa-pair-state')).toHaveText('판정 보류');
+  await expect(row.locator('.sa-pair-why')).toHaveText('주 가창 음역 전체가 옮겨져 키가 달랐을 수 있어요 · 주 가창 음역 C4–D5 → D#4–F5');
+  await expect(row).not.toContainText(/좋아짐|아쉬움|높아짐|낮아짐/);
+  expect(await fits(page)).toMatchObject({width:320, scroll:320, over:[]});
+  await shot(page, 'pair-hold-values-320');
 });
 
 test('vocal lab 성장 리포트: groups by direction, withholds v1/v2 and the AI gets only separated, allowed measures (320px)', async ({page}) => {
