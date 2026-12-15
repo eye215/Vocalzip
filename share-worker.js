@@ -50,17 +50,19 @@ function refresh(request,key){
  });
 }
 function next(){while(running<REFRESH_AT_ONCE&&waiting.length){running++;waiting.shift()()}}
+// Keep the worker alive for background work; a browser that refuses a late waitUntil still answers the request.
+const extend=(event,work)=>{try{event.waitUntil(work)}catch{}};
 async function keptFirst(event,key){
  const copy=await kept(key).catch(()=>null);
  if(!copy)return networkFirst(event.request,key);
- event.waitUntil(refresh(event.request,key));
+ extend(event,refresh(event.request,key));
  return copy;
 }
 async function pageFirst(event,key){
  const net=networkFirst(event.request,key);
  const copy=await kept(key).catch(()=>null);
  if(!copy)return net;
- event.waitUntil(net.catch(()=>{}));
+ extend(event,net.catch(()=>{}));
  let timer;
  const slow=new Promise(resolve=>{timer=setTimeout(()=>resolve(copy),PAGE_WAIT)});
  return Promise.race([net.catch(()=>copy),slow]).finally(()=>clearTimeout(timer));
