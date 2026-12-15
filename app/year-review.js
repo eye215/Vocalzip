@@ -21,14 +21,20 @@ function problems() {
   try { return I.tops(V.db).map(x => { const st = I.current(V.db, x.id).status; return {id:String(x.id), title:String(x.title || ''), status:st, statusName:I.statusName(st)}; }); }
   catch (error) { console.error(error); return []; }
 }
+/** 5: 연초 (1–3월) against 연말 (10–12월): each song's verdict made from those takes only, kept when its pair really is
+ * 연초 → 연말. Returns the measures (VzipGrowthMetrics.aggregate) and the songs compared. */
 function growthRows(items, year) {
-  const G = window.VzipGrowthMetrics;
-  if (!G?.aggregate || !V.growthSong?.verdicts) return [];
+  const G = window.VzipGrowthMetrics, none = {rows:[], songs:[]};
+  if (!G?.aggregate || !V.growthSong?.verdicts) return none;
   try {
-    const mine = items.filter(m => String(M.dateOf(m) || '').startsWith(year + '-'));
-    const reports = [...V.growthSong.verdicts(mine)].map(([songId, x]) => ({songId, title:x.args?.title || V.songTitle?.(songId) || '', report:x.now?.report})).filter(r => r.report);
-    return reports.length ? G.aggregate(reports) : [];
-  } catch (error) { console.error(error); return []; }
+    const day = m => String((window.VzipGrowthDataset?.dateOf(m) ?? M.dateOf(m)) || '');
+    const ends = items.filter(m => !gone('media', m.id) && Y.season(day(m), year));
+    const dates = new Map(ends.map(m => [m.id, day(m)]));
+    const all = [...V.growthSong.verdicts(ends)].map(([songId, x]) => ({songId, title:x.args?.title || V.songTitle?.(songId) || '', report:x.now?.report,
+      firstDate:dates.get(x.now?.firstId) || '', lastDate:dates.get(x.now?.lastId) || ''})).filter(r => r.report);
+    const kept = Y.yearEnds(all, year);
+    return {rows:kept.length ? G.aggregate(kept) : [], songs:kept.map(r => ({songId:r.songId, title:r.title || '곡', first:r.firstDate.slice(0, 10), last:r.lastDate.slice(0, 10)}))};
+  } catch (error) { console.error(error); return none; }
 }
 /** 3: per song, the 1순위 of that year's takes (the same pick as 곡 › 측정으로 고른 후보). */
 function bestTakes(items, year) {
@@ -43,7 +49,7 @@ function data(items, year) {
   const media = items.filter(m => !gone('media', m.id)).map(m => ({id:m.id, songId:m.songId, date:String(M.dateOf(m) || ''), rating:m.rating, title:V.songTitle?.(m.songId) || m.name || '녹음'}));
   return Y.build({year, entries:V.timeEntries(), lessons:(V.db.lessons || []).filter(l => !gone('lessons', l.id)),
     shows:(V.db.performances || []).filter(p => p.ownerId === owner() && !!owner() && !gone('performances', p.id)),
-    media, lessonMinutes:window.VzipRecordWeek?.lessonMinutes, best:bestTakes(items, year), aggregate:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
+    media, lessonMinutes:window.VzipRecordWeek?.lessonMinutes, best:bestTakes(items, year), ends:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
 }
 
 /* ---------- drawing ---------- */
@@ -92,10 +98,12 @@ function html(d, saved) {
     : empty('같은 곡을 ' + d.year + '년에 두 번 넘게 분석한 녹음이 없어서 고르지 못했어요.')) +
     (lk.count ? (best.length ? '<details class="yr-more" data-yr-liked><summary>내가 별점 4개 이상 준 녹음 ' + lk.count + '개</summary>' + likedList + '</details>' : '<p class="gr-text">내가 별점 4개 이상 준 녹음 ' + lk.count + '개</p>' + likedList) : ''), '녹음 기준'));
   out.push(section(4, 'lessons', '레슨', lessonBody(ls, d.year)));
+  const pairs = g.pairs || [];
   out.push(section(5, 'growth', '많이 는 것', g.rows.length ? (g.top ? big(g.top.title, '좋아진 곡 ' + g.top.better + '개 · 아쉬운 곡 ' + g.top.worse + '개') : big('비슷해요', '좋아진 곡과 아쉬운 곡이 비슷해요')) +
     '<ul class="yr-list yr-metrics">' + g.rows.map(x => '<li><strong>' + e(x.title) + '</strong><span>좋아짐 ' + x.better + ' · 비슷함 ' + x.similar + ' · 아쉬움 ' + x.worse + '</span></li>').join('') + '</ul>' +
-    '<p class="small muted">' + d.year + '년 녹음만으로, 같은 곡의 처음과 최근을 같은 방법으로 잰 결과예요. 참고값이에요.</p>'
-    : empty(d.year + '년에 같은 곡을 같은 방법으로 두 번 넘게 잰 녹음이 없어서 비교하지 못했어요.'), '참고값'));
+    '<details class="yr-more" data-yr-pairs><summary>견준 곡 ' + pairs.length + '개</summary><ul class="yr-list">' + pairs.map(x => '<li><a href="#/growth-song/' + encodeURIComponent(x.songId) + '"><strong>' + e(x.title) + '</strong><span>' + e(md(x.first) + ' → ' + md(x.last)) + '</span></a></li>').join('') + '</ul></details>' +
+    '<p class="small muted">' + d.year + '년 연초(1~3월) 녹음과 연말(10~12월) 녹음을 같은 곡끼리, 같은 방법으로 잰 결과예요. 두 때 모두 부른 곡만 셌어요. 참고값이에요.</p>'
+    : empty('연초(1~3월)와 연말(10~12월)에 같은 곡을 같은 방법으로 잰 녹음이 없어서 비교하지 못했어요.'), '1~3월 → 10~12월'));
   const cs = new Set(s.concernIds || []);
   out.push(section(6, 'concerns', '아직 못 푼 고민', (d.concerns.length ? '<p class="gr-text">디렉션 기록에서 아직 ‘안정화’가 아닌 것이에요. 골라도 되고, 직접 써도 돼요.</p><div class="yr-chips" data-yr-concerns>' +
     d.concerns.map(x => chip('data-yr-concern', x.id, x.title, cs.has(x.id), x.statusName)).join('') + '</div>' : '') + area('concerns', s.concerns, '직접 적기 (예: 고음에서 턱에 힘이 들어가요)')));

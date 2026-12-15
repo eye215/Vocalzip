@@ -85,3 +85,14 @@ test("best of the year: one 1순위 per song from that year's takes, songs with 
   assert.deepEqual(Y.bestOfYear(media, {year:2026}), []);
   assert.deepEqual(Y.bestOfYear(media, {year:2026, pick:() => { throw Error('x'); }}), []);
 });
+
+test('많이 는 것: 연초 (1–3월) against 연말 (10–12월) only, the pair really across the year', () => {
+  assert.deepEqual(['2026-01-01', '2026-03-31', '2026-04-01', '2026-09-30', '2026-10-01', '2026-12-31', '2025-12-31', ''].map(d => Y.season(d, 2026)),
+    ['early', 'early', '', '', 'late', 'late', '', '']);
+  const kept = Y.yearEnds([{songId:'a', firstDate:'2026-02-01', lastDate:'2026-11-01'}, {songId:'b', firstDate:'2026-11-01', lastDate:'2026-12-01'},
+    {songId:'c', firstDate:'2026-01-01', lastDate:'2026-03-01'}, {songId:'d', firstDate:'2025-02-01', lastDate:'2026-11-01'}, {songId:'e'}], 2026);
+  assert.deepEqual(kept.map(x => x.songId), ['a']);
+  const d = Y.build({year:2026, ends:{rows:[], songs:[{songId:'a', title:'A', first:'2026-02-01', last:'2026-11-01'}]}});
+  assert.deepEqual([d.growth.rows.length, d.growth.pairs.length], [0, 1]);
+  assert.deepEqual(Y.build({year:2026}).growth.pairs, []);
+});

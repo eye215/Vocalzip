@@ -8,7 +8,8 @@
  *                   음정 오차 · 흔들림 · 프레이즈, my rating, 듣고 고르기); songs are never ranked against each other.
  *                   Below it the takes I rated 4–5 (the app keeps sound, not video)
  *   4 레슨           done lessons of the year, by month: how many, and how long (start–end times the lesson has)
- *   5 많이 는 것      the 성장 verdicts of the songs measured this year (참고값; judged measures only)
+ *   5 많이 는 것      연초 against 연말 (owner 2026-12-15 "연초 연말로 나누자"): per song, a take of 1–3월 against one of
+ *                   10–12월 (the same 성장 verdict, made from those takes only); a song not sung in both is left out (참고값)
  *   6 아직 못 푼 고민 디렉션 기록 problems not 안정화 (picked), or written
  *   7 자신 있는 곡 · 내년에 하고 싶은 곡 (picked from my songs; next year may be written too)
  *   8 2027 실천 계획 · 9 나에게 해주고 싶은 말 (written)
@@ -85,6 +86,14 @@ function bestOfYear(media,{year,pick,dateOf=m=>m.date,title=()=>'',max=5}={}){
  }
  return out.sort((a,b)=>b.takes-a.takes||a.title.localeCompare(b.title,'ko')).slice(0,max);
 }
+/** 연초 1–3월 · 연말 10–12월 of the year. */
+const EARLY=[1,3],LATE=[10,12];
+const monthIn=(date,year,[a,b])=>inYear(date,year)&&monthOf(date)+1>=a&&monthOf(date)+1<=b;
+/** 'early' · 'late' · '' for a take's day. */
+function season(date,year){return monthIn(date,year,EARLY)?'early':monthIn(date,year,LATE)?'late':'';}
+/** verdicts: [{songId, firstDate, lastDate, ...}] made from 연초 and 연말 takes only; the ones whose pair really is
+ * 연초 → 연말 (both ends can fall in one season when the other season's takes could not be measured the same way). */
+function yearEnds(verdicts,year){return list(verdicts).filter(v=>v&&season(String(v.firstDate||''),year)==='early'&&season(String(v.lastDate||''),year)==='late');}
 /** aggregate: VzipGrowthMetrics.aggregate rows. Judged measures that were compared, most "좋아진 곡" over "아쉬운 곡" first. */
 function growth(aggregate){
  const rows=list(aggregate).filter(x=>x&&x.judged&&num(x.compared)>0)
@@ -104,7 +113,7 @@ function songChoices(songs,media,year){
 function build(input={}){
  const year=input.year,title=input.songTitle||(()=>'');
  return {year,practice:practice(input.entries,year),stages:stages(input.shows,year,title),liked:liked(input.media,year),best:list(input.best),
-  lessons:lessons(input.lessons,year,input.lessonMinutes),growth:growth(input.aggregate),concerns:concerns(input.problems),songs:songChoices(input.songs,input.media,year)};
+  lessons:lessons(input.lessons,year,input.lessonMinutes),growth:{...growth(input.ends?.rows),pairs:list(input.ends?.songs)},concerns:concerns(input.problems),songs:songChoices(input.songs,input.media,year)};
 }
-return {hours,hoursDecimal,practice,lessons,stages,liked,bestOfYear,growth,concerns,songChoices,build};
+return {hours,hoursDecimal,practice,lessons,stages,liked,bestOfYear,season,yearEnds,growth,concerns,songChoices,build};
 });

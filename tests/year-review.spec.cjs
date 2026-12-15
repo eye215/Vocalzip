@@ -156,8 +156,15 @@ test("3 · 5: each song's 1순위 of the year by analysis (never song against so
   await expect(best.nth(1).locator('a')).toHaveAttribute('href', '#/take/b2');
   await expect(page.locator('[data-yr="liked"]')).toContainText('다른 곡끼리는 견주지 않아요');
   await expect(page.locator('[data-yr="liked"] [data-yr-liked] summary')).toHaveText('내가 별점 4개 이상 준 녹음 1개');
-  // 5: the songs were compared (2026 takes only); a measure is named, said as 참고값.
+  // 5: 연초 (1–3월) against 연말 (10–12월): 노래 B (3/1 → 10/1) only; 노래 A has no 연말 take, so it is left out.
   await expect(page.locator('[data-yr="growth"] .yr-metrics li').first()).toBeVisible();
+  await expect(page.locator('[data-yr="growth"] [data-yr-pairs] summary')).toHaveText('견준 곡 1개');
+  await expect(page.locator('[data-yr="growth"] [data-yr-pairs] li')).toHaveCount(1);
+  await expect(page.locator('[data-yr="growth"] [data-yr-pairs] li')).toContainText('노래 B');
+  await expect(page.locator('[data-yr="growth"] [data-yr-pairs] li')).toContainText('3/1 → 10/1');
+  await expect(page.locator('[data-yr="growth"] [data-yr-pairs] a')).toHaveAttribute('href', '#/growth-song/b');
+  await expect(page.locator('[data-yr="growth"]')).toContainText('연초(1~3월) 녹음과 연말(10~12월) 녹음');
+  await page.locator('[data-yr="growth"] [data-yr-pairs] summary').click();
   await expect(page.locator('[data-yr="growth"]')).toContainText('참고값');
   if (process.env.VZ_SHOTS) for (const k of ['liked', 'growth']) await page.locator('[data-yr="' + k + '"]').screenshot({path:process.env.VZ_SHOTS + '/year-review-' + k + '.png'});
   expect(await fits(page)).toEqual({width:320, scroll:320});
