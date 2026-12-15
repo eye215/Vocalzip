@@ -4,7 +4,9 @@
  *
  *   1 연습 시간      time entries (VZ.timeEntries: practice records, deduped, deleted left out) of the year
  *   2 무대           my performances: each session I appeared in (not cancelled), else the start day
- *   3 마음에 든 녹음  recordings of the year I rated 4 or 5 (the app keeps sound, not video)
+ *   3 가장 좋았던 녹음 per song, the 1순위 of that year's takes measured against each other (app/best-take-model.js:
+ *                   음정 오차 · 흔들림 · 프레이즈, my rating, 듣고 고르기); songs are never ranked against each other.
+ *                   Below it the takes I rated 4–5 (the app keeps sound, not video)
  *   4 레슨           done lessons of the year, by month
  *   5 많이 는 것      the 성장 verdicts of the songs measured this year (참고값; judged measures only)
  *   6 아직 못 푼 고민 디렉션 기록 problems not 안정화 (picked), or written
@@ -55,6 +57,21 @@ function liked(media,year,max=5){
   .sort((a,b)=>num(b.rating)-num(a.rating)||String(b.date).localeCompare(String(a.date)));
  return {count:rows.length,items:rows.slice(0,max).map(m=>({id:String(m.id),date:m.date.slice(0,10),rating:num(m.rating),title:String(m.title||'녹음')}))};
 }
+/** best: per song, the 1순위 of its takes of the year. media: full recordings; pick(list) → [{take, values, reasons}]
+ * (VzipBestTake.pick with limit 1). Songs with the most measured takes first; up to `max`. */
+function bestOfYear(media,{year,pick,dateOf=m=>m.date,title=()=>'',max=5}={}){
+ if(typeof pick!=='function')return [];
+ const bySong=new Map();
+ for(const m of list(media)){if(!m||!m.songId||!inYear(String(dateOf(m)||''),year))continue;if(!bySong.has(m.songId))bySong.set(m.songId,[]);bySong.get(m.songId).push(m);}
+ const out=[];
+ for(const [songId,takes] of bySong){
+  let top=null;try{top=pick(takes)[0]||null;}catch{top=null;}
+  if(!top||!top.take)continue;
+  out.push({songId:String(songId),title:String(title(songId)||'곡'),id:String(top.take.id),date:String(dateOf(top.take)||'').slice(0,10),
+   values:String(top.values||''),reasons:list(top.reasons).map(String),takes:takes.filter(t=>t&&t.analysis).length});
+ }
+ return out.sort((a,b)=>b.takes-a.takes||a.title.localeCompare(b.title,'ko')).slice(0,max);
+}
 /** aggregate: VzipGrowthMetrics.aggregate rows. Judged measures that were compared, most "좋아진 곡" over "아쉬운 곡" first. */
 function growth(aggregate){
  const rows=list(aggregate).filter(x=>x&&x.judged&&num(x.compared)>0)
@@ -73,8 +90,8 @@ function songChoices(songs,media,year){
 }
 function build(input={}){
  const year=input.year,title=input.songTitle||(()=>'');
- return {year,practice:practice(input.entries,year),stages:stages(input.shows,year,title),liked:liked(input.media,year),
+ return {year,practice:practice(input.entries,year),stages:stages(input.shows,year,title),liked:liked(input.media,year),best:list(input.best),
   lessons:lessons(input.lessons,year),growth:growth(input.aggregate),concerns:concerns(input.problems),songs:songChoices(input.songs,input.media,year)};
 }
-return {hours,practice,lessons,stages,liked,growth,concerns,songChoices,build};
+return {hours,practice,lessons,stages,liked,bestOfYear,growth,concerns,songChoices,build};
 });

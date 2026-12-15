@@ -60,3 +60,17 @@ test('the year row: one per year, never a day journal; emptied fields lose their
   assert.match(J.saveYear(t, 2026, {plan:'다시'}, {now:36, rand:() => 0}).id, /^year:2026:100000$/);
   assert.equal(J.yearReview(t, 2026).plan, '다시');
 });
+
+test("best of the year: one 1순위 per song from that year's takes, songs with more measured takes first, at most five", () => {
+  const media = [{id:'a1', songId:'a', date:'2026-01-01', analysis:{}}, {id:'a2', songId:'a', date:'2026-02-01', analysis:{}}, {id:'a0', songId:'a', date:'2025-02-01', analysis:{}},
+    {id:'b1', songId:'b', date:'2026-03-01', analysis:{}}, {id:'b2', songId:'b', date:'2026-04-01', analysis:{}}, {id:'b3', songId:'b', date:'2026-05-01', analysis:{}},
+    {id:'c1', songId:'c', date:'2026-03-01', analysis:{}}, {id:'x', date:'2026-03-01', analysis:{}}];
+  const seen = [];
+  const pick = list => { seen.push(list.map(m => m.id)); return list.length < 2 ? [] : [{take:list[list.length - 1], values:'음정 오차 ±9 cent', reasons:['소리가 가장 덜 흔들려요']}]; };
+  const out = Y.bestOfYear(media, {year:2026, pick, title:id => ({a:'가', b:'나'})[id]});
+  assert.deepEqual(out.map(x => [x.songId, x.id, x.takes]), [['b', 'b3', 3], ['a', 'a2', 2]]);
+  assert.deepEqual(seen.find(x => x.includes('a1')), ['a1', 'a2']);
+  assert.equal(out[0].title, '나'); assert.deepEqual(out[0].reasons, ['소리가 가장 덜 흔들려요']);
+  assert.deepEqual(Y.bestOfYear(media, {year:2026}), []);
+  assert.deepEqual(Y.bestOfYear(media, {year:2026, pick:() => { throw Error('x'); }}), []);
+});

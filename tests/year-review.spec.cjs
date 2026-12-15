@@ -18,7 +18,7 @@ const seed = () => ({categories:[], comparisonReports:[],
   issues:[{kind:'issue', id:OPEN, title:'고음에서 턱에 힘', created:1}, {kind:'issue', id:DONE, title:'다 고친 것', created:2},
     {kind:'status', id:'ist:' + DONE + ':5', issueId:DONE, at:5, status:'stable'}],
   journals:[{id:'journal:2026-12-01', date:'2026-12-01', memo:'하루 일지', created:1}]});
-async function boot(page, hash) {
+async function boot(page, hash, analysed = []) {
   page.__errors = [];
   page.on('pageerror', e => page.__errors.push(e.message));
   await page.route('**/supabase.min.js', r => r.fulfill({contentType:'application/javascript', body:stub}));
@@ -37,6 +37,14 @@ async function boot(page, hash) {
     }
     VZ.media.invalidate();
   });
+  if (analysed.length) await page.evaluate(async takes => {
+    const blob = new Blob([new Uint8Array(64)], {type:'audio/wav'});
+    for (const [id, songId, date, a] of takes) {
+      await window.vzipStorePracticeMedia({id, name:'녹음 ' + id, created:new Date(date + 'T20:00:00').getTime(), recordedDate:date, dateSource:'metadata', type:'audio/wav', source:'practice', songId, song:'', blob, durationSeconds:120});
+      const m = (await VZ.media.list(true)).find(x => x.id === id); await VZ.media.update(m, {analysis:a}, {quiet:true});
+    }
+    VZ.media.invalidate();
+  }, analysed);
   await page.evaluate(h => { location.hash = h; }, hash);
 }
 const fits = page => page.evaluate(() => ({width:innerWidth, scroll:document.documentElement.scrollWidth}));
@@ -55,8 +63,9 @@ test('2026 돌아보기: the year in numbers from the records only, my picks and
   await expect(s.locator('[data-yr="stages"]')).toContainText('배역 엘파바');
   await expect(s.locator('[data-yr="stages"]')).toContainText('노래 A');
   await expect(s.locator('[data-yr="stages"]')).not.toContainText(/취소된 공연|남의 공연/);
-  // 3 마음에 든 녹음: rated 4–5 in 2026.
-  await expect(s.locator('[data-yr="liked"] .yr-big strong')).toHaveText('1개');
+  // 3 가장 좋았던 녹음: nothing analysed → says so; the takes I rated 4–5 in 2026 are still listed.
+  await expect(s.locator('[data-yr="liked"] .yr-empty')).toContainText('고르지 못했어요');
+  await expect(s.locator('[data-yr="liked"]')).toContainText('내가 별점 4개 이상 준 녹음 1개');
   await expect(s.locator('[data-yr="liked"] a')).toHaveAttribute('href', '#/take/r1');
   // 4 레슨: done lessons of 2026 (a lesson without status is done).
   await expect(s.locator('[data-yr="lessons"] .yr-big strong')).toHaveText('3번');
@@ -107,4 +116,34 @@ test('성장 › 리포트 has the 돌아보기 row; a year with no records says
   await expect(s.locator('.yr-hero h2')).toHaveText('2024년 돌아보기');
   for (const k of ['practice', 'stages', 'liked', 'lessons', 'growth']) await expect(s.locator('[data-yr="' + k + '"] .yr-empty')).toBeVisible();
   await expect(s.locator('[data-yr="practice"] .yr-big, [data-yr="practice"] .yr-months')).toHaveCount(0);
+});
+
+// A v2 summary as the growth tests make it: same phrases, so two takes of a song are compared.
+const note = c => ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][Math.round(c / 100) % 12] + (Math.floor(Math.round(c / 100) / 12) - 1);
+const v2 = ({into, wob, longer = 0}) => ({v:2, at:Date.now(), seconds:120, metrics:{voicedSeconds:60,
+  intonation:{meanAbsCents:into + 3, within20:70, notes:40}, stability:{wobbleCents:wob + 1, notes:15}, vibrato:{share:20, notes:10},
+  range:{validHigh:{note:note(7900), cents:7900}, stableHigh:{note:note(7700), cents:7700}, instantaneous:{note:'C7', cents:9600, t:30}, main:{low:'C4', high:'D5', lowCents:6000, highCents:7400}},
+  breath:{phrases:5, medianPhrase:3 + longer},
+  phrases:{v:1, rows:[[10, 3 + longer, 64, into, wob], [15, 2.5 + longer, 67, into, wob], [20, 3.5 + longer, 69, into, wob], [26, 4 + longer, 72, into, wob], [32, 2 + longer, 71, into, wob]]},
+  pitchBands:{v:1, rows:[[60, 4, .6, 1, 3, 6], [62, 4, .6, 1, 3, 6], [64, 5, .7, 1.2, 4, 7], [67, 4, .6, 1, 3, 6], [72, 3, .8, 1.2, 3, 12], [74, 2, .8, 1, 2, 12]]}},
+  confidence:{pitchConfidence:.95, voiceOverMrDb:12}});
+
+test("3 · 5: each song's 1순위 of the year by analysis (never song against song), and what grew across the songs", async ({page}) => {
+  await page.setViewportSize({width:320, height:740});
+  await boot(page, '#/year-review/2026', [['a1', 'a', '2026-02-10', v2({into:20, wob:12})], ['a2', 'a', '2026-06-10', v2({into:9, wob:8, longer:.5})], ['a3', 'a', '2026-09-10', v2({into:14, wob:10})],
+    ['b1', 'b', '2026-03-01', v2({into:25, wob:14})], ['b2', 'b', '2026-10-01', v2({into:18, wob:15})], ['a-old', 'a', '2025-06-10', v2({into:2, wob:2})]]);
+  const best = page.locator('[data-year-review] [data-yr-best] li');
+  await expect(best).toHaveCount(2);
+  // 노래 A has the most measured takes of 2026: first. Its best 2026 take is a2 (the 2025 take is not in the year).
+  await expect(best.first().locator('a')).toHaveAttribute('href', '#/take/a2');
+  await expect(best.first()).toContainText('노래 A');
+  await expect(best.first()).toContainText('음정 오차');
+  await expect(best.nth(1).locator('a')).toHaveAttribute('href', '#/take/b2');
+  await expect(page.locator('[data-yr="liked"]')).toContainText('다른 곡끼리는 견주지 않아요');
+  await expect(page.locator('[data-yr="liked"] [data-yr-liked] summary')).toHaveText('내가 별점 4개 이상 준 녹음 1개');
+  // 5: the songs were compared (2026 takes only); a measure is named, said as 참고값.
+  await expect(page.locator('[data-yr="growth"] .yr-metrics li').first()).toBeVisible();
+  await expect(page.locator('[data-yr="growth"]')).toContainText('참고값');
+  if (process.env.VZ_SHOTS) for (const k of ['liked', 'growth']) await page.locator('[data-yr="' + k + '"]').screenshot({path:process.env.VZ_SHOTS + '/year-review-' + k + '.png'});
+  expect(await fits(page)).toEqual({width:320, scroll:320});
 });

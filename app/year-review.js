@@ -30,11 +30,20 @@ function growthRows(items, year) {
     return reports.length ? G.aggregate(reports) : [];
   } catch (error) { console.error(error); return []; }
 }
+/** 3: per song, the 1순위 of that year's takes (the same pick as 곡 › 측정으로 고른 후보). */
+function bestTakes(items, year) {
+  const B = window.VzipBestTake;
+  if (!B?.pick) return [];
+  const ok = V.growthDataset?.ok || (() => true);
+  const verdicts = id => { try { return window.VzipListenVerdict?.list(V.db, {songId:id}) || []; } catch { return []; } };
+  return Y.bestOfYear(items.filter(m => !gone('media', m.id)), {year, dateOf:m => String(M.dateOf(m) || ''), title:id => V.songTitle?.(id) || '',
+    pick:list => B.pick(list, {reliable:ok, verdicts:verdicts(list[0]?.songId), limit:1})});
+}
 function data(items, year) {
   const media = items.filter(m => !gone('media', m.id)).map(m => ({id:m.id, songId:m.songId, date:String(M.dateOf(m) || ''), rating:m.rating, title:V.songTitle?.(m.songId) || m.name || '녹음'}));
   return Y.build({year, entries:V.timeEntries(), lessons:(V.db.lessons || []).filter(l => !gone('lessons', l.id)),
     shows:(V.db.performances || []).filter(p => p.ownerId === owner() && !!owner() && !gone('performances', p.id)),
-    media, aggregate:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
+    media, best:bestTakes(items, year), aggregate:growthRows(items, year), problems:problems(), songs:(V.db.songs || []).filter(s => !gone('songs', s.id)), songTitle:id => V.songTitle?.(id) || ''});
 }
 
 /* ---------- drawing ---------- */
@@ -62,8 +71,14 @@ function html(d, saved) {
   out.push(section(1, 'practice', '연습 시간', p.minutes ? big(Y.hours(p.minutes), '연습한 날 ' + p.days + '일' + (top ? ' · ' + top : '')) + months(p.byMonth, '연습 시간') : empty(d.year + '년에 남은 연습 기록이 없어요.')));
   out.push(section(2, 'stages', '무대', st.count ? big(st.count + '번', '공연·오디션 ' + st.shows + '개') + '<ul class="yr-list">' + st.items.map(x =>
     '<li><a href="#/show/' + encodeURIComponent(x.id) + '"><strong>' + e(x.title) + '</strong><span>' + e([x.dates.map(md).join(', '), x.kind, x.role ? '배역 ' + x.role : '', x.venue].filter(Boolean).join(' · ')) + '</span>' + (x.songs.length ? '<span>' + e(x.songs.join(' · ')) + '</span>' : '') + '</a></li>').join('') + '</ul>' : empty('이 해에 기록된 무대가 없어요. 레슨 › 나의 공연에 적으면 여기에 나와요.')));
-  out.push(section(3, 'liked', '마음에 든 녹음', lk.count ? big(lk.count + '개', '별점 4개 이상 준 녹음') + '<ul class="yr-list">' + lk.items.map(x =>
-    '<li><a href="#/take/' + encodeURIComponent(x.id) + '"><strong>' + e(x.title) + '</strong><span>' + e(md(x.date) + ' · ' + '★'.repeat(x.rating)) + '</span></a></li>').join('') + '</ul>' : empty('별점 4개 이상 준 녹음이 없어요. 녹음에 별점을 주면 여기에 모여요.'), '녹음 기준'));
+  const best = d.best || [];
+  const likedList = lk.count ? '<ul class="yr-list">' + lk.items.map(x =>
+    '<li><a href="#/take/' + encodeURIComponent(x.id) + '"><strong>' + e(x.title) + '</strong><span>' + e(md(x.date) + ' · ' + '★'.repeat(x.rating)) + '</span></a></li>').join('') + '</ul>' : '';
+  out.push(section(3, 'liked', '가장 좋았던 녹음', (best.length ? big(best.length + '곡', '곡마다 분석으로 고른 1순위') + '<ul class="yr-list" data-yr-best>' + best.map(x =>
+    '<li><a href="#/take/' + encodeURIComponent(x.id) + '"><strong>' + e(x.title) + '</strong><span>' + e([md(x.date), x.values].filter(Boolean).join(' · ')) + '</span>' + (x.reasons.length ? '<span>' + e(x.reasons.join(' · ')) + '</span>' : '') + '</a></li>').join('') + '</ul>' +
+    '<p class="small muted">같은 곡의 ' + d.year + '년 녹음끼리 음정·흔들림·프레이즈를 견줘 골랐어요. 곡마다 어렵기가 달라서 다른 곡끼리는 견주지 않아요. 참고값이에요.</p>'
+    : empty('같은 곡을 ' + d.year + '년에 두 번 넘게 분석한 녹음이 없어서 고르지 못했어요.')) +
+    (lk.count ? (best.length ? '<details class="yr-more" data-yr-liked><summary>내가 별점 4개 이상 준 녹음 ' + lk.count + '개</summary>' + likedList + '</details>' : '<p class="gr-text">내가 별점 4개 이상 준 녹음 ' + lk.count + '개</p>' + likedList) : ''), '녹음 기준'));
   out.push(section(4, 'lessons', '레슨', ls.count ? big(ls.count + '번', '마친 레슨') + months(ls.byMonth, '레슨') : empty(d.year + '년에 마친 레슨 기록이 없어요.')));
   out.push(section(5, 'growth', '많이 는 것', g.rows.length ? (g.top ? big(g.top.title, '좋아진 곡 ' + g.top.better + '개 · 아쉬운 곡 ' + g.top.worse + '개') : big('비슷해요', '좋아진 곡과 아쉬운 곡이 비슷해요')) +
     '<ul class="yr-list yr-metrics">' + g.rows.map(x => '<li><strong>' + e(x.title) + '</strong><span>좋아짐 ' + x.better + ' · 비슷함 ' + x.similar + ' · 아쉬움 ' + x.worse + '</span></li>').join('') + '</ul>' +
