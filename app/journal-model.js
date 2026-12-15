@@ -202,5 +202,55 @@ function day(db,date,{media=[],dateOf=m=>m?.recordedDate||'',deletedMedia}={}){
  return {date,practices,minutes,count,recordings,loose,lessons,goals,journal,
   empty:!practices.length&&!recordings.length&&!lessons.length&&!goals.length&&!journal};
 }
-return {KEY,LIMITS,FIELDS,SATISFACTION,idOf,isDay,shift,live,get,all,normalize,isEmpty,freshId,save,remove,goalsOn,addItem,setItem,removeItem,toggleCare,tomorrowGoal,day};
+/* ---------- 한 해 돌아보기 (성장 › 리포트, 2026-12-15) ----------
+ * ONE row per year in this same list: {id:'year:<YYYY>', kind:'year-review', year, concernIds?, concerns?, confident?,
+ * nextSongs?, nextText?, plan?, note?, created}. Only what the person writes or picks: what the 리포트 counts (연습 시간,
+ * 무대, 레슨, 녹음, 성장) is read from where it is kept and never copied here. It has no date, so all() and get() (a day's
+ * journal) never see it. A tombstoned base id gets a fresh one ('year:<YYYY>:<time36><rand4>'), as days do. */
+const YEAR_KIND='year-review';
+const YEAR_LIMITS=Object.freeze({text:2000,line:500,songs:5,concerns:10});
+const YEAR_TEXT=['concerns','nextText','plan','note'],YEAR_LISTS=['concernIds','confident','nextSongs'];
+const YEAR_FIELDS=[...YEAR_LISTS,...YEAR_TEXT];
+const isYear=y=>Number.isInteger(y)&&y>=2000&&y<=2100;
+const yearId=y=>'year:'+y;
+const yearMine=(x,y)=>x&&x.kind===YEAR_KIND&&x.year===y&&(String(x.id)===yearId(y)||String(x.id).startsWith(yearId(y)+':'));
+/** The year's review row (newest live one), or null. */
+function yearReview(db,year){
+ if(!isYear(year))return null;
+ return live(db,KEY).filter(x=>yearMine(x,year)).sort(newest)[0]||null;
+}
+/** Check what the 돌아보기 screen sends. Never cuts text: over the limit is an error. Empty fields have no key. */
+function normalizeYear(input={}){
+ const value={},errors=[],err=(field,message)=>errors.push({field,message});
+ const LIMIT={concernIds:YEAR_LIMITS.concerns,confident:YEAR_LIMITS.songs,nextSongs:YEAR_LIMITS.songs};
+ for(const k of YEAR_LISTS){
+  const ids=[...new Set(list(input[k]).map(v=>text(v).trim()).filter(Boolean))];
+  if(ids.length>LIMIT[k])err(k,(k==='concernIds'?'고민은 ':'곡은 ')+LIMIT[k]+'개까지 고를 수 있어요.');
+  else if(ids.some(id=>id.length>200))err(k,'항목을 다시 골라 주세요.');
+  else if(ids.length)value[k]=ids;
+ }
+ for(const k of YEAR_TEXT){
+  const t=text(input[k]).replace(/\s+$/,''),max=k==='nextText'?YEAR_LIMITS.line:YEAR_LIMITS.text;
+  if(!t.trim())continue;
+  if(t.length>max)err(k,max.toLocaleString('en-US')+'자까지 쓸 수 있어요.');else value[k]=t;
+ }
+ return {value,errors};
+}
+/** Write the year's review (call inside VZ.change). Returns the row, or null when everything is empty and nothing was
+ * written before (nothing to keep). An existing row keeps fields this model does not know; an emptied field loses its key. */
+function saveYear(db,year,input,{now=Date.now(),rand=Math.random}={}){
+ if(!isYear(year))throw Error('연도를 확인해 주세요.');
+ const {value,errors}=normalizeYear(input);
+ if(errors.length)throw Error(errors[0].message);
+ db[KEY]=list(db[KEY]);
+ const row=yearReview(db,year);
+ if(row){for(const k of YEAR_FIELDS)if(has(value,k))row[k]=value[k];else delete row[k];return row;}
+ if(!YEAR_FIELDS.some(k=>has(value,k)))return null;
+ const gone=new Set(list(db?.deleted?.[KEY]).map(String));
+ let id=yearId(year);
+ while(gone.has(id))id=yearId(year)+':'+Math.floor(now).toString(36)+Math.floor(rand()*36**4).toString(36).padStart(4,'0');
+ const fresh={id,kind:YEAR_KIND,year,...value,created:now};
+ db[KEY].push(fresh);return fresh;
+}
+return {KEY,LIMITS,FIELDS,SATISFACTION,idOf,isDay,shift,live,get,all,normalize,isEmpty,freshId,save,remove,goalsOn,addItem,setItem,removeItem,toggleCare,tomorrowGoal,day,YEAR_KIND,YEAR_LIMITS,YEAR_FIELDS,yearId,yearReview,normalizeYear,saveYear};
 });

@@ -1,0 +1,110 @@
+// 한 해 돌아보기 (#/year-review/<YYYY>, app/year-review.js): the year's numbers from fake records, and my own lines kept
+// in ONE year row of the journal list (never a day's journal). Fake data only.
+const {test, expect} = require('@playwright/test');
+require('./legacy-session-mode.cjs')(test);
+const KEY = 'vocal-zip_mvp_v1';
+const stub = "window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'ui-test-user',email:'test@example.invalid'}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session:{access_token:'t'}}})},storage:{from:()=>({createSignedUrl:async()=>({data:{signedUrl:'/x.wav'},error:null}),upload:async()=>({error:null}),remove:async()=>({error:null})})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:null,error:null}),order:async()=>({data:[],error:null})}),order:async()=>({data:[],error:null})}),upsert:async()=>({error:null}),insert:async()=>({error:null}),delete:()=>({eq:async()=>({error:null})})}),channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){},functions:{invoke:async()=>({data:null,error:null})}})};";
+const OPEN = 'issue:11111111-1111-4111-8111-111111111111', DONE = 'issue:22222222-2222-4222-8222-222222222222';
+const seed = () => ({categories:[], comparisonReports:[],
+  songs:[{id:'a', title:'노래 A'}, {id:'b', title:'노래 B'}, {id:'c', title:'아주 긴 노래 제목이 들어가도 줄이 넘치지 않는지 보는 곡'}],
+  practices:[{id:'p1', date:'2026-03-02', songId:'a', minutes:60}, {id:'p2', date:'2026-03-05', songId:'', minutes:30}, {id:'p3', date:'2026-07-10', songId:'b', minutes:90},
+    {id:'p-old', date:'2025-12-31', songId:'a', minutes:500}],
+  lessons:[{id:'l1', date:'2026-01-10', status:'done', recordings:[]}, {id:'l2', date:'2026-01-24', status:'done', recordings:[]}, {id:'l3', date:'2026-05-03', recordings:[]},
+    {id:'l-next', date:'2026-12-30', status:'scheduled', recordings:[]}, {id:'l-old', date:'2025-11-01', status:'done', recordings:[]}],
+  performances:[{id:'show1', ownerId:'ui-test-user', title:'지킬 앤 하이드', start:'2026-10-23', status:'done', sessions:[{id:'s1', date:'2026-10-23', appeared:true}, {id:'s2', date:'2026-10-24', appeared:false}], songLinks:[{songId:'a'}]},
+    {id:'show2', ownerId:'ui-test-user', title:'위키드 오디션', role:'엘파바', start:'2026-06-01', status:'done', sessions:[]},
+    {id:'show3', ownerId:'ui-test-user', title:'취소된 공연', start:'2026-08-01', status:'cancelled', sessions:[]},
+    {id:'show-other', ownerId:'someone-else', title:'남의 공연', start:'2026-09-01', status:'done', sessions:[]}],
+  issues:[{kind:'issue', id:OPEN, title:'고음에서 턱에 힘', created:1}, {kind:'issue', id:DONE, title:'다 고친 것', created:2},
+    {kind:'status', id:'ist:' + DONE + ':5', issueId:DONE, at:5, status:'stable'}],
+  journals:[{id:'journal:2026-12-01', date:'2026-12-01', memo:'하루 일지', created:1}]});
+async function boot(page, hash) {
+  page.__errors = [];
+  page.on('pageerror', e => page.__errors.push(e.message));
+  await page.route('**/supabase.min.js', r => r.fulfill({contentType:'application/javascript', body:stub}));
+  await page.route('**/r2-config.js*', r => r.fulfill({contentType:'application/javascript', body:"window.VZIP_R2_ENDPOINT='';"}));
+  await page.route('**/tus.min.js', r => r.fulfill({contentType:'application/javascript', body:'window.tus={}'}));
+  await page.route('**/*.supabase.co/**', r => r.abort());
+  await page.addInitScript(([k, s]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, s); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(seed())]);
+  await page.goto('/#/home');
+  await expect(page.locator('#vzip-boot-cover')).toHaveCount(0);
+  await page.evaluate(async () => {
+    window.vzipCloudSignedIn = () => false;
+    const blob = new Blob([new Uint8Array(64)], {type:'audio/wav'});
+    for (const [id, songId, date, rating] of [['r1', 'a', '2026-04-01', 5], ['r2', 'b', '2026-02-01', 3], ['r-old', 'a', '2025-05-01', 5]]) {
+      await window.vzipStorePracticeMedia({id, name:'녹음 ' + id, created:new Date(date + 'T20:00:00').getTime(), recordedDate:date, dateSource:'metadata', type:'audio/wav', source:'practice', songId, song:'', blob, durationSeconds:60});
+      const m = (await VZ.media.list(true)).find(x => x.id === id); await VZ.media.update(m, {rating}, {quiet:true});
+    }
+    VZ.media.invalidate();
+  });
+  await page.evaluate(h => { location.hash = h; }, hash);
+}
+const fits = page => page.evaluate(() => ({width:innerWidth, scroll:document.documentElement.scrollWidth}));
+test.afterEach(async ({page}) => expect(page.__errors || []).toEqual([]));
+
+test('2026 돌아보기: the year in numbers from the records only, my picks and lines kept in one year row (320px)', async ({page}) => {
+  await page.setViewportSize({width:320, height:740});
+  await boot(page, '#/year-review/2026');
+  const s = page.locator('[data-year-review]');
+  await expect(s.locator('.yr-hero h2')).toHaveText('2026년 돌아보기');
+  // 1 연습 시간: 2026 only (the 500 minutes of 2025 are not counted).
+  await expect(s.locator('[data-yr="practice"] .yr-big')).toContainText('3시간');
+  await expect(s.locator('[data-yr="practice"] .yr-big')).toContainText('연습한 날 3일 · 가장 많이 한 달 3월');
+  // 2 무대: the session I appeared in + the start day of a show without sessions; not cancelled, not someone else's.
+  await expect(s.locator('[data-yr="stages"] .yr-big strong')).toHaveText('2번');
+  await expect(s.locator('[data-yr="stages"]')).toContainText('배역 엘파바');
+  await expect(s.locator('[data-yr="stages"]')).toContainText('노래 A');
+  await expect(s.locator('[data-yr="stages"]')).not.toContainText(/취소된 공연|남의 공연/);
+  // 3 마음에 든 녹음: rated 4–5 in 2026.
+  await expect(s.locator('[data-yr="liked"] .yr-big strong')).toHaveText('1개');
+  await expect(s.locator('[data-yr="liked"] a')).toHaveAttribute('href', '#/take/r1');
+  // 4 레슨: done lessons of 2026 (a lesson without status is done).
+  await expect(s.locator('[data-yr="lessons"] .yr-big strong')).toHaveText('3번');
+  // 5 많이 는 것: no analysed takes → says so, never a guess.
+  await expect(s.locator('[data-yr="growth"]')).toContainText('비교하지 못했어요');
+  // 6 고민: only the problem that is not 안정화.
+  await expect(s.locator('[data-yr-concern]')).toHaveCount(1);
+  await expect(s.locator('[data-yr-concern]')).toContainText('고음에서 턱에 힘');
+  expect(await fits(page)).toEqual({width:320, scroll:320});
+
+  await s.locator('[data-yr-concern]').click();
+  await s.locator('[data-yr-pick="confident"] [data-yr-song="a"]').click();
+  await s.locator('[data-yr-pick="nextSongs"] [data-yr-song="c"]').click();
+  await expect(s.locator('[data-yr-pick="confident"] [data-yr-left]')).toHaveText('1곡 골랐어요');
+  await s.locator('[data-yr-text="nextText"]').fill('Defying Gravity');
+  await s.locator('[data-yr-text="plan"]').fill('매일 립트릴 10분');
+  await s.locator('[data-yr-text="note"]').fill('수고했어');
+  // Leaving before saving asks first.
+  await page.locator('[data-back]').click();
+  await expect(page.locator('.sheet-back')).toContainText('저장하지 않은 내용이 있어요');
+  await page.locator('.sheet-back button', {hasText:'취소'}).first().click();
+  await s.locator('[data-yr-save]').click();
+  await expect(page.locator('.toast').last()).toContainText('저장했어요');
+  const stored = await page.evaluate(() => ({year:window.VzipJournal.yearReview(VZ.db, 2026), days:window.VzipJournal.all(VZ.db).map(x => x.id)}));
+  expect(stored.year).toMatchObject({id:'year:2026', kind:'year-review', year:2026, concernIds:[OPEN], confident:['a'], nextSongs:['c'], nextText:'Defying Gravity', plan:'매일 립트릴 10분', note:'수고했어'});
+  expect(stored.days).toEqual(['journal:2026-12-01']);
+  // Nothing else was written: the counted records are as they were.
+  expect(await page.evaluate(() => [VZ.db.practices.length, VZ.db.lessons.length, VZ.db.performances.length])).toEqual([4, 5, 4]);
+
+  if (process.env.VZ_SHOTS) await page.screenshot({path:process.env.VZ_SHOTS + '/year-review-320.png', fullPage:true});
+  await page.reload();
+  await expect(s.locator('[data-yr-text="plan"]')).toHaveValue('매일 립트릴 10분');
+  await expect(s.locator('[data-yr-concern]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(s.locator('[data-yr-pick="nextSongs"] [data-yr-song="c"]')).toHaveAttribute('aria-pressed', 'true');
+  // Emptying a line removes it; the rest stays.
+  await s.locator('[data-yr-text="note"]').fill('');
+  await s.locator('[data-yr-save]').click();
+  await expect.poll(() => page.evaluate(() => window.VzipJournal.yearReview(VZ.db, 2026))).not.toHaveProperty('note');
+  expect(await page.evaluate(() => window.VzipJournal.yearReview(VZ.db, 2026).plan)).toBe('매일 립트릴 10분');
+});
+
+test('성장 › 리포트 has the 돌아보기 row; a year with no records says so in every counted section', async ({page}) => {
+  await boot(page, '#/growth-report');
+  const row = page.locator('[data-gr-year]');
+  await expect(row).toContainText('돌아보기');
+  await page.evaluate(() => { location.hash = '#/year-review/2024'; });
+  const s = page.locator('[data-year-review]');
+  await expect(s.locator('.yr-hero h2')).toHaveText('2024년 돌아보기');
+  for (const k of ['practice', 'stages', 'liked', 'lessons', 'growth']) await expect(s.locator('[data-yr="' + k + '"] .yr-empty')).toBeVisible();
+  await expect(s.locator('[data-yr="practice"] .yr-big, [data-yr="practice"] .yr-months')).toHaveCount(0);
+});
