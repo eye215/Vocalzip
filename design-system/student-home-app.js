@@ -7,11 +7,25 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const owner=()=>window.vzipCloudUserId?.()||window.VzipAccountScope?.owner||'';
  // Daily time target chosen at signup (account metadata) or later in settings; 30 minutes when neither exists.
  const dailyTarget=()=>V.dailyTargetMinutes?.()??V.db.settings?.dailyTargetMinutes??window.vzipCloudUserDailyTarget?.()??30;
- const state=(files=V.media.cached(),weekStart=null,{withDefault=true}={})=>{
+ const work=(files,weekStart,withDefault)=>{
   const db={...V.db,performances:(V.db.performances||[]).filter(p=>p.ownerId===owner()&&owner())};
-  const options={...(withDefault?{defaultDailyTargetMinutes:dailyTarget()}:{}),today:today(),timeEntries:V.timeEntries(files),mediaDates:files.filter(f=>!V.db.deleted?.media?.includes(f.id)).map(f=>V.media.dateOf(f))};
+  const gone=new Set(V.db.deleted?.media||[]);
+  const options={...(withDefault?{defaultDailyTargetMinutes:dailyTarget()}:{}),today:today(),timeEntries:V.timeEntries(files),mediaDates:files.filter(f=>!gone.has(f.id)).map(f=>V.media.dateOf(f))};
   const bounds=M.weekBounds(db,options),requested=weekStart||bounds.current;
   return M.build(db,{...options,weekStart:requested<bounds.first?bounds.first:requested>bounds.last?bounds.last:requested});
+ };
+ /* One drawing of 홈 asked for the same state up to seven times (and home is drawn again when the list or a sync arrives):
+  * the answer is kept for the same record version, list, week and day, and dropped on any data, list or media event and
+  * after two seconds, so nothing shown can lag behind a change. Each caller gets its own copy (callers may change it). */
+ let memo=null;
+ const forget=()=>{memo=null;};
+ ['vzip:data-changed','vzip:v6-media','vzip:media-updated','vzip:media-saved','vzip:cloud-media-changed','vzip:auth-changed'].forEach(n=>window.addEventListener(n,forget));
+ const state=(files=V.media.cached(),weekStart=null,{withDefault=true}={})=>{
+  if(!V.dataRev)return work(files,weekStart,withDefault);
+  if(!memo||memo.files!==files||memo.db!==V.db||memo.rev!==V.dataRev()||memo.day!==today()||Date.now()-memo.at>2000)memo={files,db:V.db,rev:V.dataRev(),day:today(),at:Date.now(),values:new Map()};
+  const key=[weekStart,withDefault,owner(),withDefault?dailyTarget():''].join('|');
+  if(!memo.values.has(key))memo.values.set(key,work(files,weekStart,withDefault));
+  return structuredClone(memo.values.get(key));
  };
  let selectedWeekStart=null,stopHome=()=>{};
  /** 연습하기 asked for on the way here (VZ.homeShow, app/growth-hub.js: the former 보컬 트레이닝 addresses and

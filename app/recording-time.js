@@ -56,13 +56,21 @@ function restore(items,recs){
 }
 /** Works on the list the app already read (it never reads the recordings again itself). An empty list is "not read
  *  yet" — nothing is removed then. */
+let quiet=null;
 async function run(){
   if(running||window.VzipAccountScope?.leaving)return;running=true;
   try{
     const items=M.cached?.()||[];if(!items.length)return;
     const recs=items.filter(eligible).map(m=>({id:m.id,songId:m.songId,date:M.dateOf(m),seconds:Number(m.durationSeconds)}));
-    const p=T.plan(V.db,recs);
-    if((p.rows.length||p.remove.length)&&V.change(db=>{T.apply(db,p);},{silent:true}))V.softRender?.();
+    // The same recordings (ids, songs, dates, lengths) and the same record as the last pass that had nothing to do: the
+    // plan would be empty again, so it is not worked out again (it went through every recording each time the list was read).
+    const sig=V.dataRev?JSON.stringify(recs):'';
+    const same=!!sig&&quiet&&quiet.db===V.db&&quiet.rev===V.dataRev()&&quiet.sig===sig;
+    if(!same){
+     const p=T.plan(V.db,recs);
+     if((p.rows.length||p.remove.length)&&V.change(db=>{T.apply(db,p);},{silent:true}))V.softRender?.();
+     quiet=!p.rows.length&&!p.remove.length&&V.dataRev?{db:V.db,rev:V.dataRev(),sig}:null;
+    }
     const idle=window.requestIdleCallback||(fn=>setTimeout(fn,200));
     if(restoredFor!==(window.vzipCloudUserId?.()||'')&&restoreReady(items))idle(()=>{try{const now=M.cached?.()||[];if(now===items)restore(items,recs);else soon(500);}catch(error){console.error(error);}});
   }catch(error){console.error(error);}

@@ -15,9 +15,17 @@
 'use strict';
 const DAY=86400000,KST=9*3600000;
 const list=v=>Array.isArray(v)?v:[];
+const dates=new Map();
 const isDate=s=>{
- if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
- const t=Date.parse(s+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s;
+ if(typeof s!=='string')return false;
+ let ok=dates.get(s);
+ if(ok===undefined){
+  ok=false;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const t=Date.parse(s+'T00:00:00Z');ok=Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s;}
+  if(dates.size>20000)dates.clear();
+  dates.set(s,ok);
+ }
+ return ok;
 };
 /** Calendar day in Korea (UTC+9, no DST) of a millisecond timestamp. */
 const kstDate=ms=>{const n=Number(ms);return ms!=null&&ms!==''&&Number.isFinite(n)&&n>0?new Date(n+KST).toISOString().slice(0,10):'';};

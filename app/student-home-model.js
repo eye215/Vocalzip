@@ -12,11 +12,22 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const labels=['일','월','화','수','목','금','토'];
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+// A date string is checked once (홈 checks every recording's date on each drawing); each call still gets its own Date.
+const checked=new Map();
 function parse(date){
-  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
-  const [y,m,d]=date.split('-').map(Number), value=new Date(0);
-  value.setFullYear(y,m-1,d);value.setHours(12,0,0,0);
-  return ymd(value)===date?value:null;
+  if(typeof date!=='string')return null;
+  let t=checked.get(date);
+  if(t===undefined){
+    t=null;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(date)){
+      const [y,m,d]=date.split('-').map(Number), value=new Date(0);
+      value.setFullYear(y,m-1,d);value.setHours(12,0,0,0);
+      if(ymd(value)===date)t=value.getTime();
+    }
+    if(checked.size>20000)checked.clear();
+    checked.set(date,t);
+  }
+  return t===null?null:new Date(t);
 }
 function shift(date,n){const d=parse(date);d.setDate(d.getDate()+n);return ymd(d)}
 function monday(date){const d=parse(date);return shift(date,-((d.getDay()+6)%7))}

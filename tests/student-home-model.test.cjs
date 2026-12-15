@@ -523,3 +523,11 @@ test('A안 level bars from the levels model itself: a new account has eight empt
   assert.equal(bars.filter(b=>b.focus).length,focus?1:0);
 });
 }
+
+test('week bounds stay the same when worked out again (checked dates are kept, each caller gets its own date)', () => {
+ const options={today:'2026-11-12',mediaDates:['2026-10-14','2026-02-30','not-a-date','2026-11-03','2026-10-14']};
+ const first=M.weekBounds({},options);
+ assert.deepEqual(first,{first:'2026-10-12',last:'2026-11-09',current:'2026-11-09'});
+ for(let i=0;i<3;i++)assert.deepEqual(M.weekBounds({},options),first);
+ assert.equal(M.build({},{today:'2026-11-12'}).week.start,M.build({},{today:'2026-11-12'}).week.start);
+});
