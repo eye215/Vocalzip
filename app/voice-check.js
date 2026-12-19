@@ -70,6 +70,9 @@ function assess(id){
  const base=C.baseline(all,i),recent=all.slice(Math.max(0,i-2),i);
  return {check,base,state:C.flags(check,base,recent)};
 }
+/** A check that did not come out right: not analysed, or too little voice heard (metrics.reliable false). */
+function poor(id){const c=checkAt(id).check;return !!c&&(!c.metrics||c.metrics.reliable===false);}
+const REDO_ICON='<i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>';
 function compareRows(check,base){
  const m=check.metrics||{};
  const rows=C.METRICS.map(d=>{const t=C.valueOf(check,d.key),b=base[d.key];
@@ -143,7 +146,8 @@ function summaryPage(){
  const month=all.filter(c=>c.date.slice(0,7)===today.slice(0,7)).length;
  return '<div class="vc-page"><header class="vc-head"><p class="vc-eyebrow">매일 보이스 체크</p><h2>오늘 목 상태</h2><p>같은 30초 루틴으로 내 평소와 비교해요</p></header>'+
   '<div class="vc-stats"><div><span>연속</span><strong>'+streak+'</strong><small>일</small></div><div><span>이번 달</span><strong>'+month+'</strong><small>회</small></div><div><span>오늘</span><strong class="vc-today-state">'+(todays.length?'완료':'아직')+'</strong></div></div>'+
-  (todays.length?'<button type="button" class="vc-secondary vc-block" data-vc-start>한 번 더 체크하기</button>':'<button type="button" class="vc-primary vc-block" data-vc-start><i class="ph ph-waveform" aria-hidden="true"></i>오늘 보이스 체크 시작 · 30초</button>')+
+  (todays.length&&poor(todays[todays.length-1].id)?'<button type="button" class="vc-primary vc-block" data-vc-start>'+REDO_ICON+'다시 하기 · 30초</button><p class="vc-note vc-redo-note">오늘 체크가 제대로 안 된 것 같아요. 다시 하면 새로 저장되고, 앞의 기록도 그대로 남아요.</p>':
+   todays.length?'<button type="button" class="vc-secondary vc-block" data-vc-start>한 번 더 체크하기</button>':'<button type="button" class="vc-primary vc-block" data-vc-start><i class="ph ph-waveform" aria-hidden="true"></i>오늘 보이스 체크 시작 · 30초</button>')+
   (latest?resultCard(latest.id,{title:latest.date===today?'오늘 결과':'최근 결과'}):'<section class="vc-card"><p class="vc-note">아직 보이스 체크 기록이 없어요. 하루 30초면 목 상태 변화를 볼 수 있어요.</p></section>')+
   (all.length?'<section class="vc-trend" aria-label="최근 30일 추이"><h3>최근 30일</h3><div class="vc-charts">'+C.METRICS.map(d=>chart(d,all,today)).join('')+'</div></section>'+historyTable(all):'')+
   DISCLAIMER+'</div>';
@@ -200,9 +204,23 @@ function rateHtml(s){
   '<fieldset class="vc-tags"><legend>메모 <small>선택</small></legend><div>'+C.TAGS.map(([k,t])=>'<button type="button" data-vc-tag="'+k+'" aria-pressed="'+s.tags.includes(k)+'">'+esc(t)+'</button>').join('')+'</div></fieldset>'+
   '<div class="vc-actions"><button type="button" class="vc-primary vc-block" data-vc-rate-save'+(s.rating?'':' disabled')+'>결과 보기</button></div></div>';
 }
+/* 다시 하기 (2026-12-19): the same 30-second check once more, here. When this one did not come out right (not analysed,
+ * or too little voice heard) it is the first button and says so; otherwise it is the last, quiet one. The take just
+ * saved is never removed: the new one is saved beside it, and an unreliable one is already left out of 평소. */
 function doneHtml(s){
+ const bad=poor(s.practiceId),btn=(cls,attr,text)=>'<button type="button" class="'+cls+' vc-block" '+attr+'>'+text+'</button>';
+ const redo=btn(bad?'vc-primary':'vc-secondary','data-vc-redo',REDO_ICON+'다시 하기');
+ const rest=s.onDone?[btn(bad?'vc-secondary':'vc-primary','data-vc-continue','다음으로')]
+  :[btn(bad?'vc-secondary':'vc-primary','data-vc-history','보이스 체크 기록 보기'),btn('vc-secondary','data-vc-home','오늘로')];
+ const say='<p class="vc-note vc-redo-note">'+(bad?'이번 녹음이 제대로 안 된 것 같아요. 다시 하면 새로 저장되고, 이번 기록도 그대로 남아요.':'제대로 안 됐으면 다시 해도 돼요. 이번 기록도 그대로 남아요.')+'</p>';
  return '<div class="vc-run vc-done">'+resultCard(s.practiceId,{title:'오늘 결과'})+DISCLAIMER+
-  '<div class="vc-actions">'+(s.onDone?'<button type="button" class="vc-primary vc-block" data-vc-continue>다음으로</button>':'<button type="button" class="vc-primary vc-block" data-vc-history>보이스 체크 기록 보기</button><button type="button" class="vc-secondary vc-block" data-vc-home>오늘로</button>')+'</div></div>';
+  '<div class="vc-actions">'+(bad?redo+say+rest.join(''):rest.join('')+redo+say)+'</div></div>';
+}
+/** Back to the start of the check for a new take; the caller's onDone/onCancel and the chosen setup stay. */
+function redo(s){
+ Object.assign(s,{step:'intro',setup:prefs(),message:'',tags:[],rating:0,practiceId:'',mediaId:'',res:null,metrics:null,
+  analysisError:'',analysis:null,ran:0,setupUsed:null,partKey:'',starting:false});
+ paint(s);window.scrollTo?.(0,0);
 }
 function errorHtml(s){
  return '<div class="vc-run"><h2>녹음을 저장하지 못했어요</h2><p class="vc-flag" data-tone="warn" role="alert"><i class="ph ph-warning-circle" aria-hidden="true"></i><span>'+esc(s.message||'')+'</span></p><p class="vc-note">녹음 원본은 이 화면에 있어요. 다시 저장하거나 기기로 내려받아 주세요.</p>'+
@@ -242,6 +260,7 @@ function bindRun(s){
  s.host.querySelectorAll('[data-vc-tag]').forEach(b=>b.onclick=()=>{const k=b.dataset.vcTag;s.tags=s.tags.includes(k)?s.tags.filter(x=>x!==k):[...s.tags,k];b.setAttribute('aria-pressed',String(s.tags.includes(k)));});
  q('[data-vc-rate-save]')?.addEventListener('click',()=>rate(s));
  q('[data-vc-continue]')?.addEventListener('click',()=>{const cb=s.onDone;s.onDone=null;pending=null;cb?.(resultOf(s));});
+ q('[data-vc-redo]')?.addEventListener('click',()=>redo(s));
  q('[data-vc-history]')?.addEventListener('click',()=>V.nav('#/voice-check'));
  q('[data-vc-home]')?.addEventListener('click',()=>V.nav('#/home'));
  q('[data-vc-retry-save]')?.addEventListener('click',()=>save(s));
