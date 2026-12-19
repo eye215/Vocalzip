@@ -40,7 +40,12 @@ async function fingerprint(page, hash) {
 const SCREENS = [['오늘', '#/home'], ['내 곡', '#/songs'], ['내 곡 › 녹음', '#/library'], ['성장', '#/vocal-growth'], ['기록', '#/calendar']];
 test('rich account: 오늘, 내 곡, 성장 and 기록 are exactly what they are with the change off', async ({page}) => {
   await boot(page, rich());
-  const before = await page.evaluate(k => localStorage.getItem(k), KEY);
+  // The app's own automatic rows (녹음 시간 rows a few seconds after the recordings list is read, app/recording-time.js;
+  // the level state, app/levels.js) are written on their own clock. Let them land first: one pass over the screens, then
+  // the stored record unchanged for 3 seconds. What is compared below is only what the switch itself changes.
+  for (const [, hash] of SCREENS) await go(page, hash);
+  let before = await page.evaluate(k => localStorage.getItem(k), KEY);
+  for (let i = 0; i < 20; i++) { await page.waitForTimeout(3000); const now = await page.evaluate(k => localStorage.getItem(k), KEY); if (now === before) break; before = now; }
   const on = {}, off = {};
   for (const [name, hash] of SCREENS) on[name] = await fingerprint(page, hash);
   expect(await page.evaluate(() => [!!document.querySelector('[data-onboarding]'), !!document.querySelector('[data-onb-tip]'), !!document.querySelector('[data-onb-few]'), VZ.newAccount(), VZ.fewRecordings()])).toEqual([false, false, false, false, false]);
