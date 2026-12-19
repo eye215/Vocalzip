@@ -265,5 +265,8 @@ test('다시 하기: a take that did not come out right says so, 다시 하기 s
  await page.evaluate(()=>window.VZ.nav('#/voice-check'));
  await expect(start).toHaveText('한 번 더 체크하기');await expect(start).toHaveClass(/vc-secondary/);
  await expect(page.locator('.vc-page .vc-redo-note')).toHaveCount(0);
- expect(page.__errors||[]).toEqual([]);
+ // WebKit (ui workflow, 2026-12-19) reported the test media server's /v1/me request "due to access control checks" on this
+ // longer run (three saves), as tests/media-publication.spec.cjs and tests/lesson-tab.spec.cjs note; only that is set aside.
+ const fake=/r2\.vocalzip\.test\/.* due to access control checks/;
+ expect((page.__errors||[]).filter(m=>!(test.info().project.name.startsWith('webkit')&&fake.test(m)))).toEqual([]);
 });
