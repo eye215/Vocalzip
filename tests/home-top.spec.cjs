@@ -19,7 +19,9 @@ async function below(page) {
     // Moving parts (the mic wave, the sparkles) are read at rest.
     // Blocks added later on purpose are left out (hidden while measuring, cut from the HTML): the 다이어리 빠른 실행
     // ([data-home-quick], app/journal.js) and the 레슨 지적 rows ([data-home-issues], app/issues.js).
-    const ADDED = '[data-home-quick],[data-home-issues],[data-lesson-row]'; // + 다음 레슨 한 줄 (app/lesson-tab.js, 2026-12-06)
+    // + 다음 레슨 한 줄 (app/lesson-tab.js, 2026-12-06) + 보이스 체크 한 줄 in 오늘의 연습 once today's check is saved
+    // ([data-vc-again], design-system/practice-card-html.js, 2026-12-19; these records have a check today).
+    const ADDED = '[data-home-quick],[data-home-issues],[data-lesson-row],[data-vc-again]';
     const still = document.createElement('style'); still.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}' + ADDED + '{display:none!important}'; host.shadowRoot.append(still);
     const html = e => { const c = e.cloneNode(true); c.querySelectorAll(ADDED).forEach(x => x.remove()); return c.matches?.(ADDED) ? '' : c.outerHTML; };
     const shown = e => !e.closest(ADDED);

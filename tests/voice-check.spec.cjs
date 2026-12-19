@@ -17,8 +17,10 @@ function checkWav(ref,high){
  return b.toString('base64');
 }
 const WAV=checkWav(57,66); // 테너: 기준음 A3, 고음 F#4
+// 30 seconds of silence: a take that does not come out right (nothing to read).
+const SILENT=(()=>{const n=16000*30,b=Buffer.alloc(44+n*2);b.write('RIFF',0);b.writeUInt32LE(36+n*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);return b.toString('base64');})();
 
-async function fakeMic(page){
+async function fakeMic(page,wav=WAV){
  await page.evaluate(b64=>{
   window.VZIP_VOICE_CHECK_SPEED=15; // the guide runs 15× faster; the injected take is a real-time 30-second check
   const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
@@ -29,7 +31,7 @@ async function fakeMic(page){
     async stop(){stopped=true;onLevel?.(0);return {blob:new Blob([bytes],{type:'audio/wav'}),type:'audio/wav',durationSeconds:30,waveform:[.2,.4,.3],releaseProtection(){}};},
     cancel(){stopped=true;}};
   };
- },WAV);
+ },wav);
 }
 async function runCheck(page,{type='테너',rating=4,tag='피곤',shots=false}={}){
  await expect(page.getByRole('heading',{name:'같은 루틴으로 목 상태를 기록해요'})).toBeVisible();
@@ -101,7 +103,11 @@ test('daily check: 오늘 › 오늘의 연습 step ① → 30-second check save
  await expect(page.locator('.vz-student-home [data-home-ring]')).toBeVisible();
  await expect(page.locator('.vz-student-home [data-set-bar] > i[data-seg="voice-check"]')).toHaveAttribute('data-state','done');
  await expect(card).toHaveCount(0);
- await page.evaluate(()=>window.VZ.nav('#/voice-check'));
+ // …and one small line keeps the way to the check's page (기록 · 다시 하기).
+ const line=page.locator('.vz-student-home [data-home-practice] [data-vc-again]');
+ await expect(line).toContainText('보이스 체크 · 오늘 완료');await expect(line).toHaveAttribute('data-tone','ok');
+ expect((await line.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await line.click();
  await expect(page).toHaveURL(/#\/voice-check$/);
  await expect(page.locator('.vc-today-state')).toHaveText('완료');
  await expect(page.locator('.v-nav a[data-nav="home"]')).toHaveAttribute('aria-current','page');
@@ -195,4 +201,72 @@ test('recording screen says itself: 초 남음, 목표 note for 지속음·고�
  expect(await page.evaluate(()=>window.VZ.db.practices.length)).toBe(before);
  await expect(page.locator('.vc-recording')).toBeVisible();
  expect(page.__errors||[]).toEqual([]);
+});
+
+// 다시 하기 (2026-12-19): a take that did not come out right says so and puts 다시 하기 first, on the result and on the
+// check's page; 다시 하기 starts a new take here; every take stays saved (nothing removed).
+async function againTake(page,rating=3){
+ await expect(page.getByRole('heading',{name:'같은 루틴으로 목 상태를 기록해요'})).toBeVisible();
+ await page.getByRole('button',{name:'30초 체크 시작'}).click();
+ await expect(page.getByRole('heading',{name:'지금 목 상태는 어때요?'})).toBeVisible({timeout:15000});
+ await page.locator('[data-vc-rate="'+rating+'"]').click();
+ await page.getByRole('button',{name:'결과 보기'}).click();
+ await expect(page.locator('.vc-done .vc-result')).toBeVisible({timeout:30000});
+}
+test('다시 하기: a take that did not come out right says so, 다시 하기 starts a new take, and every take is kept',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:320,height:720});
+ await boot(page);
+ await fakeMic(page,SILENT);
+ await page.evaluate(()=>window.VZ.nav('#/voice-check/run'));
+ await runCheck(page,{rating:3,tag:''});
+ const done=page.locator('.vc-done'),redo=done.locator('[data-vc-redo]');
+ await expect(done.locator('.vc-actions > button').first()).toHaveAttribute('data-vc-redo','');
+ await expect(redo).toHaveClass(/vc-primary/);await expect(redo).toHaveText('다시 하기');
+ await expect(done.locator('.vc-redo-note')).toHaveText('이번 녹음이 제대로 안 된 것 같아요. 다시 하면 새로 저장되고, 이번 기록도 그대로 남아요.');
+ await expect(done.locator('[data-vc-history]')).toHaveClass(/vc-secondary/);
+ expect((await redo.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await page.screenshot({path:test.info().outputPath('redo-bad.png'),fullPage:true});
+ // 다시 하기 → the start of the check, the setup kept.
+ await redo.click();
+ await expect(page).toHaveURL(/#\/voice-check\/run$/);
+ await expect(page.getByRole('button',{name:'30초 체크 시작'})).toBeEnabled();
+ await againTake(page);
+ await expect(page.locator('.vc-done [data-vc-redo]')).toHaveClass(/vc-primary/);
+ // 오늘: the line says today's check did not come out right and leads to the check's page.
+ await page.evaluate(()=>window.VZ.nav('#/home'));
+ const line=page.locator('.vz-student-home [data-home-practice] [data-vc-again]');
+ await expect(line).toContainText('보이스 체크 · 제대로 안 됐어요');await expect(line).toHaveAttribute('data-tone','warn');
+ await line.scrollIntoViewIfNeeded();
+ await page.screenshot({path:test.info().outputPath('home-line.png')});
+ await line.click();
+ // The check's page: today's latest did not come out right → 다시 하기 · 30초 first.
+ await expect(page).toHaveURL(/#\/voice-check$/);
+ const start=page.locator('[data-vc-start]');
+ await expect(start).toHaveText('다시 하기 · 30초');await expect(start).toHaveClass(/vc-primary/);
+ await expect(page.locator('.vc-page .vc-redo-note')).toContainText('앞의 기록도 그대로 남아요');
+ await fakeMic(page,WAV);
+ await start.click();
+ await expect(page).toHaveURL(/#\/voice-check\/run$/);
+ await againTake(page,4);
+ // A good take: 다시 하기 is the last, quiet button.
+ await expect(done.locator('.vc-actions > button').last()).toHaveAttribute('data-vc-redo','');
+ await expect(redo).toHaveClass(/vc-secondary/);
+ await expect(done.locator('.vc-redo-note')).toHaveText('제대로 안 됐으면 다시 해도 돼요. 이번 기록도 그대로 남아요.');
+ await expect(done.locator('[data-vc-history]')).toHaveClass(/vc-primary/);
+ await page.screenshot({path:test.info().outputPath('redo-good.png'),fullPage:true});
+ const kept=await page.evaluate(async()=>{
+  const rows=window.VZ.db.practices.filter(p=>p.voiceCheck),ids=rows.map(p=>p.voiceCheck.mediaId),media=await window.vzipReadMedia();
+  return {n:rows.length,distinct:new Set(ids).size,stored:ids.filter(id=>media.some(m=>m.id===id)).length,reliable:rows.map(p=>p.voiceCheck.metrics?.reliable??null),ratings:rows.map(p=>p.voiceCheck.selfRating)};
+ });
+ expect(kept).toMatchObject({n:3,distinct:3,stored:3,ratings:[3,3,4]});
+ expect(kept.reliable[2]).toBe(true);expect(kept.reliable.slice(0,2)).not.toContain(true);
+ await page.evaluate(()=>window.VZ.nav('#/voice-check'));
+ await expect(start).toHaveText('한 번 더 체크하기');await expect(start).toHaveClass(/vc-secondary/);
+ await expect(page.locator('.vc-page .vc-redo-note')).toHaveCount(0);
+ // WebKit (ui workflow, 2026-12-19) reported the test media server's /v1/me request "due to access control checks" on this
+ // longer run (three saves), as tests/media-publication.spec.cjs and tests/lesson-tab.spec.cjs note; only that is set aside.
+ const fake=/r2\.vocalzip\.test\/.* due to access control checks/;
+ expect((page.__errors||[]).filter(m=>!(test.info().project.name.startsWith('webkit')&&fake.test(m)))).toEqual([]);
 });
