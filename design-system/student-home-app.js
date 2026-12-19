@@ -1,6 +1,6 @@
 /* Approved student home: thin adapter over existing VZ records/actions.
  * No auth, upload, analysis, billing or server-policy changes. */
-import {createFloatingHome} from './student-home-html.js?v=fixall1-20261211';
+import {createFloatingHome} from './student-home-html.js?v=vcline1-20261219';
 const V=window.VZ,M=window.VzipStudentHomeModel;
 if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
  const esc=V.esc,nav=hash=>V.nav(hash),today=()=>V.today();
@@ -108,8 +108,11 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
   let blocked='';try{blocked=V.freeTimer?.blocked?.()||'';}catch(error){console.error(error);}
   // 겹친 기록 (app/practice-overlap.js): a small line only when today has a likely double entry; reading only.
   let overlap=null;try{overlap=V.overlap?.homeBand?.(date)||null;}catch(error){console.error(error);}
+  // 보이스 체크 (2026-12-19): once today's check is saved its step leaves the set, so a small line keeps the way to the
+  // check's page (지난 기록 · 다시 하기). Reading only.
+  let voiceCheck=null;try{const st=V.voiceCheck?.status?.();if(st?.done)voiceCheck={done:true,poor:!!st.poor};}catch(error){console.error(error);}
   return {today:date,counts:data.counts,plan:data.plan.map(g=>({id:g.id,title:g.title,done:g.done,source:g.source,tag:g.tag})),set:V.practiceSetEntry?.()||null,
-   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap,
+   timer:V.freeTimer?.state()||null,timerOff:!V.freeTimer,timerBlocked:blocked,note:V.freeTimer?.note?.()||null,overlap,voiceCheck,
    // 새 계정 화면 정리 (app/onboarding.js): the card's top line is "5개 · 약 12분 / 편집" for a new account only.
    ...(V.newAccount?.()?{simple:true}:{})};
  }
@@ -128,7 +131,8 @@ if(V&&M&&window.VZIP_APPROVED_HOME_ENABLED!==false){
    onTimerStop:()=>V.freeTimer?.stop(),
    onTimerAway:choice=>V.freeTimer?.resolveAway(choice),
    onOverlap:()=>{V.overlap?.open?.(today());},
-   onOverlapClose:()=>{V.overlap?.snooze?.(today());refreshToday?.();}
+   onOverlapClose:()=>{V.overlap?.snooze?.(today());refreshToday?.();},
+   onVoiceCheck:()=>nav('#/voice-check')
   };
  }
  /** 큰 단계 chip at the top (app/levels.js): "Lv 3 · 이름" and how far to the next level. Read-only. */

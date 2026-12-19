@@ -103,7 +103,11 @@ test('daily check: 오늘 › 오늘의 연습 step ① → 30-second check save
  await expect(page.locator('.vz-student-home [data-home-ring]')).toBeVisible();
  await expect(page.locator('.vz-student-home [data-set-bar] > i[data-seg="voice-check"]')).toHaveAttribute('data-state','done');
  await expect(card).toHaveCount(0);
- await page.evaluate(()=>window.VZ.nav('#/voice-check'));
+ // …and one small line keeps the way to the check's page (기록 · 다시 하기).
+ const line=page.locator('.vz-student-home [data-home-practice] [data-vc-again]');
+ await expect(line).toContainText('보이스 체크 · 오늘 완료');await expect(line).toHaveAttribute('data-tone','ok');
+ expect((await line.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await line.click();
  await expect(page).toHaveURL(/#\/voice-check$/);
  await expect(page.locator('.vc-today-state')).toHaveText('완료');
  await expect(page.locator('.v-nav a[data-nav="home"]')).toHaveAttribute('aria-current','page');
@@ -230,8 +234,15 @@ test('다시 하기: a take that did not come out right says so, 다시 하기 s
  await expect(page.getByRole('button',{name:'30초 체크 시작'})).toBeEnabled();
  await againTake(page);
  await expect(page.locator('.vc-done [data-vc-redo]')).toHaveClass(/vc-primary/);
+ // 오늘: the line says today's check did not come out right and leads to the check's page.
+ await page.evaluate(()=>window.VZ.nav('#/home'));
+ const line=page.locator('.vz-student-home [data-home-practice] [data-vc-again]');
+ await expect(line).toContainText('보이스 체크 · 제대로 안 됐어요');await expect(line).toHaveAttribute('data-tone','warn');
+ await line.scrollIntoViewIfNeeded();
+ await page.screenshot({path:test.info().outputPath('home-line.png')});
+ await line.click();
  // The check's page: today's latest did not come out right → 다시 하기 · 30초 first.
- await page.evaluate(()=>window.VZ.nav('#/voice-check'));
+ await expect(page).toHaveURL(/#\/voice-check$/);
  const start=page.locator('[data-vc-start]');
  await expect(start).toHaveText('다시 하기 · 30초');await expect(start).toHaveClass(/vc-primary/);
  await expect(page.locator('.vc-page .vc-redo-note')).toContainText('앞의 기록도 그대로 남아요');

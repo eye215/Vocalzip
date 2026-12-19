@@ -393,8 +393,9 @@ function open({onDone,onCancel}={}){
 /** What 오늘 › 연습하기 shows for the check (design-system/student-home-app.js): {done, streak, count, line}. The
  * row is drawn by the home itself; nothing is added to another screen from here. */
 function status(){
- const all=list(),done=all.some(c=>c.date===V.today()),streak=C.streak(all,V.today());
- return {done,streak,count:all.length,line:(done?'오늘 완료':'오늘 아직 · 30초')+(streak?' · 연속 '+streak+'일':'')};
+ const all=list(),todays=all.filter(c=>c.date===V.today()),done=todays.length>0,streak=C.streak(all,V.today());
+ // poor: today's latest check did not come out right (not analysed, or too little voice heard) → 다시 하기 first.
+ return {done,poor:done&&poor(todays[todays.length-1].id),streak,count:all.length,line:(done?'오늘 완료':'오늘 아직 · 30초')+(streak?' · 연속 '+streak+'일':'')};
 }
 
 V.voiceCheck={open,doneToday,checks:list,status,latest:()=>{const c=list().at(-1);return c?resultOf({practiceId:c.id}):null;}};
