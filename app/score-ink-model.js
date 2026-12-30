@@ -443,12 +443,16 @@ function create({storage,identity,getData,change}){
   }catch{}
  }
  const isQuota=e=>e?.name==='QuotaExceededError'||e?.code===22||/quota/i.test(e?.message||'');
+ /** The erasures the recovery copy has to carry: only those the shared root has not recorded yet. The root's own list
+  *  (every stroke ever erased, moved or undone on any device — it only grows) used to be copied in whole before each
+  *  save, so once it passed the copy's limit of 10,000 no stroke could be saved again on that account (2026-12-30). */
+ const pendingGone=(gone,rootDead)=>[...gone].filter(id=>!rootDead.has(id));
  function restore(){
   // Duplicates of what the root holds go first: on a full device the root can only be saved once they are gone.
   prune();
-  const d=data(),ledger=read(),rows=d[COLLECTION]||[],gone=new Set([...(d.deleted?.[COLLECTION]||[]),...ledger.deleted]);
+  const d=data(),ledger=read(),rows=d[COLLECTION]||[],rootDead=new Set(d.deleted?.[COLLECTION]||[]),gone=new Set([...rootDead,...ledger.deleted]);
   const retained=ledger.records.filter(s=>!gone.has(s.id));
-  if(retained.length!==ledger.records.length)put({...ledger,records:retained,deleted:[...gone]});
+  if(retained.length!==ledger.records.length)put({...ledger,records:retained,deleted:pendingGone(gone,rootDead)});
   const additions=retained.filter(s=>!gone.has(s.id)&&exists(d,s)&&!rows.some(r=>r.id===s.id));
   const remove=rows.filter(s=>s.ownerId===owner&&gone.has(s.id)).map(s=>s.id);
   const freshGone=ledger.deleted.filter(id=>!(d.deleted?.[COLLECTION]||[]).includes(id));
@@ -478,7 +482,8 @@ function create({storage,identity,getData,change}){
   }
   // Account-scoped recovery copy is durable before updating the shared root. When the device storage is full, the
   // shared root is still tried (it is the copy that syncs); the recovery copy is pruned once that is saved.
-  const copy=()=>put({version:1,owner,records:[...map.values()].filter(s=>!gone.has(s.id)),deleted:[...gone]});
+  const rootDead=new Set(d.deleted?.[COLLECTION]||[]);
+  const copy=()=>put({version:1,owner,records:[...map.values()].filter(s=>!gone.has(s.id)),deleted:pendingGone(gone,rootDead)});
   try{copy();}
   catch(e){
    if(!isQuota(e))throw e;

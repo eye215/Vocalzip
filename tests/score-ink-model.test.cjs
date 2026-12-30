@@ -331,3 +331,26 @@ test('붙여넣은 그림: a memo carries only the R2 key and size of its pictur
  // Bytes never fit in the record: the R2 worker allows a scorepic PNG of at most 8 MB, the app keeps it at 4 MB.
  assert.ok(Ink.PICTURE_BYTES<=8*1024*1024);
 });
+test('an account with more than 10,000 erased strokes still saves ink: the recovery copy carries only erasures the root has not recorded',()=>{
+ const f=fixture(),dead=Array.from({length:10050},(_,i)=>'erased-'+i),key='vzip_score_ink_v1:'+owner;
+ const left=()=>{const c=JSON.parse(f.memory.get(key)||'{"records":[],"deleted":[]}');return [c.records.length,c.deleted.length];};
+ f.setData({...f.data,deleted:{scoreAnnotations:dead}});
+ // Before: every save copied the root's whole list into the recovery copy and was refused ('capacity') past 10,000.
+ assert.equal(f.store.commit({add:[stroke('a')]}),true);
+ assert.equal(f.store.commit({add:[stroke('b')],remove:['a']}),true);
+ assert.deepEqual(f.data.scoreAnnotations.map(s=>s.id),['b']);
+ assert.equal(f.data.deleted.scoreAnnotations.length,10051);assert.ok(f.data.deleted.scoreAnnotations.includes('a'));
+ assert.deepEqual(left(),[0,0],'nothing left to recover once the root holds it');
+ // The root cannot be saved: the copy keeps this device's new stroke and its new erasure, and none of the root's 10,051.
+ f.hooks.failChange=true;
+ assert.equal(f.store.commit({add:[stroke('c')],remove:['b']}),false);
+ const copy=JSON.parse(f.memory.get(key));
+ assert.deepEqual(copy.records.map(s=>s.id),['c']);assert.deepEqual(copy.deleted,['b']);
+ assert.deepEqual(f.store.list(binding,1).map(s=>s.id),['c'],'an erased stroke stays erased, a root tombstone still hides its id');
+ assert.equal(f.store.gone().has('erased-7'),true);assert.equal(f.store.gone().has('b'),true);
+ // Next time the root can be saved, both reach it and the copy is emptied again.
+ f.hooks.failChange=false;const next=Ink.create(f.options);
+ assert.equal(next.restore(),true);
+ assert.deepEqual(f.data.scoreAnnotations.map(s=>s.id),['c']);assert.ok(f.data.deleted.scoreAnnotations.includes('b'));
+ assert.deepEqual(left(),[0,0]);
+});
