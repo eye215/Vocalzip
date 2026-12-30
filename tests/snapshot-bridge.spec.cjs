@@ -136,13 +136,17 @@ test('Revision media deletion confirms server links before R2 cleanup and local-
  expect(result.pending).toEqual([]);expect(result.local).toContain('other');expect(result.local).not.toContain('chosen');expect(result.metadata.other.metadata.review).toBe('keep other');expect(result.metadata.chosen).toBeUndefined();expect(result.legacy).toEqual([]);
 });
 test('Lost media-delete root reply preserves local bytes and resumes after reload in the same login',async({page})=>{
- const {remote,deleted}=await deletionFixture(page);remote.lose=true;
+ const {remote,deleted}=await deletionFixture(page),commits=remote.commits;remote.lose=true;
  const error=await page.evaluate(async()=>{try{await VZ.media.remove({id:'chosen',cloud:true});return null;}catch(e){return e.message;}});expect(error).toBeTruthy();
  expect(deleted).toEqual([]);expect(await page.evaluate(async()=>(await vzipReadMedia()).some(x=>x.id==='chosen'))).toBe(true);
  const pending=(await state(page)).pending;expect(pending.context.kind).toBe('media-delete');const original=remote.requests.find(r=>r.p_request_id===pending.id);
  remote.block=false;await page.reload();
  await expect.poll(()=>page.evaluate(()=>window.vzipPendingMediaDeletes().length),{timeout:20000}).toBe(0);
- expect(deleted).toEqual(['u/'+U+'/chosen/original.wav']);expect(remote.requests.filter(r=>r.p_request_id===pending.id)).toEqual([original,original]);
+ expect(deleted).toEqual(['u/'+U+'/chosen/original.wav']);
+ // The app's own background sync may send the pending request once more (refused or before the reload). Every send
+ // must be the very same request, and the server must have applied it once.
+ const sent=remote.requests.filter(r=>r.p_request_id===pending.id);
+ expect(sent.length).toBeGreaterThanOrEqual(2);for(const request of sent)expect(request).toEqual(original);expect(remote.commits).toBe(commits+1);
  expect(await page.evaluate(async()=>(await vzipReadMedia()).some(x=>x.id==='chosen'))).toBe(false);
  expect(await page.evaluate(async()=>(await vzipReadMedia()).some(x=>x.id==='other'))).toBe(true);
 });
@@ -261,8 +265,15 @@ async function interruptedFileDelete(page){
  // The app's own background backup may be holding the upload lock right then; deleting waits for it by design
  // ("다른 탭의 업로드가 끝난 뒤 삭제해 주세요"). Start once it is free, so the test sees the deletion it is about.
  await expect.poll(()=>page.evaluate(async()=>!navigator.locks?.query||!(await navigator.locks.query()).held.some(l=>l.name==='vzip-cloud-media-upload')),{timeout:15000}).toBe(true);
- await page.locator('#cloud-delete-review').click();await page.locator('[data-media-delete-item="chosen"]').click();
- return {...fixture,original,dialog:page.locator('.snapshot-review-page')};
+ // A backup can still take the lock between that look and the tap: close and open the review again, as a person would.
+ const dialog=page.locator('.snapshot-review-page'),message=dialog.locator('[data-review-message]');
+ await expect(async()=>{
+  if(await message.count()){await dialog.locator('[data-close]').click();await expect(dialog).toHaveCount(0);}
+  await page.locator('#cloud-delete-review').click({timeout:2000});await page.locator('[data-media-delete-item="chosen"]').click({timeout:2000});
+  await expect(message).not.toHaveText(/확인하고 있어요|^$/,{timeout:3000});
+  expect(await message.textContent()).not.toContain('다른 탭의 업로드가 끝난 뒤');
+ }).toPass({timeout:20000});
+ return {...fixture,original,dialog};
 }
 test('Interrupted deletion confirms the current target, uses a fresh request and preserves the other file',async({page})=>{
  const {remote,deleted,original,dialog}=await interruptedFileDelete(page);
