@@ -86,7 +86,9 @@ function stampedText(before, after) {
       // the id list so older app versions still read deleted[k] unchanged.
       after.deletedAt ||= {}; const at = after.deletedAt[k] = {...(after.deletedAt[k] || {})};
       // seen: the newest version of the row this device had (the highest updatedAt among its copies).
-      for (const id of removed) at[id] = {at:now, seen:Math.max(0, ...old.get(id).map(row => Number(JSON.parse(row)?.updatedAt) || 0))};
+      // A song brought back earlier (songsRestored): deleting it again is later than that, whatever this device's clock says.
+      const back = k === 'songs' && after.songsRestored || {};
+      for (const id of removed) at[id] = {at:Math.max(now, (Number(back[id]) || 0) + 1), seen:Math.max(0, ...old.get(id).map(row => Number(JSON.parse(row)?.updatedAt) || 0))};
     }
   }
   // 앱 기록 줄이기 (app/rows.js): the rows of a kind kept in the row store leave the stored text only once IndexedDB holds

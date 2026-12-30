@@ -6,7 +6,10 @@
  * version (updatedAt) of the row the deleting device saw. A version edited elsewhere that the deletion never saw
  * (updatedAt > seen) wins: the record comes back and the tombstone is dropped. So a goal checked on another device
  * survives a routine ended here, whichever happened first. Only for day-planning records (EDIT_BEATS_DELETE): lessons, songs, media and the rest follow
- * the permanent-deletion policy and their deletion always wins. A tombstone without a time (older data) always wins. */
+ * the permanent-deletion policy and their deletion always wins. A tombstone without a time (older data) always wins.
+ * The one exception is a song brought back on purpose (app/song-restore.js): `songsRestored[id]` is when. It beats a
+ * tombstone made before it on any device — else another device's copy would delete the song again — and a deletion made
+ * after it wins as usual. */
 ((root) => {
 'use strict';
 const COLLECTIONS = ['categories', 'songs', 'lessons', 'assignments', 'practices', 'comparisonReports', 'performances', 'dailyGoals', 'practicePlans', 'videoFeedback', 'scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports',
@@ -17,6 +20,7 @@ const EDIT_BEATS_DELETE = new Set(['dailyGoals', 'practicePlans']);
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function valid(data) { return isObj(data) && ['lessons', 'practices', 'assignments', 'categories', 'songs'].every(k => Array.isArray(data[k])); }
 function count(data) { return valid(data) ? (data.songs.length + data.lessons.length + data.practices.length + data.assignments.length) : 0; }
+const restoredAt = (a, b, id) => Math.max(Number(a.songsRestored?.[id]) || 0, Number(b.songsRestored?.[id]) || 0);
 function merge(primary, secondary) {
   const a = isObj(primary) ? primary : {}, b = isObj(secondary) ? secondary : {};
   const out = {...b, ...a}, deleted = {}, deletedAt = {}, added = {};
@@ -45,6 +49,8 @@ function merge(primary, secondary) {
     }
     // An edit made after a timed deletion keeps the record.
     if (EDIT_BEATS_DELETE.has(k)) for (const id of [...gone]) { const t = when(id), x = map.get(id); if (t && x && (Number(x.updatedAt) || 0) > t.seen) gone.delete(id); }
+    // A song brought back after it was deleted (the newest restore against the newest deletion). Only when a copy is here.
+    if (k === 'songs') for (const id of [...gone]) if (map.has(id) && restoredAt(a, b, id) > (when(id)?.at || 0)) gone.delete(id);
     for (const id of map.keys()) if (!seenA.has(id) && !gone.has(id)) fromSecondary++;
     // Keep the device's order first, then records that only the other side had.
     const order = [...(Array.isArray(a[k]) ? a[k] : []).map(x => String(x?.id)), ...(Array.isArray(b[k]) ? b[k] : []).map(x => String(x?.id))];
@@ -62,6 +68,7 @@ function merge(primary, secondary) {
   if(billingLinks.length)deleted.billingLessonLinks=billingLinks;
   out.deleted = deleted;
   if (Object.keys(deletedAt).length) out.deletedAt = deletedAt; else delete out.deletedAt;
+  if (isObj(a.songsRestored) && isObj(b.songsRestored)) { out.songsRestored = {...b.songsRestored}; for (const id of Object.keys(a.songsRestored)) out.songsRestored[id] = restoredAt(a, b, id); }
   // 앱 기록 줄이기 (app/rows-model.js): where each kind's rows live is decided per kind by the newer `at`, and the
   // floor is only ever raised (field by field), so neither is lost to a device that had an older copy or none.
   const marker = mergeMarkers(a.rowsMoved, b.rowsMoved); if (marker !== undefined) out.rowsMoved = marker;

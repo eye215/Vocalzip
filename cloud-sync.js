@@ -886,6 +886,24 @@ window.vzipCloudLessonDelete=async({owner,lesson,mediaIds=[],lessonSignature,id}
  }
  throw Error('레슨의 서버 이력 정리가 진행 중이거나 다른 기기에서 수정 중이에요. 미완료 삭제에서 다시 확인해 주세요.');
 };
+/* 지워진 곡 되살리기 (app/song-restore.js): this account's kept versions of the record (vocal_history), read only.
+ * Versions: [{id, at}] newest first, without their contents. Version: the songs and 공연 of one of them. */
+window.vzipCloudRecordVersions=async()=>{
+ const owner=user?.id;if(!owner||!window.vzipCloudSignedIn?.())throw Error('로그인하면 서버에 남은 곡을 찾을 수 있어요.');
+ const out=[];
+ for(let from=0;from<5000;from+=1000){
+  const {data,error}=await client.from('vocal_history').select('id,at').eq('user_id',owner).eq('source','vocal_data').order('at',{ascending:false}).order('id',{ascending:false}).range(from,from+999);
+  if(error)throw error;if(user?.id!==owner)throw Error('로그인 계정이 변경됐어요.');
+  out.push(...(data||[]));if((data||[]).length<1000)break;
+ }
+ return out;
+};
+window.vzipCloudRecordVersion=async id=>{
+ const owner=user?.id;if(!owner)throw Error('로그인이 필요해요.');
+ const {data,error}=await client.from('vocal_history').select('songs:data->payload->songs,performances:data->payload->performances').eq('user_id',owner).eq('source','vocal_data').eq('id',id).maybeSingle();
+ if(error)throw error;if(user?.id!==owner)throw Error('로그인 계정이 변경됐어요.');
+ return data||{};
+};
 /* T2-11 (app/history-purge.js): the server history clean-up of permanently deleted planner rows. Ready: true, false (the
  * function is not on the server yet) or null (cannot tell now). One call = one bounded page; never throws. */
 window.vzipCloudHistoryPurgeReady=async()=>{if(!window.vzipCloudSignedIn?.()||!client?.rpc)return null;try{const {data,error}=await client.rpc('vzip_history_purge_capabilities');if(error)return window.VzipHistoryPurge?.classify(error)==='missing'?false:null;return data?.version===1;}catch{return null;}};

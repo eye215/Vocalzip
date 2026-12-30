@@ -804,7 +804,8 @@ VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => 
     '<div class="vz-st-head" data-song-head><h2 data-song-count></h2><div class="vz-st-tools"><button type="button" class="vz-st-tool" data-song-filter aria-label="곡 필터" aria-pressed="false"><span data-song-filter-label>필터</span>' + SONG_ICON.down + '</button><button type="button" class="vz-st-tool" data-song-sort aria-label="정렬 기준"><span data-song-sort-label>' + SONG_SORTS[songSort] + '</span>' + SONG_ICON.down + '</button></div></div>' +
     '<div hidden data-repertoire-filter>' + (VZ.repertoire?.toolbar() || '') + '</div><div data-l></div>' +
     '<nav class="vz-st-more" aria-label="녹음과 공연"><a href="#/library" data-songs-library><span><b>전체 녹음</b> <span class="vz-st-more-meta" data-songs-total></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' +
-    '<a href="#/performances" data-songs-performances><span><b>나의 공연</b> <span class="vz-st-more-meta" data-songs-shows></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a></nav></div>';
+    '<a href="#/performances" data-songs-performances><span><b>나의 공연</b> <span class="vz-st-more-meta" data-songs-shows></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' +
+    (VZ.songRestore ? '<a href="#/deleted-songs" data-songs-deleted><span><b>지워진 곡 되살리기</b></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' : '') + '</nav></div>';
 }, async mount(main, r) {
   const top = sel => document.querySelector('#top ' + sel);
   top('[data-add-song]').onclick = () => VZ.songSheet(null, id => VZ.nav('#/song/' + id));
