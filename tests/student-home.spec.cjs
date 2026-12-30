@@ -1227,14 +1227,20 @@ test('다가오는 일 · 오늘 부를 곡 at 320/390/430: long titles ellipsiz
  await expect(page.locator('.vz-recent')).toBeHidden();await expect(cards).toHaveCount(1);
  for(const width of widths){
   await page.setViewportSize({width,height:844});await noOverflow(page);
-  const section=await page.locator('[data-home-upcoming]').boundingBox(),one=await cards.first().boundingBox();expect(Math.abs(one.width-section.width)).toBeLessThanOrEqual(1);
-  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  const end=await page.locator('[data-home-upcoming]').boundingBox(),fab=await page.getByRole('button',{name:'녹음 시작',exact:true}).boundingBox();expect(end.y+end.height+12).toBeLessThanOrEqual(fab.y);
+  // Measured again when the sync after the change redraws home in between (a box is null while its element is replaced).
+  await expect(async()=>{
+   const section=await page.locator('[data-home-upcoming]').boundingBox(),one=await cards.first().boundingBox();expect(section&&one).toBeTruthy();expect(Math.abs(one.width-section.width)).toBeLessThanOrEqual(1);
+   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+   const end=await page.locator('[data-home-upcoming]').boundingBox(),fab=await page.getByRole('button',{name:'녹음 시작',exact:true}).boundingBox();expect(end&&fab).toBeTruthy();expect(end.y+end.height+12).toBeLessThanOrEqual(fab.y);
+  }).toPass({timeout:5000});
  }
  // Neither: the whole section leaves.
  await page.evaluate(()=>VZ.change(d=>{d.performances=[];}));
  await expect(page.locator('[data-home-upcoming]')).toBeHidden();await expect(cards).toHaveCount(0);await noOverflow(page);
- const after=await db(page);for(const key of ['dailyGoals','practicePlans','practices','assignments'])expect(after[key]).toEqual(before[key]);
+ // The lessons were deleted above: once the sync has merged, 디렉션 no longer name them (data-merge.js unlinkLessons).
+ const own=rows=>rows.map(({lessonId,lessonIds,...rest})=>rest);
+ const after=await db(page);for(const key of ['dailyGoals','practicePlans','practices'])expect(after[key]).toEqual(before[key]);
+ expect(own(after.assignments)).toEqual(own(before.assignments));
 });
 test('지난주 요약 stays on home as a slim row under the date cards (alone when there is no date card); 랜덤 is a light pill',async({page})=>{
  await phoneWidth(page);

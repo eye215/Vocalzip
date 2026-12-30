@@ -103,7 +103,8 @@ test('writes nothing: no storage, no IndexedDB, no request', async ({page}) => {
   page.on('request', r => requests.push(r.url()));
   await page.evaluate(() => {
     window.__writes = [];
-    for (const s of [localStorage, sessionStorage]) { const set = s.setItem.bind(s); s.setItem = (k, v) => { window.__writes.push(k); set(k, v); }; }
+    // On the prototype: WebKit keeps a function assigned to localStorage.setItem as a stored item, so the length was 1.
+    const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { window.__writes.push(k); return set.call(this, k, v); };
     const open = indexedDB.open.bind(indexedDB); indexedDB.open = (...a) => { window.__writes.push('idb:' + a[0]); return open(...a); };
   });
   await page.evaluate(() => VZ.spotlight.show({target:'#t', text:'안내'}));

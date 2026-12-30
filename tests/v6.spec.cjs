@@ -3674,8 +3674,10 @@ test('Lesson deletion from settlement verifies exact charge, preserves recording
 });
 test('Lesson deletion from stale settlement version stops without a dialog or destructive actions',async({page})=>{
  await boot(page);const before=await deletionBillingFrame(page,true),row=before.deductions.find(d=>d.lessonId==='l1');
+ // Every message shown is kept: the 레슨비 정산 import can say its own right after and replace this one (one toast at a time).
+ await page.evaluate(()=>{window.__toasts=[];const toast=VZ.toast;VZ.toast=(...a)=>{window.__toasts.push(String(a[0]));return toast(...a);};});
  await page.goto('/#/lesson/l1?settlementDelete='+encodeURIComponent(row.id)+'&version=999');
- await expect(page.locator('.toast').last()).toContainText(' 연결 차감이 변경됐어요'.trim());
+ await expect.poll(()=>page.evaluate(()=>window.__toasts.join('\n'))).toContain('연결 차감이 변경됐어요');
  await expect(page.getByRole('dialog',{name:'레슨 삭제 대상',exact:true})).toHaveCount(0);
  expect((await data(page)).lessons.some(l=>l.id==='l1')).toBe(true);
  expect(await deletionBillingFrame(page)).toEqual(before);

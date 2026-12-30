@@ -67,6 +67,9 @@ test('내 곡: header buttons, tabs, the stage card and three-line rows without 
  // Tabs: only the chosen one is a pill; no track behind.
  const tabs=page.getByRole('navigation',{name:'곡 보기'}).getByRole('button');
  await expect(tabs).toHaveText(['부르는 곡','전체','보류']);
+ // Opens on 전체 (owner, 2026-12-30): every song, 보류 too.
+ await expect(page.locator('[data-song-view=all]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('[data-song-count]')).toHaveText('전체 6곡');
+ await page.locator('[data-song-view=active]').click();
  await expect(page.locator('[data-song-view=active]')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('[data-song-view=active]>span')).toHaveCSS('background-color','rgb(239, 232, 252)');
  await expect(page.locator('[data-song-view=all]>span')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
@@ -124,7 +127,7 @@ test('내 곡: 필터 and 정렬 words keep the sheet and sort; search from the 
  const titles=await page.locator('.vz-song-list .item-title').allInnerTexts();expect(titles).toEqual([...titles].sort((a,b)=>a.localeCompare(b,'ko')));
  await filter.click();await page.locator('[data-filter-status]').click();await page.locator('[data-choice=ready]').click();
  await expect(page.locator('[data-song-filter-label]')).toHaveText('공연 가능');await expect(filter).toHaveCSS('color','rgb(122, 50, 245)');
- await expect(page.locator('[data-song-count]')).toHaveText('부르는 곡 1곡');await expect(page.locator('.vz-st-stage')).toHaveCount(0);
+ await expect(page.locator('[data-song-count]')).toHaveText('전체 1곡');await expect(page.locator('.vz-st-stage')).toHaveCount(0);
  await filter.click();await page.locator('[data-filter-reset]').click();
  await expect(filter).toHaveAttribute('aria-pressed','false');await expect(sort).toHaveText('최근 연습순');
  // Search lives in the header now.

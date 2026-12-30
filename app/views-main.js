@@ -731,7 +731,7 @@ VZ.songSheet = (song, onSaved) => {
       };
     }});
 };
-let songQ = '', songSort = 'recent', songView = 'active'; // search, sort and tab stay as chosen while the app is open (coming back from a song keeps them)
+let songQ = '', songSort = 'recent', songView = 'all'; // opens on 전체 (owner, 2026-12-30); search, sort and tab stay as chosen while the app is open (coming back from a song keeps them)
 /* v4 IA: 내 곡 holds two views, 곡별 (#/songs) and 전체 녹음 (#/library, formerly the 보관함 tab). Same routes, no data change.
  * 전체 녹음 keeps this switch; 내 곡 (new design, 2026-11-27) reaches it from the 전체 녹음 row under the song list. */
 VZ.songsSwitch = active => '<nav class="vz-songs-switch" aria-label="내 곡 보기">' +
@@ -804,7 +804,8 @@ VZ.route('songs', {title:'내 곡', tab:'songs', noSettings:true, actions:() => 
     '<div class="vz-st-head" data-song-head><h2 data-song-count></h2><div class="vz-st-tools"><button type="button" class="vz-st-tool" data-song-filter aria-label="곡 필터" aria-pressed="false"><span data-song-filter-label>필터</span>' + SONG_ICON.down + '</button><button type="button" class="vz-st-tool" data-song-sort aria-label="정렬 기준"><span data-song-sort-label>' + SONG_SORTS[songSort] + '</span>' + SONG_ICON.down + '</button></div></div>' +
     '<div hidden data-repertoire-filter>' + (VZ.repertoire?.toolbar() || '') + '</div><div data-l></div>' +
     '<nav class="vz-st-more" aria-label="녹음과 공연"><a href="#/library" data-songs-library><span><b>전체 녹음</b> <span class="vz-st-more-meta" data-songs-total></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' +
-    '<a href="#/performances" data-songs-performances><span><b>나의 공연</b> <span class="vz-st-more-meta" data-songs-shows></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a></nav></div>';
+    '<a href="#/performances" data-songs-performances><span><b>나의 공연</b> <span class="vz-st-more-meta" data-songs-shows></span></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' +
+    (VZ.songRestore ? '<a href="#/deleted-songs" data-songs-deleted><span><b>지워진 곡 되살리기</b></span><span class="vz-st-more-go" aria-hidden="true">›</span></a>' : '') + '</nav></div>';
 }, async mount(main, r) {
   const top = sel => document.querySelector('#top ' + sel);
   top('[data-add-song]').onclick = () => VZ.songSheet(null, id => VZ.nav('#/song/' + id));
