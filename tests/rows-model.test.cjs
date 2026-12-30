@@ -162,3 +162,41 @@ test('tombstone sizes per kind (read only), on an invented fixture shaped like t
   assert.equal(data.deleted.practices.length, 400);
   console.log('# deleted sizes on the fixture: ' + sizes.map(s => s.kind + ' ' + s.ids + ' ids ' + Math.round(s.listBytes / 1024) + 'KB + times ' + Math.round(s.timesBytes / 1024) + 'KB').join(' · '));
 });
+
+/* ---------- 이 기기 기록 공간 줄이기 (HOLD) ---------- */
+const inkRow = (id, extra = {}) => ({version:1, id, ownerId:'A', songId:'s1', scoreId:'score-1', r2Key:'u/A/score-1/original.pdf', pdfHash:'a'.repeat(64), page:1, tool:'pen', color:'#7a32f5', width:0.004, points:[[0.1, 0.1, 0.5]], createdAt:1, updatedAt:1, ...extra});
+test('HOLD: only ink records of scoreAnnotations may leave the stored text — never 지적, runs, marker presets or another kind', () => {
+  assert.deepEqual([...R.HOLD], ['scoreAnnotations']);
+  assert.equal(R.holdable('scoreAnnotations', inkRow('a')), true);
+  assert.equal(R.holdable('scoreAnnotations', inkRow('memo', {tool:'note', points:undefined, rect:[0, 0, 0.2, 0.2], mode:'text'})), true);
+  for (const row of [
+    {id:'point:1', kind:'score-point', text:'지적', updatedAt:1},
+    {id:'point-run:1', kind:'score-point-run', results:{}, updatedAt:1},
+    {id:'marker-preset:1', kind:'marker-preset', name:'표기', updatedAt:1},
+    inkRow('k', {kind:'something-new'}),        // a row with a kind is not ink, whatever else it carries
+    inkRow('v2', {version:2}),                  // a record version this app does not know
+    {...inkRow('x'), id:undefined}, {...inkRow('nohash'), pdfHash:undefined}, {...inkRow('nopoints'), points:undefined},
+    null, undefined, 'ink', []
+  ]) assert.equal(R.holdable('scoreAnnotations', row), false, JSON.stringify(row));
+  assert.equal(R.holdable('practices', inkRow('a')), false);
+  assert.equal(R.holdable('songs', inkRow('a')), false);
+});
+test('HOLD: two records that differ only in where their ink rows sit compare the same; any other difference still shows', () => {
+  const p1 = {id:'point:1', kind:'score-point', text:'하나', updatedAt:1}, p2 = {id:'point:2', kind:'score-point', text:'둘', updatedAt:2};
+  const a = inkRow('a'), b = inkRow('b'), c = inkRow('c');
+  const x = {...base(), scoreAnnotations:[p1, a, b, p2, c]}, y = {...base(), scoreAnnotations:[c, p1, p2, b, a]};
+  const same = (m, n) => JSON.stringify(R.holdSorted(m)) === JSON.stringify(R.holdSorted(n));
+  assert.equal(same(x, y), true);
+  assert.deepEqual(R.holdSorted(x).scoreAnnotations.map(r => r.id), ['point:1', 'point:2', 'a', 'b', 'c']);
+  assert.deepEqual(x.scoreAnnotations.map(r => r.id), ['point:1', 'a', 'b', 'point:2', 'c'], 'the input is not changed');
+  // The other rows keep their order: swapping two of them is a difference.
+  assert.equal(same(x, {...base(), scoreAnnotations:[p2, a, b, p1, c]}), false);
+  // A missing ink row, a changed one, and one more are differences.
+  assert.equal(same(x, {...base(), scoreAnnotations:[p1, a, p2, c]}), false);
+  assert.equal(same(x, {...base(), scoreAnnotations:[p1, a, {...b, color:'#000000'}, p2, c]}), false);
+  assert.equal(same(x, {...base(), scoreAnnotations:[p1, a, b, p2, c, inkRow('d')]}), false);
+  // Nothing to sort: the same object comes back (no copy of a large record).
+  const plain = {...base(), scoreAnnotations:[p1, p2]};
+  assert.equal(R.holdSorted(plain), plain);
+  assert.equal(R.holdSorted(null), null);
+});

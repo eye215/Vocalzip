@@ -12,3 +12,8 @@ window.VZIP_APP_FLOOR_MODE ??= 'block';
  * tap, the journal and condition forms, their checklists and deletes. Reading stays: what was written is still shown.
  * Default on. Turning it off is a deploy of this file (no data is changed or removed by turning it off). */
 window.VZIP_JOURNAL_WRITES_ENABLED ??= true;
+
+/* 이 기기 기록 공간 줄이기 (app/rows.js, 2026-12-30): 필기 rows that IndexedDB holds and the cloud was seen to hold are left
+ * out of this device's stored text (localStorage, about 5MB on iPhone/iPad). false stops rows leaving it — what already
+ * left is still read from IndexedDB, and the next saves write those rows into the stored text again. */
+window.VZIP_ROWS_HOLD_ENABLED ??= true;

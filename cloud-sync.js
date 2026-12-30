@@ -64,7 +64,11 @@ function placeAuthMessage(a){
  if(document.body.classList.contains('vzip-auth-locked'))a.scrollIntoView?.({block:'nearest'});
 }
 function say(message){status.textContent=message;const a=document.querySelector('#vzip-auth-message');if(a){a.textContent=message;a.hidden=message==='로그인하면 다른 기기에서도 기록을 불러올 수 있어요.';if(!a.hidden)placeAuthMessage(a);}}
-function localData(){try{return JSON.parse(localStorage.getItem(dataKey)||'null')}catch{return null}}
+// 이 기기 기록 공간 줄이기 (app/rows.js): 필기 rows kept in IndexedDB instead of the stored text are joined in, so every
+// merge and comparison below sees the whole record; recordText leaves them out again when the record is stored.
+function localData(){try{const data=JSON.parse(localStorage.getItem(dataKey)||'null');return data&&window.VzipRows?.held?window.VzipRows.held(data):data}catch{return null}}
+const recordText=(data,adopt=false)=>window.VzipRows?.text?window.VzipRows.text(data,{adopt}):JSON.stringify(data);
+const cloudHolds=payload=>window.VzipRows?.cloudHas?window.VzipRows.cloudHas(payload).catch(()=>0):Promise.resolve(0);
 function count(data){return (data?.lessons?.length||0)+(data?.practices?.length||0)+(data?.assignments?.length||0)}
 function mediaExtension(type){
  return ({'audio/mp4':'m4a','video/mp4':'mp4','video/quicktime':'mov','audio/mpeg':'mp3',
@@ -296,7 +300,9 @@ async function sync({silent=false,reload=false}={}){
   bridge=snapshotBridge();if(bridge&&floorGate()!=='block')await bridge.recover();
   // The same records in another text (key order, the empty `deleted` a merge writes) are not a change. The revision
   // bridge compares the stored text itself, so with it the device copy stays character-for-character as before.
-  const settled=bridge?Merge.same:Merge.unchanged;
+  // Where a 필기 row sits in its list is not a difference (it differs once rows are joined from IndexedDB).
+  const sameRecord=bridge?Merge.same:Merge.unchanged,settled=bridge||!window.VzipRows?.same?sameRecord:(x,y)=>window.VzipRows.same(x,y,sameRecord);
+  let sent=null;
   for(let attempt=0;;attempt++){
    const row=bridge?await bridge.read():await remoteData();checkOwner();
    if(row&&'payload' in row&&!Merge.valid(row.payload))throw Error('클라우드 기록 형식을 확인하지 못했어요. 동기화를 중단합니다.');
@@ -312,11 +318,14 @@ async function sync({silent=false,reload=false}={}){
     if(!Merge.valid(merged))throw Error('기록 형식을 확인하지 못했어요.');
     // Right after this device's own save the merge brings nothing new: the copy on screen is kept as it is — not
     // stored again, not announced, so nothing is redrawn (and no vzip_before_cloud_ copy is spent on it).
-    if(!local||!settled(merged,local)){snapshot(local);localStorage.setItem(dataKey,JSON.stringify(merged));changedLocal=true;window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
+    if(!local||!settled(merged,local)){snapshot(local);localStorage.setItem(dataKey,recordText(merged,merged===remote));changedLocal=true;window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
    };
    // A merge that will redraw waits for a press in progress (see `press`).
    const redraws=()=>{const current=localData();if(!current&&!remote)return false;const next=mergedWith(current);return Merge.valid(next)&&(!current||!settled(next,current));};
    if(press.active()&&redraws()){await press.released(PRESS_LIMIT);checkOwner();}
+   // 필기 rows the cloud holds go to IndexedDB before the merge (never through the small stored text), and the ones the
+   // stored text has in that same version leave it — so a device whose storage is full can take the merge at all.
+   if(!bridge&&remote){const fresh=await cloudHolds(remote);checkOwner();if(fresh)window.VZ?.rowsRecompose?.();}
    if(bridge)await bridge.prepare(row,()=>({payload:localData(),dirty:!!localStorage.getItem('vzip_account_dirty')}),prepare);
    else prepare(localData());
    if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
@@ -324,7 +333,7 @@ async function sync({silent=false,reload=false}={}){
    checkOwner();const scoped=window.VzipArchive?window.VzipArchive.forOwner(merged,user.id):merged;
    // A moved kind (app/rows.js) sends only the rows vocal_rows does not hold yet; the device copy keeps what it has.
    const payload=window.VzipRows?.outbound?window.VzipRows.outbound(scoped):scoped;
-   if(remote&&Merge.same(payload,remote)){confirmed=remote;break;}
+   if(remote&&Merge.same(payload,remote)){confirmed=remote;sent=payload;break;}
    if(bridge){const saved=await bridge.write(row,payload);confirmed=saved.payload;merged=localData();break;}
    const stamp=nextVersion(row?.updated_at);
    // On an empty account, ON CONFLICT DO NOTHING is essential: a second first-save
@@ -334,7 +343,7 @@ async function sync({silent=false,reload=false}={}){
     :await client.from('vocal_data').upsert({user_id:syncOwner,payload,updated_at:stamp},{onConflict:'user_id',ignoreDuplicates:true}).select('user_id');
    if(error)throw error;
    if(!Array.isArray(written))throw Error('서버 저장 결과를 확인하지 못했어요. 다시 동기화해 주세요.');
-   if(written.length)break;
+   if(written.length){sent=payload;break;}
    // A concurrent create/update won: read its copy and merge again.
    if(attempt>=4)throw Error('다른 기기에서 동시에 저장하고 있어요. 다음 저장 때 다시 합쳐요.');
    await wait(150*(attempt+1)+Math.random()*150);
@@ -343,6 +352,8 @@ async function sync({silent=false,reload=false}={}){
   if(syncedOwner!==user.id){syncedOwner=user.id;window.dispatchEvent(new Event('vzip:cloud-synced'));}
   announceChecked(syncOwner,false);
   window.VzipRowSync?.run?.();
+  // The cloud now holds this payload: its 필기 rows may leave the stored text (not waited for; it changes no record).
+  if(!bridge&&sent)cloudHolds(sent);
   const latest=localData(),comparable=bridge&&window.VzipArchive?window.VzipArchive.forOwner(latest,syncOwner):latest;
   if(window.VzipAccountScope&&settled(comparable,bridge?confirmed:merged))localStorage.removeItem('vzip_account_dirty');
   else if(bridge){localStorage.setItem('vzip_account_dirty','1');syncAgain=true;}

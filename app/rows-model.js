@@ -20,6 +20,33 @@
 const KINDS = Object.freeze(['practices', 'scoreAnnotations']);
 const ENABLED = Object.freeze(['practices']);
 const LABEL = Object.freeze({practices:'연습 기록', scoreAnnotations:'악보 표시'});
+/** 이 기기 기록 공간 줄이기 (2026-12-30): kinds whose 필기 rows may leave THIS DEVICE's localStorage copy of the record.
+ * Nothing about the cloud changes for them: vocal_data.payload keeps every row and no stage is involved. A row leaves the
+ * stored text only when IndexedDB holds that exact version AND the cloud payload was seen to hold it (app/rows.js). */
+const HOLD = Object.freeze(['scoreAnnotations']);
+/** Which rows of a HOLD kind: ink records only (strokes and memos, app/score-ink-model.js) — they are never changed in
+ * place (an edit removes the record and adds a copy with a new id) and they are what fills the record: one handwritten
+ * stroke is about 1,300 characters. 지적 (score-point), runs and marker presets have a `kind` and always stay in the text. */
+function holdable(kind, row) {
+  return kind === 'scoreAnnotations' && isObj(row) && row.id != null && row.kind === undefined && row.version === 1
+    && typeof row.pdfHash === 'string' && (Array.isArray(row.points) || row.tool === 'note');
+}
+/** For telling whether two records say the same thing: where a holdable row sits in its list means nothing (ink is drawn
+ * by createdAt) and differs between devices once rows are joined from IndexedDB, so they are put after the other rows,
+ * by id. Every other row keeps its place. Returns the same object when there is nothing to sort. */
+function holdSorted(data) {
+  if (!isObj(data)) return data;
+  let out = data;
+  for (const k of HOLD) {
+    const list = data[k]; if (!Array.isArray(list)) continue;
+    const rest = [], ink = [];
+    for (const x of list) (holdable(k, x) ? ink : rest).push(x);
+    if (!ink.length) continue;
+    ink.sort((x, y) => { const a = String(x.id), b = String(y.id); return a < b ? -1 : a > b ? 1 : num(x.updatedAt) - num(y.updatedAt); });
+    out = {...out, [k]:[...rest, ...ink]};
+  }
+  return out;
+}
 /** The app level that understands moved kinds (sync/app-floor.js CLIENT_LEVEL). Written as appFloor.rows on finish. */
 const ROWS_LEVEL = 2;
 const REPORT_KIND = 'report';
@@ -265,7 +292,7 @@ function deletedSizes(data) {
   return out.sort((x, y) => (y.listBytes + y.timesBytes) - (x.listBytes + x.timesBytes));
 }
 
-return {KINDS, ENABLED, LABEL, ROWS_LEVEL, REPORT_KIND, OVERLAP_MS, canon, hash, rowHash, live, summary, toServer, toServerDeleted, fromServer,
+return {KINDS, ENABLED, HOLD, holdable, holdSorted, LABEL, ROWS_LEVEL, REPORT_KIND, OVERLAP_MS, canon, hash, rowHash, live, summary, toServer, toServerDeleted, fromServer,
   applyServer, newer, combine, overlay, inTransit, outboundRows, markerOf, stageOf, movedKinds, mergeMarkers, mergeFloor, check, canFinish, transition,
   ackDirty, nextCursor, pullFrom, chunk, bytes, deletedSizes};
 });

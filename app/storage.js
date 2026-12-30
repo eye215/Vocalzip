@@ -90,6 +90,19 @@ const fillPlain = async host => {
   const el = host?.querySelector('[data-plain-estimate]'); if (!el || !navigator.storage?.estimate) return;
   try { const e = await navigator.storage.estimate(); if (el.isConnected && e?.usage != null) el.textContent = '이 기기에서 앱이 쓰는 공간 (기기에 둔 녹음 포함) ' + mb(e.usage) + (e.quota ? ' · 쓸 수 있는 최대 ' + mb(e.quota) : ''); } catch { /* not available */ }
 };
+/* 이 기기 기록 공간 줄이기 (app/rows.js, 2026-12-30): how many 필기 rows are kept in IndexedDB instead of the small app
+ * record space, and how many still wait for the cloud (those stay in the app record space until it has them). */
+const fillHeld = async host => {
+  const el = host?.querySelector('[data-plain-held]'), Rows = window.VzipRows; if (!el || !Rows?.holdStatus) return;
+  try {
+    await Rows.ready;
+    const st = Rows.holdStatus(), k = st.kinds.find(x => x.kind === 'scoreAnnotations');
+    if (!el.isConnected || !k || (!k.away && !k.waiting)) return;
+    el.textContent = (k.away ? '악보 필기 ' + k.away + '개 (' + kb(k.bytes) + ')는 이 기기의 큰 저장 칸에 따로 두고 있어요. 클라우드에도 같은 필기가 있어요.' : '') +
+      (k.waiting ? (k.away ? ' · ' : '') + '클라우드로 가는 중인 필기 ' + k.waiting + '개' : '') + (st.on ? '' : ' · 따로 두기 꺼짐');
+    el.hidden = false;
+  } catch { /* not available */ }
+};
 /* 기록 연결 점검 (T1-02, app/link-audit-model.js) and the app level (T1-10, sync/app-floor.js): one read-only line each. */
 const checkHtml = () => {
   let audit = '';
@@ -104,6 +117,7 @@ const plainHtml = () => {
   const r = VZ.storageReport?.();
   return '<div class="card stack" data-storage-plain><p style="margin:0"><strong data-plain-app>' + (r ? kb(r.bytes) : '-') + '</strong> <span class="small muted">앱 기록 (곡·레슨·연습 같은 글 기록)</span></p>' +
     '<p class="small muted" style="margin:0" data-plain-estimate></p>' +
+    '<p class="small muted" style="margin:0" data-plain-held hidden></p>' +
     '<p class="small muted" style="margin:0">이 화면은 보기만 해요. 여기서 지워지는 것은 없어요.</p></div>' +
     '<div data-storage-files><p class="muted">녹음 파일을 세는 중…</p></div>';
 };
@@ -116,7 +130,7 @@ VZ.route('storage', {title:'저장 공간', back:true, tab:'keep', noAutoRefresh
       '<a class="card item" href="#/upload-check" data-upload-check-open style="margin-top:12px;text-decoration:none"><span class="avatar"><i class="ph ph-stethoscope"></i></span><span class="item-main"><span class="item-title">' + esc(VZ.routeTitle?.('upload-check') || '녹음 파일 점검') + '</span><span class="item-sub">이 기기·전체 녹음·클라우드의 파일을 맞춰 보기 (읽기 전용)</span></span><i class="ph ph-caret-right chev"></i></a></details>';
   },
   async mount(main) {
-    fillEstimate(main); fillPlain(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {}); VZ.rowsMoveMount?.(main);
+    fillEstimate(main); fillPlain(main); fillHeld(main); fillCopies(main); VZ.historyPurge?.mount(main).catch(() => {}); VZ.rowsMoveMount?.(main);
     VZ.setGuard(() => run && !run.finished ? '파일을 옮기는 중이에요. 나가면 남은 파일은 다음에 이어서 옮길 수 있어요. 나갈까요?' : '');
     await draw(main);
   },

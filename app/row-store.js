@@ -3,7 +3,7 @@
  * Database vocalzip_rows_v1 (vocalzip_rows_v1_account_<owner> when the account boundary is on), version 1:
  *   rows     key [kind, id]   {kind, id, row (the record, whole) | null, deleted, version (its updatedAt), text (the
  *                             record's JSON text, as app/core.js writes it), hash (canonical hash), seq (saved order),
- *                             deletedAt? {at, seen}}
+ *                             deletedAt? {at, seen}, cloud? (HOLD kinds: the hash vocal_data.payload was seen to hold)}
  *   meta     key `key`        dirty:<kind> {id: hash waiting to be pushed}, ack:<kind> {id: hash the server holds},
  *                             cursor:<kind> (server updated_at), seq:<kind> (next order number)
  *   backups  key `id`         {id, kind, at, count, text (the record's rows as they were before 옮기기 마치기)}
@@ -54,6 +54,10 @@ async function load(kind) {
 /**
  * Write records of one kind. items: [{id, row|null, deleted, deletedAt?, text?}]. source 'local' marks what was written
  * as waiting to be pushed (dirty); source 'server' marks it as held by the server (ack) and no longer waiting.
+ * HOLD kinds (rows-model.js) are not sent to vocal_rows, so their two sources touch neither list: 'hold' is this
+ * device's own write; 'cloud' is a row read from (or just written to) vocal_data.payload — it is marked `cloud` with its
+ * hash, also when the stored version is already that one, and on an equal updatedAt with other content the device's
+ * version stays (as data-merge.js decides a tie).
  * Returns the records as stored after the write, for the ones written: [{...record}].
  */
 async function put(kind, items, {source = 'local'} = {}) {
@@ -76,17 +80,22 @@ async function put(kind, items, {source = 'local'} = {}) {
         const rec = it.deleted
           ? {kind, id, row:null, deleted:true, version:Number(it.deletedAt?.seen) || Number(old?.version) || 0, text:null, hash:'deleted', seq:old?.seq ?? seq++, ...(it.deletedAt ? {deletedAt:it.deletedAt} : {})}
           : {kind, id, row:it.row, deleted:false, version:Number(it.row?.updatedAt) || 0, text:it.text ?? JSON.stringify(it.row), hash:R.rowHash(it.row), seq:old?.seq ?? seq++};
+        if (source === 'cloud' && !rec.deleted) rec.cloud = rec.hash;
         let take;
         if (old?.deleted) take = false;
         else if (rec.deleted) take = true;
         else if (!old) take = true;
-        else take = rec.version > old.version || (rec.version === old.version && rec.hash !== old.hash);
+        else take = rec.version > old.version || (source !== 'cloud' && rec.version === old.version && rec.hash !== old.hash);
         if (!take) {
+          if (source === 'cloud' && old && !old.deleted && old.hash === rec.hash && old.cloud !== old.hash) {
+            const kept = {...old, cloud:old.hash}; written.push(kept);
+            const w = rows.put(kept); w.onerror = () => reject(w.error); w.onsuccess = next; return;
+          }
           if (source === 'server' && old && !old.deleted && old.hash === rec.hash) { ack[id] = old.hash; if (dirty[id] === old.hash) delete dirty[id]; }
           if (source === 'server' && old?.deleted && rec.deleted) delete dirty[id];
           next(); return;
         }
-        if (source === 'server') { ack[id] = rec.hash; delete dirty[id]; } else dirty[id] = rec.hash;
+        if (source === 'server') { ack[id] = rec.hash; delete dirty[id]; } else if (source === 'local') dirty[id] = rec.hash;
         written.push(rec);
         const w = rows.put(rec); w.onerror = () => reject(w.error); w.onsuccess = next;
       };
