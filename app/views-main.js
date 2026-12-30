@@ -731,7 +731,7 @@ VZ.songSheet = (song, onSaved) => {
       };
     }});
 };
-let songQ = '', songSort = 'recent', songView = 'active'; // search, sort and tab stay as chosen while the app is open (coming back from a song keeps them)
+let songQ = '', songSort = 'recent', songView = 'all'; // opens on 전체 (owner, 2026-12-30); search, sort and tab stay as chosen while the app is open (coming back from a song keeps them)
 /* v4 IA: 내 곡 holds two views, 곡별 (#/songs) and 전체 녹음 (#/library, formerly the 보관함 tab). Same routes, no data change.
  * 전체 녹음 keeps this switch; 내 곡 (new design, 2026-11-27) reaches it from the 전체 녹음 row under the song list. */
 VZ.songsSwitch = active => '<nav class="vz-songs-switch" aria-label="내 곡 보기">' +

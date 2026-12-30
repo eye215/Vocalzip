@@ -418,6 +418,7 @@ test('곡별 목록: no 최근 연습곡 card (home has 오늘 부를 곡), an u
   await expect(page.locator('[data-songs-performances]')).toHaveAttribute('href', '#/performances');
   await expect(page.locator('[data-songs-library]')).toHaveAttribute('href', '#/library');
   const status = id => page.locator('.vz-song-list a[href="#/song/' + id + '"] .vz-song-status');
+  await page.locator('[data-song-view=active]').click();
   await expect(status('s1')).toHaveCount(0); // 연습 중 is not repeated on the 연습 중 tab
   await page.locator('[data-song-view=all]').click();
   await expect(status('s1')).toHaveText('연습 중'); // words only
