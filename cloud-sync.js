@@ -64,7 +64,12 @@ function placeAuthMessage(a){
  if(document.body.classList.contains('vzip-auth-locked'))a.scrollIntoView?.({block:'nearest'});
 }
 function say(message){status.textContent=message;const a=document.querySelector('#vzip-auth-message');if(a){a.textContent=message;a.hidden=message==='로그인하면 다른 기기에서도 기록을 불러올 수 있어요.';if(!a.hidden)placeAuthMessage(a);}}
-function localData(){try{return JSON.parse(localStorage.getItem(dataKey)||'null')}catch{return null}}
+/* 기기 보관 (app/rows.js, 2027-01-02): some kinds' rows live in this device's row store, not in the localStorage text.
+ * The device record is read with them joined (so a merge, a comparison and the upload see every row) and a merged
+ * record is stored without the rows the row store already holds. */
+const rowsJoined=d=>{try{return window.VzipRows?.joined?window.VzipRows.joined(d):d}catch{return d}};
+const recordText=d=>window.VzipRows?.localText?window.VzipRows.localText(d):JSON.stringify(d);
+function localData(){try{return rowsJoined(JSON.parse(localStorage.getItem(dataKey)||'null'))}catch{return null}}
 function count(data){return (data?.lessons?.length||0)+(data?.practices?.length||0)+(data?.assignments?.length||0)}
 function mediaExtension(type){
  return ({'audio/mp4':'m4a','video/mp4':'mp4','video/quicktime':'mov','audio/mpeg':'mp3',
@@ -158,7 +163,7 @@ function snapshotBridge({allowPaused=false}={}){
     ?window.VzipSnapshotReviewModel?.preserveLocal(current,row.payload,owner)
     :Merge.merge(current||{},row.payload).data;
    if(!Merge.valid(next))throw Error('서버에서 확인한 기록 형식을 확인해 주세요.');
-   if(!current||!Merge.same(current,next)){snapshot(current);localStorage.setItem(dataKey,JSON.stringify(next));window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
+   if(!current||!Merge.same(current,next)){snapshot(current);localStorage.setItem(dataKey,recordText(next));window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
   }});
  revisionBridgeOwner=owner;revisionBridgeSession=session;return revisionBridge;
 }
@@ -312,11 +317,13 @@ async function sync({silent=false,reload=false}={}){
     if(!Merge.valid(merged))throw Error('기록 형식을 확인하지 못했어요.');
     // Right after this device's own save the merge brings nothing new: the copy on screen is kept as it is — not
     // stored again, not announced, so nothing is redrawn (and no vzip_before_cloud_ copy is spent on it).
-    if(!local||!settled(merged,local)){snapshot(local);localStorage.setItem(dataKey,JSON.stringify(merged));changedLocal=true;window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
+    if(!local||!settled(merged,local)){snapshot(local);localStorage.setItem(dataKey,recordText(merged));changedLocal=true;window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
    };
    // A merge that will redraw waits for a press in progress (see `press`).
    const redraws=()=>{const current=localData();if(!current&&!remote)return false;const next=mergedWith(current);return Merge.valid(next)&&(!current||!settled(next,current));};
    if(press.active()&&redraws()){await press.released(PRESS_LIMIT);checkOwner();}
+   // 기기 보관: large rows from the server go to the row store first, so the merged text below stays small.
+   if(remote&&window.VzipRows?.absorb){await window.VzipRows.absorb(remote);checkOwner();}
    if(bridge)await bridge.prepare(row,()=>({payload:localData(),dirty:!!localStorage.getItem('vzip_account_dirty')}),prepare);
    else prepare(localData());
    if(!local&&!remote){say('아직 저장된 기록이 없어요.');checkOwner();announceChecked(syncOwner,true);return}
@@ -1000,7 +1007,7 @@ function mediaDeletionEngine({allowPaused=false}={}){
     const raw=localStorage.getItem(dataKey);let payload=null;
     try{payload=raw===null?null:JSON.parse(raw);}catch{throw Error('기기 기록 형식을 먼저 확인해 주세요. 파일 원본은 지우지 않았어요.');}
     if(payload!==null&&!Merge.valid(payload))throw Error('기기 기록 형식을 먼저 확인해 주세요. 파일 원본은 지우지 않았어요.');
-    return {payload,dirty:!!localStorage.getItem('vzip_account_dirty')};
+    return {payload:rowsJoined(payload),dirty:!!localStorage.getItem('vzip_account_dirty')};
    };
    currentLocal();
    if(floorGate()==='block')throw Error(floorMessage+' 파일 삭제도 새로 고친 뒤에 해 주세요.');
@@ -1018,7 +1025,7 @@ function mediaDeletionEngine({allowPaused=false}={}){
     const remote=row?.payload;
     const merged=remote?(localStorage.getItem('vzip_account_dirty')?Merge.merge(local||{},remote).data:remote):local||{categories:[],songs:[],lessons:[],assignments:[],practices:[]};
     if(!Merge.valid(merged))throw Error('기록 형식을 확인하지 못했어요.');
-    if(!local||!Merge.same(local,merged)){snapshot(local);localStorage.setItem(dataKey,JSON.stringify(merged));window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
+    if(!local||!Merge.same(local,merged)){snapshot(local);localStorage.setItem(dataKey,recordText(merged));window.dispatchEvent(new CustomEvent('vzip:data-changed',{detail:{source:'cloud-merge'}}));}
     payload=Merge.deleteMedia(structuredClone(merged),id);
     if(window.VzipArchive)payload=window.VzipArchive.forOwner(payload,owner);
    });

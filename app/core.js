@@ -93,7 +93,8 @@ function stampedText(before, after) {
   // that exact version; until then they stay here. lastParts keeps every row's text for the copy into IndexedDB.
   lastParts = new Map(parts);
   const Rows = globalThis.VzipRows;
-  if (Rows?.kinds) for (const k of Rows.kinds) if (parts.has(k)) parts.set(k, Rows.stored(after, k, after[k], parts.get(k)));
+  // Rows.stores: every kind the row store keeps (cloud-moved kinds and the ones kept on this device, 기기 보관).
+  if (Rows?.kinds) for (const k of Rows.stores || Rows.kinds) if (parts.has(k)) parts.set(k, Rows.stored(after, k, after[k], parts.get(k)));
   // Everything else (settings, deleted, deletedAt …) is read after stamping, which may have just changed it.
   return storeText(Object.keys(after).map(key => parts.has(key) ? {key, rows:parts.get(key)} : {key, whole:text(after[key])}));
 }

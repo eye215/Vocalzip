@@ -162,3 +162,18 @@ test('tombstone sizes per kind (read only), on an invented fixture shaped like t
   assert.equal(data.deleted.practices.length, 400);
   console.log('# deleted sizes on the fixture: ' + sizes.map(s => s.kind + ' ' + s.ids + ' ids ' + Math.round(s.listBytes / 1024) + 'KB + times ' + Math.round(s.timesBytes / 1024) + 'KB').join(' · '));
 });
+
+test('기기 보관 (R.LOCAL): only kinds the payload merge knows and whose deletion always wins, as in the row store', () => {
+  assert.deepEqual([...R.LOCAL].sort(), ['monthlyAiReports', 'monthlyGrowthReports', 'overallAiReports', 'scoreAnnotations', 'vocalPlanReports']);
+  assert.ok(!R.LOCAL.includes('practices'), 'practices has its own three steps');
+  for (const k of R.LOCAL) {
+    // A tombstone made before a later edit elsewhere: the deletion still wins (not an edit-beats-delete kind).
+    const mine = {...base(), [k]:[], deleted:{[k]:['x']}, deletedAt:{[k]:{x:{at:100, seen:50}}}};
+    const theirs = {...base(), [k]:[{id:'x', updatedAt:900}, {id:'y', updatedAt:10}]};
+    const out = M.merge(mine, theirs).data;
+    assert.deepEqual(out[k].map(r => r.id), ['y'], k);
+    assert.ok(out.deleted[k].includes('x'), k);
+    // And the row store's own join gives the same list.
+    assert.deepEqual(R.combine([{row:{id:'x', updatedAt:900}, seq:0}, {row:{id:'y', updatedAt:10}, seq:1}], [], ['x']).map(r => r.id), ['y'], k);
+  }
+});

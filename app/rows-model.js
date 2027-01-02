@@ -20,6 +20,12 @@
 const KINDS = Object.freeze(['practices', 'scoreAnnotations']);
 const ENABLED = Object.freeze(['practices']);
 const LABEL = Object.freeze({practices:'연습 기록', scoreAnnotations:'악보 표시'});
+/** 기기 보관 (2027-01-02): kinds whose rows this device keeps in its row store instead of in the localStorage text, as soon
+ * as IndexedDB holds them — no owner step, and nothing changes in the cloud (vocal_data.payload still carries every row;
+ * vocal_rows is not used for them). The localStorage text is about 5MB at most on iPhone/iPad and these are its large,
+ * text-heavy kinds. Only kinds that follow the permanent-deletion policy (a tombstone always wins, as in the row store)
+ * and that nothing reads from the stored text directly. practices is not here: it has its own three steps (rows-move.js). */
+const LOCAL = Object.freeze(['scoreAnnotations', 'monthlyGrowthReports', 'monthlyAiReports', 'overallAiReports', 'vocalPlanReports']);
 /** The app level that understands moved kinds (sync/app-floor.js CLIENT_LEVEL). Written as appFloor.rows on finish. */
 const ROWS_LEVEL = 2;
 const REPORT_KIND = 'report';
@@ -265,7 +271,7 @@ function deletedSizes(data) {
   return out.sort((x, y) => (y.listBytes + y.timesBytes) - (x.listBytes + x.timesBytes));
 }
 
-return {KINDS, ENABLED, LABEL, ROWS_LEVEL, REPORT_KIND, OVERLAP_MS, canon, hash, rowHash, live, summary, toServer, toServerDeleted, fromServer,
+return {KINDS, ENABLED, LOCAL, LABEL, ROWS_LEVEL, REPORT_KIND, OVERLAP_MS, canon, hash, rowHash, live, summary, toServer, toServerDeleted, fromServer,
   applyServer, newer, combine, overlay, inTransit, outboundRows, markerOf, stageOf, movedKinds, mergeMarkers, mergeFloor, check, canFinish, transition,
   ackDirty, nextCursor, pullFrom, chunk, bytes, deletedSizes};
 });
